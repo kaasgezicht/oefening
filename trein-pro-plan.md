@@ -1,342 +1,254 @@
-# Trein: plan to a professional level (3 Dec 2026, after 4.64.0)
+# Trein: plan to make the game work really well (revised 3 Dec 2026, after 4.64.0)
 
-Pick items by number (for example "do P1 and P2.3", "skip G4"). Size: **S** = an hour or two, **M** = a session, **L** = several sessions.
-The phases are ordered so each one makes the next safer: measure first, then make the code safe to change, then change it.
+**The goal** is a game that works really well on your own devices. It is not going to be released, so store, packaging and porting
+for distribution are out.
 
-## Where the game stands today (honest summary)
+**The most important part**: Claude must find bugs and problems itself, so you don't have to play-test and write down issues.
+Phase A comes first and gets the most effort. Every later phase is checked by it.
 
-- **Size**: about 2.3 MB of JavaScript in 64 files, written as dense one-line code, all in one global scope, no build step, no types.
-  The biggest files are `life.js`, `render.js`, `core.js`, `train.js` and `objshaders.js`.
-- **Features**: very broad. Trains, buses and lorries, a Unimog and a rail Unimog, planes, a helicopter, boats, colliers, mines with
-  an underground drill, villages that grow, an economy, weather, seasons, water, wildlife and missions.
-- **Tests**:
-  - Lint and one smoke test (about 2 minutes) run before every push.
-  - Each feature has its own throw-away headless checks.
-  - All of these run on a *software* GPU (SwiftShader), so their timings say nothing about real hardware.
-  - There is no CI. Pictures are compared by eye, plus `tools/imgdiff.py` when someone remembers to run it.
-- **Performance data**:
-  - One real-device measurement (Pixel 9a, 9 Nov 2026): 20–24 fps in a town view; buildings were half the frame.
-  - Much has been optimised since, but nothing has been re-measured on real hardware.
-  - The in-game "Measure on this phone" tool and `tools/bench.js` / `tools/cpuprof.js` exist, but nobody runs them regularly.
-- **Loading**:
-  - A new 8 km world takes about 25 s, mostly on the main thread (erosion, villages).
-  - Continue takes about 3.4 s. The house models are already built in a worker.
-- **Interface**:
-  - About 250 settings, about 190 different toast messages, and a separate panel style per feature.
-  - Emoji icons, which look different on every phone.
-  - English only.
-- **Known open issues**: the "Not done / to watch" lists at the end of each handoff entry (about 40 items since 4.40).
-
-What "professional" means here:
-- 60 fps on a mid-range phone at Medium, 30 fps on a low-end one, and steady frame times (no hitches).
-- Under 10 s to a playable new world, under 2 s to Continue.
-- No known crash or data-loss bugs, and saves that survive every update.
-- Every change checked automatically before it ships.
-- One consistent look and one consistent interface.
+Pick items by number (for example "do A1–A4", "skip G7"). Size: **S** = an hour or two, **M** = a session, **L** = several sessions.
 
 ---
 
-## Phase P: measure performance properly (do this first)
+## Why you had to do so much testing (what went wrong so far)
 
-The goal is to know exactly where each millisecond and each megabyte goes, on real devices, so every later step can be judged by
-numbers instead of guesses. Nothing is optimised in this phase.
+Looking back at the last 25 versions, the problems you reported fall into groups. None of them were caught by me, because my
+testing could not see them:
 
-### P1. Test devices and conditions (S, needs you)
-- **Devices**:
-  - your Pixel 9a (mid-range Android, Mali GPU);
-  - your Steam Deck (AMD APU, Linux, Chrome/Firefox);
-  - one low-end Android (about €150, Adreno or Mali; a borrowed or second-hand one is fine);
-  - one desktop with a discrete GPU;
-  - an iPhone if available (Safari's WebGL is a different engine and the most common source of "works everywhere but iOS" bugs).
-- **Conditions**:
-  - Phone at room temperature, charged above 50 %, not charging, screen brightness fixed, battery saver off.
-  - Then the same runs again after 20 minutes of play ("warm"), because phones slow down when hot.
-
-### P2. A fixed benchmark suite (M)
-Extend `tools/bench.js` and the in-game "Measure on this phone" into one suite that runs the same scenes the same way everywhere.
-- **Scenes**:
-  1. Town street level (the existing benchmark world).
-  2. Town from above.
-  3. Countryside at 1 km height.
-  4. Busy station with 4 trains.
-  5. Coast with harbour, boats and sea.
-  6. Flying the Staggerwing at 300 m over a big town.
-  7. Helicopter hover near a cliff.
-  8. Unimog driving off-road through tall grass.
-  9. Night in a town (lamps, lights).
-  10. Storm with rain.
-  11. Underground mine from above, with a long tunnel network.
-  12. The 2D map.
-  13. A 32 km world, zoomed out.
-- **For each scene and quality preset (Low / Medium / High)**:
-  - 30 s of recorded frames, after 10 s of warm-up.
-  - Frame-time percentiles: median, 95th, 99th, and the worst frame.
-  - Hitch count: frames over 33 ms and over 50 ms.
-  - CPU time per pass (from the existing `R.pm` markers).
-  - GPU time per pass (timer queries, where the device supports them).
-  - Draw calls, triangles and instances.
-  - JS heap: used, its growth over the run, and garbage-collection pauses.
-  - GPU memory estimate: textures and buffers counted when they are created.
-- **Output**: a JSON file per run, plus a one-page HTML report comparing two runs side by side (before and after a change).
-- **Phones**: a "Run benchmark" button under Settings → Experimental runs the whole suite and offers the file. You send me the file,
-  and I compare it with the last one.
-
-### P3. Find the bottleneck per scene (M)
-For each slow scene, decide which of these four limits the frame, because each needs a different fix.
-- **GPU fill-bound** (too many pixels, or pixels too expensive):
-  - Test: render resolution ×0.5. If the frame time roughly halves, this is it.
-  - Then GPU time per pass shows which pass costs the most.
-- **GPU vertex-bound** (too many triangles):
-  - Test: resolution has little effect, but the LOD distances ×0.5 do.
-- **CPU JS-bound**:
-  - Test: CPU time per frame is close to the whole frame, and the GPU timer shows idle time.
-  - Then a CPU profile (`tools/cpuprof.js`, and Chrome DevTools on the phone through USB) gives the top functions.
-- **Driver/API overhead** (too many WebGL calls):
-  - Test: CPU time is high but spread thinly over many `gl.*` calls.
-  - Count calls per frame with Spector.js. Over about 1 500 draw calls on a phone is a red flag.
-- **Ablation runs** (already in `bench.js`, ABLATE=1): turn off one category at a time (shadows, buildings, trees, water, clouds,
-  particles, labels, people, grass) to get its true cost.
-- **Device-specific tools**:
-  - Android GPU Inspector or Arm Performance Studio (Streamline) on the Pixel: per-draw GPU cost, shader cycles, bandwidth, and
-    whether the Mali tiler or the fragment shaders are the limit.
-  - Chrome tracing (`chrome://tracing`, Perfetto) for main-thread jank: GC, layout from the HTML labels, long tasks.
-
-### P4. Loading, memory and stability profile (M)
-- **Loading**: a timeline from page open to playable for:
-  - new world at 4, 8, 16 and 32 km;
-  - Continue;
-  - loading a save;
-  - entering a mine.
-
-  Each stage gets a time, and the main-thread blocking time is recorded separately (what freezes the screen).
-- **Memory**: peak memory per world size, and whether memory returns to its start level after leaving a mine, after a new world,
-  and after 10 save/load cycles (leak check).
-- **Soak**: 60 minutes at 8× fast-forward with a script doing random player actions. Record frame time, heap and GPU memory every
-  10 s. A professional game is flat here; any upward line is a leak.
-- **Thermal and battery**: 30 minutes on the Pixel at Medium. Log fps every minute and battery use per hour.
-
-### P5. Performance budgets (S, after P2–P4)
-From the measurements, write a budget per pass for a 16.6 ms frame on the Pixel at Medium, for example:
-
-| Pass | Budget |
-|---|---|
-| Terrain | 3 ms |
-| Buildings | 3 ms |
-| Shadows | 2 ms |
-| Trees and grass | 2 ms |
-| Water | 1.5 ms |
-| Everything else | 3 ms |
-| JS, CPU side | 4 ms |
-
-The automated benchmark (Q3) fails a change that breaks its budget by more than 10 %.
-
-### P6. The porting question: browser or not (S to decide, after P3)
-The decision depends on what P3 finds. The rule:
-
-| What P3 finds | What that means | Port needed? |
+| What you reported | Why I missed it | What would have caught it |
 |---|---|---|
-| GPU fill or vertex bound | Shaders, LOD and resolution decide the speed. A native engine on the same phone GPU runs the same shaders at the same speed. | **No.** Fix the shading (G-phase and O-phase). |
-| CPU bound in our JS (simulation, generation, mesh building) | JavaScript is roughly 1.5–3× slower than native code for this kind of number crunching. | **Partly.** Move hot code to Web Workers first (parallel, keeps the screen smooth), then to WebAssembly (Rust or C++) for the heaviest loops: erosion, surface nets in the mine, terrain mesh, pathfinding. |
-| Driver/API overhead (WebGL calls) | WebGL adds checks on every call; ANGLE adds another layer on some systems. | **Probably not.** Fewer, bigger draws (instancing, merged static meshes) fix most of it. **WebGPU** (in Chrome on Android and desktop since 2023–24, Safari since 2025) cuts call overhead much further. |
-| Browser itself (GC pauses, HTML label layout, compositor) | Fixable inside the browser: no garbage per frame, labels drawn in WebGL instead of HTML. | **No.** |
+| Water seams, dashed lines, a yellow square, the sea horizon wall | I looked at a few screenshots by eye. The glitches only show at some camera heights and angles. | A1 automatic camera sweep and A4 image checks (thin bright lines, holes showing what's below) |
+| Unimog camera jitter; sky and stars shaking while flying | A still screenshot cannot show jitter. | A4 jitter test (the same view rendered on consecutive frames, the shift measured) |
+| Floating cab, Unimog front proportions | I judged my own model against a photo once, by eye. | A3 geometry checks (gaps between parts, parts above the ground with nothing under them) and A6 photo comparison as a fixed step |
+| Mine button that would not go away; trains leaving half empty | I tested that the feature worked, not that it stopped at the right moment. | A2 scenario tests with expectations over time ("after tapping elsewhere the button is hidden"; "the train leaves full or when the stock is empty") |
+| Helicopter winch not working with a controller; the A button not tapping at the cursor | I tested with direct function calls, not with a controller. | A2 tests driven through simulated touch, keyboard and controller input, like a player |
+| No mines on 32 km worlds, freight harbours not offered, no wildlife | I tested on one small 4 km world with one seed. | A5 world matrix: every map size, several seeds, with counts that must make sense |
+| A cluttered compass, water inside the boat, the mine cut-away showing nothing | I did not check what the player actually sees from the player's camera. | A1 player-camera tour of every mode and A7 UI checks |
+| Slow phone, stutters | My test browser has no real graphics card. | A8 counting metrics that do not need a GPU, plus a one-tap phone benchmark |
 
-**Porting options, if a port is still wanted** (for example for a Steam release):
-1. **Stay a web app, wrap it**:
-   - Android: a Trusted Web Activity or Capacitor. It still runs Chrome inside, so it is the same speed, but it gets a Play Store
-     listing and fullscreen.
-   - Desktop: Electron or Tauri.
-
-   Cheap (S–M), keeps one code base, adds no speed.
-2. **WebGPU renderer** inside the same game (L). The biggest speed step that keeps the browser. Compute shaders could also run
-   erosion, the water simulation and grass placement on the GPU.
-3. **WebAssembly core** (L): world generation, the mine voxels and pathfinding in Rust compiled to Wasm, with the rendering and
-   interface staying in JS.
-4. **Full native port** (very large: months): Godot (free, good on Android, Steam Deck native) or Unity, or a custom Rust engine
-   (wgpu, Bevy). Everything is rewritten: the generator, all models built in code, the shaders, the simulation and the interface.
-   Only worth it if P3 shows the browser itself is the limit *after* options 1–3, or if a console or store release needs it.
-
-**My expectation**:
-- The earlier phone data pointed at GPU shading (buildings, shadows), and loading is single-threaded JS.
-- So the likely answer is: no full port. Use workers and WebAssembly for loading, WebGPU later for the renderer, and Capacitor/Tauri
-  only if store releases are wanted.
-- P3 will confirm or overturn this.
+And the reason testing was thin: my headless browser is very slow (about 1.5 s of game time per 40 s of real time, see 4.59), and
+I can only look at a limited number of pictures per session. So testing has to be **fast** (no rendering when it is not needed),
+**mostly numeric** (text results, not pictures), and **pictures only where something looks wrong**.
 
 ---
 
-## Phase Q: quality and testing (makes every later change safe)
+## Phase A: Claude tests the game itself (first, and the largest effort)
 
-### Q1. Continuous integration (S)
-- GitHub Actions runs `npm run check` (lint and smoke) on every push and pull request.
-- A red build blocks merging.
-- Screenshots and logs are kept as build artifacts, so a failure can be looked at without re-running it.
+### A0. Fast test mode: the game without rendering (M)
+- The game can run its simulation without drawing:
+  - trains, buses, lorries, boats, planes, cranes, villages, money, missions, the mine;
+  - a fixed step;
+  - thousands of steps per second.
+- Pictures are rendered only when a test asks for one.
+- A test can then play an hour of game time in a minute.
+- Needs the fixed-step loop (C5 below). Systems that integrate with the frame time today become step-based.
 
-### Q2. Automated visual regression (M)
-A fixed set of about 60 camera shots: every building type, vehicle, water state, season, night, the mine and the map.
-- Rendered with a fixed seed and time, and compared with stored reference images (`imgdiff.py`, structural similarity).
-- Any change over the threshold shows a before/after/difference sheet.
-- References are updated only on purpose.
-- This catches mesh glitches, the sea seams and "floating cab" problems before you see them.
+### A1. Automatic camera sweep and player-camera tour (M)
+- **Sweep**: a script flies the camera over a set route for every scene type: sea, shore, rivers, lakes, towns, stations, bridges,
+  tunnels, mountains, the mine, the map.
+  - At several heights: 2 m, 10 m, 50 m, 300 m.
+  - At several angles, at day, dusk and night.
+- **Tour**: every player mode in turn, from its own camera.
+  - Driving each vehicle in each of its camera modes.
+  - Flying each aircraft in each of its views (cockpit, wing, nose, chase).
+  - The boat at the helm.
+  - The mine from above and from the cab.
+- Each stop renders one frame, which goes to the checks in A4. Pictures are kept only when a check flags something.
 
-### Q3. Automated performance regression (M)
-- The P2 suite runs headless on every push (software GPU: the frame time itself is meaningless, but draw calls, triangles, CPU
-  time per pass and memory are stable and comparable).
-- Before a release, the real-device suite runs on the Pixel.
+### A2. Scenario tests: play like a player, with expectations (L, then ongoing)
+Each feature gets a script that plays it the way you would, through the real input paths, and checks what should happen over time.
+- **Input paths**: simulated taps at screen positions, drags, keyboard, and the virtual controller (`Pad.vp`).
+- **Example expectations**:
+  - "after tapping the mine, the Enter button shows; after tapping elsewhere it is hidden within one frame";
+  - "a goods train at a mine leaves only when full or when the bunker has run dry once";
+  - "the winch lowers when B is held on a controller";
+  - "the Unimog reaches 60 km/h off-road";
+  - "after save and load, all trains, money and mines are as before".
+- **Coverage**: one scenario set per feature: trains and signals, stations, buses and lorries, cranes, harbour and colliers, track
+  wear and the rail Unimog, every aircraft, the winch and missions, fishing, the mine (drill, rails, carts, water, cave-ins, finds),
+  villages growing, the economy, seasons and weather.
+- **Every new feature** gets its scenarios as part of building it. The feature is not "done" until they pass.
+- The checks that until now I wrote once and threw away become these scenarios.
 
-### Q4. Gameplay test suites (M, then ongoing)
-Turn the throw-away checks of the last 60 versions into committed, named tests.
-- Signals, station stops, crane loading, the train "wait until full or dry" rule, harbour gantry and colliers, track wear and the
-  rail Unimog, helicopter winch, fishing, missions, the mine (drill, carts, water, cave-ins), save and load of each.
-- Each test sets up a tiny world in code, runs the logic fast (no rendering), and checks numbers.
-- They run in seconds, not minutes.
+### A3. Game invariants: the game checks itself all the time (M)
+A debug mode in which the game checks, every second, things that must always be true. A broken rule becomes a finding, with what,
+where (position and camera) and when.
+- **Movement**:
+  - Nothing has a NaN or infinite position.
+  - No vehicle is under the ground, inside a building, or floating more than 0.3 m above the ground or track.
+  - No vehicle is stuck: it should be moving but has not moved for 2 game minutes.
+- **Collisions**: no two trains overlap; no boat is on land.
+- **Bookkeeping**: money only changes through recorded transactions; goods are never negative; stock caps are respected.
+- **Interface**: no panel or button outside the screen or covering another; no button that is visible but does nothing; no message
+  shown more than 3 times in a minute.
+- **World**: buildings do not cut through track or roads; models have no parts hanging in the air (checked once per model when it is
+  built); no gap between a vehicle's body and its chassis.
+- **Logs**: no errors in the browser log; WebGL errors are counted.
 
-### Q5. Save compatibility (S–M)
-- Keep one save file from every released version in `tools/saves/`.
-- Every build loads all of them and checks money, trains, stations, villages and mines come back.
-- A version field and a migration step per save format change.
+A2 and A5 run with invariants on, so any scenario also catches everything else that goes wrong while it plays.
 
-### Q6. Monkey and soak testing (M)
-- A bot that taps, drags, builds, buys, drives and saves at random for an hour, at every quality setting, on small and big worlds.
-- It fails on any exception, an error in the console, a NaN in a position, or memory growth.
-- Professional games find most of their crash bugs this way.
+### A4. Picture checks that don't need me to look (M)
+Automatic image analysis on every A1 and A2 picture, so I only open pictures that fail.
+- **Holes**: the renderer can output which object made each pixel. A pixel showing sea floor where water should be, sky below the
+  horizon, or the clear colour inside the world is a hole.
+- **Seams and lines**: thin bright or dark lines across water and terrain that are not in the reference (edge filters along the
+  pieces' borders).
+- **Jitter and shimmer**: the same view rendered twice with the game advanced one tiny step (camera following its vehicle). Anything
+  that moves on screen more than the vehicle itself is jitter.
+  - This would have caught the Unimog camera and the shaking sky.
+  - It is also done numerically: projected vertex positions in single vs double precision at the far corners of a 32 km world.
+- **Z-fighting**: two surfaces flickering against each other, found by rendering twice with a tiny depth offset.
+- **Regression**: SSIM against stored reference shots for about 60 fixed views. Only changes above a threshold are shown.
+- **Pictures I do look at** are put on one contact sheet (before, after, difference, marked spot) at reduced size, so many issues fit
+  in one picture.
 
-### Q7. Error capture in the field (S)
-- Uncaught errors, WebGL context loss and failed loads are written to a local log (already partly there) with the version and
-  device.
-- An "Report a problem" button bundles the log, the save and a screenshot into one file you can send me.
-- Nothing leaves the device unless you send it.
+### A5. World matrix (S–M)
+- Generate every map style and size (4, 8, 16, 32 km) with 3 seeds each.
+- Check counts that must make sense: villages, stations, mines per km², harbours offered, wildlife, whales, wrecks, roads connected,
+  no village unreachable.
+- This is the check that would have caught "no mines on 32 km" and "no freight harbours".
 
-### Q8. Bug tracker and triage (S)
-- Every open item from the handoffs' "not done / to watch" lists goes into GitHub Issues with a label (bug, visual, performance,
-  feature) and a severity.
-- A bug found by you gets a test (Q4 or Q2) when it is fixed, so it cannot come back.
+### A6. Model and photo check as a fixed step (S)
+For every model built from your photos, these become fixed parts of making the model:
+- renders from the photos' angles, side by side with the photos, at the same scale;
+- a written list of differences I check off one by one;
+- the geometry checks from A3 (gaps, floating parts, proportions: wheel size vs body height, cab height, bonnet length).
+
+### A7. Interface checks (M)
+- Every panel, menu and HUD opened at three screen sizes: your Pixel in portrait, the Pixel in landscape, and the Steam Deck.
+- Checked from the page's layout data, not by eye:
+  - overlap, cut-off text, buttons outside the screen, buttons too small for a finger (under 40 px);
+  - text too small to read.
+- Plus every message checked for spelling and that it is still true (it names things that exist).
+
+### A8. Performance I can measure without a real graphics card (M)
+- **Counted every run**, so a change that makes things heavier shows up at once:
+  - triangles, draw calls and instances per frame;
+  - texture memory;
+  - JavaScript time per system;
+  - garbage created per frame;
+  - frames with a long JavaScript step (stutter);
+  - load times.
+- **On real hardware, without you writing anything down**: a "Run benchmark" button on the phone.
+  - It runs the fixed benchmark scenes, saves one file, and you drop that file in the chat. No notes needed.
+  - Once a week, or after a big change, is enough.
+
+### A9. "Something's wrong" button: one tap for you, everything for me (S–M)
+For when you do see something:
+- A small button (or a long-press on the screen) saves a **bug snapshot**:
+  - a screenshot;
+  - the save file;
+  - the exact camera and vehicle state;
+  - the last 60 seconds of your inputs;
+  - the browser log and invariant findings;
+  - the settings, device and version.
+- It goes into one file. You send the file, optionally with a few words or a circle drawn on the screenshot.
+- I load the snapshot, reproduce the exact moment, write a test that fails on it, fix it, and the test stays.
+- **"Last 30 seconds" mode**: the game always keeps a short ring of recent inputs and states, so even something that already
+  happened can be captured after the fact.
+
+### A10. My working routine (S, a rule, written into the handoff)
+For every change from now on:
+1. Write the expectations from your request as scenario tests first (A2).
+2. Build.
+3. Run, all in fast mode:
+   - lint;
+   - the affected scenarios;
+   - invariants;
+   - the camera sweep for the affected area;
+   - picture checks;
+   - the counted performance against the last run.
+4. Look only at the contact sheet of flagged pictures.
+5. Report to you in plain words what was tested, what was found, what was fixed, and what could not be tested without your device.
+
+### A11. Test speed and continuous runs (S–M)
+- **Everything before a push in 5–10 minutes**: the full A1–A8 run in fast mode.
+- **Longer runs**: a 1-hour soak (the game playing itself at high speed with random player actions) when I'm working on bigger
+  changes.
+- **On GitHub**: the same suite runs on GitHub for every push, so nothing slips in between sessions.
 
 ---
 
-## Phase C: make the code safe to change
+## Phase P: measure where the time goes on your devices (after A8 exists)
 
-### C1. Readable formatting (S, one commit)
-- Run Prettier once over all code. The dense one-line style becomes normal lines.
-- It is one big diff with no behaviour change: the smoke and visual tests (Q1, Q2) prove that.
-- After this, every future change and review is much easier to follow, for me and for anyone else.
+1. **Devices** (S): your Pixel 9a and Steam Deck, warm and cold. A desktop if you have one.
+2. **Benchmark suite** (M): 13 fixed scenes:
+   - town street level, town from above, countryside, a busy station, the coast and harbour;
+   - flying over a town, a helicopter hover, the Unimog in tall grass;
+   - night, a storm, the mine from above, the map, a 32 km world.
 
-### C2. Modules and a build step (M)
-- Move from one global scope to ES modules (`import`/`export`), bundled with esbuild for release (about 100 ms build).
-- This makes dependencies visible, removes the "two things named the same" class of bugs (like the FACTS clash in 4.57), and allows
-  splitting big files.
+   For each scene at Low, Medium and High it records frame-time percentiles, stutter count, CPU and GPU time per pass, draw calls
+   and memory. The result is a file and a before/after report.
+3. **Bottleneck per scene** (M): too many pixels, too many triangles, our own JavaScript, or too many calls to the graphics card.
+   Each limit needs a different fix.
+4. **Budgets** (S): a time budget per pass for 60 fps on the Pixel at Medium. A change that goes over it fails A8.
+5. **Technology choice** (S, after 3): since there is no release, the only question is speed.
+   - **Heavy JavaScript**: move it to Web Workers, then the hottest loops to WebAssembly.
+   - **Graphics card limits**: shaders and level of detail.
+   - **Too many graphics calls**: batching first, WebGPU later.
 
-### C3. Type checking (M, gradual)
-- `// @ts-check` with JSDoc types, file by file, starting with the save format, Track, Trains and the Goods/Money code.
-- Catches wrong field names and undefined values before they run.
-- No rewrite to TypeScript is needed.
+   A full native rewrite is not worth it unless the measurements show the browser itself is the limit.
 
-### C4. Split the largest files (M)
-- `life.js` → villages, roads, people, industries, crossings.
-- `render.js` → passes.
-- `core.js` → settings, money, goods, buses, UI.
+## Phase C: make the code safe to change (supports A)
 
-### C5. One update loop with fixed time steps (M)
-- The simulation runs in fixed steps (for example 30 per second), decoupled from rendering, which interpolates between steps.
-- Today several systems integrate with the frame time, which makes fast-forward and slow phones behave differently (trains,
-  planes, carts, the mine).
-- Same input, same result: tests become exact, and replays become possible.
+1. **Readable formatting** (S): one automatic reformat, no behaviour change, proven by the A-suite.
+2. **Modules** (M): ES modules instead of one global scope; removes name clashes.
+3. **Type checks** (M, gradual): JSDoc types on the save format and the core systems.
+4. **Split the biggest files** (M): `life.js`, `render.js`, `core.js`.
+5. **Fixed-step simulation** (M): the simulation is separate from drawing, so the same inputs give the same results on every device
+   and at every speed. This makes A0, replays (A9) and exact tests possible.
+6. **Save compatibility** (S–M): one save from every version kept; every build must load them all.
 
----
+## Phase O: optimisation (driven by P's numbers)
 
-## Phase O: optimisation (driven by Phase P's numbers; candidates, not promises)
+1. World generation in workers, with a real progress bar (L).
+2. No garbage per frame, so no stutter from garbage collection (M).
+3. Labels drawn in WebGL instead of moving HTML elements (M).
+4. Fewer draw calls (merged static meshes, instancing) (M).
+5. Cheaper shaders on the Mali GPU (M).
+6. Dynamic resolution by GPU time (S–M).
+7. Streaming for 16/32 km worlds (L).
+8. Mine meshing in a worker (S–M).
+9. Continue under 2 s (M).
 
-1. **World generation in workers** (L): erosion, water, villages and trees off the main thread with a real progress bar. Several
-   cores in parallel. Later WebAssembly for erosion. Target: new 8 km world under 10 s, and no frozen screen.
-2. **Zero garbage per frame** (M): no new arrays and objects in the frame loop (vectors, matrices, instance lists reused).
-   Removes the garbage-collection hitches that show as stutter.
-3. **Labels in WebGL** (M): village, station, industry and money labels are HTML elements moved every frame today (layout cost on
-   phones). Draw them as a text atlas in WebGL instead.
-4. **Fewer draw calls** (M): merged static meshes per chunk (houses, fences, lamps), more instancing, and texture arrays instead of
-   per-object state.
-5. **GPU-driven culling** (L, WebGPU or transform feedback): frustum and distance culling of trees, grass and buildings on the GPU.
-6. **Shader cost** (M): profile the heaviest shaders on the Mali GPU (Arm offline compiler gives cycle counts). Precompute what can be
-   baked (noise into textures) and add shader LODs (far objects use cheaper shading).
-7. **Resolution management** (S–M): dynamic resolution driven by GPU time (not fps), with sharpening (some exists), so the frame
-   rate stays steady.
-8. **Streaming for big worlds** (L): 16 and 32 km worlds load and draw chunks near the camera and unload far ones, so memory stays
-   flat regardless of world size.
-9. **Mine** (S–M): mesh only dirty chunks in a worker, shrink the 128×48×128 volume per chunk storage, cache the slice textures.
-10. **Fast Continue** (M): keep the GPU-ready buffers in the world file, so Continue is a read plus an upload (target under 2 s).
+## Phase G: graphics
 
----
-
-## Phase G: graphics at a professional level
-
-1. **One art direction** (S to decide, then guides all G work): write a one-page style guide (palette, level of detail, how people,
-   vehicles and buildings relate) with reference pictures. Today a detailed brass drill and Unimog stand next to box people.
-2. **Colour pipeline** (M): physically based lighting units, a filmic tone mapper (AgX or ACES), exposure that adapts slowly
-   (bright day, dark mine, night), a colour grade per time of day and weather. This single step makes everything look "finished".
-3. **Anti-aliasing** (M): MSAA is off by default on phones. Add FXAA (cheap) and, on High, temporal anti-aliasing, which also smooths
-   shimmering grass, rails and fences.
-4. **Shadows** (M): cascaded shadow maps (sharp near, cheap far) and soft edges. Contact shadows or ambient occlusion (SSAO or baked
-   per building) so objects sit on the ground.
-5. **Sky and atmosphere** (M): a physically based sky and aerial perspective (distant hills turn blue), consistent with fog and clouds.
-6. **People and animation** (L): one jointed person model with walk, sit, work and wave, used everywhere (passengers, crew, workers,
-   the drill driver, rescue victims).
-7. **Vegetation** (M): tree impostors far away (cheap and better looking than low-poly at distance), wind on all plants, grass that
-   blends into the ground texture.
-8. **Water** (M): finish the open items (shore seams, horizon), screen-space reflections near the camera, foam trails behind every boat.
-9. **Effects** (M): one particle system with soft particles and lighting, used for steam, smoke, dust, sparks, spray and rain.
-10. **Ground** (M): rock strata and scree on steep slopes, wet sand at the waterline, wheel tracks and paths worn by use.
-11. **Mine** (M): proper wall textures (triplanar), dust in the air in the lamplight, the drill model polished to the picture.
-
----
+1. **Style guide** (S): one look for people, vehicles, buildings.
+2. **Colour pipeline** (M): filmic tone mapping, adaptive exposure (day, night, the mine), a grade per time and weather.
+3. **Anti-aliasing** (M): FXAA, and temporal anti-aliasing on High.
+4. **Shadows** (M): cascaded shadows and ambient occlusion.
+5. **Sky and distance haze** (M).
+6. **People** (L): one jointed, animated person model everywhere.
+7. **Trees and grass** (M): far-away tree images, wind on all plants.
+8. **Water** (M): reflections, a wake behind every boat.
+9. **Effects** (M): one particle system for steam, smoke, dust, sparks, spray, rain.
+10. **Ground** (M): rock layers and scree, wet sand, worn paths.
+11. **Mine** (M): wall textures, dust in the lamplight.
 
 ## Phase U: interface and quality of life
 
-1. **One design system** (M): every panel (stations, trains, store, village, mine, missions) uses the same component: header, close
-   and back, tabs, the same buttons and spacing. One SVG icon set instead of emoji. A consistent type scale.
-2. **Settings rework** (M): Quality (Low, Medium, High, Ultra, Auto from the benchmark), about 15 common options, and an Advanced
-   drawer with a search box for the rest.
-3. **Messages** (M): a notification centre with history; toasts only for short news; a goal or task bar for the current mission;
-   tooltips on long-press.
-4. **Onboarding** (M): a skippable first-time tutorial (lay track, station, train, grow a village, a mission), and short "how this
-   works" cards the first time each feature is used (the track-health explanation is the model).
-5. **Undo and confirmations** (M): undo for every build action (track has it; roads, stations and purchases do not); in-game
-   confirmation dialogs instead of the 13 browser `confirm()` pop-ups.
-6. **Saves** (S–M): autosave every few minutes plus on leaving, named save slots with a thumbnail and date, cloud-free export and import.
-7. **Camera** (S–M): bookmarks, "follow" for any vehicle, a smooth train-follow camera (open item 48), double-tap to focus.
-8. **Controls** (M): one shared control layout for every vehicle (open item 21); full controller and keyboard support everywhere,
-   with a remapping screen; a list of shortcuts.
-9. **Accessibility** (M): text size (exists), colour-blind safe colours for signals and ore, larger touch targets, reduce motion,
-   subtitles for sounds that carry information.
-10. **Languages** (M): all text moved into one table; a Dutch translation first, others later.
-11. **Pause and time** (S): a clear pause, fast-forward that shows its speed, and a "what happened while away" summary.
-12. **Performance HUD** (S): an optional overlay with fps, frame-time graph and the most expensive pass, for you and for bug reports.
-
----
-
-## Phase R: release practice
-
-1. **Versioned releases** (S): a release branch, a changelog written for players, release notes in the game ("What's new").
-2. **Staging** (S): every build gets a preview link (GitHub Pages per branch) to try on the phone before it becomes the main version.
-3. **Service worker updates** (S): the game tells you a new version is ready and updates on the next start, instead of silently
-   mixing old and new files.
-4. **Store packaging** (M, optional): Play Store through a Trusted Web Activity, Steam through Tauri or Electron, if you want them.
+1. One panel style and an SVG icon set (M).
+2. Settings: Quality presets plus a searchable Advanced drawer (M).
+3. A message history and a task bar instead of fading toasts (M).
+4. Undo for every build action; in-game confirmations (M).
+5. Autosave and named save slots with thumbnails (S–M).
+6. Camera bookmarks and a smooth follow camera (S–M).
+7. One control layout for all vehicles; remapping (M).
+8. Accessibility: colour-blind safe colours, larger touch targets (M).
+9. A Dutch translation (M).
+10. An optional performance overlay (S).
 
 ---
 
 ## Suggested order
 
-1. **First four weeks: measure and secure.**
-   - P1–P5 (the numbers).
-   - Q1, Q5, Q7, Q8 (CI, save safety, error capture, tracker).
-   - C1 (readable code).
-   - P6: decide about porting with the numbers in hand.
-2. **Then: make change safe.** Q2–Q4, Q6 and C2–C5.
-3. **Then: speed** (the O-items P3 points at, in the order of measured gain): O1, O2, O3 and O10 are very likely, the rest as the
-   numbers say.
-4. **Then: look and feel.**
-   - G1 and G2 first (biggest visible change for the effort), then G3, G4, G6 and G7.
-   - U1–U5 alongside.
-5. **Continuously**: every step ends with the benchmark compared with the last one, the visual and gameplay tests green, and the
-   handoff updated.
+1. **A0, A3, A9, A10 first**: fast mode, invariants, the bug-snapshot button, and the routine.
 
-## Questions before starting
-1. Which devices can you test on (Pixel 9a and Steam Deck for sure; a low-end Android, an iPhone, a desktop GPU)?
-2. Is a store release (Play Store, Steam) a goal, or is the browser the target? This decides how much of P6 and R4 matters.
-3. Is a one-time reformat of all code (C1) fine with you? Every file changes once, but nothing changes in the game.
+   From then on every change is checked automatically, and your reports cost one tap.
+2. **A2 and A4 next**: scenarios for the existing features (most-used first: trains, stations, freight, the mine, vehicles) and the
+   picture checks. C5 (fixed step) goes alongside A0, because they belong together.
+3. **A1, A5, A6, A7, A8, A11**: the sweeps, world matrix, interface and performance counting, the GitHub run.
+4. **Then P** (one benchmark file from your phone), **O** where the numbers point, **G** and **U** in the order you prefer.
+
+Each step in A is checked by planting a bug I know about (for example the old Unimog camera, or the floating cab) and confirming
+the new check catches it.
