@@ -108,7 +108,8 @@ const NativeCheck={busy:false,stop:false,res:null,rec:null,
       res.views=[];for(let i=0;i<pick.length&&!this.stop;i++){this.show(`2/5 Measuring views: ${pick[i].name}`,(full?0.36:0.56)+0.2*i/pick.length);const v=await this.view(pick[i],i<2||full?[1,0.75,0.5]:[1]);res.views.push(v);if(i<2)res.shots[pick[i].name]=this.shot();}
       if(this.stop)throw new Error('stopped');
       this.show('3/5 + 4/5 Draw calls and raw GPU speed',full?0.58:0.8);res.micro=await this.micro();
-      this.show('5/5 Simulation speed',full?0.62:0.9);await this.wait(50);res.simMsPerGameSec=this.simCost();App.hold=false;
+      this.show('5/5 Simulation speed',full?0.62:0.9);await this.wait(50);res.simMsPerGameSec=this.simCost();
+      /* the same three CPU tasks as the native app (js/cputasks.js = native/CpuTasks.cs, equal checksums) */this.show('5/5 CPU tasks: terrain, routes, walkers (the screen stops for a few seconds)',full?0.63:0.93);await this.wait(50);res.cpu=opt.cpuRuns===0?null:CpuTasks.run(opt.cpuRuns||3);App.hold=false;
       // 6. heat: 4 minutes of play at the wide landscape, the camera turning; fps per 10 s
       if(full&&!this.stop){const pl=places.find(p=>p.name==='Landscape (wide)')||places[0];this.hook();Bench.go(pl);Bench.syncCam();res.heat=[];const secs=opt.heatSec||240;
         for(let s=0;s<secs&&!this.stop;s+=10){this.rec=[];this.ctl=dt=>{Cam.yaw+=Math.min(dt,0.1)*0.05;};this.show(`6/6 Heat test: playing for ${Math.round(secs/60)} minutes (${Math.round(s/10)+1}/${Math.ceil(secs/10)})`,0.64+0.35*s/secs);
@@ -159,6 +160,7 @@ const NativeCheck={busy:false,stop:false,res:null,rec:null,
       if(m.gflops)L.push(`GPU arithmetic: ${f0(m.gflops)} GFLOPS · fill rate with blending: ${f1(m.gpix)} Gpixels/s (a native version gets about the same; compare devices with these)`);}
     L.push('','JAVASCRIPT SPEED');
     L.push(`building the 4 km benchmark world: ${f1(r.world.generate/1000)} s (everything incl. settling: ${f1(r.world.total/1000)} s) · native, on several cores: roughly ${f1(r.world.generate/1000/(nat.js[1]*Math.min(4,Math.max(1,D.cores/2))))}–${f1(r.world.generate/1000/nat.js[0])} s`);
+    if(r.cpu){L.push('CPU TASKS (the same code as the native app\'s check, in JavaScript; equal checksums = equal work)');for(const [k,v] of Object.entries(r.cpu))L.push(`  ${k.padEnd(8)} ${f1(v.ms).padStart(7)} ms   check ${v.check}`);}
     L.push(`simulation: ${f1(r.simMsPerGameSec)} ms per game second (${f1(r.simMsPerGameSec/10)}% of one core at 1×, ${f1(r.simMsPerGameSec*8/10)}% at 8× fast forward)`);
     if(r.heat&&r.heat.length){const h=r.heat,a=h.slice(0,3),b=h.slice(-3),av=x=>x.reduce((p,q)=>p+q,0)/x.length;L.push('','HEAT (fps per 10 s over the test)');L.push(h.map(f0).join(' '));
       L.push(`first 30 s ${f0(av(a))} fps → last 30 s ${f0(av(b))} fps (${f0(100*(av(b)/av(a)-1))}%)${av(b)<av(a)*0.85?': the phone slows down when warm; a native version heats it the same for the same work, so leave headroom (cap the frame rate)':''}`);}

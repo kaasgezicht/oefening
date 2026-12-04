@@ -75,8 +75,14 @@ jobs:
       - name: Self-test (headless, Linux)
         run: |
           cd native
-          $GODOT_BIN --headless --quit-after 300 2>&1 | tee selftest.log
-          ! grep -E "ERROR|SCRIPT ERROR|Unhandled exception" selftest.log
+          timeout 900 $GODOT_BIN --headless -- --selftest 2>&1 | tee selftest.log
+          grep -q "SELFTEST OK" selftest.log
+          ! grep -E "SCRIPT ERROR|Unhandled exception|SELFTEST FAILED" selftest.log
+          # shaders only compile with a real renderer: one software-rendered picture (Mesa) catches shader errors
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri >/dev/null
+          timeout 600 xvfb-run -a $GODOT_BIN --rendering-driver opengl3 -- --shot=0,$PWD/shot0.png 2>&1 | tee shot.log
+          ! grep -E "SHADER ERROR|Shader compilation failed" shot.log
+          test -s shot0.png
       - name: Publish to the bench-latest release
         env:
           GH_TOKEN: ${{ github.token }}
