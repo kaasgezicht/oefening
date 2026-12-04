@@ -89,7 +89,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   Pixel 9a never measured with the port ☐
 ### World
 - ◐ World generation (gen.js: islands/mountains/erosion/rivers/lakes/streams/maps/vegetation, seeds) on a worker thread ✔;
-  grid capped at 2048 cells (no streamed 8 m detail for 16–32 km) ☐, world cache ☐
+  grid capped at 2048 cells (no streamed 8 m detail for 16–32 km) ☐, world cache ✔
 - ◐ Terrain rendering: chunks + LOD, full-resolution normal map, splat shader (grass/rock bands/sand/snow/river beds/earthworks) ✔;
   fields ☐, painted roads ☐, crag shapes ☐, fine patches (track, culverts) ☐
 - ◐ Water: lakes, rivers, streams, sea with swell ✔ — the web shader ported (wave-sum ripples on a flow map, turquoise → deep body
@@ -156,3 +156,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   (`Main.Next`, `Jobs.Epoch`), so nothing of the old world lingers. Self-test now checks the clock, a save/load round trip of a
   laid line, the land picture, the presets and every sheet; `--save=`/`--load=` picture a game before and after loading (same
   picture). `checks/port-menus.png`. Known: tiny far clouds show as dotted strings at the horizon.
+- 4 Dec 2026: world cache (`WorldCache`): the generated world is kept compressed in user://cache (newest 3), keyed by the
+  world settings and the build's module id (so a changed generator never reads an old file); 4 km world: generate 1.25 s,
+  read 19 ms. The menu's island is not cached. Not kept: erosion flow/deposit, normals, gorges, bays (unused after generation;
+  add them to the file if a later system needs them).

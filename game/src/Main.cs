@@ -82,7 +82,7 @@ public partial class Main : Node3D
 		InGame = false; ui.ShowHud(false); ui.ShowMainMenu();
 		var p = new WorldParams(); WorldParams.Presets[4].set(p); p.worldSize = 2048; p.seed = 7; p.landShare = 0.45f;
 		Clock.TimeOfDay = 16.5f; Clock.Speed = 0;
-		World = new GameWorld(this); AddChild(World);
+		World = new GameWorld(this) { UseCache = false }; AddChild(World);
 		World.Loaded += () =>
 		{
 			// look at the biggest island from above its shore
@@ -284,6 +284,14 @@ public partial class Main : Node3D
 			Check(p0 != null && p0.X0 == p1.X0 && p0.K == p1.K && (p0.Prof?.Length ?? 0) == (p1.Prof?.Length ?? 0) && (p0.Spans?.FirstOrDefault()?.Type ?? ' ') == (p1.Spans?.FirstOrDefault()?.Type ?? ' '), "save: a piece's geometry, profile and spans survive");
 			Check(Saves.List().Any(x => x.slot == "selftest"), "save: listed");
 			Saves.Delete("selftest"); Check(!Saves.List().Any(x => x.slot == "selftest"), "save: deleted");
+
+			// the world cache: write, read back, the same world
+			var tw = Time.GetTicksMsec(); WorldCache.Write(World.P, T, T.H0); var wms = Time.GetTicksMsec() - tw;
+			var cT = WorldCache.Read(World.P);
+			bool same = cT != null && cT.N == T.N && cT.H.SequenceEqual(T.H0) && cT.Water.SequenceEqual(T.Water) && cT.Data.SequenceEqual(T.Data) && cT.Mm.SequenceEqual(T.Mm)
+				&& cT.Sea == T.Sea && cT.Islands?.Count == T.Islands?.Count && cT.Streams.Count == T.Streams.Count && Enumerable.Range(0, 5).All(k => cT.Veg.Trees[k].Count == T.Veg.Trees[k].Count) && cT.Veg.Rocks.Count == T.Veg.Rocks.Count;
+			Check(same, $"world cache: written in {wms} ms, read back in {cT?.Stats.GetValueOrDefault("cache read ms"):0} ms, the same world (generating took {T.Stats.GetValueOrDefault("total ms"):0} ms)");
+			WorldCache.Delete(World.P);
 
 			// the new-game picture
 			var pp = new WorldParams(); WorldParams.Presets[1].set(pp); pp.seed = 1234;

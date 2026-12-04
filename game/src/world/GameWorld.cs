@@ -16,6 +16,7 @@ public partial class GameWorld : Node3D
 	public TrackView Rails;
 	readonly Main main;
 	public bool Ready => T != null;
+	public bool UseCache = true;   // the world kept on disk (WorldCache); off for the menu's island and the checks
 	public event Action Loaded;
 
 	public GameWorld(Main m) { main = m; }
@@ -23,7 +24,14 @@ public partial class GameWorld : Node3D
 	public void Generate(WorldParams p, Action<float, string> progress)
 	{
 		P = p;
-		Jobs.Run(() => WorldGen.Generate(p, (f, l) => progress?.Invoke(f, l)), t =>
+		Jobs.Run(() =>
+		{
+			var c = UseCache ? WorldCache.Read(p) : null;
+			if (c != null) { progress?.Invoke(0.95f, "Reading the world"); return c; }
+			var g = WorldGen.Generate(p, (f, l) => progress?.Invoke(f, l));
+			if (UseCache) { var h = (float[])g.H0.Clone(); Jobs.Run(() => WorldCache.Write(p, g, h)); }
+			return g;
+		}, t =>
 		{
 			T = t;
 			Log.Info("world: " + string.Join(", ", T.Stats.Select(kv => $"{kv.Key} {kv.Value:0}")));
