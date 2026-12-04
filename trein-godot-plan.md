@@ -53,6 +53,28 @@ Victorian stations, farm with grain tower, sawmill, harbour works, factories, li
 models (steam locos + coaches, DB01, Opel Blitz lorry, double-decker bus, Unimog, Staggerwing, DHC-2 Beaver, coast-guard
 helicopter, CL-415, trawler, collier).
 
+## Steps (agreed 4 Dec 2026)
+Each step ends with something playable or testable on the phone. Steps 1–3 first (then it is a real train game with saves);
+4–8 may be reordered by what the user wants most.
+1. **Foundations and shell** — game clock (fixed 10 Hz step, time speed, pause), save/load (new format, autosave), main menu,
+   new game with presets and every world setting (+ 2D preview), settings + quality presets, bug report button, stronger
+   self-test (scripted scenarios), performance overlay (frame time, draw calls, triangles; copy button) for the Pixel 9a.
+2. **Railway complete** — build tool (pieces, draw, route, ghost + confirm, undo), junctions, parallel track, bridge styles,
+   fine ground patch along the track, viaduct pier fix; stations (small/grand, platforms, footbridge, extension); signals, routing.
+3. **Trains** — Blender locos, coaches and wagons; running on the track with physics; follow + cab cameras; orders/timetables;
+   passengers and goods loading; track wear + repair, sparks.
+4. **Villages and economy** — the house kit as Blender models; village growth; people walking; farms, sawmill, factories and
+   goods chains; money, loans, store, statistics, notifications.
+5. **Roads and road vehicles** — country road planner, road building with bridges/tunnels; buses, lorries, Unimog + rail
+   Unimog; fleet and route planner.
+6. **Living world** — weather (rain/snow/fog/storm), cloud shadows, overcast deck, seasons on land and trees, more species,
+   tall grass and flowers, wildlife and sea life, lake ice, algae, god rays, sounds and music.
+7. **Sea and air** — harbours, fishing boats + AI, shipping/colliers, wrecks, lighthouses, coastal villages; airstrips and
+   airport, Staggerwing, Beaver + jetties, helicopter + missions, CL-415 + fires.
+8. **Mines, rest of the shell, polish** — mine complexes and the underground mine game; 3D + painted map, exploration mode,
+   facts, controller, UI layout editor, text size; large worlds 16–32 km with streamed detail; full test + performance pass on
+   the Pixel 9a.
+
 ## Checklist (✔ done, ◐ partly, ☐ not started)
 ### Foundations
 - ◐ Project skeleton ✔, CI (models → C# → APK → self-test → picture → release `game-latest`) ✔, update button ✔, settings ✔,
@@ -60,9 +82,13 @@ helicopter, CL-415, trawler, collier).
 - ◐ Blender pipeline: helpers (bevelled boxes, sheets, tubes, scalloped tile rows, AO bake to vertex colour with edge subdivision,
   LODs, GLB export, Cycles preview) ✔; cottage ✔, broad-leaved tree, spruce, pine, birch, bush, boulder ✔ (`checks/port-cottage.png`); preview sheet in CI ☐
 - ◐ Jobs (worker threads, results back on the main thread) ✔; fixed-step simulation clock, time speed, pause ☐
+- ◐ Camera: orbit/pan/pinch/twist ✔; follow/cab/vehicle cameras ☐; UI: top bar + toasts only, menus ☐; performance on the
+  Pixel 9a never measured with the port ☐
 ### World
-- ☐ World generation (gen.js: islands/mountains/rivers/lakes/streams/biomes, sizes 4–32 km, seeds) on worker threads
-- ☐ Terrain rendering (chunks, LOD, splat shader, fields, roads painted), cliffs/crags
+- ◐ World generation (gen.js: islands/mountains/erosion/rivers/lakes/streams/maps/vegetation, seeds) on a worker thread ✔;
+  grid capped at 2048 cells (no streamed 8 m detail for 16–32 km) ☐, world cache ☐
+- ◐ Terrain rendering: chunks + LOD, full-resolution normal map, splat shader (grass/rock bands/sand/snow/river beds/earthworks) ✔;
+  fields ☐, painted roads ☐, crag shapes ☐, fine patches (track, culverts) ☐
 - ◐ Water: lakes, rivers, streams, sea with swell ✔ — the web shader ported (wave-sum ripples on a flow map, turquoise → deep body
   lit with shadows, sky reflection by Fresnel, Beckmann glint, shore lace foam by distance to the waterline, rapids, falls,
   whitecaps, see-through shallows); lake FFT waves ☐, ice in winter ☐, bioluminescent algae ☐, screen-space reflections ☐
