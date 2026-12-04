@@ -18,5 +18,5 @@ def build(seed=11):
     for k in range(18):
         a = rnd.uniform(0, math.tau); z = rnd.uniform(4.3, 8.3); r = 1.4 * math.sin(math.pi * (z - 3.8) / 5.0) + 0.2
         sph.append(((0.1 + math.cos(a) * r, 0.06 + math.sin(a) * r, z), rnd.uniform(0.45, 0.7)))
-    parts.append(foliage(sph, (0.30, 0.50, 0.15), (0.50, 0.70, 0.24), (0.70, 0.82, 0.34), voxel=0.06, seed=seed))
+    parts.append(foliage(sph, (0.26, 0.46, 0.16), (0.42, 0.62, 0.24), (0.60, 0.74, 0.32), voxel=0.06, seed=seed))
     return join(parts, 'tree_birch')

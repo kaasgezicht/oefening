@@ -63,7 +63,9 @@ helicopter, CL-415, trawler, collier).
 ### World
 - ☐ World generation (gen.js: islands/mountains/rivers/lakes/streams/biomes, sizes 4–32 km, seeds) on worker threads
 - ☐ Terrain rendering (chunks, LOD, splat shader, fields, roads painted), cliffs/crags
-- ☐ Water: lakes, rivers, streams, sea with swell (sea.js), shore foam, ice in winter, bioluminescent algae
+- ◐ Water: lakes, rivers, streams, sea with swell ✔ — the web shader ported (wave-sum ripples on a flow map, turquoise → deep body
+  lit with shadows, sky reflection by Fresnel, Beckmann glint, shore lace foam by distance to the waterline, rapids, falls,
+  whitecaps, see-through shallows); lake FFT waves ☐, ice in winter ☐, bioluminescent algae ☐, screen-space reflections ☐
 - ☐ Sky, sun/moon, day/night, seasons, weather (rain/snow/fog/storm/lightning), clouds
 - ◐ Vegetation: five kinds of tree/bush + boulders placed from the generator, per-tree leaf colour shift, wind sway ✔; seasons ☐,
   tall grass ☐, flowers ☐
@@ -100,3 +102,5 @@ helicopter, CL-415, trawler, collier).
   style; all placed from the generator's lists (44k plants and rocks on a 4 km world). Ground normals now come from one full-resolution
   normal map (same shading at every mesh detail level, no stripes on far slopes); the rock layers fade where they would shimmer.
   Screenshots (local and CI) now use the real Mobile renderer on software Vulkan (lavapipe): the GL renderer drew shaded sides black.
+- 4 Dec 2026: water = the web version's FS_WATER in Godot (no screen texture read: cheaper on the phone); the glint is done in
+  light() so it is shadowed; a half-float ground-height texture gives the depth everywhere; `checks/port-world-1.png`.

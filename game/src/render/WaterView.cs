@@ -12,6 +12,7 @@ public partial class WaterView : Node3D
 	Terrain T;
 	public ShaderMaterial SeaMat, InlandMat;
 	MeshInstance3D sea;
+	public const float FlowScale = 6f;   // the flow is stored ×6 in the vertex colour (8 bits): the shader divides it back
 	readonly List<MeshInstance3D> inland = new();
 
 	public void Build(Terrain t, WorldParams p)
@@ -20,7 +21,12 @@ public partial class WaterView : Node3D
 		foreach (var m in inland) m.QueueFree(); inland.Clear(); sea?.QueueFree(); sea = null;
 		var shader = GD.Load<Shader>("res://shaders/water.gdshader");
 		InlandMat = new ShaderMaterial { Shader = shader };
-		InlandMat.SetShaderParameter("swell", 0f); InlandMat.SetShaderParameter("normal_a", Normals(3)); InlandMat.SetShaderParameter("normal_b", Normals(11));
+		InlandMat.SetShaderParameter("swell", 0f);
+		// the ground height for the shader (half floats): how deep the water is at every pixel, and how steep the bottom (shore foam)
+		int n = T.N; var hb = new byte[n * n * 2];
+		for (int k = 0; k < n * n; k++) BitConverter.TryWriteBytes(new Span<byte>(hb, k * 2, 2), (Half)T.H[k]);
+		InlandMat.SetShaderParameter("height_tex", ImageTexture.CreateFromImage(Image.CreateFromData(n, n, false, Image.Format.Rh, hb)));
+		InlandMat.SetShaderParameter("world_size", T.W); InlandMat.SetShaderParameter("cell", T.cs);
 		if (T.Sea != null)
 		{
 			SeaMat = (ShaderMaterial)InlandMat.Duplicate();
@@ -43,11 +49,16 @@ public partial class WaterView : Node3D
 			}
 	}
 
-	static NoiseTexture2D Normals(int seed) => new NoiseTexture2D
+	/// the sky colours the water reflects (called every frame; cheap)
+	public void SetSky(Sky3D sky)
 	{
-		Width = 256, Height = 256, Seamless = true, AsNormalMap = true, BumpStrength = 6f, GenerateMipmaps = true,
-		Noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Simplex, Frequency = 0.03f, FractalOctaves = 3, Seed = seed },
-	};
+		foreach (var m in new[] { InlandMat, SeaMat })
+		{
+			if (m == null) continue;
+			m.SetShaderParameter("sky_zenith", sky.SkyMat.SkyTopColor); m.SetShaderParameter("sky_horizon", sky.SkyMat.SkyHorizonColor);
+			m.SetShaderParameter("fog_col", sky.Env.Environment.FogLightColor); m.SetShaderParameter("day", Mathf.Clamp(sky.Sun.LightEnergy / 1.35f, 0f, 1f));
+		}
+	}
 
 	/// rings of quads round the origin, finer near the middle (the shader moves it with the camera, snapped to the grid)
 	Mesh SeaMesh()
@@ -86,7 +97,7 @@ public partial class WaterView : Node3D
 			int k = key * 4; float h = Wt[k];
 			// a dry cell takes the neighbouring water's surface (the generator already did that); keep it just under the bank
 			pos.Add(new Vector3((i + 0.5f) * cs, h, (j + 0.5f) * cs));
-			flow.Add(new Color(Wt[k + 1] * 0.5f + 0.5f, Wt[k + 2] * 0.5f + 0.5f, Wt[k + 3] >= 1.5f ? 1 : 0, Wt[k + 3] > 0 ? 1 : 0));
+			flow.Add(new Color(Math.Clamp(Wt[k + 1] * FlowScale, -1f, 1f) * 0.5f + 0.5f, Math.Clamp(Wt[k + 2] * FlowScale, -1f, 1f) * 0.5f + 0.5f, Wt[k + 3] >= 1.5f ? 1 : 0, Wt[k + 3] > 0 ? 1 : 0));
 			map[key] = pos.Count - 1; return pos.Count - 1;
 		}
 		for (int j = j0; j < j0 + C && j < N - 1; j++) for (int i = i0; i < i0 + C && i < N - 1; i++)

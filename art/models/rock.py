@@ -14,7 +14,7 @@ def build(seed=2):
     crinkle(o, 0.08, 1.4, seed); crinkle(o, 0.025, 6.0, seed + 1)
     sm = o.modifiers.new('sm', 'SMOOTH'); sm.iterations = 2; sm.factor = 0.5; apply_mods(o)
     def colour(c):
-        g = mix((0.40, 0.39, 0.37), (0.66, 0.63, 0.58), (c.z + 0.2) / 1.1)
+        g = mix((0.46, 0.42, 0.37), (0.70, 0.65, 0.57), (c.z + 0.2) / 1.1)
         n = math.sin(c.x * 3.1 + 1.3) * math.sin(c.y * 2.7 + 0.4) + 0.5 * math.sin(c.z * 4.0 + c.x * 1.3)
         return mix(g, (0.52, 0.60, 0.34), max(0.0, min(1.0, (n - 0.55) * 2.5)) * max(0.0, c.z) * 0.9)   # mossy patches on top
     paint_smooth(o, colour)
