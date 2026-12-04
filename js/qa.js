@@ -82,7 +82,7 @@ const QA={on:true,deep:false,F:new Map(),t:0,ui:0,base:null,toasts:[],
     const scrolls=e=>{for(let p=e.parentElement;p&&p!==document.body;p=p.parentElement){const cs=getComputedStyle(p);if(/(auto|scroll)/.test(cs.overflowX+cs.overflowY))return true;}return false;};
     for(const [e,r] of vis){const ix=Math.max(0,Math.min(r.right,W)-Math.max(r.left,0)),iy=Math.max(0,Math.min(r.bottom,H)-Math.max(r.top,0)),f=ix*iy/(r.width*r.height);
       if(f<0.75&&!scrolls(e)&&!slidAway(e))this.add('ui:off:'+name(e),'warn',`The button "${name(e)}"${where(e)} is ${f<0.05?'off':'partly off'} the screen (${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)} in a ${W}×${H} screen)`,null);}
-    for(let i=0;i<vis.length;i++)for(let j=i+1;j<vis.length;j++){const [a,ra]=vis[i],[b,rb]=vis[j];if(a.contains(b)||b.contains(a)||a.parentElement===b.parentElement)continue;
+    for(let i=0;i<vis.length;i++)for(let j=i+1;j<vis.length;j++){const [a,ra]=vis[i],[b,rb]=vis[j];if(a.contains(b)||b.contains(a)||a.parentElement===b.parentElement||a.closest('[data-over]')||b.closest('[data-over]'))continue;/* panels meant to lie over the game */
       const ox=Math.max(0,Math.min(ra.right,rb.right)-Math.max(ra.left,rb.left)),oy=Math.max(0,Math.min(ra.bottom,rb.bottom)-Math.max(ra.top,rb.top)),m=Math.min(ra.width*ra.height,rb.width*rb.height);
       if(ox*oy>0.4*m)this.add('ui:overlap:'+name(a)+'|'+name(b),'warn',`The buttons "${name(a)}"${where(a)} and "${name(b)}"${where(b)} lie on top of each other`,null);}},
   /* once per world (tests, and from the bug report): houses built over track, roads through houses */
@@ -92,7 +92,7 @@ const QA={on:true,deep:false,F:new Map(),t:0,ui:0,base:null,toasts:[],
 
 /* catch what the game itself reports as broken: errors in the log, the same message shown over and over */
 (()=>{const e0=Log.err;Log.err=m=>{e0(m);try{QA.add('log:'+String(m).replace(/[0-9.]+/g,'#').slice(0,90),'err','Error in the log: '+String(m).slice(0,240),null);}catch(e){/* never break logging */}};
-  const t0=UI.toast;UI.toast=(msg,...a)=>{try{const now=performance.now(),L=QA.toasts;L.push([now,msg]);while(L.length&&L[0][0]<now-60000)L.shift();const same=L.filter(q=>q[1]===msg).length;if(same>3)QA.add('toast:'+String(msg).slice(0,60),'warn',`The message "${String(msg).slice(0,120)}" was shown ${same} times in a minute`,null);Snap.event('toast',{msg:String(msg).slice(0,160)});}catch(e){/* */}return t0(msg,...a);};})();
+  const t0=UI.toast;UI.toast=(msg,...a)=>{try{const now=performance.now(),g=typeof App!=='undefined'?App.time||0:0,L=QA.toasts;L.push([now,msg,g]);while(L.length&&L[0][0]<now-60000)L.shift();const same=L.filter(q=>q[1]===msg&&g-q[2]<60).length;/* within a minute of real time and of game time: fast mode packs many game minutes into one */if(same>3)QA.add('toast:'+String(msg).slice(0,60),'warn',`The message "${String(msg).slice(0,120)}" was shown ${same} times in a minute`,null);Snap.event('toast',{msg:String(msg).slice(0,160)});}catch(e){/* */}return t0(msg,...a);};})();
 
 const Snap={inp:[],states:[],stT:0,padPrev:'',
   /* input history (the last 60 s), from the window's own events, so every tap and key is seen whatever handles it */

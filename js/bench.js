@@ -11,8 +11,8 @@ const BENCH={seed:4711,size:4096,step:1/30,settle:600,id:'B1'};
 const Bench={sync:false,on:false,n:0,acc:0,backup:null,places:[],notes:[],labels:true,paused:false,busy:false,pickMode:false,sig:'',rngOrig:Math.random,simR:null,rndR:null,sec:'menu',measureText:'',
   device(id){const d=PDEF[id];if(!d)return true;if(['quality','exp','sound','file'].includes(d.tab))return true;for(const k in PRESETS)if(id in PRESETS[k])return true;
     return['preset','autoRes','frameCap','showStats','msaa','renderScale','kitLod','peopleLod','volume'].includes(id);},
-  async enter(){if(this.busy||App.busy||this.on)return;
-    if(!confirm('Open the benchmark world? Your game is kept aside and comes back when you press Exit in the benchmark world. Saving is switched off there. Loading takes a moment.'))return;
+  async enter(noAsk){if(this.busy||App.busy||this.on)return;
+    if(!noAsk&&!confirm('Open the benchmark world? Your game is kept aside and comes back when you press Exit in the benchmark world. Saving is switched off there. Loading takes a moment.'))return;
     this.busy=true;try{this.backup=snapshot();try{localStorage.setItem('trein.bench.backup',JSON.stringify(this.backup));}catch(e){}
       $('#panel').classList.remove('open');$('#bar').classList.remove('hide');if(Build.active)Build.exit();try{if(Drive.active)Drive.exit();}catch(e){}
       await this.build();}catch(e){Log.err('benchmark world failed: '+(e.stack||e));UI.toast('Benchmark world failed: '+e.message);this.on=false;this.sync=false;}finally{this.busy=false;App.hold=false;this.ui();}},

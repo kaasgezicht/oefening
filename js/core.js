@@ -4,7 +4,7 @@
 // CORE — debug log, parameter registry (every slider), panel UI,
 // save / load / JSON export / import. Step 1 plumbing that later steps plug into.
 // ===================================================================
-const VERSION='4.65.0 (self-testing: fast simulation, self-checks, a bug report button)';
+const VERSION='4.66.0 (would Godot help? a performance check for the phone and the Steam Deck)';
 const SAVE_VERSION=2;
 const $=s=>document.querySelector(s);
 const IS_TOUCH=('ontouchstart' in window)||navigator.maxTouchPoints>0;
@@ -444,7 +444,7 @@ const UI=(()=>{
     f.insertBefore(actions([['Save',()=>App.save()],['Load save',()=>App.load()],['Export JSON',()=>App.exportJSON()],['Import JSON',()=>$('#file').click()],['Export debug log',()=>App.exportLog()],['Export touch log',()=>TouchLog.export()],['Reset everything',()=>App.resetAll()]]),f.firstChild);
     const info=document.createElement('p');info.className='hint';info.id='worldinfo';f.appendChild(info);
     {const tr=secs.querySelector('.sec[data-tab="trains"]');if(tr)tr.insertBefore(actions([['Fly a plane',()=>{$('#panel').classList.remove('open');$('#bar').classList.remove('hide');Plane.choose();}]]),tr.firstChild);}
-    {const ex=secs.querySelector('.sec[data-tab="exp"]');if(ex){ex.insertBefore(actions([['Enter benchmark world',()=>Bench.enter()],['Measure on this phone',()=>PhoneBench.run()],['Copy results',()=>PhoneBench.copy()]]),ex.firstChild);const pre=document.createElement('pre');pre.id='benchOut';pre.className='hint';pre.style.whiteSpace='pre-wrap';pre.style.fontSize='11px';
+    {const ex=secs.querySelector('.sec[data-tab="exp"]');if(ex){ex.insertBefore(actions([['Enter benchmark world',()=>Bench.enter()],['Measure on this phone',()=>PhoneBench.run()],['Copy results',()=>PhoneBench.copy()]]),ex.firstChild);ex.insertBefore(actions([['Would Godot help? Quick check (2–3 min)',()=>NativeCheck.run('quick')],['Full check (6–8 min)',()=>NativeCheck.run('full')]]),ex.firstChild);const pre=document.createElement('pre');pre.id='benchOut';pre.className='hint';pre.style.whiteSpace='pre-wrap';pre.style.fontSize='11px';
       pre.textContent='Benchmark world: the same fixed world, town, station, trains and people every time, on a fixed clock, playable; there you can also note problems and measure fixed views. Measure: GPU time of the current view with each switch, about 30 s. Take a screenshot of the result for the developer.';ex.insertBefore(pre,ex.children[1]);}}
     {const so=secs.querySelector('.sec[data-tab="sound"]');if(so)so.insertBefore(actions([['Music manager: pieces and presets…',()=>{$('#panel').classList.remove('open');MusicMgr.open();}]]),so.children[1]||null);}
     {const u=secs.querySelector('.sec[data-tab="ui"]');if(u)u.insertBefore(actions([['Edit layout (drag on the screen)',()=>UILayout.edit()],['Reset portrait layout',()=>{for(const id of PORDER)if(/^ui_.*_p[xys]$/.test(id)){P[id]=PDEF[id].def;refresh(id);}UILayout.apply();}],['Reset landscape layout',()=>{for(const id of PORDER)if(/^ui_.*_l[xys]$/.test(id)){P[id]=PDEF[id].def;refresh(id);}UILayout.apply();}]]),u.children[1]);}
