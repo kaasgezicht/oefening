@@ -1,0 +1,10 @@
+# Builds the native (Godot) benchmark app; filled in by the next commit.
+name: native-bench
+on:
+  push:
+    paths: ['native/**', '.github/workflows/native-bench.yml']
+jobs:
+  hello:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "native bench workflow placeholder"
