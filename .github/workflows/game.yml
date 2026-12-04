@@ -38,7 +38,7 @@ jobs:
       - name: Build the models in Blender
         if: steps.models.outputs.cache-hit != 'true'
         run: |
-          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 >/dev/null
+          sudo apt-get update -qq >/dev/null; sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 >/dev/null
           pip install -q bpy==5.2.5
           python art/build.py --nopreview
       - name: Check the models
@@ -94,7 +94,7 @@ jobs:
           timeout 900 $GODOT_BIN --headless -- --selftest 2>&1 | tee selftest.log
           grep -q "SELFTEST OK" selftest.log
           ! grep -E "SCRIPT ERROR|SHADER ERROR|Unhandled exception|SELFTEST FAILED" selftest.log
-          sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 >/dev/null
+          sudo apt-get update -qq >/dev/null; sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 >/dev/null
           VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json timeout 600 xvfb-run -a -s "-screen 0 1280x720x24" $GODOT_BIN --rendering-driver vulkan --rendering-method mobile --resolution 1280x720 -- --shot=$PWD/shot.png 2>&1 | tee shot.log
           ! grep -E "SHADER ERROR|Shader compilation failed" shot.log
           test -s shot.png
