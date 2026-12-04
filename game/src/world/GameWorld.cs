@@ -11,6 +11,7 @@ public partial class GameWorld : Node3D
 	public WorldParams P;
 	public TerrainView Ground;
 	public WaterView Water;
+	public Clouds Clouds;
 	readonly Main main;
 	public bool Ready => T != null;
 	public event Action Loaded;
@@ -26,6 +27,7 @@ public partial class GameWorld : Node3D
 			Log.Info("world: " + string.Join(", ", T.Stats.Select(kv => $"{kv.Key} {kv.Value:0}")));
 			Ground = new TerrainView(); AddChild(Ground); Ground.Build(T, P);
 			Water = new WaterView(); AddChild(Water); Water.Build(T, P);
+			Clouds = new Clouds(); AddChild(Clouds); Clouds.Build(T.W, 650f + 0.25f * (P.mapStyle == "peaks" ? P.bigMtnHeight : P.maxHeight), P.seed);
 			PlantVegetation();
 			main.Cam.Ground = (x, z) => T.Surface(x, z);
 			Loaded?.Invoke();

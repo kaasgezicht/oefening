@@ -79,7 +79,7 @@ public partial class Main : Node3D
 			int got = 0; for (int i = 0; i < 20; i++) { int k = i; Jobs.Run(() => k * k, r => got += r); }
 			for (int i = 0; i < 200 && got != 2470; i++) await Frames(1);
 			Check(got == 2470, $"jobs: 20 results back on the main thread ({got})");
-			foreach (var name in new[] { "cottage", "tree_oak", "tree_spruce", "tree_pine", "tree_birch", "bush", "rock" })
+			foreach (var name in new[] { "cottage", "tree_oak", "tree_spruce", "tree_pine", "tree_birch", "bush", "rock", "cloud" })
 			{
 				var m = Models.Get(name);
 				Check(m != null && m.Lods.Length >= 3, $"model {name}: {m?.Lods.Length} detail levels, radius {m?.Radius:0.0} m");

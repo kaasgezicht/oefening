@@ -67,7 +67,8 @@ helicopter, CL-415, trawler, collier).
   lit with shadows, sky reflection by Fresnel, Beckmann glint, shore lace foam by distance to the waterline, rapids, falls,
   whitecaps, see-through shallows); lake FFT waves ☐, ice in winter ☐, bioluminescent algae ☐, screen-space reflections ☐
 - ◐ Sky ✔ (the web FS_SKY: gradient, haze, sun glow + disc, moon with phase and seas, stars), sun/moon path and atmosphere colours
-  by season ✔ (`checks/port-sky-times.png`); clouds ☐, weather (rain/snow/fog/storm/lightning) ☐, seasons on the land ☐
+  by season ✔ (`checks/port-sky-times.png`); cumulus clouds (Blender model, stretched copies drifting with the wind, coverage
+  grows/shrinks them smoothly) ✔ (`checks/port-clouds.png`); cloud shadows ☐, overcast deck ☐, weather (rain/snow/fog/storm/lightning) ☐, seasons on the land ☐
 - ◐ Vegetation: five kinds of tree/bush + boulders placed from the generator, per-tree leaf colour shift, wind sway ✔; seasons ☐,
   tall grass ☐, flowers ☐
 - ☐ Wildlife: deer, crows, foxes, rabbits, boar, seagulls, whales, fish
