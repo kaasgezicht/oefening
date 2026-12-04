@@ -64,6 +64,6 @@ public partial class GameWorld : Node3D
 	{
 		if (T == null) return;
 		var cam = main.Cam.GlobalPosition;
-		Ground.Update(cam); Water.Update(cam); Water.SetSky(main.Sky);
+		Ground.Update(cam); Water.Update(cam); main.Sky.Update(); Water.SetSky(main.Sky);
 	}
 }

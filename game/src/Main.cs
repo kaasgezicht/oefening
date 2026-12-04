@@ -38,6 +38,8 @@ public partial class Main : Node3D
 		World.Generate(p, (f, l) => CallDeferred(nameof(Progress), f, l));
 		await loaded.Task;
 		StartView();
+		var tod = args.FirstOrDefault(a => a.StartsWith("--time="));   // --time=<hours>: the clock for this run (checks)
+		if (tod != null) Sky.TimeOfDay = float.Parse(tod.Substring(7), System.Globalization.CultureInfo.InvariantCulture);
 		var shot = args.FirstOrDefault(a => a.StartsWith("--shot="));
 		if (shot != null) { await Shot(shot.Substring(7)); return; }
 		if (args.Contains("--selftest")) { await SelfTest(); return; }

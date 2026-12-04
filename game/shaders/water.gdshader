@@ -35,12 +35,14 @@ float vnoise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 // ripples: five wave trains around the wind (or flow) direction, slope only
-vec2 rip(vec2 p, float t, vec2 wd) {
+// fp: the pixel's footprint on the water (m); waves finer than about a pixel fade out instead of aliasing into moiré
+vec2 rip(vec2 p, float t, vec2 wd, float fp) {
 	vec2 g = vec2(0.0);
 	for (int i = 0; i < 5; i++) {
 		float fi = float(i), an = atan(wd.y, wd.x) + (fi - 2.0) * 0.55 + sin(fi * 3.7) * 0.3, k = 0.55 * pow(1.62, fi), am = 0.11 / pow(1.75, fi);
 		vec2 d = vec2(cos(an), sin(an));
-		g += d * k * am * cos(dot(d, p) * k - t * sqrt(9.8 * k) * 0.6 + fi * 1.7);
+		float aa = 1.0 - smoothstep(0.35, 1.2, k * fp);
+		g += d * k * am * aa * cos(dot(d, p) * k - t * sqrt(9.8 * k) * 0.6 + fi * 1.7);
 	}
 	return g;
 }
@@ -104,8 +106,8 @@ void fragment() {
 	vec2 oa = fract(sin(vec2(ca * 12.9898 + 1.3, ca * 78.233 + 4.1)) * 43758.5453) * vec2(97.0, 61.0);
 	vec2 ob2 = fract(sin(vec2(cb * 39.346 + 2.7, cb * 11.135 + 8.3)) * 43758.5453) * vec2(83.0, 59.0);
 	vec2 off = fdir * v * 5.9;
-	vec2 g = rip(W.xz - off * pa + oa, t, wd) * w1 + rip(W.xz - off * pb + ob2, t, wd) * (1.0 - w1);
-	g *= 1.0 - smoothstep(300.0, 1500.0, dist) * 0.7;    // far away the ripples average out
+	vec2 fw2 = fwidth(W.xz); float fp = max(fw2.x, fw2.y);
+	vec2 g = rip(W.xz - off * pa + oa, t, wd, fp) * w1 + rip(W.xz - off * pb + ob2, t, wd, fp) * (1.0 - w1);
 	g += sw.xy;
 	vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
 	float th = depth / max(V.y, 0.12);

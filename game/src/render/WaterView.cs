@@ -55,8 +55,8 @@ public partial class WaterView : Node3D
 		foreach (var m in new[] { InlandMat, SeaMat })
 		{
 			if (m == null) continue;
-			m.SetShaderParameter("sky_zenith", sky.SkyMat.SkyTopColor); m.SetShaderParameter("sky_horizon", sky.SkyMat.SkyHorizonColor);
-			m.SetShaderParameter("fog_col", sky.Env.Environment.FogLightColor); m.SetShaderParameter("day", Mathf.Clamp(sky.Sun.LightEnergy / 1.35f, 0f, 1f));
+			m.SetShaderParameter("sky_zenith", sky.Zenith); m.SetShaderParameter("sky_horizon", sky.Horizon);
+			m.SetShaderParameter("fog_col", sky.FogColour); m.SetShaderParameter("day", sky.DayF);
 		}
 	}
 

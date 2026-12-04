@@ -66,7 +66,8 @@ helicopter, CL-415, trawler, collier).
 - ◐ Water: lakes, rivers, streams, sea with swell ✔ — the web shader ported (wave-sum ripples on a flow map, turquoise → deep body
   lit with shadows, sky reflection by Fresnel, Beckmann glint, shore lace foam by distance to the waterline, rapids, falls,
   whitecaps, see-through shallows); lake FFT waves ☐, ice in winter ☐, bioluminescent algae ☐, screen-space reflections ☐
-- ☐ Sky, sun/moon, day/night, seasons, weather (rain/snow/fog/storm/lightning), clouds
+- ◐ Sky ✔ (the web FS_SKY: gradient, haze, sun glow + disc, moon with phase and seas, stars), sun/moon path and atmosphere colours
+  by season ✔ (`checks/port-sky-times.png`); clouds ☐, weather (rain/snow/fog/storm/lightning) ☐, seasons on the land ☐
 - ◐ Vegetation: five kinds of tree/bush + boulders placed from the generator, per-tree leaf colour shift, wind sway ✔; seasons ☐,
   tall grass ☐, flowers ☐
 - ☐ Wildlife: deer, crows, foxes, rabbits, boar, seagulls, whales, fish
@@ -104,3 +105,5 @@ helicopter, CL-415, trawler, collier).
   Screenshots (local and CI) now use the real Mobile renderer on software Vulkan (lavapipe): the GL renderer drew shaded sides black.
 - 4 Dec 2026: water = the web version's FS_WATER in Godot (no screen texture read: cheaper on the phone); the glint is done in
   light() so it is shadowed; a half-float ground-height texture gives the depth everywhere; `checks/port-world-1.png`.
+- 4 Dec 2026: sky + day/night = the web's sunState()/R.atmos() table and FS_SKY as a Godot sky shader; the sky's light is only
+  re-gathered when the clock moves a game minute. Ripples fade per wave by the pixel's footprint (no moiré on the far sea).
