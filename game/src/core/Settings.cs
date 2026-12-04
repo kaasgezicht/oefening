@@ -41,7 +41,9 @@ public static class Settings
 
 	public static void Apply(Viewport vp)
 	{
-		vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Fsr;
+		// FSR needs the Forward+ renderer; the Mobile renderer (phones) scales bilinearly
+		bool fplus = RenderingServer.GetCurrentRenderingMethod() == "forward_plus";
+		vp.Scaling3DMode = fplus ? Viewport.Scaling3DModeEnum.Fsr : Viewport.Scaling3DModeEnum.Bilinear;
 		vp.Scaling3DScale = Math.Clamp(D.RenderScale, 0.4f, 1f);
 		Changed?.Invoke();
 	}
