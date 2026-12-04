@@ -1,0 +1,19 @@
+; Trein Bench: the native (Godot, C#) benchmark of the Trein benchmark world. See native/README.md.
+config_version=5
+
+[application]
+config/name="Trein Bench"
+run/main_scene="res://Main.tscn"
+config/icon="res://icon.png"
+config/features=PackedStringArray("4.7", "C#", "Forward Plus")
+
+[display]
+window/handheld/orientation=1
+
+[dotnet]
+project/assembly_name="TreinBench"
+
+[rendering]
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="forward_plus"
+textures/vram_compression/import_etc2_astc=true

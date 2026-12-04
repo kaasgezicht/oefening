@@ -1,10 +1,88 @@
-# Builds the native (Godot) benchmark app; filled in by the next commit.
+# Builds Trein Bench (native/, Godot 4.7.2 with C#) as an Android APK on every push that changes native/, and puts it on the fixed
+# release "bench-latest": https://github.com/kaasgezicht/oefening/releases/download/bench-latest/trein-bench.apk
+# version.txt next to it holds the build number; the app's update button compares it with its own.
 name: native-bench
 on:
   push:
     paths: ['native/**', '.github/workflows/native-bench.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: native-bench
+  cancel-in-progress: true
+env:
+  GODOT: 4.7.2
 jobs:
-  hello:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
-      - run: echo "native bench workflow placeholder"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Cache Godot and its export templates
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT }}-mono-1
+      - name: Get Godot
+        run: |
+          if [ ! -x ~/godot/editor/Godot_v${GODOT}-stable_mono_linux.x86_64 ]; then
+            mkdir -p ~/godot && cd ~/godot
+            B=https://github.com/godotengine/godot/releases/download/${GODOT}-stable
+            curl -sSL -o g.zip $B/Godot_v${GODOT}-stable_mono_linux_x86_64.zip && unzip -q g.zip && rm g.zip
+            mv Godot_v${GODOT}-stable_mono_linux_x86_64 editor
+            curl -sSL -o t.tpz $B/Godot_v${GODOT}-stable_mono_export_templates.tpz && unzip -q t.tpz && rm t.tpz
+          fi
+          mkdir -p ~/.local/share/godot/export_templates
+          ln -sfn ~/godot/templates ~/.local/share/godot/export_templates/${GODOT}.stable.mono
+          echo "GODOT_BIN=$HOME/godot/editor/Godot_v${GODOT}-stable_mono_linux.x86_64" >> $GITHUB_ENV
+      - name: Point Godot at the Android SDK and Java
+        run: |
+          $GODOT_BIN --headless --editor --quit --path native >/dev/null 2>&1 || true
+          E=$(ls ~/.config/godot/editor_settings-*.tres | head -1)
+          SDK=${ANDROID_SDK_ROOT:-$ANDROID_HOME}
+          for kv in "export/android/android_sdk_path=$SDK" "export/android/java_sdk_path=$JAVA_HOME"; do
+            k=${kv%%=*}; v=${kv#*=}
+            if grep -q "^$k = " $E; then sed -i "s|^$k = .*|$k = \"$v\"|" $E; else echo "$k = \"$v\"" >> $E; fi
+          done
+          grep "^export/android/.*_path" $E
+      - name: Stamp the build number
+        run: |
+          N=${{ github.run_number }}
+          sed -i "s/public const int Number = .*;/public const int Number = $N;/" native/Build.cs
+          sed -i "s/^version\/code=.*/version\/code=$N/; s/^version\/name=.*/version\/name=\"$N\"/" native/export_presets.cfg
+          echo "BUILD=$N" >> $GITHUB_ENV
+      - name: Build
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/native/bench.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: treinbench
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: treinbench
+        run: |
+          cd native && mkdir -p build
+          $GODOT_BIN --headless --build-solutions --quit 2>&1 | tail -5
+          $GODOT_BIN --headless --import 2>&1 | tail -3
+          $GODOT_BIN --headless --export-release "Android" build/trein-bench.apk 2>&1 | grep -v "^\s*$" | tail -20
+          test -s build/trein-bench.apk
+          unzip -l build/trein-bench.apk | grep -q TreinBench.dll
+          ls -la build
+      - name: Self-test (headless, Linux)
+        run: |
+          cd native
+          $GODOT_BIN --headless --quit-after 300 2>&1 | tee selftest.log
+          ! grep -E "ERROR|SCRIPT ERROR|Unhandled exception" selftest.log
+      - name: Publish to the bench-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view bench-latest >/dev/null 2>&1 || gh release create bench-latest --prerelease --target "$GITHUB_SHA" --title "Trein Bench (newest build)" --notes "Newest build of the native benchmark app."
+          echo "$BUILD" > version.txt
+          gh release upload bench-latest native/build/trein-bench.apk --clobber
+          gh release upload bench-latest version.txt --clobber
+          gh release edit bench-latest --notes "Build $BUILD from ${GITHUB_SHA::7} ($(date -u +%Y-%m-%d\ %H:%M) UTC). Install: open trein-bench.apk on the phone. Later builds: the app's update button."
