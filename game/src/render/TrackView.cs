@@ -12,7 +12,7 @@ public partial class TrackView : Node3D
 {
 	TrackNet net;
 	ShaderMaterial mat;
-	readonly Dictionary<int, (MeshInstance3D near, MeshInstance3D far, int ver)> shown = new();
+	readonly Dictionary<int, (MeshInstance3D near, MeshInstance3D far, MeshInstance3D st, int ver)> shown = new();
 	readonly Dictionary<int, int> versions = new();
 	public float NearEnd = 450f;
 
@@ -34,16 +34,17 @@ public partial class TrackView : Node3D
 			if (versions.TryGetValue(s.Id, out var v) && v == h) continue;
 			versions[s.Id] = h;
 			var seg = s; var T = TrackGeo.T; var all = net;
-			Jobs.Run(() => (Build(seg, true, all), Build(seg, false, all)), r =>
+			Jobs.Run(() => (Build(seg, true, all), Build(seg, false, all), BuildStructs(seg, all)), r =>
 			{
 				if (!versions.TryGetValue(seg.Id, out var cur) || cur != h) return;   // changed again meanwhile
-				if (shown.TryGetValue(seg.Id, out var old)) { old.near.QueueFree(); old.far.QueueFree(); }
-				var near = new MeshInstance3D { Mesh = r.Item1, MaterialOverride = mat, VisibilityRangeEnd = NearEnd, VisibilityRangeEndMargin = 20, VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled };
+				if (shown.TryGetValue(seg.Id, out var old)) { old.near.QueueFree(); old.far.QueueFree(); old.st?.QueueFree(); }
+				var near = new MeshInstance3D { Mesh = r.Item1, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = NearEnd, VisibilityRangeEndMargin = 20, VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled };
 				var far = new MeshInstance3D { Mesh = r.Item2, MaterialOverride = mat, VisibilityRangeBegin = NearEnd, VisibilityRangeBeginMargin = 20, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-				AddChild(near); AddChild(far); shown[seg.Id] = (near, far, h);
+				var st = r.Item3 == null ? null : new MeshInstance3D { Mesh = r.Item3, MaterialOverride = mat };   // viaducts and portals cast shadows
+				AddChild(near); AddChild(far); if (st != null) AddChild(st); shown[seg.Id] = (near, far, st, h);
 			});
 		}
-		foreach (var id in new List<int>(shown.Keys)) if (!live.Contains(id)) { shown[id].near.QueueFree(); shown[id].far.QueueFree(); shown.Remove(id); versions.Remove(id); }
+		foreach (var id in new List<int>(shown.Keys)) if (!live.Contains(id)) { shown[id].near.QueueFree(); shown[id].far.QueueFree(); shown[id].st?.QueueFree(); shown.Remove(id); versions.Remove(id); }
 	}
 
 	class Buf
@@ -54,6 +55,14 @@ public partial class TrackView : Node3D
 			int o = V.Count; V.Add(a); V.Add(b); V.Add(c); V.Add(d);
 			for (int k = 0; k < 4; k++) { N.Add(n); C.Add(col); }
 			UV.Add(uva); UV.Add(new Vector2(uvc.X, uva.Y)); UV.Add(uvc); UV.Add(new Vector2(uva.X, uvc.Y));
+			I.Add(o); I.Add(o + 2); I.Add(o + 1); I.Add(o); I.Add(o + 3); I.Add(o + 2);
+		}
+		/// a quad with its own UV per corner
+		public void Quad4(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Color col, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
+		{
+			int o = V.Count; V.Add(a); V.Add(b); V.Add(c); V.Add(d);
+			for (int k = 0; k < 4; k++) { N.Add(n); C.Add(col); }
+			UV.Add(ua); UV.Add(ub); UV.Add(uc); UV.Add(ud);
 			I.Add(o); I.Add(o + 2); I.Add(o + 1); I.Add(o); I.Add(o + 3); I.Add(o + 2);
 		}
 		/// a strip between two cross-sections with per-vertex normals (smooth shading round a profile)
@@ -81,7 +90,9 @@ public partial class TrackView : Node3D
 	static Color Col(float r, float g, float b, float m) => new(r, g, b, m);
 
 	// cross-sections (lateral offset, height below the rail top)
-	static readonly Vector2[] Ballast = { new(-3.8f, -2.66f), new(-2.0f, -0.42f), new(-1.75f, -0.36f), new(1.75f, -0.36f), new(2.0f, -0.42f), new(3.8f, -2.66f) };
+	static readonly Vector2[] Ballast = { new(-2.7f, -0.8f), new(-2.0f, -0.42f), new(-1.75f, -0.36f), new(1.75f, -0.36f), new(2.0f, -0.42f), new(2.7f, -0.8f) };
+	// the formation's earth shoulders below the ballast, reaching down into the ground (hides the coarse terrain grid)
+	static readonly Vector2[] SkirtL = { new(-4.2f, -2.9f), new(-2.7f, -0.8f) }, SkirtR = { new(2.7f, -0.8f), new(4.2f, -2.9f) };
 	static readonly Vector2[] Rail =   // flat-bottom rail, left to right round the top
 	{
 		new(-0.068f, -0.172f), new(-0.068f, -0.160f), new(-0.012f, -0.140f), new(-0.009f, -0.050f), new(-0.034f, -0.038f), new(-0.036f, -0.012f),
@@ -95,8 +106,8 @@ public partial class TrackView : Node3D
 		float step = Math.Min(near ? 1.5f : 6f, MathF.Abs(s.K) > 1e-7f ? (near ? 0.05f : 0.12f) / MathF.Abs(s.K) : 6f);
 		int cnt = Math.Max(1, (int)MathF.Ceiling(s.L / step));
 		var st = new Q[cnt + 1]; for (int i = 0; i <= cnt; i++) st[i] = At(s, s.L * i / cnt);
-		var ballastC = Col(0.56f, 0.52f, 0.47f, 0f); var railC = Col(0.42f, 0.33f, 0.27f, 0.5f); var sleeperC = Col(0.40f, 0.30f, 0.22f, 0.25f);
-		var lineC = Col(0.62f, 0.58f, 0.52f, 1f);
+		var ballastC = Col(0.66f, 0.62f, 0.56f, 0f); var railC = Col(0.42f, 0.33f, 0.27f, 0.5f); var sleeperC = Col(0.40f, 0.30f, 0.22f, 0.25f);
+		var lineC = Col(0.62f, 0.58f, 0.52f, 1f); var earthC = Col(0.50f, 0.42f, 0.31f, 0.06f);
 		// lateral normals of a cross-section, smooth: from the neighbouring points
 		Vector3[] Normals(Q q, Vector2[] prof, float off)
 		{
@@ -117,6 +128,8 @@ public partial class TrackView : Node3D
 			// ballast (on a bridge: only the top between the parapets)
 			var bp = onB ? new[] { new Vector2(-2.3f, -0.36f), new Vector2(2.3f, -0.36f) } : Ballast;
 			B.Strip(Section(a, bp, 0), Section(b, bp, 0), Normals(a, bp, 0), Normals(b, bp, 0), ballastC, a.t * 0.5f, b.t * 0.5f);
+			if (!onB && !inT) foreach (var sk in new[] { SkirtL, SkirtR })
+					B.Strip(Section(a, sk, 0), Section(b, sk, 0), Normals(a, sk, 0), Normals(b, sk, 0), earthC, a.t * 0.5f, b.t * 0.5f);
 			// rails
 			foreach (int side in new[] { -1, 1 })
 			{
@@ -173,8 +186,86 @@ public partial class TrackView : Node3D
 				}
 			}
 		}
-		if (s.Spans != null) foreach (var sp in s.Spans) if (sp.Type == 'b') Viaduct(B, s, sp, near, net);
 		return B.Mesh();
+	}
+
+	/// the structures of a piece (viaducts, tunnel portals): their own mesh, so they can cast shadows while the bed does not
+	static ArrayMesh BuildStructs(Seg s, TrackNet net)
+	{
+		var B = new Buf();
+		if (s.Spans != null) foreach (var sp in s.Spans)
+			{
+				if (sp.Type == 'b') Viaduct(B, s, sp, true, net);
+				if (sp.Type == 't')
+				{
+					// a portal where the tube meets daylight (not where the tunnel runs on into the next piece)
+					if (sp.T0 > 0.01f || !net.TunnelContinues(s, false)) Portal(B, s, sp.T0, -1, true);
+					if (sp.T1 < s.L - 0.01f || !net.TunnelContinues(s, true)) Portal(B, s, sp.T1, 1, true);
+				}
+			}
+		return B.V.Count > 0 ? B.Mesh() : null;
+	}
+
+	/// a tunnel portal: a stone face across the track with the horseshoe opening, a ring of lighter voussoirs round it,
+	/// a coping on top and short returns into the hill. out = +1 if daylight lies ahead along the piece, -1 behind.
+	static void Portal(Buf B, Seg s, float t, int out_, bool near)
+	{
+		var q = At(s, t); var fwd = new Vector3(MathF.Cos(q.h), 0, MathF.Sin(q.h)) * out_;
+		var stone = Col(0.66f, 0.60f, 0.52f, 0.75f); var ring = Col(0.80f, 0.74f, 0.64f, 0.75f); var cap = Col(0.58f, 0.54f, 0.48f, 0.75f);
+		float R = TrackGeo.TunR, cy = TrackGeo.TunCy, yb = -1.45f, W = R + 2.6f, top = cy + R + 1.6f;
+		Vector3 P(float la, float y, float f = 0) => Wp(q, la * out_, y) + fwd * f;   // looking from outside, la grows to the right
+		// the opening's outline (right wall foot → round the arch → left wall foot) and the voussoir ring outside it
+		int n = near ? 18 : 8; var inner = new List<Vector2>(); var mid = new List<Vector2>();
+		float a0 = -0.25f, xr = MathF.Cos(a0) * R, yt = cy + MathF.Sin(a0) * R;
+		inner.Add(new(xr, yb)); mid.Add(new(xr + 0.55f, yb));
+		for (int k = 0; k <= n; k++)
+		{
+			float an = a0 + (Mathf.Pi - 2 * a0) * k / n;
+			inner.Add(new(MathF.Cos(an) * R, cy + MathF.Sin(an) * R)); mid.Add(new(MathF.Cos(an) * (R + 0.6f), cy + MathF.Sin(an) * (R + 0.6f)));
+		}
+		inner.Add(new(-xr, yb)); mid.Add(new(-xr - 0.55f, yb));
+		// the outer rectangle: each ring point pushed out from the arch centre to the face's edge, corners added where it turns
+		var outer = new List<Vector2>(); var mid2 = new List<Vector2>();
+		Vector2 Hit(Vector2 p)
+		{
+			var d = p - new Vector2(0, cy); float k = d.X != 0 ? W / MathF.Abs(d.X) : 1e9f;
+			if (d.Y > 0) k = Math.Min(k, (top - cy) / d.Y); else if (d.Y < 0) k = Math.Min(k, (cy - yb) / -d.Y);
+			var h = new Vector2(0, cy) + d * k; return new(Math.Clamp(h.X, -W, W), Math.Clamp(h.Y, yb, top));
+		}
+		for (int k = 0; k < mid.Count; k++)
+		{
+			var h = k == 0 ? new Vector2(W, yb) : k == mid.Count - 1 ? new Vector2(-W, yb) : Hit(mid[k]);
+			if (outer.Count > 0)
+			{
+				var pv = outer[^1];
+				if (pv.X >= W - 1e-3f && h.Y >= top - 1e-3f && pv.Y < top - 1e-3f) { outer.Add(new(W, top)); mid2.Add(mid[k - 1]); }
+				if (pv.Y >= top - 1e-3f && h.X <= -W + 1e-3f && pv.X > -W + 1e-3f) { outer.Add(new(-W, top)); mid2.Add(mid[k - 1]); }
+			}
+			outer.Add(h); mid2.Add(mid[k]);
+		}
+		Vector2 U(Vector2 p) => new(p.X, 0);
+		for (int k = 0; k + 1 < inner.Count; k++)
+			B.Quad4(P(inner[k].X, inner[k].Y), P(mid[k].X, mid[k].Y), P(mid[k + 1].X, mid[k + 1].Y), P(inner[k + 1].X, inner[k + 1].Y), fwd, ring,
+				U(inner[k]), U(mid[k]), U(mid[k + 1]), U(inner[k + 1]));
+		for (int k = 0; k + 1 < outer.Count; k++)
+			B.Quad4(P(mid2[k].X, mid2[k].Y), P(outer[k].X, outer[k].Y), P(outer[k + 1].X, outer[k + 1].Y), P(mid2[k + 1].X, mid2[k + 1].Y), fwd, stone,
+				U(mid2[k]), U(outer[k]), U(outer[k + 1]), U(mid2[k + 1]));
+		// the arch's reveal: the lining's thickness seen in the opening
+		for (int k = 0; k + 1 < inner.Count; k++)
+		{
+			var a = inner[k]; var b = inner[k + 1]; var nrm = -(new Vector2(a.X + b.X, a.Y + b.Y) / 2 - new Vector2(0, cy)).Normalized();
+			var nw = Lat(q, nrm.X * out_) + new Vector3(0, nrm.Y, 0);
+			B.Quad4(P(a.X, a.Y), P(b.X, b.Y), P(b.X, b.Y, -0.7f), P(a.X, a.Y, -0.7f), nw, ring, new(a.X, 0), new(b.X, 0), new(b.X, 0.7f), new(a.X, 0.7f));
+		}
+		// the sides of the face, and a coping that overhangs a little
+		foreach (int e in new[] { -1, 1 })
+			B.Quad4(P(e * W, yb), P(e * W, top), P(e * W, top, -1.2f), P(e * W, yb, -1.2f), Lat(q, e * out_), stone, new(0, 0), new(0, 0), new(1.2f, 0), new(1.2f, 0));
+		float cw = W + 0.25f, c0 = top, c1 = top + 0.45f, cf = 0.2f;
+		B.Quad4(P(-cw, c0, cf), P(cw, c0, cf), P(cw, c1, cf), P(-cw, c1, cf), fwd, cap, new(-cw, 0), new(cw, 0), new(cw, 0), new(-cw, 0));
+		B.Quad4(P(-cw, c1, cf), P(cw, c1, cf), P(cw, c1, -1.4f), P(-cw, c1, -1.4f), Vector3.Up, cap, new(-cw, 0), new(cw, 0), new(cw, 1.6f), new(-cw, 1.6f));
+		B.Quad4(P(-cw, c0, -1.4f), P(cw, c0, -1.4f), P(cw, c0, cf), P(-cw, c0, cf), Vector3.Down, cap, new(-cw, 0), new(cw, 0), new(cw, 1.6f), new(-cw, 1.6f));
+		foreach (int e in new[] { -1, 1 })
+			B.Quad4(P(e * cw, c0, cf), P(e * cw, c1, cf), P(e * cw, c1, -1.4f), P(e * cw, c0, -1.4f), Lat(q, e * out_), cap, new(0, 0), new(0, 0), new(1.6f, 0), new(1.6f, 0));
 	}
 
 	/// a stone viaduct under a bridge span: deck walls with a coping, round arches between tapered piers down to the ground

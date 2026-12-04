@@ -7,7 +7,7 @@ namespace Trein;
 
 // The game's root. Command line (after --): --selftest (checks, report to stdout, quit; used by the build),
 // --shot=<file.png>[,yaw,pitch,dist[,near]] (one picture, quit; yaw/pitch in radians; near = rock or a Veg kind number 0..4:
-// look at the nearest one of those).
+// look at the nearest one of those; t<f> = the laid track at fraction f of its length).
 public partial class Main : Node3D
 {
 	public CameraRig Cam;
@@ -118,7 +118,17 @@ public partial class Main : Node3D
 			var d = (top - new Vector2(c.X, c.Z)).Normalized();
 			World.DemoLine(c.X, c.Z, c.X - d.Y * 700 + d.X * 150, c.Z + d.X * 700 + d.Y * 150);   // along the hillside
 		}
-		if (a.Length >= 5)
+		if (a.Length >= 5 && a[4].StartsWith("t"))
+		{
+			// t<f>: look at the laid track, f = 0..1 along its length
+			float f = float.Parse(a[4][1..], System.Globalization.CultureInfo.InvariantCulture), want = f * World.Net.Segs.Sum(q => q.L);
+			foreach (var sg in World.Net.Segs)
+			{
+				if (want > sg.L) { want -= sg.L; continue; }
+				var p = TrackGeo.Point(sg, want); Cam.Target = new Vector3(p.x, TrackGeo.Y(sg, want), p.z); break;
+			}
+		}
+		else if (a.Length >= 5)
 		{
 			var list = a[4] == "rock" ? World.T.Veg.Rocks : World.T.Veg.Trees[int.Parse(a[4])];
 			float best = float.MaxValue;

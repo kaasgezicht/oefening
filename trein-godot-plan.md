@@ -74,8 +74,8 @@ helicopter, CL-415, trawler, collier).
 - ☐ Wildlife: deer, crows, foxes, rabbits, boar, seagulls, whales, fish
 ### Railway
 - ◐ Track building: track model (arcs, biarcs, profiles, bridge/tunnel spans) ✔, earthworks (cuttings, embankments, tunnel
-  holes) ✔, track meshes (ballast, rails, sleepers, simple viaduct, tunnel lining) ✔, plants cleared off the bed ✔;
-  portals, bridge styles, junctions, parallel track, build tool (ghost + confirm) ☐
+  holes) ✔, track meshes (ballast, earth shoulders, rails, sleepers, simple viaduct, tunnel lining, stone portals) ✔, plants
+  cleared off the bed ✔; bridge styles, junctions, parallel track, build tool (ghost + confirm) ☐
 - ☐ Stations (small/grand, platforms, footbridge, extension), signals, routing
 - ☐ Trains: locos + coaches + wagons, physics, driving cab, timetables/orders, passengers + goods, track wear + repair
 ### Villages and economy
@@ -114,3 +114,9 @@ helicopter, CL-415, trawler, collier).
   laying track carves the ground from the untouched heights (cuttings, embankments, tunnel holes), repaints gravel and earth on
   the terrain and clears trees and rocks. Each segment's near and far meshes are built on worker threads. `--track` lays a demo
   line for the screenshot check (`checks/port-track.png`).
+- 4 Dec 2026: track close-ups fixed: the bed looked sky-blue because METALLIC written from a variable turned the whole surface
+  into a mirror on software Vulkan (track shader no longer writes METALLIC). The bed, sleepers and rails cast no shadows (they
+  shaded themselves, and it is cheaper); viaducts and portals are a separate mesh that does. Stone tunnel portals with voussoir
+  ring and coping; earth shoulders under the ballast; the flat strip under the track is a full ground cell wider and 0.35 m
+  lower so the coarse ground never pokes through. `--shot=...,t<f>` looks at the laid track. Known: viaduct pier feet on steep
+  ground show a stray wedge; coarse ground (8 m cells) still needs a fine patch along the track on bigger worlds.

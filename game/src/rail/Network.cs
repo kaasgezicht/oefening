@@ -82,7 +82,7 @@ public class TrackNet
 		var mask = T.TrackMask; var hole = T.Hole; var tun = T.TunMask;
 		// start again from the generated ground where the track was or is
 		var dirty = T.CarveDirty; Array.Clear(mask); Array.Clear(hole); Array.Clear(tun);
-		float hw = FormationWidth / 2 + cs * 0.6f, emb = EmbSlope, cut = CutSlope, reach = 70;
+		float hw = FormationWidth / 2 + cs * 1.05f, emb = EmbSlope, cut = CutSlope, reach = 70;
 		var area = new List<(int i0, int i1, int j0, int j1)>();
 		foreach (var s in Segs)
 		{
@@ -124,7 +124,7 @@ public class TrackNet
 						continue;
 					}
 					if (sp != null && sp.Type == 'b') { if (d < hw + 3 && mask[k] < 25) mask[k] = 25; continue; }
-					float yF = TrackGeo.Y(s, tc) - TrackGeo.FormationDrop;
+					float yF = TrackGeo.Y(s, tc) - TrackGeo.FormationDrop - 0.35f;   // a little under the bed: the coarse ground must not rise through the ballast
 					if (d <= hw) { H[k] = yF; mask[k] = 255; }
 					else
 					{

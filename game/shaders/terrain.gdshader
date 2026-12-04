@@ -60,11 +60,11 @@ void fragment() {
 	vec3 rock = mix(srgb(vec3(0.58, 0.54, 0.50)), srgb(vec3(0.72, 0.66, 0.58)), bands * 0.6 + fine * 0.4);
 	rock = mix(rock, srgb(vec3(0.46, 0.44, 0.42)), smoothstep(0.6, 0.9, mtn) * 0.5);
 	c = mix(c, rock, rockAmt);
-	// the railway's earthworks: gravel on the bed, bare earth on fresh cuttings and embankments (grass creeps back at the edge)
+	// the railway's earthworks: bare earth on fresh cuttings and embankments (grass creeps back at the edge)
 	float tm = texture(track_tex, uv).r;
 	vec3 earth = srgb(vec3(0.58, 0.47, 0.34)) * (0.85 + 0.3 * fine);
 	c = mix(c, earth, smoothstep(0.05, 0.6, tm) * (1.0 - smoothstep(0.85, 1.0, tm)) * smoothstep(0.08, 0.3, slope) * 0.85);
-	c = mix(c, srgb(vec3(0.55, 0.52, 0.48)) * (0.8 + 0.4 * fine), smoothstep(0.9, 1.0, tm));
+	c = mix(c, earth, smoothstep(0.9, 1.0, tm) * 0.7);   // under the bed itself (only seen where the coarse ground peeps out)
 	// sand: lake shores and the sea coast
 	float sea = step(-900.0, sea_level);
 	float beach = sea * (1.0 - smoothstep(sea_level + 1.2, sea_level + 3.5 + 1.5 * mid, wpos.y)) * (1.0 - smoothstep(0.25, 0.45, slope));
