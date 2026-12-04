@@ -188,6 +188,7 @@ public partial class Ui : CanvasLayer
 		b.AddChild(Btn("Load game", () => ShowLoad(ShowMainMenu)));
 		b.AddChild(Btn("Settings", () => ShowSettings(ShowMainMenu)));
 		b.AddChild(Btn("Check for update", () => UpdateButton?.Invoke()));
+		b.AddChild(Btn("Debug log", () => ShowLog(ShowMainMenu)));
 		b.AddChild(Text($"Build {Build.Number}", 11));
 	}
 
@@ -199,8 +200,43 @@ public partial class Ui : CanvasLayer
 		b.AddChild(Btn("Load game", () => ShowLoad(ShowGameMenu)));
 		b.AddChild(Btn("Settings", () => ShowSettings(ShowGameMenu)));
 		b.AddChild(Btn("Report a problem", () => { CloseSheet(); main.Report(); }));
+		b.AddChild(Btn("Debug log", () => ShowLog(ShowGameMenu)));
 		b.AddChild(Btn("Check for update", () => UpdateButton?.Invoke()));
 		b.AddChild(Btn("Main menu (saves first)", () => main.ToMenu()));
+	}
+
+	/// the log of this run (newest at the bottom) with buttons to copy it, or the previous run's, or keep it in Downloads
+	public void ShowLog(Action back)
+	{
+		var b = Sheet("Debug log", onClose: back);
+		var row = new HFlowContainer(); b.AddChild(row);
+		row.AddChild(Btn("Copy this run", () => { DisplayServer.ClipboardSet(Header() + Log.Text()); Toast("Log copied: paste it into the chat"); }, small: true));
+		row.AddChild(Btn("Copy previous run", () => { DisplayServer.ClipboardSet(Log.Previous()); Toast("Previous run's log copied"); }, small: true));
+		row.AddChild(Btn("Save to Downloads", () =>
+		{
+			var n = Log.ToDownloads($"trein-log-{DateTime.Now:yyyyMMdd-HHmmss}.txt", Header() + Log.Text() + "\n\n--- previous run ---\n" + Log.Previous());
+			Toast(n != null ? "Saved in Downloads as " + n : "Downloads was refused: use Copy instead");
+		}, small: true));
+		var t = Lbl(LastLines(Log.Text(), 120), 10, true); t.AutowrapMode = TextServer.AutowrapMode.Arbitrary; b.AddChild(t);
+	}
+
+	string Header() => main.PerfReport() + "\n\n";
+	static string LastLines(string s, int n) { var l = s.Split('\n'); return string.Join("\n", l.Skip(Math.Max(0, l.Length - n))); }
+
+	/// shown at start when the last run ended without closing (a crash): its log, and a way to carry on more gently
+	public void ShowCrashNotice(Action go)
+	{
+		var b = Sheet("Trein stopped", closable: false);
+		b.AddChild(Text("The game stopped unexpectedly last time. Its log tells what it was doing: copy it and paste it into the chat.", 14));
+		b.AddChild(Btn("Copy that run's log", () => { DisplayServer.ClipboardSet(Log.Previous()); Toast("Log copied: paste it into the chat"); }, primary: true));
+		b.AddChild(Btn("Save it to Downloads", () =>
+		{
+			var n = Log.ToDownloads($"trein-crash-{DateTime.Now:yyyyMMdd-HHmmss}.txt", Log.Previous());
+			Toast(n != null ? "Saved in Downloads as " + n : "Downloads was refused: use Copy instead");
+		}));
+		b.AddChild(Btn("Continue with low quality", () => { Settings.Preset("low"); Settings.Save(); main.ApplySettings(); CloseSheet(); go(); }));
+		b.AddChild(Btn("Continue", () => { CloseSheet(); go(); }));
+		var t = Lbl(LastLines(Log.Previous(), 40), 10, true); t.AutowrapMode = TextServer.AutowrapMode.Arbitrary; b.AddChild(t);
 	}
 
 	static string SaveLine(SaveData d)

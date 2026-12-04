@@ -25,11 +25,13 @@ public partial class TerrainView : Node3D
 		foreach (var c in chunks) c.Node.QueueFree();
 		chunks.Clear();
 		int N = T.N;
-		// maps for the shader: wetness, sediment, shore, forest (RGBA8); water surface and presence (RG float); mountain mask (R8)
+		// maps for the shader: wetness, sediment, shore, forest (RGBA8); water surface and presence (RG half float); mountain mask (R8)
 		MapTex = ImageTexture.CreateFromImage(Image.CreateFromData(N, N, false, Image.Format.Rgba8, T.Data));
 		var wb = new byte[N * N * 8];
 		for (int k = 0; k < N * N; k++) { BitConverter.TryWriteBytes(new Span<byte>(wb, k * 8, 4), T.Water[k * 4]); BitConverter.TryWriteBytes(new Span<byte>(wb, k * 8 + 4, 4), T.Water[k * 4 + 3]); }
-		WaterTex = ImageTexture.CreateFromImage(Image.CreateFromData(N, N, false, Image.Format.Rgf, wb));
+		// as half floats: phone GPUs (Mali) cannot filter 32-bit float textures, which can bring the whole app down
+		var wimg = Image.CreateFromData(N, N, false, Image.Format.Rgf, wb); wimg.Convert(Image.Format.Rgh);
+		WaterTex = ImageTexture.CreateFromImage(wimg);
 		var mb = new byte[N * N]; for (int k = 0; k < N * N; k++) mb[k] = (byte)Math.Clamp(T.Mm[k] * 255, 0, 255);
 		MtnTex = ImageTexture.CreateFromImage(Image.CreateFromData(N, N, false, Image.Format.R8, mb));
 		// ground normals at the full grid resolution (x and z in RG, y rebuilt in the shader), with mipmaps: the shading is the same

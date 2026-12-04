@@ -35,10 +35,10 @@ public partial class GameWorld : Node3D
 		{
 			T = t;
 			Log.Info("world: " + string.Join(", ", T.Stats.Select(kv => $"{kv.Key} {kv.Value:0}")));
-			Ground = new TerrainView(); AddChild(Ground); Ground.Build(T, P);
-			Water = new WaterView(); AddChild(Water); Water.Build(T, P);
-			Clouds = new Clouds(); AddChild(Clouds); Clouds.Build(T.W, 650f + 0.25f * (P.mapStyle == "peaks" ? P.bigMtnHeight : P.maxHeight), P.seed);
-			PlantVegetation();
+			Ground = new TerrainView(); AddChild(Ground); Ground.Build(T, P); Log.Info($"ground built ({T.N}² cells)");
+			Water = new WaterView(); AddChild(Water); Water.Build(T, P); Log.Info("water built");
+			Clouds = new Clouds(); AddChild(Clouds); Clouds.Build(T.W, 650f + 0.25f * (P.mapStyle == "peaks" ? P.bigMtnHeight : P.maxHeight), P.seed); Log.Info("clouds built");
+			PlantVegetation(); Log.Info($"plants placed ({main.Props.Count} props)");
 			TrackGeo.T = T;
 			Net.Changed += () =>
 			{
@@ -51,9 +51,9 @@ public partial class GameWorld : Node3D
 					return T.TrackMask[k] > 20 || T.Hole[k] > 0;
 				});
 			};
-			Rails = new TrackView(); AddChild(Rails); Rails.Init(Net);
+			Rails = new TrackView(); AddChild(Rails); Rails.Init(Net); Log.Info("track view ready");
 			main.Cam.Ground = (x, z) => T.Surface(x, z);
-			Loaded?.Invoke();
+			Loaded?.Invoke(); Log.Info("world loaded");
 		});
 	}
 

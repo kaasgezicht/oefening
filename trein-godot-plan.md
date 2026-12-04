@@ -160,3 +160,11 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   world settings and the build's module id (so a changed generator never reads an old file); 4 km world: generate 1.25 s,
   read 19 ms. The menu's island is not cached. Not kept: erosion flow/deposit, normals, gorges, bays (unused after generation;
   add them to the file if a later system needs them).
+- 4 Dec 2026: debug log (`Log`): every line is written straight to user://logs/trein.log (flushed, so it survives a crash),
+  Godot's own messages and errors come in through a `Logger`, and the previous run's log is kept as trein-prev.log. A
+  "running" marker (cleared when the app closes or goes to the background) shows at the next start that the last run crashed:
+  a "Trein stopped" sheet then comes up before anything 3D is drawn, with buttons to copy or save that log and to continue on
+  low quality. Breadcrumbs for each world part, and a heartbeat after a world appears (each of the first 6 frames, then each
+  second for 20 s: frame time, draws, triangles, memory, props, nodes). A "Debug log" sheet sits in both menus. A phone crash
+  just after the world appeared: the likely cause, the water texture as 32-bit floats with filtering (Mali cannot filter those),
+  is now half floats.

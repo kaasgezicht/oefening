@@ -28,12 +28,16 @@ public partial class Main : Node3D
 	/// what the next scene starts with (set before the scene is replaced)
 	public class Boot { public WorldParams P; public string Preset; public string Slot; }
 	public static Boot Next;
+	static bool crashShown;
 
 	public override async void _Ready()
 	{
+		Log.Start();
 		Settings.Load();
 		Jobs.Start();
 		Log.Info($"Trein build {Build.Number}, {OS.GetName()} {OS.GetModelName()}, {System.Environment.ProcessorCount} cores, {Jobs.Workers} workers");
+		Log.Info($"GPU {RenderingServer.GetVideoAdapterName()} ({RenderingServer.GetVideoAdapterVendor()}, {RenderingServer.GetVideoAdapterApiVersion()}), renderer {RenderingServer.GetCurrentRenderingMethod()}, " +
+			$"screen {DisplayServer.ScreenGetSize()}, settings {Settings.Json()}");
 		Sky = new Sky3D(); AddChild(Sky);
 		Cam = new CameraRig(); AddChild(Cam);
 		Props = new Props(); AddChild(Props);
@@ -48,7 +52,7 @@ public partial class Main : Node3D
 		var ld = args.FirstOrDefault(a => a.StartsWith("--load="));   // --load=<slot>: start that saved game (with --shot: picture it)
 		if (ld != null && shot != null)
 		{
-			var d = Saves.Read(ld[7..]); if (d == null) { GD.PrintErr("no save " + ld[7..]); GetTree().Quit(1); return; }
+			var d = Saves.Read(ld[7..]); if (d == null) { GD.PrintErr("no save " + ld[7..]); Quit(1); return; }
 			await StartGame(d.World, d.Preset, d); Clock.Speed = 0; await Shot(shot.Substring(7)); return;
 		}
 		if (ld != null) Next = new Boot { Slot = ld[7..] };
@@ -63,6 +67,12 @@ public partial class Main : Node3D
 			await SelfTest(); return;
 		}
 		var b = Next; Next = null;
+		// the last run stopped without closing: say so and offer its log before anything 3D is drawn
+		if (b == null && Log.PreviousRunCrashed && !crashShown)
+		{
+			crashShown = true; Log.Warn("the previous run did not close normally");
+			var go = new System.Threading.Tasks.TaskCompletionSource(); ui.ShowCrashNotice(() => go.TrySetResult()); await go.Task;
+		}
 		if (b?.Slot != null)
 		{
 			var d = Saves.Read(b.Slot);
@@ -79,7 +89,7 @@ public partial class Main : Node3D
 	/// the main menu over a small island
 	void MenuScene()
 	{
-		InGame = false; ui.ShowHud(false); ui.ShowMainMenu();
+		Log.Info("main menu: making the island"); InGame = false; ui.ShowHud(false); ui.ShowMainMenu();
 		var p = new WorldParams(); WorldParams.Presets[4].set(p); p.worldSize = 2048; p.seed = 7; p.landShare = 0.45f;
 		Clock.TimeOfDay = 16.5f; Clock.Speed = 0;
 		World = new GameWorld(this) { UseCache = false }; AddChild(World);
@@ -89,7 +99,7 @@ public partial class Main : Node3D
 			var T = World.T; var isl = T.Islands?.OrderByDescending(q => q.R).FirstOrDefault();
 			float x = isl != null ? (float)isl.x : T.W / 2, z = isl != null ? (float)isl.z : T.W / 2;
 			Cam.Target = new Vector3(x, Math.Max(T.Surface(x, z) * 0.5f, T.Sea ?? 0), z); Cam.Dist = T.W * 0.42f; Cam.Pitch = 0.5f; Cam.Yaw = 0.8f;
-			ApplySettings();
+			ApplySettings(); Log.Info("menu world shown"); Heartbeat();
 		};
 		World.Generate(p, null);
 	}
@@ -105,6 +115,7 @@ public partial class Main : Node3D
 		ui.Loading(1, null);
 		if (save != null) ApplySave(save); else { StartView(); Clock = new GameClock(); }
 		ApplySettings(); ui.ShowHud(true);
+		Log.Info($"game shown: {p.worldSize / 1024} km, seed {p.seed}" + (save != null ? $", from save day {save.Day + 1}" : "")); Heartbeat();
 	}
 
 	void Progress(float f, string label) => ui.Loading(f, label);
@@ -169,7 +180,34 @@ public partial class Main : Node3D
 	public override void _Notification(int what)
 	{
 		// the app goes to the background or closes: keep the game
-		if (what == NotificationApplicationPaused || what == NotificationWMCloseRequest || what == NotificationApplicationFocusOut) Autosave();
+		if (what == NotificationApplicationPaused || what == NotificationWMCloseRequest || what == NotificationApplicationFocusOut)
+		{
+			Log.Info(what == NotificationWMCloseRequest ? "closing" : "to the background"); Autosave(); Log.Running(false);
+		}
+		else if (what == NotificationApplicationResumed || what == NotificationApplicationFocusIn) { Log.Running(true); }
+		else if (what == NotificationWMGoBackRequest) Log.Info("back button");
+		else if (what == NotificationOsMemoryWarning) Log.Warn("the system says memory is low: " + MemLine());
+	}
+
+	void Quit(int code) { Log.Running(false); GetTree().Quit(code); }
+
+	string MemLine() => $"static {OS.GetStaticMemoryUsage() >> 20} MB, video {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) >> 20} MB, " +
+		$"textures {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TextureMemUsed) >> 20} MB, buffers {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.BufferMemUsed) >> 20} MB, C# {GC.GetTotalMemory(false) >> 20} MB";
+
+	// after a world appears: every one of the first frames, then once a second for a while, so a crash leaves a trail
+	int beatFrames = -1; double beatT, beatNext;
+	public void Heartbeat() { beatFrames = 0; beatT = 0; beatNext = 0; }
+	void Beat(double delta)
+	{
+		if (beatFrames < 0) return;
+		beatFrames++; beatT += delta;
+		if (beatFrames <= 6 || beatT >= beatNext)
+		{
+			if (beatFrames > 6) beatNext = beatT + 1;
+			Log.Info($"frame {beatFrames} ({beatT:0.0} s): {delta * 1000:0} ms, {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} draws, " +
+				$"{(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame) / 1000}k tris, {MemLine()}, {Props.Count} props, {GetTree().GetNodeCount()} nodes");
+		}
+		if (beatT > 20) { beatFrames = -1; Log.Info("running steadily"); }
 	}
 
 	// ---- every frame
@@ -186,6 +224,7 @@ public partial class Main : Node3D
 		Sky.TimeOfDay = Clock.ShownTime; Sky.Days = Clock.Day;
 		if (Clock.Season != lastSeason) { lastSeason = Clock.Season; Sky.Season = Clock.SeasonWeights(); }
 		Props.Update(Cam.GlobalPosition, delta);
+		Beat(delta);
 		// frame times for the performance line
 		double ms = delta * 1000; frameMs.Enqueue(ms); fpsSum += ms; if (frameMs.Count > 120) fpsSum -= frameMs.Dequeue();
 	}
@@ -309,9 +348,9 @@ public partial class Main : Node3D
 
 			await Frames(5);
 			GD.Print(fails == 0 ? "SELFTEST OK" : $"SELFTEST FAILED: {fails} checks");
-			GetTree().Quit(fails == 0 ? 0 : 1);
+			Quit(fails == 0 ? 0 : 1);
 		}
-		catch (Exception e) { GD.PrintErr("SELFTEST FAILED: " + e); GetTree().Quit(1); }
+		catch (Exception e) { GD.PrintErr("SELFTEST FAILED: " + e); Quit(1); }
 	}
 
 	async System.Threading.Tasks.Task Shot(string spec)
@@ -350,8 +389,8 @@ public partial class Main : Node3D
 		var sv = args.FirstOrDefault(x => x.StartsWith("--save="));   // keep this game as a save (for --load checks)
 		if (sv != null) SaveGame(sv[7..]);
 		var sh = args.FirstOrDefault(x => x.StartsWith("--sheet="));   // a menu sheet in the picture
-		if (sh != null) { ui.Visible = true; switch (sh[8..]) { case "menu": ui.ShowGameMenu(); break; case "settings": ui.ShowSettings(null); break; case "load": ui.ShowLoad(null); break; case "new": ui.ShowNewGame(); break; case "main": ui.ShowMainMenu(); break; } }
+		if (sh != null) { ui.Visible = true; switch (sh[8..]) { case "menu": ui.ShowGameMenu(); break; case "settings": ui.ShowSettings(null); break; case "load": ui.ShowLoad(null); break; case "new": ui.ShowNewGame(); break; case "main": ui.ShowMainMenu(); break; case "log": ui.ShowLog(null); break; case "crash": ui.ShowCrashNotice(() => { }); break; } }
 		await Frames(4); Props.Update(Cam.GlobalPosition, 1, true); await Frames(sh != null ? 60 : 20);
-		GetViewport().GetTexture().GetImage().SavePng(a[0]); GD.Print("saved " + a[0]); GetTree().Quit(0);
+		GetViewport().GetTexture().GetImage().SavePng(a[0]); GD.Print("saved " + a[0]); Quit(0);
 	}
 }
