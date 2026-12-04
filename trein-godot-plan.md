@@ -73,7 +73,9 @@ helicopter, CL-415, trawler, collier).
   tall grass ☐, flowers ☐
 - ☐ Wildlife: deer, crows, foxes, rabbits, boar, seagulls, whales, fish
 ### Railway
-- ☐ Track building (pieces, curves, slopes, bridges, tunnels, junctions, parallel track), ghost + confirm
+- ◐ Track building: track model (arcs, biarcs, profiles, bridge/tunnel spans) ✔, earthworks (cuttings, embankments, tunnel
+  holes) ✔, track meshes (ballast, rails, sleepers, simple viaduct, tunnel lining) ✔, plants cleared off the bed ✔;
+  portals, bridge styles, junctions, parallel track, build tool (ghost + confirm) ☐
 - ☐ Stations (small/grand, platforms, footbridge, extension), signals, routing
 - ☐ Trains: locos + coaches + wagons, physics, driving cab, timetables/orders, passengers + goods, track wear + repair
 ### Villages and economy
@@ -108,3 +110,7 @@ helicopter, CL-415, trawler, collier).
   light() so it is shadowed; a half-float ground-height texture gives the depth everywhere; `checks/port-world-1.png`.
 - 4 Dec 2026: sky + day/night = the web's sunState()/R.atmos() table and FS_SKY as a Godot sky shader; the sky's light is only
   re-gathered when the clock moves a game minute. Ripples fade per wave by the pixel's footprint (no moiré on the far sea).
+- 4 Dec 2026: railway part 1 — track.js ported as TrackGeo/TrackNet (same arcs, profiles and bridge/tunnel classification);
+  laying track carves the ground from the untouched heights (cuttings, embankments, tunnel holes), repaints gravel and earth on
+  the terrain and clears trees and rocks. Each segment's near and far meshes are built on worker threads. `--track` lays a demo
+  line for the screenshot check (`checks/port-track.png`).

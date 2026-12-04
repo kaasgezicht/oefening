@@ -50,6 +50,21 @@ public partial class Props : Node3D
 			}
 	}
 
+	/// removes the copies inside a world rectangle (x, z) for which pred(position) is true (e.g. trees where track was laid)
+	public int RemoveWhere(Rect2 area, Func<Vector3, bool> pred)
+	{
+		int n = 0;
+		int i0 = Mathf.FloorToInt(area.Position.X / Cell), i1 = Mathf.FloorToInt(area.End.X / Cell), j0 = Mathf.FloorToInt(area.Position.Y / Cell), j1 = Mathf.FloorToInt(area.End.Y / Cell);
+		for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
+			{
+				if (!cells.TryGetValue((i, j), out var c)) continue;
+				foreach (var g in c.Groups.Values)
+					for (int k = g.T.Count - 1; k >= 0; k--)
+						if (pred(g.T[k].Origin)) { g.T.RemoveAt(k); g.C.RemoveAt(k); g.Dirty = true; Count--; n++; }
+			}
+		return n;
+	}
+
 	/// where each detail level ends, for a model of this radius
 	float End(Model m, int lod) => (lod == 0 ? m.Radius * 10f + 12f : lod == 1 ? m.Radius * 30f + 40f : m.Radius * 90f + 100f) * DetailScale;
 

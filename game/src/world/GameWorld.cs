@@ -12,6 +12,8 @@ public partial class GameWorld : Node3D
 	public TerrainView Ground;
 	public WaterView Water;
 	public Clouds Clouds;
+	public TrackNet Net = new();
+	public TrackView Rails;
 	readonly Main main;
 	public bool Ready => T != null;
 	public event Action Loaded;
@@ -29,6 +31,19 @@ public partial class GameWorld : Node3D
 			Water = new WaterView(); AddChild(Water); Water.Build(T, P);
 			Clouds = new Clouds(); AddChild(Clouds); Clouds.Build(T.W, 650f + 0.25f * (P.mapStyle == "peaks" ? P.bigMtnHeight : P.maxHeight), P.seed);
 			PlantVegetation();
+			TrackGeo.T = T;
+			Net.Changed += () =>
+			{
+				var r = Net.Carve(T); Ground.Refresh(r);
+				// clear trees, bushes and rocks off the bed and its slopes (and out of tunnel mouths)
+				int N = T.N;
+				main.Props.RemoveWhere(new Rect2(r.Position.X * T.cs, r.Position.Y * T.cs, (r.Size.X + 1) * T.cs, (r.Size.Y + 1) * T.cs), p =>
+				{
+					int i = Math.Clamp((int)(p.X / T.cs), 0, N - 1), j = Math.Clamp((int)(p.Z / T.cs), 0, N - 1), k = j * N + i;
+					return T.TrackMask[k] > 20 || T.Hole[k] > 0;
+				});
+			};
+			Rails = new TrackView(); AddChild(Rails); Rails.Init(Net);
 			main.Cam.Ground = (x, z) => T.Surface(x, z);
 			Loaded?.Invoke();
 		});
@@ -60,6 +75,21 @@ public partial class GameWorld : Node3D
 			main.Props.Add("rock", t, q, 0f, 0f); n++;
 		}
 		Log.Info($"vegetation: {n} plants and rocks placed");
+	}
+
+	/// lays a demo line (checks and screenshots): from near (x, z) towards (tx, tz), a curve then a straight, following the ground
+	/// within a 2.5 % grade, with bridges and tunnels where the ground is too far below or above
+	public bool DemoLine(float x, float z, float tx, float tz)
+	{
+		float h0 = MathF.Atan2(tz - z, tx - x) + 0.6f;
+		var pieces = TrackGeo.CurveStraight(x, z, h0, tx, tz, 300);
+		if (pieces == null) { Log.Warn("demo line: no route"); return false; }
+		float y0 = TrackGeo.Ground0(x, z) + TrackGeo.FormationDrop + 1;
+		if (!TrackGeo.ProfileFollow(pieces, y0, null, 0.025f, null)) { Log.Warn("demo line: profile failed"); return false; }
+		var st = TrackGeo.Classify(pieces);
+		Net.AddPieces(null, pieces);
+		Log.Info($"demo line: {pieces.Sum(p => p.L):0} m, bridges {st.Bridge:0} m, tunnels {st.Tunnel:0} m, max cut {st.MaxCut:0.0} m, fill {st.MaxFill:0.0} m");
+		return true;
 	}
 
 	public override void _Process(double delta)

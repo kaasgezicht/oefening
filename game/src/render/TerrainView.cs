@@ -16,7 +16,8 @@ public partial class TerrainView : Node3D
 	class Chunk { public int ci, cj; public MeshInstance3D Node; public Mesh[] Lods = new Mesh[4]; public bool[] Pending = new bool[4]; public int Shown = -1; public Vector3 Centre; }
 	readonly List<Chunk> chunks = new();
 	public float DetailScale = 1f;
-	public ImageTexture MapTex, WaterTex, MtnTex, NrmTex;
+	public ImageTexture MapTex, WaterTex, MtnTex, NrmTex, TrackTex;
+	byte[] nb; Image trackImg;
 
 	public void Build(Terrain t, WorldParams p)
 	{
@@ -33,20 +34,11 @@ public partial class TerrainView : Node3D
 		MtnTex = ImageTexture.CreateFromImage(Image.CreateFromData(N, N, false, Image.Format.R8, mb));
 		// ground normals at the full grid resolution (x and z in RG, y rebuilt in the shader), with mipmaps: the shading is the same
 		// at every detail level of the mesh, and far slopes are smoothed instead of shimmering
-		var nb = new byte[N * N * 2];
-		Jobs.For(N, j =>
-		{
-			for (int i = 0; i < N; i++)
-			{
-				float l = T.H[j * N + Math.Max(i - 1, 0)], r = T.H[j * N + Math.Min(i + 1, N - 1)];
-				float u = T.H[Math.Max(j - 1, 0) * N + i], d = T.H[Math.Min(j + 1, N - 1) * N + i];
-				var nv = new Vector3((l - r) / (2 * T.cs), 1, (u - d) / (2 * T.cs)).Normalized();
-				nb[(j * N + i) * 2] = (byte)Math.Clamp(nv.X * 127.5f + 127.5f, 0, 255); nb[(j * N + i) * 2 + 1] = (byte)Math.Clamp(nv.Z * 127.5f + 127.5f, 0, 255);
-			}
-		});
+		nb = new byte[N * N * 2]; Normals(0, N - 1);
 		var ni = Image.CreateFromData(N, N, false, Image.Format.Rg8, nb); ni.GenerateMipmaps(); NrmTex = ImageTexture.CreateFromImage(ni);
+		trackImg = Image.CreateEmpty(N, N, false, Image.Format.R8); TrackTex = ImageTexture.CreateFromImage(trackImg);
 		mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain.gdshader") };
-		mat.SetShaderParameter("map_tex", MapTex); mat.SetShaderParameter("water_tex", WaterTex); mat.SetShaderParameter("mtn_tex", MtnTex); mat.SetShaderParameter("nrm_tex", NrmTex);
+		mat.SetShaderParameter("map_tex", MapTex); mat.SetShaderParameter("water_tex", WaterTex); mat.SetShaderParameter("mtn_tex", MtnTex); mat.SetShaderParameter("nrm_tex", NrmTex); mat.SetShaderParameter("track_tex", TrackTex);
 		mat.SetShaderParameter("world_size", T.W); mat.SetShaderParameter("sea_level", T.Sea ?? -1000f);
 		mat.SetShaderParameter("snow_height", p.snowLine * Math.Max(p.maxHeight, p.mapStyle == "peaks" ? p.bigMtnHeight * 0.8f : p.maxHeight));
 		mat.SetShaderParameter("detail_tex", DetailNoise());
@@ -58,6 +50,33 @@ public partial class TerrainView : Node3D
 				c.Centre = new Vector3(x0 + s / 2, T.SampleH(x0 + s / 2, z0 + s / 2), z0 + s / 2);
 				AddChild(c.Node); chunks.Add(c);
 			}
+	}
+
+	void Normals(int j0, int j1)
+	{
+		int N = T.N;
+		Jobs.For(j1 - j0 + 1, jj =>
+		{
+			int j = j0 + jj;
+			for (int i = 0; i < N; i++)
+			{
+				float l = T.H[j * N + Math.Max(i - 1, 0)], r = T.H[j * N + Math.Min(i + 1, N - 1)];
+				float u = T.H[Math.Max(j - 1, 0) * N + i], d = T.H[Math.Min(j + 1, N - 1) * N + i];
+				var nv = new Vector3((l - r) / (2 * T.cs), 1, (u - d) / (2 * T.cs)).Normalized();
+				nb[(j * N + i) * 2] = (byte)Math.Clamp(nv.X * 127.5f + 127.5f, 0, 255); nb[(j * N + i) * 2 + 1] = (byte)Math.Clamp(nv.Z * 127.5f + 127.5f, 0, 255);
+			}
+		});
+	}
+
+	/// the ground changed in these cells (earthworks): new normals, the track mask, and the chunk meshes there are rebuilt
+	public void Refresh(Rect2I cells)
+	{
+		if (cells.Size.X <= 0 && cells.Size.Y <= 0) return;
+		int N = T.N, j0 = Math.Max(0, cells.Position.Y - 1), j1 = Math.Min(N - 1, cells.End.Y + 1);
+		Normals(j0, j1);
+		var ni = Image.CreateFromData(N, N, false, Image.Format.Rg8, nb); ni.GenerateMipmaps(); NrmTex.Update(ni);
+		if (T.TrackMask != null) { trackImg.SetData(N, N, false, Image.Format.R8, T.TrackMask); TrackTex.Update(trackImg); }
+		Rebuild(new Rect2((cells.Position.X - 2) * T.cs, (cells.Position.Y - 2) * T.cs, (cells.Size.X + 4) * T.cs, (cells.Size.Y + 4) * T.cs));
 	}
 
 	static NoiseTexture2D DetailNoise() => new NoiseTexture2D

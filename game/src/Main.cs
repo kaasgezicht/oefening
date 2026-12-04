@@ -110,6 +110,14 @@ public partial class Main : Node3D
 		var a = spec.Split(',');
 		ui.Visible = false;
 		if (a.Length >= 4) { Cam.Yaw = float.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture); Cam.Pitch = float.Parse(a[2], System.Globalization.CultureInfo.InvariantCulture); Cam.Dist = float.Parse(a[3], System.Globalization.CultureInfo.InvariantCulture); }
+		if (OS.GetCmdlineUserArgs().Contains("--track"))
+		{
+			// a demo line from the view's centre towards the mountain, then look at it from beside its middle
+			var c = Cam.Target; var isl = World.T.Islands?.OrderByDescending(q => q.H).FirstOrDefault();
+			var top = isl != null ? new Vector2((float)isl.x, (float)isl.z) : new Vector2(World.T.W / 2, World.T.W / 2);
+			var d = (top - new Vector2(c.X, c.Z)).Normalized();
+			World.DemoLine(c.X, c.Z, c.X - d.Y * 700 + d.X * 150, c.Z + d.X * 700 + d.Y * 150);   // along the hillside
+		}
 		if (a.Length >= 5)
 		{
 			var list = a[4] == "rock" ? World.T.Veg.Rocks : World.T.Veg.Trees[int.Parse(a[4])];

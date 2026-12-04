@@ -1,0 +1,47 @@
+// Track: ballast, sleepers, rails, masonry and tunnel lining in one material. Per vertex: COLOR.rgb base colour (as on screen),
+// COLOR.a which material (0 ballast, .25 sleeper, .5 rail, .75 masonry, 1 tunnel lining); UV runs along the track (metres).
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx;
+
+varying vec3 wpos;
+varying vec3 lpos;
+
+vec3 L(vec3 c) { return c * c * (c * 0.31 + 0.69); }
+float h21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+
+void fragment() {
+	float m = COLOR.a; vec3 base = L(COLOR.rgb);
+	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	float dist = length(CAMERA_POSITION_WORLD - wpos);
+	float fade = 1.0 - smoothstep(30.0, 160.0, dist);   // fine detail fades with distance (no shimmer)
+	vec3 c; float rough = 0.9, metal = 0.0, spec = 0.3;
+	if (m < 0.12) {   // ballast: stones of a few centimetres, lighter tops, darker gaps; a darker oil band down the middle
+		vec2 p = wpos.xz * 14.0; vec2 cell = floor(p); vec2 f = fract(p) - 0.5;
+		float r = h21(cell); float stone = smoothstep(0.5, 0.25, length(f + (vec2(h21(cell + 3.1), h21(cell + 7.7)) - 0.5) * 0.35));
+		c = base * mix(1.0, (0.72 + 0.5 * r) * mix(0.7, 1.0, stone), fade);
+		c *= 0.85 + 0.3 * vn(wpos.xz * 0.6);
+	} else if (m < 0.37) {   // sleeper: creosoted timber with grain along its length
+		float g = vn(vec2(UV.x * 40.0, wpos.y * 3.0 + h21(floor(wpos.xz)) * 9.0));
+		c = base * (0.8 + 0.35 * g * fade) * (0.9 + 0.2 * h21(floor(wpos.xz * 1.6)));
+		rough = 0.85;
+	} else if (m < 0.62) {   // rail: polished running surface on top, rusty brown web and foot
+		float top = smoothstep(0.92, 0.99, abs(wn.y));
+		vec3 rust = base * (0.85 + 0.3 * vn(wpos.xz * 9.0));
+		c = mix(rust, L(vec3(0.72, 0.72, 0.74)), top);
+		metal = top * 0.9; rough = mix(0.75, 0.22, top); spec = 0.5;
+	} else {   // masonry / tunnel lining: coursed stone blocks with mortar joints and a tint per block
+		vec2 q = vec2(UV.x * 1.6, (UV.y + wpos.y) * 2.6);
+		float row = floor(q.y); q.x += h21(vec2(row, 1.0)) * 0.5 + mod(row, 2.0) * 0.5;
+		vec2 b = floor(q), f = fract(q);
+		float joint = smoothstep(0.0, 0.06, f.x) * smoothstep(1.0, 0.94, f.x) * smoothstep(0.0, 0.09, f.y) * smoothstep(1.0, 0.91, f.y);
+		float tint = 0.82 + 0.3 * h21(b);
+		c = base * mix(1.0, mix(0.55, tint, joint), fade) * (0.9 + 0.2 * vn(wpos.xz * 0.5 + wpos.y));
+		if (m > 0.9) c *= 0.55;   // soot in the tunnel
+	}
+	ALBEDO = c; ROUGHNESS = rough; METALLIC = metal; SPECULAR = spec;
+	if (!FRONT_FACING) NORMAL = -NORMAL;
+}

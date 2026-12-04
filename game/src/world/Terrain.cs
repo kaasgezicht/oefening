@@ -7,7 +7,10 @@ namespace Trein;
 public class Terrain
 {
 	public int N; public float W, cs;
-	public float[] H;            // ground height, metres
+	public float[] H;            // ground height, metres (with the earthworks of track and roads cut in)
+	public float[] H0;           // the ground as generated (the earthworks are worked out from it)
+	public byte[] TrackMask, Hole, TunMask;   // earthworks: track bed + slopes (0..255), tunnel mouths opened, ground over tunnels
+	public Godot.Rect2I CarveDirty;           // the cells the last earthworks touched
 	public float[] Mm;           // mountain mask 0..1 (rock, crags)
 	public float? Sea;           // sea level on island maps
 	public float[] Water;        // per cell ×4: surface height, flow x, flow z, presence (0 none, 1 water, 2 waterfall)
