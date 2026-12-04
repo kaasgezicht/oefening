@@ -6,7 +6,7 @@ import bpy
 from mathutils import Vector
 from lib import kit
 
-MODELS = ['cottage']
+MODELS = ['cottage', 'tree_oak']
 OUT = os.path.join(HERE, '..', 'game', 'models'); PREV = os.path.join(HERE, 'out')
 
 def preview(o, path, samples):
@@ -21,7 +21,7 @@ def preview(o, path, samples):
     # ground disc
     bpy.ops.mesh.primitive_circle_add(vertices=64, radius=14, fill_type='NGON', location=(0, 0, 0))
     g = bpy.context.active_object; gm = bpy.data.materials.new('g'); gm.use_nodes = True
-    gm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (*kit.PAL['grass'], 1); g.data.materials.append(gm)
+    gm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (*(kit.srgb(x) for x in kit.PAL['grass']), 1); g.data.materials.append(gm)
     lo = Vector((min(v[0] for v in o.bound_box), min(v[1] for v in o.bound_box), min(v[2] for v in o.bound_box)))
     hi = Vector((max(v[0] for v in o.bound_box), max(v[1] for v in o.bound_box), max(v[2] for v in o.bound_box)))
     c = (lo + hi) / 2; r = (hi - lo).length

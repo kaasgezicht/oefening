@@ -57,7 +57,7 @@ helicopter, CL-415, trawler, collier).
 ### Foundations
 - ☐ Project skeleton, CI (models → C# → APK → self-test → release), update button, settings, save/load, logging, bug report
 - ◐ Blender pipeline: helpers (bevelled boxes, sheets, tubes, scalloped tile rows, AO bake to vertex colour with edge subdivision,
-  LODs, GLB export, Cycles preview) ✔; cottage ✔ (`checks/port-cottage.png`); trees ☐; preview sheet in CI ☐
+  LODs, GLB export, Cycles preview) ✔; cottage ✔ and broad-leaved tree ✔ (`checks/port-cottage.png`); other trees ☐; preview sheet in CI ☐
 - ☐ Jobs (worker threads), fixed-step simulation clock, time speed, pause
 ### World
 - ☐ World generation (gen.js: islands/mountains/rivers/lakes/streams/biomes, sizes 4–32 km, seeds) on worker threads
@@ -89,3 +89,5 @@ helicopter, CL-415, trawler, collier).
 - 4 Dec 2026: art pipeline proof — cottage built in code (taller walls, scalloped clay tiles in 13 courses per side, porch, leaning
   chimney), AO baked into vertex colours (long edges split to 0.4 m first so big walls don't smear grey). 238k / 83k / 24k triangles
   for the three detail levels: the nearest level is too heavy for a whole village; trim it when the game draws real villages.
+- 4 Dec 2026: palette is now written as on screen (sRGB) and converted to linear for Blender/glTF; tree canopy = clusters fused by voxel
+  remesh, a fine crinkle, a smooth vertex-colour gradient (dark below, light on top) × baked AO. 67k / 20k / 4.7k triangles.

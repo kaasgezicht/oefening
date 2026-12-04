@@ -14,17 +14,21 @@ PAL = {
     'tile': (0.88, 0.40, 0.22), 'tile2': (0.80, 0.33, 0.19), 'tile3': (0.93, 0.48, 0.26), 'tile4': (0.72, 0.30, 0.20),
     'shingle': (0.50, 0.33, 0.22), 'shingle2': (0.58, 0.38, 0.25), 'door': (0.22, 0.52, 0.46), 'frame': (0.96, 0.95, 0.90),
     'glass': (0.30, 0.42, 0.52), 'glow': (1.0, 0.82, 0.50), 'iron': (0.16, 0.16, 0.17), 'brick': (0.70, 0.32, 0.24),
-    'leaf': (0.34, 0.66, 0.22), 'leaf2': (0.46, 0.76, 0.26), 'leaf3': (0.24, 0.52, 0.18), 'bark': (0.42, 0.29, 0.20),
+    'leaf': (0.34, 0.66, 0.22), 'leaf2': (0.46, 0.76, 0.26), 'leaf3': (0.24, 0.52, 0.18), 'leaf4': (0.16, 0.40, 0.16), 'bark': (0.42, 0.29, 0.20),
     'flower_r': (0.92, 0.30, 0.34), 'flower_y': (0.98, 0.84, 0.30), 'flower_w': (0.98, 0.97, 0.94), 'flower_p': (0.78, 0.48, 0.86),
     'grass': (0.45, 0.68, 0.30), 'soil': (0.42, 0.31, 0.22), 'gravel': (0.70, 0.66, 0.58), 'white': (0.97, 0.97, 0.95),
     'curtain': (0.92, 0.78, 0.62), 'brass': (0.85, 0.66, 0.30), 'red': (0.80, 0.22, 0.20), 'blue': (0.25, 0.42, 0.72),
 }
+
+def srgb(x):
+    return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
 
 _mats = {}
 def mat(name):
     """a material per palette colour (only used to carry the colour into the vertex colours)"""
     if name in _mats: return _mats[name]
     c = PAL[name] if isinstance(name, str) else name
+    c = tuple(srgb(x) for x in c)   # the palette is written as on screen (sRGB); Blender, glTF and Godot work in linear colour
     m = bpy.data.materials.new(str(name)); m.diffuse_color = (*c, 1)
     m.use_nodes = True
     bsdf = m.node_tree.nodes.get('Principled BSDF')
@@ -88,12 +92,13 @@ def sphere(r, loc=(0, 0, 0), color='white', seg=24, ring=14, scale=(1, 1, 1), na
     o = _obj(name, bm, color)
     return place(o, loc, scale=scale)
 
-def tube(points, r, color='white', verts=10, name='tube'):
-    """a smooth tube through points (a curve with a round bevel, turned into a mesh)"""
+def tube(points, r, color='white', verts=10, name='tube', radii=None):
+    """a smooth tube through points (a curve with a round bevel, turned into a mesh); radii: a scale per point (tapering)"""
     cu = bpy.data.curves.new(name, 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = r; cu.bevel_resolution = 3; cu.use_fill_caps = True
     sp = cu.splines.new('BEZIER'); sp.bezier_points.add(len(points) - 1)
-    for p, q in zip(sp.bezier_points, points):
+    for i, (p, q) in enumerate(zip(sp.bezier_points, points)):
         p.co = q; p.handle_left_type = p.handle_right_type = 'AUTO'
+        if radii: p.radius = radii[i]
     o = bpy.data.objects.new(name, cu); bpy.context.scene.collection.objects.link(o)
     o.data.materials.append(mat(color))
     bpy.context.view_layer.objects.active = o
@@ -149,13 +154,19 @@ def bake_colours(o, samples=48, ao_dist=1.2, ao_strength=0.85, max_edge=0.4):
     bpy.ops.object.bake(type='AO')
     col = me.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER')
     mats = [m.diffuse_color for m in me.materials]
+    base = me.attributes.get('base')   # a smooth colour per vertex (paint_smooth), used where its alpha is set
     for p in me.polygons:
         c = mats[p.material_index] if mats else (1, 1, 1, 1)
         for li in p.loop_indices:
+            if base is not None:
+                b = base.data[me.loops[li].vertex_index].color
+                if b[3] > 0.5: c = b
             a = ao.data[li].color[0]
             a = 1 - ao_strength * (1 - a)
             col.data[li].color = (c[0] * a, c[1] * a, c[2] * a, 1)
+            if base is not None: c = mats[p.material_index] if mats else (1, 1, 1, 1)
     me.color_attributes.remove(ao)
+    if base is not None: me.attributes.remove(base)
     me.color_attributes.active_color = me.color_attributes['Col']
     me.color_attributes.render_color_index = me.color_attributes.active_color_index
     # one material that shows the vertex colours (the game replaces it with its own shader)
@@ -202,3 +213,46 @@ def tile_row(length, depth, t, tile_w, colors, rnd, bend=None, scallop=0.14, nam
     s = o.modifiers.new('solid', 'SOLIDIFY'); s.thickness = t; s.offset = -1
     _bevel(o, t * 0.4, 2, 30)
     return o
+
+def blob(spheres, voxel, name='blob', smooth=6):
+    """one soft closed surface around overlapping spheres [(centre, radius)], made by voxel remeshing their union (no hidden inside
+    faces, no seams where they meet) and smoothing it; colours are given afterwards by the caller (per face)"""
+    parts = [sphere(r, c, 'white', 20, 12) for c, r in spheres]
+    o = join(parts, name)
+    m = o.modifiers.new('rm', 'REMESH'); m.mode = 'VOXEL'; m.voxel_size = voxel; m.adaptivity = 0
+    s = o.modifiers.new('sm', 'SMOOTH'); s.iterations = smooth; s.factor = 0.6
+    apply_mods(o)
+    for p in o.data.polygons: p.use_smooth = True
+    return o
+
+def paint_faces(o, pick):
+    """colour each face of o by pick(face centre) -> palette name"""
+    names = []
+    for p in o.data.polygons:
+        n = pick(p.center)
+        if n not in names: names.append(n)
+    o.data.materials.clear()
+    for n in names: o.data.materials.append(mat(n))
+    for p in o.data.polygons: p.material_index = names.index(pick(p.center))
+    return o
+
+def crinkle(o, amp, scale, seed=0):
+    """push the surface in and out along its normals with a small bumpy noise: a leafy, hand-made look instead of a balloon"""
+    rnd = random.Random(seed); ph = [rnd.uniform(0, 6.28) for _ in range(6)]
+    me = o.data
+    for v in me.vertices:
+        p = v.co * scale
+        n = (math.sin(p.x + ph[0] + math.sin(p.y * 1.3 + ph[1])) * math.sin(p.y + ph[2] + math.sin(p.z * 1.7 + ph[3]))
+             * math.sin(p.z + ph[4] + math.sin(p.x * 1.1 + ph[5])))
+        v.co = v.co + v.normal * (amp * n)
+    return o
+
+def paint_smooth(o, fn):
+    """a smooth colour per vertex: fn(position) -> (r, g, b) as on screen (sRGB); joined with other parts, the rest keep their materials"""
+    me = o.data; a = me.attributes.new('base', 'FLOAT_COLOR', 'POINT')
+    for v in me.vertices:
+        r, g, b = fn(v.co); a.data[v.index].color = (srgb(r), srgb(g), srgb(b), 1)
+    return o
+
+def mix(a, b, t):
+    t = max(0.0, min(1.0, t)); return tuple(x + (y - x) * t for x, y in zip(a, b))
