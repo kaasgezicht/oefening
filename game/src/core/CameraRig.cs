@@ -1,0 +1,92 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+
+namespace Trein;
+
+// The orbit camera around a point on the ground, like the web version: one finger turns, two fingers pan, pinch zooms and
+// twist turns; mouse: left drag turns, right drag pans, wheel zooms. Ground(x, z) keeps the target on the land.
+public partial class CameraRig : Camera3D
+{
+	public Vector3 Target = new(0, 0, 0);
+	public float Dist = 30f, Yaw = 0.6f, Pitch = 0.45f;
+	public float MinDist = 2f, MaxDist = 9000f;
+	public Func<float, float, float> Ground;
+	readonly Dictionary<int, Vector2> touches = new();
+	Vector2 lastMid; float lastSpan, lastAngle;
+	bool rmb, lmb;
+
+	public override void _Ready() { Current = true; Near = 0.25f; Far = 20000f; }
+
+	public override void _UnhandledInput(InputEvent e)
+	{
+		float S = Math.Max(1f, DisplayServer.ScreenGetScale());
+		switch (e)
+		{
+			case InputEventScreenTouch t:
+				if (t.Pressed) touches[t.Index] = t.Position; else touches.Remove(t.Index);
+				ResetMulti(); break;
+			case InputEventScreenDrag d:
+				if (!touches.ContainsKey(d.Index)) touches[d.Index] = d.Position;
+				var prev = touches[d.Index]; touches[d.Index] = d.Position;
+				if (touches.Count == 1) Turn((d.Position - prev) / S);
+				else if (touches.Count >= 2) Multi();
+				break;
+			case InputEventMouseButton b:
+				if (b.ButtonIndex == MouseButton.Left) lmb = b.Pressed;
+				if (b.ButtonIndex == MouseButton.Right) rmb = b.Pressed;
+				if (b.Pressed && b.ButtonIndex == MouseButton.WheelUp) Dist *= 0.88f;
+				if (b.Pressed && b.ButtonIndex == MouseButton.WheelDown) Dist /= 0.88f;
+				break;
+			case InputEventMouseMotion m when m.Device != -1 || !DisplayServer.IsTouchscreenAvailable():
+				if (lmb) Turn(m.Relative / S);
+				else if (rmb) Pan(m.Relative / S);
+				break;
+		}
+	}
+
+	void Turn(Vector2 d) { Yaw -= d.X * 0.008f; Pitch += d.Y * 0.006f; }
+
+	void Pan(Vector2 d)
+	{
+		float k = Dist * 0.0026f;
+		var right = new Vector3(Mathf.Cos(Yaw), 0, -Mathf.Sin(Yaw)); var fwd = new Vector3(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw));
+		Target += (-right * d.X + fwd * d.Y) * k;
+	}
+
+	void ResetMulti()
+	{
+		if (touches.Count < 2) return;
+		var e = touches.Values.GetEnumerator(); e.MoveNext(); var a = e.Current; e.MoveNext(); var b = e.Current;
+		lastMid = (a + b) / 2; lastSpan = a.DistanceTo(b); lastAngle = (b - a).Angle();
+	}
+
+	void Multi()
+	{
+		float S = Math.Max(1f, DisplayServer.ScreenGetScale());
+		var e = touches.Values.GetEnumerator(); e.MoveNext(); var a = e.Current; e.MoveNext(); var b = e.Current;
+		var mid = (a + b) / 2; float span = a.DistanceTo(b), ang = (b - a).Angle();
+		Pan((mid - lastMid) / S);
+		if (lastSpan > 10 && span > 10) Dist *= lastSpan / span;
+		float da = Mathf.Wrap(ang - lastAngle, -Mathf.Pi, Mathf.Pi); Yaw += da;
+		lastMid = mid; lastSpan = span; lastAngle = ang;
+	}
+
+	public override void _Process(double delta)
+	{
+		Pitch = Mathf.Clamp(Pitch, -0.1f, 1.5f); Dist = Mathf.Clamp(Dist, MinDist, MaxDist);
+		if (Ground != null)
+		{
+			float r = Mathf.Clamp(Dist * 0.16f, 3, 200), g = Ground(Target.X, Target.Z) * 2;
+			for (int k = 0; k < 8; k++) { float a = k * 0.785f; g += Ground(Target.X + Mathf.Cos(a) * r, Target.Z + Mathf.Sin(a) * r); }
+			Target.Y += (g / 10 - Target.Y) * Mathf.Min(1, (float)delta * 12);
+		}
+		var dir = new Vector3(Mathf.Sin(Yaw) * Mathf.Cos(Pitch), Mathf.Sin(Pitch), Mathf.Cos(Yaw) * Mathf.Cos(Pitch));
+		var p = Target + dir * Dist;
+		if (Ground != null) p.Y = Mathf.Max(p.Y, Ground(p.X, p.Z) + 1.2f);
+		LookAtFromPosition(p, Target, Vector3.Up);
+		float aspect = GetViewport().GetVisibleRect().Size.Aspect();
+		Fov = aspect < 1 ? 64 : 50;
+		KeepAspect = aspect < 1 ? KeepAspectEnum.Width : KeepAspectEnum.Height;
+	}
+}

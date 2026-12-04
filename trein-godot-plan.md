@@ -55,10 +55,11 @@ helicopter, CL-415, trawler, collier).
 
 ## Checklist (✔ done, ◐ partly, ☐ not started)
 ### Foundations
-- ☐ Project skeleton, CI (models → C# → APK → self-test → release), update button, settings, save/load, logging, bug report
+- ◐ Project skeleton ✔, CI (models → C# → APK → self-test → picture → release `game-latest`) ✔, update button ✔, settings ✔,
+  logging ✔; save/load ☐, bug report ☐
 - ◐ Blender pipeline: helpers (bevelled boxes, sheets, tubes, scalloped tile rows, AO bake to vertex colour with edge subdivision,
   LODs, GLB export, Cycles preview) ✔; cottage ✔ and broad-leaved tree ✔ (`checks/port-cottage.png`); other trees ☐; preview sheet in CI ☐
-- ☐ Jobs (worker threads), fixed-step simulation clock, time speed, pause
+- ◐ Jobs (worker threads, results back on the main thread) ✔; fixed-step simulation clock, time speed, pause ☐
 ### World
 - ☐ World generation (gen.js: islands/mountains/rivers/lakes/streams/biomes, sizes 4–32 km, seeds) on worker threads
 - ☐ Terrain rendering (chunks, LOD, splat shader, fields, roads painted), cliffs/crags
@@ -91,3 +92,6 @@ helicopter, CL-415, trawler, collier).
   for the three detail levels: the nearest level is too heavy for a whole village; trim it when the game draws real villages.
 - 4 Dec 2026: palette is now written as on screen (sRGB) and converted to linear for Blender/glTF; tree canopy = clusters fused by voxel
   remesh, a fine crinkle, a smooth vertex-colour gradient (dark below, light on top) × baked AO. 67k / 20k / 4.7k triangles.
+- 4 Dec 2026: game/ skeleton: models load from the GLBs (own detail levels; Godot's import LODs and compression off), `Props` draws
+  copies as MultiMeshes per 64 m cell with the detail level chosen per copy by distance (8 % margin), orbit camera, sun/sky/fog,
+  update button. MultiMeshes always carry instance colours: without them the GL renderer read the custom data as vertex colour.

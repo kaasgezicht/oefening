@@ -1,0 +1,70 @@
+using System;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Threading;
+
+namespace Trein;
+
+// Background work on a few worker threads. Run(work, done): work runs on a worker, done runs later on the main thread
+// (Pump, called once per frame with a time budget), so the frame never waits for heavy work.
+public static class Jobs
+{
+	static readonly BlockingCollection<Action> queue = new();
+	static readonly ConcurrentQueue<Action> finished = new();
+	static Thread[] workers;
+	static int busy;
+	public static int Workers => workers?.Length ?? 0;
+	public static int Pending => queue.Count + Volatile.Read(ref busy) + finished.Count;
+
+	public static void Start()
+	{
+		if (workers != null) return;
+		int n = Math.Clamp(Environment.ProcessorCount - 2, 2, 6);
+		workers = new Thread[n];
+		for (int i = 0; i < n; i++)
+		{
+			workers[i] = new Thread(Loop) { IsBackground = true, Name = "job" + i, Priority = ThreadPriority.BelowNormal };
+			workers[i].Start();
+		}
+	}
+
+	static void Loop()
+	{
+		foreach (var a in queue.GetConsumingEnumerable())
+		{
+			Interlocked.Increment(ref busy);
+			try { a(); }
+			catch (Exception e) { Log.Error("job: " + e); }
+			finally { Interlocked.Decrement(ref busy); }
+		}
+	}
+
+	public static void Run<T>(Func<T> work, Action<T> done = null)
+	{
+		Start();
+		queue.Add(() =>
+		{
+			var r = work();
+			if (done != null) finished.Enqueue(() => done(r));
+		});
+	}
+
+	public static void Run(Action work, Action done = null) => Run<bool>(() => { work(); return true; }, done == null ? null : _ => done());
+
+	/// runs finished callbacks on the main thread for up to budgetMs (at least one)
+	public static void Pump(double budgetMs = 3)
+	{
+		var t = Stopwatch.StartNew();
+		while (finished.TryDequeue(out var a))
+		{
+			try { a(); } catch (Exception e) { Log.Error("job done: " + e); }
+			if (t.Elapsed.TotalMilliseconds > budgetMs) break;
+		}
+	}
+
+	/// splits 0..n into chunks over the workers and waits (for use from a job or at load time, never in a frame)
+	public static void For(int n, Action<int> body)
+	{
+		System.Threading.Tasks.Parallel.For(0, n, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount) }, body);
+	}
+}

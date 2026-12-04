@@ -1,0 +1,113 @@
+# Builds Trein (game/, Godot 4.7.2 with C#) as an Android APK on every push that changes game/ or art/, and puts it on the fixed
+# release "game-latest": https://github.com/kaasgezicht/oefening/releases/download/game-latest/trein.apk
+# Steps: models (Blender as a Python module, art/build.py → game/models/*.glb) → C# → import → APK → self-test → one picture.
+name: game
+on:
+  push:
+    paths: ['game/**', 'art/**', '.github/workflows/game.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: game
+  cancel-in-progress: true
+env:
+  GODOT: 4.7.2
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Cache the models (rebuilt only when art/ changes)
+        id: models
+        uses: actions/cache@v4
+        with:
+          path: game/models
+          key: models-${{ hashFiles('art/**') }}
+      - name: Build the models in Blender
+        if: steps.models.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 >/dev/null
+          pip install -q bpy==5.2.5
+          python art/build.py --nopreview
+      - name: Check the models
+        run: ls -la game/models && test -s game/models/cottage.glb
+      - name: Cache Godot and its export templates
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT }}-mono-1
+      - name: Get Godot
+        run: |
+          if [ ! -x ~/godot/editor/Godot_v${GODOT}-stable_mono_linux.x86_64 ]; then
+            mkdir -p ~/godot && cd ~/godot
+            B=https://github.com/godotengine/godot/releases/download/${GODOT}-stable
+            curl -sSL -o g.zip $B/Godot_v${GODOT}-stable_mono_linux_x86_64.zip && unzip -q g.zip && rm g.zip
+            mv Godot_v${GODOT}-stable_mono_linux_x86_64 editor
+            curl -sSL -o t.tpz $B/Godot_v${GODOT}-stable_mono_export_templates.tpz && unzip -q t.tpz && rm t.tpz
+          fi
+          mkdir -p ~/.local/share/godot/export_templates
+          ln -sfn ~/godot/templates ~/.local/share/godot/export_templates/${GODOT}.stable.mono
+          echo "GODOT_BIN=$HOME/godot/editor/Godot_v${GODOT}-stable_mono_linux.x86_64" >> $GITHUB_ENV
+      - name: Point Godot at the Android SDK and Java
+        run: |
+          $GODOT_BIN --headless --editor --quit --path game >/dev/null 2>&1 || true
+          E=$(ls ~/.config/godot/editor_settings-*.tres | head -1)
+          SDK=${ANDROID_SDK_ROOT:-$ANDROID_HOME}
+          for kv in "export/android/android_sdk_path=$SDK" "export/android/java_sdk_path=$JAVA_HOME"; do
+            k=${kv%%=*}; v=${kv#*=}
+            if grep -q "^$k = " $E; then sed -i "s|^$k = .*|$k = \"$v\"|" $E; else echo "$k = \"$v\"" >> $E; fi
+          done
+      - name: Stamp the build number
+        run: |
+          N=${{ github.run_number }}
+          sed -i "s/public const int Number = .*;/public const int Number = $N;/" game/src/core/Build.cs
+          sed -i "s/^version\/code=.*/version\/code=$N/; s/^version\/name=.*/version\/name=\"$N\"/" game/export_presets.cfg
+          echo "BUILD=$N" >> $GITHUB_ENV
+      - name: Build
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/game/trein.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: treinbench
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: treinbench
+        run: |
+          cd game && mkdir -p build
+          $GODOT_BIN --headless --build-solutions --quit 2>&1 | tail -5
+          $GODOT_BIN --headless --import 2>&1 | tail -3
+          $GODOT_BIN --headless --export-release "Android" build/trein.apk 2>&1 | grep -v "^\s*$" | tail -20
+          test -s build/trein.apk
+          unzip -l build/trein.apk | grep -q Trein.dll
+          ls -la build
+      - name: Self-test (headless, Linux) and one picture (software GL, catches shader errors)
+        run: |
+          cd game
+          timeout 900 $GODOT_BIN --headless -- --selftest 2>&1 | tee selftest.log
+          grep -q "SELFTEST OK" selftest.log
+          ! grep -E "SCRIPT ERROR|SHADER ERROR|Unhandled exception|SELFTEST FAILED" selftest.log
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri >/dev/null
+          timeout 600 xvfb-run -a -s "-screen 0 1280x720x24" $GODOT_BIN --rendering-driver opengl3 --resolution 1280x720 -- --shot=$PWD/shot.png 2>&1 | tee shot.log
+          ! grep -E "SHADER ERROR|Shader compilation failed" shot.log
+          test -s shot.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shot
+          path: game/shot.png
+      - name: Publish to the game-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view game-latest >/dev/null 2>&1 || gh release create game-latest --prerelease --target "$GITHUB_SHA" --title "Trein for Android (newest build)" --notes "Newest build of the Godot version."
+          echo "$BUILD" > version.txt
+          gh release upload game-latest game/build/trein.apk --clobber
+          gh release upload game-latest version.txt --clobber
+          gh release edit game-latest --notes "Build $BUILD from ${GITHUB_SHA::7} ($(date -u +%Y-%m-%d\ %H:%M) UTC). Install: open trein.apk on the phone. Later builds: the Update button in the game."
