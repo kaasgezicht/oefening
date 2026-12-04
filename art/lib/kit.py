@@ -14,7 +14,8 @@ PAL = {
     'tile': (0.88, 0.40, 0.22), 'tile2': (0.80, 0.33, 0.19), 'tile3': (0.93, 0.48, 0.26), 'tile4': (0.72, 0.30, 0.20),
     'shingle': (0.50, 0.33, 0.22), 'shingle2': (0.58, 0.38, 0.25), 'door': (0.22, 0.52, 0.46), 'frame': (0.96, 0.95, 0.90),
     'glass': (0.30, 0.42, 0.52), 'glow': (1.0, 0.82, 0.50), 'iron': (0.16, 0.16, 0.17), 'brick': (0.70, 0.32, 0.24),
-    'leaf': (0.34, 0.66, 0.22), 'leaf2': (0.46, 0.76, 0.26), 'leaf3': (0.24, 0.52, 0.18), 'leaf4': (0.16, 0.40, 0.16), 'bark': (0.42, 0.29, 0.20),
+    'leaf': (0.34, 0.66, 0.22), 'leaf2': (0.46, 0.76, 0.26), 'leaf3': (0.24, 0.52, 0.18), 'leaf4': (0.16, 0.40, 0.16), 'birch': (0.93, 0.91, 0.86), 'birchmark': (0.22, 0.20, 0.18), 'pinebark': (0.52, 0.36, 0.26),
+    'rock': (0.62, 0.60, 0.57), 'rock2': (0.74, 0.71, 0.66), 'bark': (0.42, 0.29, 0.20),
     'flower_r': (0.92, 0.30, 0.34), 'flower_y': (0.98, 0.84, 0.30), 'flower_w': (0.98, 0.97, 0.94), 'flower_p': (0.78, 0.48, 0.86),
     'grass': (0.45, 0.68, 0.30), 'soil': (0.42, 0.31, 0.22), 'gravel': (0.70, 0.66, 0.58), 'white': (0.97, 0.97, 0.95),
     'curtain': (0.92, 0.78, 0.62), 'brass': (0.85, 0.66, 0.30), 'red': (0.80, 0.22, 0.20), 'blue': (0.25, 0.42, 0.72),
@@ -256,3 +257,22 @@ def paint_smooth(o, fn):
 
 def mix(a, b, t):
     t = max(0.0, min(1.0, t)); return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+def foliage(spheres, lo, mid, hi, voxel=0.07, amp=0.025, freq=9.0, seed=0, smooth=2, split=0.55, name='foliage'):
+    """a soft canopy: overlapping spheres fused into one surface, a fine crinkle, coloured from lo (bottom) through mid to hi (top)
+    with soft patches; colours are written as on screen"""
+    can = crinkle(blob(spheres, voxel, name, smooth=smooth), amp, freq, seed)
+    rnd = random.Random(seed); ph = [rnd.uniform(0, 6) for _ in range(3)]
+    z0 = min(v.co.z for v in can.data.vertices); z1 = max(v.co.z for v in can.data.vertices)
+    def colour(c):
+        n = math.sin(c.x * 1.7 + ph[0]) * math.sin(c.y * 1.5 + ph[1]) + 0.6 * math.sin(c.z * 2.2 + ph[2])
+        h = (c.z - z0) / max(1e-6, z1 - z0) + 0.08 * n
+        return mix(lo, mid, h / split) if h < split else mix(mid, hi, (h - split) / (1 - split))
+    can.data.materials.append(mat('leaf'))
+    return paint_smooth(can, colour)
+
+def reset_keep(o):
+    """after thinning the full model in place of the original: drop every other object so only this one is exported as level 0"""
+    for so in list(bpy.context.scene.objects):
+        if so is not o: bpy.data.objects.remove(so, do_unlink=True)
+    o.name = o.name.split('.')[0]

@@ -58,14 +58,15 @@ helicopter, CL-415, trawler, collier).
 - ◐ Project skeleton ✔, CI (models → C# → APK → self-test → picture → release `game-latest`) ✔, update button ✔, settings ✔,
   logging ✔; save/load ☐, bug report ☐
 - ◐ Blender pipeline: helpers (bevelled boxes, sheets, tubes, scalloped tile rows, AO bake to vertex colour with edge subdivision,
-  LODs, GLB export, Cycles preview) ✔; cottage ✔ and broad-leaved tree ✔ (`checks/port-cottage.png`); other trees ☐; preview sheet in CI ☐
+  LODs, GLB export, Cycles preview) ✔; cottage ✔, broad-leaved tree, spruce, pine, birch, bush, boulder ✔ (`checks/port-cottage.png`); preview sheet in CI ☐
 - ◐ Jobs (worker threads, results back on the main thread) ✔; fixed-step simulation clock, time speed, pause ☐
 ### World
 - ☐ World generation (gen.js: islands/mountains/rivers/lakes/streams/biomes, sizes 4–32 km, seeds) on worker threads
 - ☐ Terrain rendering (chunks, LOD, splat shader, fields, roads painted), cliffs/crags
 - ☐ Water: lakes, rivers, streams, sea with swell (sea.js), shore foam, ice in winter, bioluminescent algae
 - ☐ Sky, sun/moon, day/night, seasons, weather (rain/snow/fog/storm/lightning), clouds
-- ☐ Vegetation: trees (several kinds, seasons), bushes, tall grass, flowers
+- ◐ Vegetation: five kinds of tree/bush + boulders placed from the generator, per-tree leaf colour shift, wind sway ✔; seasons ☐,
+  tall grass ☐, flowers ☐
 - ☐ Wildlife: deer, crows, foxes, rabbits, boar, seagulls, whales, fish
 ### Railway
 - ☐ Track building (pieces, curves, slopes, bridges, tunnels, junctions, parallel track), ghost + confirm
@@ -95,3 +96,7 @@ helicopter, CL-415, trawler, collier).
 - 4 Dec 2026: game/ skeleton: models load from the GLBs (own detail levels; Godot's import LODs and compression off), `Props` draws
   copies as MultiMeshes per 64 m cell with the detail level chosen per copy by distance (8 % margin), orbit camera, sun/sky/fog,
   update button. MultiMeshes always carry instance colours: without them the GL renderer read the custom data as vertex colour.
+- 4 Dec 2026: spruce (tiers of drooping, scalloped skirts), Scots pine, birch (white bark with marks), bush and boulder in the same soft
+  style; all placed from the generator's lists (44k plants and rocks on a 4 km world). Ground normals now come from one full-resolution
+  normal map (same shading at every mesh detail level, no stripes on far slopes); the rock layers fade where they would shimmer.
+  Screenshots (local and CI) now use the real Mobile renderer on software Vulkan (lavapipe): the GL renderer drew shaded sides black.

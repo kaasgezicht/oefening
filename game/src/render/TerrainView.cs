@@ -16,7 +16,7 @@ public partial class TerrainView : Node3D
 	class Chunk { public int ci, cj; public MeshInstance3D Node; public Mesh[] Lods = new Mesh[4]; public bool[] Pending = new bool[4]; public int Shown = -1; public Vector3 Centre; }
 	readonly List<Chunk> chunks = new();
 	public float DetailScale = 1f;
-	public ImageTexture MapTex, WaterTex, MtnTex;
+	public ImageTexture MapTex, WaterTex, MtnTex, NrmTex;
 
 	public void Build(Terrain t, WorldParams p)
 	{
@@ -31,8 +31,22 @@ public partial class TerrainView : Node3D
 		WaterTex = ImageTexture.CreateFromImage(Image.CreateFromData(N, N, false, Image.Format.Rgf, wb));
 		var mb = new byte[N * N]; for (int k = 0; k < N * N; k++) mb[k] = (byte)Math.Clamp(T.Mm[k] * 255, 0, 255);
 		MtnTex = ImageTexture.CreateFromImage(Image.CreateFromData(N, N, false, Image.Format.R8, mb));
+		// ground normals at the full grid resolution (x and z in RG, y rebuilt in the shader), with mipmaps: the shading is the same
+		// at every detail level of the mesh, and far slopes are smoothed instead of shimmering
+		var nb = new byte[N * N * 2];
+		Jobs.For(N, j =>
+		{
+			for (int i = 0; i < N; i++)
+			{
+				float l = T.H[j * N + Math.Max(i - 1, 0)], r = T.H[j * N + Math.Min(i + 1, N - 1)];
+				float u = T.H[Math.Max(j - 1, 0) * N + i], d = T.H[Math.Min(j + 1, N - 1) * N + i];
+				var nv = new Vector3((l - r) / (2 * T.cs), 1, (u - d) / (2 * T.cs)).Normalized();
+				nb[(j * N + i) * 2] = (byte)Math.Clamp(nv.X * 127.5f + 127.5f, 0, 255); nb[(j * N + i) * 2 + 1] = (byte)Math.Clamp(nv.Z * 127.5f + 127.5f, 0, 255);
+			}
+		});
+		var ni = Image.CreateFromData(N, N, false, Image.Format.Rg8, nb); ni.GenerateMipmaps(); NrmTex = ImageTexture.CreateFromImage(ni);
 		mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain.gdshader") };
-		mat.SetShaderParameter("map_tex", MapTex); mat.SetShaderParameter("water_tex", WaterTex); mat.SetShaderParameter("mtn_tex", MtnTex);
+		mat.SetShaderParameter("map_tex", MapTex); mat.SetShaderParameter("water_tex", WaterTex); mat.SetShaderParameter("mtn_tex", MtnTex); mat.SetShaderParameter("nrm_tex", NrmTex);
 		mat.SetShaderParameter("world_size", T.W); mat.SetShaderParameter("sea_level", T.Sea ?? -1000f);
 		mat.SetShaderParameter("snow_height", p.snowLine * Math.Max(p.maxHeight, p.mapStyle == "peaks" ? p.bigMtnHeight * 0.8f : p.maxHeight));
 		mat.SetShaderParameter("detail_tex", DetailNoise());

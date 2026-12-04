@@ -7,6 +7,7 @@ render_mode cull_back, diffuse_lambert_wrap, specular_schlick_ggx;
 uniform sampler2D map_tex : filter_linear, repeat_disable;     // wetness, sediment, shore, forest
 uniform sampler2D water_tex : filter_linear, repeat_disable;   // water surface, presence
 uniform sampler2D mtn_tex : filter_linear, repeat_disable;     // mountain mask
+uniform sampler2D nrm_tex : filter_linear_mipmap, repeat_disable; // ground normal x, z
 uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
 uniform float world_size = 8192.0;
 uniform float sea_level = -1000.0;
@@ -30,11 +31,13 @@ void fragment() {
 	float wet = m.r, sed = m.g, shore = m.b, forest = m.a;
 	float mtn = texture(mtn_tex, uv).r;
 	vec2 wt = texture(water_tex, uv).rg;
-	vec3 n = normalize(wnrm);
+	vec2 nxz = texture(nrm_tex, uv).rg * 2.0 - 1.0;
+	vec3 n = normalize(vec3(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.0)), nxz.y));
 	float slope = 1.0 - n.y;
 	float dist = length(CAMERA_POSITION_WORLD - wpos);
 	// detail noise at three scales, faded with distance so far ground stays calm
-	float fine = mix(dn(wpos.xz / 9.0), 0.5, smoothstep(60.0, 220.0, dist));
+	float fine0 = dn(wpos.xz / 9.0);
+	float fine = mix(fine0, 0.5, smoothstep(60.0, 220.0, dist));
 	float mid = dn(wpos.xz / 70.0);
 	float big = dn(wpos.xz / 600.0);
 	// grass: warm yellow-green to cool green in patches; wet = lusher, darker
@@ -51,7 +54,8 @@ void fragment() {
 	// rock: steep ground, and more of it in the mountains; layered bands and crags
 	float rockAmt = smoothstep(0.30, 0.48, slope + mtn * 0.12 + (mid - 0.5) * 0.12);
 	rockAmt = max(rockAmt, smoothstep(0.6, 0.95, mtn) * smoothstep(0.12, 0.3, slope));
-	float bands = 0.5 + 0.5 * sin(wpos.y * 0.9 + mid * 6.0);
+	float ba = wpos.y * 0.9 + mid * 6.0;
+	float bands = mix(0.5 + 0.5 * sin(ba), 0.5, smoothstep(0.6, 2.0, fwidth(ba)));   // layers fade out where they would shimmer
 	vec3 rock = mix(srgb(vec3(0.58, 0.54, 0.50)), srgb(vec3(0.72, 0.66, 0.58)), bands * 0.6 + fine * 0.4);
 	rock = mix(rock, srgb(vec3(0.46, 0.44, 0.42)), smoothstep(0.6, 0.9, mtn) * 0.5);
 	c = mix(c, rock, rockAmt);
@@ -73,7 +77,7 @@ void fragment() {
 	ROUGHNESS = mix(0.92, 0.55, snow);
 	SPECULAR = 0.25;
 	// small-scale bumps from the detail noise (strongest on rock)
-	vec3 bump = vec3(dn(wpos.xz / 9.0 + vec2(0.01, 0.0)) - fine, 0.0, dn(wpos.xz / 9.0 + vec2(0.0, 0.01)) - fine);
+	vec3 bump = vec3(dn(wpos.xz / 9.0 + vec2(0.01, 0.0)) - fine0, 0.0, dn(wpos.xz / 9.0 + vec2(0.0, 0.01)) - fine0);
 	vec3 nn = normalize(n - bump * mix(0.6, 2.2, rockAmt) * (1.0 - smoothstep(40.0, 160.0, dist)));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
 }

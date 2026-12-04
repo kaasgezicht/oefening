@@ -94,8 +94,8 @@ jobs:
           timeout 900 $GODOT_BIN --headless -- --selftest 2>&1 | tee selftest.log
           grep -q "SELFTEST OK" selftest.log
           ! grep -E "SCRIPT ERROR|SHADER ERROR|Unhandled exception|SELFTEST FAILED" selftest.log
-          sudo apt-get install -y -qq xvfb libgl1-mesa-dri >/dev/null
-          timeout 600 xvfb-run -a -s "-screen 0 1280x720x24" $GODOT_BIN --rendering-driver opengl3 --resolution 1280x720 -- --shot=$PWD/shot.png 2>&1 | tee shot.log
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 >/dev/null
+          VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json timeout 600 xvfb-run -a -s "-screen 0 1280x720x24" $GODOT_BIN --rendering-driver vulkan --rendering-method mobile --resolution 1280x720 -- --shot=$PWD/shot.png 2>&1 | tee shot.log
           ! grep -E "SHADER ERROR|Shader compilation failed" shot.log
           test -s shot.png
       - uses: actions/upload-artifact@v4

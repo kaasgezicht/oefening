@@ -6,7 +6,7 @@ import bpy
 from mathutils import Vector
 from lib import kit
 
-MODELS = ['cottage', 'tree_oak']
+MODELS = ['cottage', 'tree_oak', 'tree_spruce', 'tree_pine', 'tree_birch', 'bush', 'rock']
 OUT = os.path.join(HERE, '..', 'game', 'models'); PREV = os.path.join(HERE, 'out')
 
 def preview(o, path, samples):
@@ -39,12 +39,13 @@ def main():
         t0 = time.time(); kit.reset()
         mod = importlib.import_module('models.' + name)
         o = mod.build()
+        if hasattr(mod, 'KEEP'): o = kit.lod(o, mod.KEEP, name); kit.reset_keep(o)
         kit.bake_colours(o)
         lods = [o] + [kit.lod(o, r, f'{name}_lod{i + 1}') for i, r in enumerate(getattr(mod, 'LODS', (0.35, 0.1)))]
         kit.export(lods, os.path.join(OUT, name + '.glb'))
         print(f'{name}: ' + ' / '.join(f'{kit.tris(x)} tris' for x in lods) + f'  ({time.time() - t0:.1f} s)', flush=True)
         if '--nopreview' not in sys.argv:
-            for x in lods[1:]: x.hide_render = True
+            for x in lods[1:]: bpy.data.objects.remove(x, do_unlink=True)   # the export is written; only the full model is pictured
             preview(o, os.path.join(PREV, name + '.png'), samples)
 
 if __name__ == '__main__':

@@ -32,21 +32,32 @@ public partial class GameWorld : Node3D
 		});
 	}
 
+	// the model and its own height in metres for each kind of plant (Veg: 0 spruce, 1 broad-leaved, 2 bush, 3 pine, 4 birch);
+	// the generator gives each plant a height, so the model is scaled to it
+	static readonly (string model, float height, float sway)[] Kinds =
+		{ ("tree_spruce", 10.2f, 0.6f), ("tree_oak", 7.5f, 1f), ("bush", 1.4f, 0.5f), ("tree_pine", 9.7f, 0.8f), ("tree_birch", 9.0f, 1.2f) };
+
 	void PlantVegetation()
 	{
 		var V = T.Veg; int n = 0;
 		for (int type = 0; type < 5; type++)
 		{
-			if (type == Veg.Bush) continue;   // bushes and conifers get their own models next
-			var a = V.Trees[type];
+			var (model, height, sway) = Kinds[type]; var a = V.Trees[type];
 			for (int k = 0; k + 7 < a.Count; k += 8)
 			{
-				float s = a[k + 3] / 7.5f;
-				var t = new Transform3D(new Basis(Vector3.Up, a[k + 4]).Scaled(new Vector3(s, s * (type == Veg.Birch ? 1.15f : 1f), s)), new Vector3(a[k], a[k + 1], a[k + 2]));
-				main.Props.Add("tree_oak", t, a[k + 6], 1f); n++;
+				float s = a[k + 3] / height, tint = a[k + 5] - 1f;
+				var t = new Transform3D(new Basis(Vector3.Up, a[k + 4]).Scaled(new Vector3(s, s, s)), new Vector3(a[k], a[k + 1], a[k + 2]));
+				main.Props.Add(model, t, a[k + 6], sway, tint); n++;
 			}
 		}
-		Log.Info($"vegetation: {n} trees placed");
+		var r = V.Rocks;   // rocks: size is about the boulder's height; squashed and turned by their own random number
+		for (int k = 0; k + 7 < r.Count; k += 8)
+		{
+			float s = r[k + 3] / 0.9f, q = r[k + 6];
+			var t = new Transform3D(new Basis(Vector3.Up, r[k + 4]).Scaled(new Vector3(s * (0.8f + 0.4f * q), s * r[k + 5], s)), new Vector3(r[k], r[k + 1], r[k + 2]));
+			main.Props.Add("rock", t, q, 0f, 0f); n++;
+		}
+		Log.Info($"vegetation: {n} plants and rocks placed");
 	}
 
 	public override void _Process(double delta)

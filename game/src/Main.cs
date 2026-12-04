@@ -6,7 +6,8 @@ using System.Collections.Generic;
 namespace Trein;
 
 // The game's root. Command line (after --): --selftest (checks, report to stdout, quit; used by the build),
-// --shot=<file.png>[,yaw,pitch,dist] (one picture, quit).
+// --shot=<file.png>[,yaw,pitch,dist[,near]] (one picture, quit; yaw/pitch in radians; near = rock or a Veg kind number 0..4:
+// look at the nearest one of those).
 public partial class Main : Node3D
 {
 	public CameraRig Cam;
@@ -76,7 +77,7 @@ public partial class Main : Node3D
 			int got = 0; for (int i = 0; i < 20; i++) { int k = i; Jobs.Run(() => k * k, r => got += r); }
 			for (int i = 0; i < 200 && got != 2470; i++) await Frames(1);
 			Check(got == 2470, $"jobs: 20 results back on the main thread ({got})");
-			foreach (var name in new[] { "cottage", "tree_oak" })
+			foreach (var name in new[] { "cottage", "tree_oak", "tree_spruce", "tree_pine", "tree_birch", "bush", "rock" })
 			{
 				var m = Models.Get(name);
 				Check(m != null && m.Lods.Length >= 3, $"model {name}: {m?.Lods.Length} detail levels, radius {m?.Radius:0.0} m");
@@ -107,6 +108,16 @@ public partial class Main : Node3D
 		var a = spec.Split(',');
 		ui.Visible = false;
 		if (a.Length >= 4) { Cam.Yaw = float.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture); Cam.Pitch = float.Parse(a[2], System.Globalization.CultureInfo.InvariantCulture); Cam.Dist = float.Parse(a[3], System.Globalization.CultureInfo.InvariantCulture); }
+		if (a.Length >= 5)
+		{
+			var list = a[4] == "rock" ? World.T.Veg.Rocks : World.T.Veg.Trees[int.Parse(a[4])];
+			float best = float.MaxValue;
+			for (int k = 0; k + 7 < list.Count; k += 8)
+			{
+				float d = new Vector2(list[k] - Cam.Target.X, list[k + 2] - Cam.Target.Z).LengthSquared();
+				if (d < best) { best = d; Cam.Target = new Vector3(list[k], list[k + 1] + 1f, list[k + 2]); }
+			}
+		}
 		await Frames(4); Props.Update(Cam.GlobalPosition, 1, true); await Frames(20);
 		GetViewport().GetTexture().GetImage().SavePng(a[0]); GD.Print("saved " + a[0]); GetTree().Quit(0);
 	}
