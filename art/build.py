@@ -1,0 +1,51 @@
+"""art/build.py — builds Trein's models in Blender (as a Python module: pip install bpy==5.2.5) and writes game/models/<name>.glb,
+plus a preview picture per model in art/out/ (Cycles, CPU). Usage: python art/build.py [model ...] [--nopreview] [--samples N]"""
+import sys, os, time, importlib, math
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import bpy
+from mathutils import Vector
+from lib import kit
+
+MODELS = ['cottage']
+OUT = os.path.join(HERE, '..', 'game', 'models'); PREV = os.path.join(HERE, 'out')
+
+def preview(o, path, samples):
+    sc = bpy.context.scene
+    sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = samples; sc.cycles.use_denoising = True
+    sc.render.resolution_x, sc.render.resolution_y = 900, 700; sc.render.film_transparent = False
+    sc.view_settings.view_transform = 'Standard'
+    w = sc.world or bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
+    bg = w.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (0.55, 0.72, 0.95, 1); bg.inputs['Strength'].default_value = 0.9
+    sun = bpy.data.lights.new('sun', 'SUN'); sun.energy = 3.2; sun.angle = math.radians(8); sun.color = (1.0, 0.95, 0.86)
+    so = bpy.data.objects.new('sun', sun); sc.collection.objects.link(so); so.rotation_euler = (math.radians(50), 0, math.radians(-35))
+    # ground disc
+    bpy.ops.mesh.primitive_circle_add(vertices=64, radius=14, fill_type='NGON', location=(0, 0, 0))
+    g = bpy.context.active_object; gm = bpy.data.materials.new('g'); gm.use_nodes = True
+    gm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (*kit.PAL['grass'], 1); g.data.materials.append(gm)
+    lo = Vector((min(v[0] for v in o.bound_box), min(v[1] for v in o.bound_box), min(v[2] for v in o.bound_box)))
+    hi = Vector((max(v[0] for v in o.bound_box), max(v[1] for v in o.bound_box), max(v[2] for v in o.bound_box)))
+    c = (lo + hi) / 2; r = (hi - lo).length
+    cam = bpy.data.cameras.new('cam'); cam.lens = 40; co = bpy.data.objects.new('cam', cam); sc.collection.objects.link(co); sc.camera = co
+    co.location = c + Vector((r * 0.55, -r * 1.05, r * 0.5))
+    co.rotation_euler = (c - co.location).to_track_quat('-Z', 'Y').to_euler()
+    sc.render.filepath = path; bpy.ops.render.render(write_still=True)
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    samples = int(sys.argv[sys.argv.index('--samples') + 1]) if '--samples' in sys.argv else 32
+    if '--samples' in sys.argv: args = [a for a in args if a != str(samples)]
+    os.makedirs(OUT, exist_ok=True); os.makedirs(PREV, exist_ok=True)
+    for name in args or MODELS:
+        t0 = time.time(); kit.reset()
+        mod = importlib.import_module('models.' + name)
+        o = mod.build()
+        kit.bake_colours(o)
+        lods = [o] + [kit.lod(o, r, f'{name}_lod{i + 1}') for i, r in enumerate(getattr(mod, 'LODS', (0.35, 0.1)))]
+        kit.export(lods, os.path.join(OUT, name + '.glb'))
+        print(f'{name}: ' + ' / '.join(f'{kit.tris(x)} tris' for x in lods) + f'  ({time.time() - t0:.1f} s)', flush=True)
+        if '--nopreview' not in sys.argv:
+            for x in lods[1:]: x.hide_render = True
+            preview(o, os.path.join(PREV, name + '.png'), samples)
+
+if __name__ == '__main__':
+    main()

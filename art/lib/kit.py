@@ -1,0 +1,204 @@
+"""art/lib/kit.py — helpers for Trein's Blender model scripts (Blender 5.2 as a Python module).
+
+Style: cute and soft, never low poly — every part gets rounded bevels and smooth shading; colours come from a shared palette;
+ambient occlusion is baked into the vertex colours (colour × AO), so a model is one mesh with one material in the game.
+1 unit = 1 m, +Z up in Blender (the glTF exporter turns it into Godot's +Y up), the model's front faces -Y (Godot: +Z).
+"""
+import bpy, bmesh, math, random
+from mathutils import Vector, Matrix
+
+PAL = {
+    'plaster': (0.97, 0.88, 0.70), 'plaster2': (0.99, 0.91, 0.74), 'timber': (0.40, 0.22, 0.12), 'timber2': (0.52, 0.30, 0.16),
+    'stone': (0.70, 0.64, 0.56), 'stone2': (0.60, 0.56, 0.52), 'stone3': (0.80, 0.72, 0.60), 'stone4': (0.55, 0.50, 0.47),
+    'mortar': (0.50, 0.47, 0.43), 'roof': (0.86, 0.36, 0.20), 'roof2': (0.76, 0.28, 0.17), 'roof3': (0.92, 0.46, 0.24),
+    'tile': (0.88, 0.40, 0.22), 'tile2': (0.80, 0.33, 0.19), 'tile3': (0.93, 0.48, 0.26), 'tile4': (0.72, 0.30, 0.20),
+    'shingle': (0.50, 0.33, 0.22), 'shingle2': (0.58, 0.38, 0.25), 'door': (0.22, 0.52, 0.46), 'frame': (0.96, 0.95, 0.90),
+    'glass': (0.30, 0.42, 0.52), 'glow': (1.0, 0.82, 0.50), 'iron': (0.16, 0.16, 0.17), 'brick': (0.70, 0.32, 0.24),
+    'leaf': (0.34, 0.66, 0.22), 'leaf2': (0.46, 0.76, 0.26), 'leaf3': (0.24, 0.52, 0.18), 'bark': (0.42, 0.29, 0.20),
+    'flower_r': (0.92, 0.30, 0.34), 'flower_y': (0.98, 0.84, 0.30), 'flower_w': (0.98, 0.97, 0.94), 'flower_p': (0.78, 0.48, 0.86),
+    'grass': (0.45, 0.68, 0.30), 'soil': (0.42, 0.31, 0.22), 'gravel': (0.70, 0.66, 0.58), 'white': (0.97, 0.97, 0.95),
+    'curtain': (0.92, 0.78, 0.62), 'brass': (0.85, 0.66, 0.30), 'red': (0.80, 0.22, 0.20), 'blue': (0.25, 0.42, 0.72),
+}
+
+_mats = {}
+def mat(name):
+    """a material per palette colour (only used to carry the colour into the vertex colours)"""
+    if name in _mats: return _mats[name]
+    c = PAL[name] if isinstance(name, str) else name
+    m = bpy.data.materials.new(str(name)); m.diffuse_color = (*c, 1)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes.get('Principled BSDF')
+    if bsdf: bsdf.inputs['Base Color'].default_value = (*c, 1)
+    _mats[name] = m
+    return m
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    _mats.clear()
+
+def _obj(name, bm, color, smooth=True):
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
+    o.data.materials.append(mat(color))
+    if smooth:
+        for p in o.data.polygons: p.use_smooth = True
+    return o
+
+def _bevel(o, width, segs=3, angle=40):
+    if width <= 0: return o
+    m = o.modifiers.new('bevel', 'BEVEL'); m.width = width; m.segments = segs; m.limit_method = 'ANGLE'
+    m.angle_limit = math.radians(angle); m.harden_normals = False; m.profile = 0.5
+    return o
+
+def apply_mods(o):
+    bpy.context.view_layer.objects.active = o
+    for m in list(o.modifiers):
+        with bpy.context.temp_override(object=o, active_object=o):
+            bpy.ops.object.modifier_apply(modifier=m.name)
+    return o
+
+def place(o, loc=(0, 0, 0), rot=(0, 0, 0), scale=None):
+    o.location = loc; o.rotation_euler = [math.radians(a) for a in rot]
+    if scale: o.scale = scale
+    return o
+
+def box(size, loc=(0, 0, 0), color='white', bevel=0.04, segs=3, rot=(0, 0, 0), name='box'):
+    """a rounded box: size (x, y, z), centred at loc"""
+    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts: v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
+    o = _obj(name, bm, color); _bevel(o, min(bevel, min(size) * 0.45), segs)
+    return place(o, loc, rot)
+
+def cyl(r, h, loc=(0, 0, 0), color='white', verts=20, bevel=0.03, r2=None, rot=(0, 0, 0), name='cyl'):
+    """a rounded cylinder along Z (r2: top radius, for cones), centred at loc"""
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=verts, radius1=r, radius2=r if r2 is None else r2, depth=h)
+    o = _obj(name, bm, color); _bevel(o, min(bevel, r * 0.4, h * 0.4), 3, 50)
+    return place(o, loc, rot)
+
+def sphere(r, loc=(0, 0, 0), color='white', seg=24, ring=14, scale=(1, 1, 1), name='sphere', noise=0.0, seed=0):
+    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=ring, radius=r)
+    if noise:
+        rnd = random.Random(seed)
+        ph = [rnd.uniform(0, 6.28) for _ in range(6)]
+        for v in bm.verts:
+            d = v.co.normalized()
+            n = 0.5 * math.sin(d.x * 3.1 + ph[0]) * math.sin(d.y * 2.7 + ph[1]) + 0.35 * math.sin(d.z * 4.3 + ph[2] + d.x * 2) + 0.25 * math.sin(d.y * 5.9 + ph[3])
+            v.co = v.co * (1 + noise * n)
+    o = _obj(name, bm, color)
+    return place(o, loc, scale=scale)
+
+def tube(points, r, color='white', verts=10, name='tube'):
+    """a smooth tube through points (a curve with a round bevel, turned into a mesh)"""
+    cu = bpy.data.curves.new(name, 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = r; cu.bevel_resolution = 3; cu.use_fill_caps = True
+    sp = cu.splines.new('BEZIER'); sp.bezier_points.add(len(points) - 1)
+    for p, q in zip(sp.bezier_points, points):
+        p.co = q; p.handle_left_type = p.handle_right_type = 'AUTO'
+    o = bpy.data.objects.new(name, cu); bpy.context.scene.collection.objects.link(o)
+    o.data.materials.append(mat(color))
+    bpy.context.view_layer.objects.active = o
+    with bpy.context.temp_override(object=o, active_object=o, selected_objects=[o], selected_editable_objects=[o]):
+        bpy.ops.object.convert(target='MESH')
+    o = bpy.context.view_layer.objects.active
+    for p in o.data.polygons: p.use_smooth = True
+    return o
+
+def sheet(w, d, t, loc=(0, 0, 0), color='white', nx=8, ny=8, bend=None, bevel=0.03, rot=(0, 0, 0), name='sheet'):
+    """a thick sheet w × d, thickness t, subdivided so it can be bent: bend(x, y) -> z offset (x, y in metres from the centre)"""
+    bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=nx, y_segments=ny, size=0.5)
+    for v in bm.verts:
+        x, y = v.co.x * w, v.co.y * d
+        v.co = Vector((x, y, bend(x, y) if bend else 0))
+    o = _obj(name, bm, color)
+    s = o.modifiers.new('solid', 'SOLIDIFY'); s.thickness = t; s.offset = -1
+    _bevel(o, min(bevel, t * 0.45), 2, 30)
+    return place(o, loc, rot)
+
+def join(objs, name):
+    objs = [o for o in objs if o is not None]
+    for o in objs: apply_mods(o)
+    with bpy.context.temp_override(active_object=objs[0], selected_editable_objects=objs, selected_objects=objs):
+        bpy.ops.object.join()
+    o = objs[0]; o.name = name
+    with bpy.context.temp_override(object=o, active_object=o, selected_editable_objects=[o]):
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    return o
+
+def all_mesh_objects():
+    return [o for o in bpy.context.scene.objects if o.type in ('MESH', 'CURVE')]
+
+def bake_colours(o, samples=48, ao_dist=1.2, ao_strength=0.85, max_edge=0.4):
+    """vertex colours = material colour × baked ambient occlusion (Cycles, CPU)"""
+    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = samples
+    sc.world = sc.world or bpy.data.worlds.new('w'); sc.world.light_settings.distance = ao_dist
+    me = o.data
+    # big flat faces get extra vertices first, so the baked shading has somewhere to live (vertex AO on a 7 m wall with 4 corners smears grey)
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(me)
+    for _ in range(6):
+        long = [e for e in bm.edges if e.calc_length() > max_edge]
+        if not long: break
+        bmesh.ops.subdivide_edges(bm, edges=long, cuts=1, use_grid_fill=True)
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    bm.to_mesh(me); bm.free()
+    ao = me.color_attributes.new('AO', 'BYTE_COLOR', 'CORNER')
+    me.color_attributes.active_color = ao
+    for so in sc.objects: so.select_set(so == o)
+    bpy.context.view_layer.objects.active = o
+    sc.render.bake.target = 'VERTEX_COLORS'; sc.render.bake.use_selected_to_active = False
+    bpy.ops.object.bake(type='AO')
+    col = me.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER')
+    mats = [m.diffuse_color for m in me.materials]
+    for p in me.polygons:
+        c = mats[p.material_index] if mats else (1, 1, 1, 1)
+        for li in p.loop_indices:
+            a = ao.data[li].color[0]
+            a = 1 - ao_strength * (1 - a)
+            col.data[li].color = (c[0] * a, c[1] * a, c[2] * a, 1)
+    me.color_attributes.remove(ao)
+    me.color_attributes.active_color = me.color_attributes['Col']
+    me.color_attributes.render_color_index = me.color_attributes.active_color_index
+    # one material that shows the vertex colours (the game replaces it with its own shader)
+    vm = bpy.data.materials.new('vcol'); vm.use_nodes = True
+    nt = vm.node_tree; bsdf = nt.nodes['Principled BSDF']; vc = nt.nodes.new('ShaderNodeVertexColor'); vc.layer_name = 'Col'
+    nt.links.new(vc.outputs['Color'], bsdf.inputs['Base Color']); bsdf.inputs['Roughness'].default_value = 0.8
+    me.materials.clear(); me.materials.append(vm)
+    return o
+
+def lod(o, ratio, name):
+    """a lower detail copy (collapse decimation keeps the shape; colours follow)"""
+    c = o.copy(); c.data = o.data.copy(); c.name = name; bpy.context.scene.collection.objects.link(c)
+    m = c.modifiers.new('dec', 'DECIMATE'); m.ratio = ratio; apply_mods(c)
+    return c
+
+def tris(o):
+    return sum(len(p.vertices) - 2 for p in o.data.polygons)
+
+def export(objs, path):
+    for so in bpy.context.scene.objects: so.select_set(so in objs)
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=True, export_vertex_color='ACTIVE',
+                              export_all_vertex_colors=False, export_materials='EXPORT', export_yup=True)
+
+def tile_row(length, depth, t, tile_w, colors, rnd, bend=None, scallop=0.14, name='tiles'):
+    """one course of roof tiles with rounded (scalloped) lower ends: a strip `length` long (x), `depth` deep (y, the lower edge at
+    y = -depth/2), t thick; each tile gets a shade from `colors`. bend(x, y) -> z lifts/sags the course."""
+    n = max(1, round(length / tile_w)); tw = length / n; sub = 6
+    bm = bmesh.new(); top, bot = [], []
+    for i in range(n * sub + 1):
+        x = -length / 2 + i * tw / sub; f = (i % sub) / sub
+        prof = math.sqrt(max(0.0, 1 - (2 * f - 1) ** 2)) if 0 < f < 1 else 0.0
+        yb = -depth / 2 - scallop * (prof - 1)            # the round end hangs lowest in the middle of a tile
+        top.append(bm.verts.new((x, depth / 2, 0))); bot.append(bm.verts.new((x, yb, 0)))
+    for i in range(n * sub):
+        f = bm.faces.new((bot[i], bot[i + 1], top[i + 1], top[i])); f.material_index = (i // sub) % 997
+    if bend:
+        for v in bm.verts: v.co.z = bend(v.co.x, v.co.y)
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
+    shades = [rnd.choice(colors) for _ in range(n)]
+    for c in colors: o.data.materials.append(mat(c))
+    for p in o.data.polygons:
+        p.material_index = colors.index(shades[p.material_index % n]); p.use_smooth = True
+    s = o.modifiers.new('solid', 'SOLIDIFY'); s.thickness = t; s.offset = -1
+    _bevel(o, t * 0.4, 2, 30)
+    return o

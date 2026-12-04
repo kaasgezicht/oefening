@@ -1,0 +1,91 @@
+# Trein in Godot — port plan (started 4 Dec 2026)
+
+User, 4 Dec 2026: "Just port the entire game to Godot. Make sure it runs well, looks excellent, doesn't look so glitchy as it does now.
+I want good looking models, the same quality of water. Rewrite stuff if it's necessary if it has a benefit. For now assume the
+performance target of the Pixel 9a. The aesthetic can be cute and cartoonist but NOT low poly."
+Answers: **everything at once** (port all features before the user tests); models **made in Blender from Python scripts**;
+**C# + background threads**; **web version frozen** (bug fixes only), **new save format** (no import of web saves).
+
+This file is the source of truth for the port. Update the checklist with every commit. The web game (`trein.html`, `js/`,
+`buildings/`) stays as it is; its code and `trein-handoff.md` are the reference for behaviour.
+
+## Layout
+- `game/` — the Godot 4.7.2 .NET project (C#, net9.0). Android first (Pixel 9a), Linux (Steam Deck) later from the same project.
+- `art/` — Blender model scripts (`art/models/*.py`, shared helpers in `art/lib/`), run with Blender as a Python module
+  (`pip install bpy==5.2.5`, Python 3.13): `python art/build.py` writes `game/models/*.glb` (+ a preview sheet in `art/out/`).
+  Models are built in code: bevels, subdivision, smooth shading, UVs, **baked ambient occlusion in vertex colours** (cheap and
+  soft on a phone), stylised materials (palette + a few shared tiling textures). Every model has 2–3 detail levels made by the
+  same script (decimate/simpler variant), and a fixed scale (1 unit = 1 m).
+- `.github/workflows/game.yml` — on every push touching `game/` or `art/`: build the models, build C#, export the APK, self-test,
+  publish to release `game-latest` (`trein.apk`, `version.txt`); the in-game "Check for update" button installs it (same as the
+  benchmark app: same signing key approach, package `nl.kaasgezicht.trein`).
+- `native/` stays as the benchmark app.
+
+## Architecture
+- **Simulation** in plain C# classes (no Godot nodes): `World` (terrain, water, rivers, biomes), `Network` (track graph, signals,
+  routing), `Trains`, `Villages` (growth, houses, people, goods), `Roads` + `Vehicles`, `Economy`, `Air` (airstrips, planes),
+  `Sea` (harbours, boats, ships, wrecks), `Mines`, `Weather`, `Wildlife`, `Missions`. Fixed-step update at 10 Hz game time with
+  interpolation for drawing; deterministic from the seed; saved as one versioned binary/JSON file.
+- **Threads**: world generation, terrain chunk meshes, tree/vegetation placement, route finding (trains, buses, road planner),
+  village growth planning and building placement all run as background jobs (`Jobs` queue on a few worker threads, results
+  applied on the main thread). The frame never waits for them.
+- **Rendering** (Godot Mobile renderer on Android, Forward+ on desktop): terrain as clipmap-style chunk LODs with a splat shader
+  (grass/rock/sand/snow/fields/roads painted from masks, triplanar on cliffs, no faceting), custom water shader (depth colour,
+  shore foam, waves on the sea, reflections of the sky, refraction tint), sky + clouds shader, one directional light with
+  cascaded shadows, distance fog, light bloom; instanced MultiMesh for trees/houses/props with per-instance colour/variation;
+  wind sway in the vertex shader. No dithered "glitchy" LOD popping: LOD by Godot visibility ranges with fade (hysteresis).
+- **UI**: Godot Control nodes, phone-first layout (big touch targets), same menus as the web version (build, trains, fleet, map,
+  store, stats, settings, saves), gamepad support.
+- **Input/camera**: touch orbit/pan/pinch like the web version, follow cameras for vehicles, chase/cockpit cameras for planes.
+
+## Performance budget (Pixel 9a, Mali-G715, 1080×2424)
+- 60 fps target where possible, never below 30; render the 3D at ~0.6–0.7 of the screen (FSR 1 upscale), UI at full resolution.
+- GPU ≤ 14 ms: ≤ 1.2 M triangles in view, ≤ 400 draw calls (MultiMesh per mesh per region), shadows 2 cascades / 2048,
+  no screen-space effects on the phone (AO is baked into models; terrain AO from the height map).
+- CPU main thread ≤ 6 ms: simulation 10 Hz, interpolation per frame, everything heavy on workers.
+- Memory ≤ 1.5 GB.
+
+## Art direction
+Cute, cartoon, soft — **not low poly**: rounded bevelled edges, curved roofs and soft silhouettes, chunky proportions (slightly
+large roofs/windows/doors), saturated but warm palette, baked AO, gentle rim light, smooth-shaded trees with clustered round
+canopies, glossy stylised water. Buildings follow the web game's approved designs (cottage, tavern, farmhouse, shop, church,
+Victorian stations, farm with grain tower, sawmill, harbour works, factories, lighthouse, mine), vehicles the user's reference
+models (steam locos + coaches, DB01, Opel Blitz lorry, double-decker bus, Unimog, Staggerwing, DHC-2 Beaver, coast-guard
+helicopter, CL-415, trawler, collier).
+
+## Checklist (✔ done, ◐ partly, ☐ not started)
+### Foundations
+- ☐ Project skeleton, CI (models → C# → APK → self-test → release), update button, settings, save/load, logging, bug report
+- ◐ Blender pipeline: helpers (bevelled boxes, sheets, tubes, scalloped tile rows, AO bake to vertex colour with edge subdivision,
+  LODs, GLB export, Cycles preview) ✔; cottage ✔ (`checks/port-cottage.png`); trees ☐; preview sheet in CI ☐
+- ☐ Jobs (worker threads), fixed-step simulation clock, time speed, pause
+### World
+- ☐ World generation (gen.js: islands/mountains/rivers/lakes/streams/biomes, sizes 4–32 km, seeds) on worker threads
+- ☐ Terrain rendering (chunks, LOD, splat shader, fields, roads painted), cliffs/crags
+- ☐ Water: lakes, rivers, streams, sea with swell (sea.js), shore foam, ice in winter, bioluminescent algae
+- ☐ Sky, sun/moon, day/night, seasons, weather (rain/snow/fog/storm/lightning), clouds
+- ☐ Vegetation: trees (several kinds, seasons), bushes, tall grass, flowers
+- ☐ Wildlife: deer, crows, foxes, rabbits, boar, seagulls, whales, fish
+### Railway
+- ☐ Track building (pieces, curves, slopes, bridges, tunnels, junctions, parallel track), ghost + confirm
+- ☐ Stations (small/grand, platforms, footbridge, extension), signals, routing
+- ☐ Trains: locos + coaches + wagons, physics, driving cab, timetables/orders, passengers + goods, track wear + repair
+### Villages and economy
+- ☐ Villages: growth, house types, gardens, fences, churches, people walking, station crowds
+- ☐ Goods: farms, sawmill, mines, factories, harbour freight; money, loans, upgrades, notifications
+- ☐ Roads: country road planner, road building, bridges; buses, lorries, Unimog (rail Unimog, excavator)
+### Air and sea
+- ☐ Airstrips + airport, Staggerwing, DHC-2 Beaver (amphibian, jetties), helicopter (winch, rescue/supply missions), CL-415 + fires
+- ☐ Harbours (fishing, freight, coal & ore), fishing boats (steerable, AI, nets), shipping, collier, wrecks, lighthouses
+### Mines
+- ☐ Mine complexes, steam drill, underground mine game (tunnels, carts, cave-ins, water/pumps, finds)
+### Game shell
+- ☐ Main menu, new game (all world settings), saves, exploration mode, map (3D and painted 2D), store, stats/graphs, fleet,
+  facts, music (classical) + sounds, settings/quality presets, pad controls, UI layout editor, text size
+- ☐ QA: self-test in CI (generate world, run simulation, save/load, invariants), screenshot sheet of fixed views in CI
+
+## Log
+- 4 Dec 2026: plan written; Blender 5.2.5 as a Python module confirmed working in the container.
+- 4 Dec 2026: art pipeline proof — cottage built in code (taller walls, scalloped clay tiles in 13 courses per side, porch, leaning
+  chimney), AO baked into vertex colours (long edges split to 0.4 m first so big walls don't smear grey). 238k / 83k / 24k triangles
+  for the three detail levels: the nearest level is too heavy for a whole village; trim it when the game draws real villages.
