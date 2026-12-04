@@ -51,7 +51,7 @@ public partial class Props : Node3D
 	}
 
 	/// where each detail level ends, for a model of this radius
-	float End(Model m, int lod) => lod == 0 ? m.Radius * 10f * DetailScale + 12f : m.Radius * 34f * DetailScale + 40f;
+	float End(Model m, int lod) => (lod == 0 ? m.Radius * 10f + 12f : lod == 1 ? m.Radius * 30f + 40f : m.Radius * 90f + 100f) * DetailScale;
 
 	public void Update(Vector3 cam, double dt, bool force = false)
 	{
@@ -105,7 +105,7 @@ public partial class Props : Node3D
 				node = g.Nodes[l] = new MultiMeshInstance3D
 				{
 					Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, UseColors = true, Mesh = g.M.Lods[l] },
-					CastShadow = l == L - 1 && L > 2 ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On,
+					CastShadow = l >= 2 ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On,
 				};
 				AddChild(node);
 			}

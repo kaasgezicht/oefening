@@ -4,7 +4,7 @@ import math, random
 from mathutils import Vector
 from lib.kit import tube, blob, join, crinkle, paint_smooth, mix, mat, PAL
 
-LODS = (0.3, 0.07)
+LODS = (0.15, 0.022, 0.004)
 
 def build(seed=3):
     rnd = random.Random(seed); parts = []

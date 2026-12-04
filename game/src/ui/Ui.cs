@@ -41,6 +41,18 @@ public partial class Ui : CanvasLayer
 		return l;
 	}
 
+	Label loading;
+	public void Loading(float f, string label)
+	{
+		if (loading == null)
+		{
+			loading = Lbl("", 18); loading.SetAnchorsPreset(Control.LayoutPreset.Center); loading.HorizontalAlignment = HorizontalAlignment.Center;
+			loading.OffsetLeft = -300 * S; loading.OffsetRight = 300 * S; AddChild(loading);
+		}
+		loading.Visible = label != null;
+		if (label != null) loading.Text = $"{label}…  {f * 100:0}%";
+	}
+
 	public void Toast(string s) { toast.Text = s; toast.Visible = true; toastT = 5; }
 
 	public override void _Process(double delta)

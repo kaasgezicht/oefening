@@ -1,0 +1,79 @@
+// The ground. Everything is painted per pixel from the world maps (so the look does not change with the mesh's detail level):
+// grass with soft colour patches, lusher where wet; forest floor under the woods; sand on shores and the coast; rock on steep
+// slopes and in the mountains (layered, with crags); snow up high; mud and pebbles in river beds; tinted under water.
+shader_type spatial;
+render_mode cull_back, diffuse_lambert_wrap, specular_schlick_ggx;
+
+uniform sampler2D map_tex : filter_linear, repeat_disable;     // wetness, sediment, shore, forest
+uniform sampler2D water_tex : filter_linear, repeat_disable;   // water surface, presence
+uniform sampler2D mtn_tex : filter_linear, repeat_disable;     // mountain mask
+uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
+uniform float world_size = 8192.0;
+uniform float sea_level = -1000.0;
+uniform float snow_height = 900.0;
+
+varying vec3 wpos;
+varying vec3 wnrm;
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+vec3 srgb(vec3 c) { return c * c * (c * 0.31 + 0.69); }   // palette written as on screen → linear (as the web version's L())
+
+float dn(vec2 p) { return texture(detail_tex, p).r; }
+
+void fragment() {
+	vec2 uv = wpos.xz / world_size;
+	vec4 m = texture(map_tex, uv);
+	float wet = m.r, sed = m.g, shore = m.b, forest = m.a;
+	float mtn = texture(mtn_tex, uv).r;
+	vec2 wt = texture(water_tex, uv).rg;
+	vec3 n = normalize(wnrm);
+	float slope = 1.0 - n.y;
+	float dist = length(CAMERA_POSITION_WORLD - wpos);
+	// detail noise at three scales, faded with distance so far ground stays calm
+	float fine = mix(dn(wpos.xz / 9.0), 0.5, smoothstep(60.0, 220.0, dist));
+	float mid = dn(wpos.xz / 70.0);
+	float big = dn(wpos.xz / 600.0);
+	// grass: warm yellow-green to cool green in patches; wet = lusher, darker
+	vec3 g1 = srgb(vec3(0.52, 0.70, 0.26)), g2 = srgb(vec3(0.36, 0.60, 0.22)), g3 = srgb(vec3(0.62, 0.70, 0.30));
+	vec3 grass = mix(g1, g2, smoothstep(0.35, 0.7, big));
+	grass = mix(grass, g3, smoothstep(0.55, 0.8, mid) * 0.5);
+	grass = mix(grass, srgb(vec3(0.28, 0.50, 0.20)), wet * 0.45);
+	grass *= 0.9 + 0.2 * fine;
+	// forest floor: darker, browner under the trees
+	vec3 floorc = mix(srgb(vec3(0.30, 0.40, 0.17)), srgb(vec3(0.38, 0.34, 0.20)), mid);
+	vec3 c = mix(grass, floorc, smoothstep(0.15, 0.7, forest) * 0.8);
+	// sediment: pale gravel where erosion laid it down
+	c = mix(c, srgb(vec3(0.64, 0.60, 0.50)) * (0.85 + 0.3 * fine), smoothstep(0.35, 0.9, sed) * smoothstep(0.08, 0.25, slope) * 0.6);
+	// rock: steep ground, and more of it in the mountains; layered bands and crags
+	float rockAmt = smoothstep(0.30, 0.48, slope + mtn * 0.12 + (mid - 0.5) * 0.12);
+	rockAmt = max(rockAmt, smoothstep(0.6, 0.95, mtn) * smoothstep(0.12, 0.3, slope));
+	float bands = 0.5 + 0.5 * sin(wpos.y * 0.9 + mid * 6.0);
+	vec3 rock = mix(srgb(vec3(0.58, 0.54, 0.50)), srgb(vec3(0.72, 0.66, 0.58)), bands * 0.6 + fine * 0.4);
+	rock = mix(rock, srgb(vec3(0.46, 0.44, 0.42)), smoothstep(0.6, 0.9, mtn) * 0.5);
+	c = mix(c, rock, rockAmt);
+	// sand: lake shores and the sea coast
+	float sea = step(-900.0, sea_level);
+	float beach = sea * (1.0 - smoothstep(sea_level + 1.2, sea_level + 3.5 + 1.5 * mid, wpos.y)) * (1.0 - smoothstep(0.25, 0.45, slope));
+	float sand = max(smoothstep(0.25, 0.75, shore), beach);
+	c = mix(c, srgb(vec3(0.90, 0.82, 0.62)) * (0.92 + 0.16 * fine), sand);
+	// snow: high up, on gentler slopes first, with a ragged line
+	float snow = smoothstep(snow_height - 60.0, snow_height + 60.0, wpos.y + (mid - 0.5) * 140.0) * (1.0 - smoothstep(0.5, 0.75, slope));
+	c = mix(c, vec3(0.92, 0.95, 1.0), snow);
+	// under water: river and lake beds darken and tint toward the water
+	float depth = (wt.y > 0.0) ? max(wt.x - wpos.y, 0.0) : 0.0;
+	if (sea > 0.5 && wpos.y < sea_level) depth = max(depth, sea_level - wpos.y);
+	vec3 bed = mix(c, srgb(vec3(0.55, 0.50, 0.38)), 0.5);
+	c = mix(c, bed * vec3(0.55, 0.75, 0.78), smoothstep(0.0, 2.5, depth));
+	c *= mix(1.0, 0.45, smoothstep(1.0, 12.0, depth));
+	ALBEDO = c;
+	ROUGHNESS = mix(0.92, 0.55, snow);
+	SPECULAR = 0.25;
+	// small-scale bumps from the detail noise (strongest on rock)
+	vec3 bump = vec3(dn(wpos.xz / 9.0 + vec2(0.01, 0.0)) - fine, 0.0, dn(wpos.xz / 9.0 + vec2(0.0, 0.01)) - fine);
+	vec3 nn = normalize(n - bump * mix(0.6, 2.2, rockAmt) * (1.0 - smoothstep(40.0, 160.0, dist)));
+	NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
+}

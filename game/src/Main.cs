@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Linq;
+using System.Collections.Generic;
 
 namespace Trein;
 
@@ -11,6 +12,7 @@ public partial class Main : Node3D
 	public CameraRig Cam;
 	public Props Props;
 	public Sky3D Sky;
+	public GameWorld World;
 	Ui ui;
 	Updater updater;
 
@@ -26,12 +28,34 @@ public partial class Main : Node3D
 		ui = new Ui(this); AddChild(ui);
 		updater = new Updater(this, ui.Toast);
 		ui.UpdateButton = () => updater.Check();
-		TestScene.Build(this);
 		var args = OS.GetCmdlineUserArgs();
+		var p = new WorldParams(); WorldParams.Presets[0].set(p);
+		if (args.Contains("--selftest") || args.Any(a => a.StartsWith("--shot="))) p.worldSize = 4096;   // smaller and quicker for the checks
+		World = new GameWorld(this); AddChild(World);
+		var loaded = new System.Threading.Tasks.TaskCompletionSource();
+		World.Loaded += () => loaded.TrySetResult();
+		World.Generate(p, (f, l) => CallDeferred(nameof(Progress), f, l));
+		await loaded.Task;
+		StartView();
 		var shot = args.FirstOrDefault(a => a.StartsWith("--shot="));
 		if (shot != null) { await Shot(shot.Substring(7)); return; }
 		if (args.Contains("--selftest")) { await SelfTest(); return; }
 		updater.Check(quiet: true);
+	}
+
+	void Progress(float f, string label) => ui.Loading(f, label);
+
+	/// a first view: the highest island's flank, looking at its peak
+	void StartView()
+	{
+		var T = World.T; ui.Loading(1, null);
+		Vector3 best = new(T.W / 2, 0, T.W / 2); float bh = -1;
+		if (T.BigMtns != null) foreach (var b in T.BigMtns) if (b.H > bh) { bh = (float)b.H; best = new Vector3((float)b.x, 0, (float)b.z); }
+		// walk from the peak toward the island's coast and stop on gentle ground a bit above the sea
+		Vector3 dir = new Vector3(1, 0, 0.4f).Normalized(), at = best;
+		for (float d = 0; d < T.W / 2; d += 20) { var q = best + dir * d; float h = T.Surface(q.X, q.Z); if (h < (T.Sea ?? 0) + 25) break; at = q; }
+		Cam.Target = new Vector3(at.X, T.Surface(at.X, at.Z), at.Z); Cam.Dist = 420; Cam.Pitch = 0.32f;
+		var to = best - at; Cam.Yaw = Mathf.Atan2(-to.X, -to.Z);
 	}
 
 	public override void _Process(double delta)
@@ -55,7 +79,7 @@ public partial class Main : Node3D
 			foreach (var name in new[] { "cottage", "tree_oak" })
 			{
 				var m = Models.Get(name);
-				Check(m != null && m.Lods.Length == 3, $"model {name}: {m?.Lods.Length} detail levels, radius {m?.Radius:0.0} m");
+				Check(m != null && m.Lods.Length >= 3, $"model {name}: {m?.Lods.Length} detail levels, radius {m?.Radius:0.0} m");
 				for (int l = 0; m != null && l < m.Lods.Length; l++)
 				{
 					var arr = m.Lods[l].SurfaceGetArrays(0);
@@ -66,6 +90,11 @@ public partial class Main : Node3D
 				}
 			}
 			Check(Props.Count > 100, $"props placed: {Props.Count}");
+			var T = World.T;
+			Check(T.N == 512 && T.H.All(float.IsFinite), $"world {T.W} m, {T.N}² cells, heights finite");
+			Check(T.Sea != null && T.H.Max() > T.Sea + 100, $"islands: sea at {T.Sea}, highest ground {T.H.Max():0} m, {T.Islands?.Count} islands");
+			Check(T.Stats.GetValueOrDefault("lakes") + T.Stats.GetValueOrDefault("river cells") > 0, $"water: {T.Stats.GetValueOrDefault("lakes")} lakes, {T.Stats.GetValueOrDefault("river cells")} river cells, {T.Streams.Count} streams");
+			Log.Info("generation times (ms, cumulative): " + string.Join(", ", T.Stats.Where(kv => kv.Key.EndsWith(" ms")).Select(kv => $"{kv.Key[..^3]} {kv.Value:0}")));
 			await Frames(5);
 			GD.Print(fails == 0 ? "SELFTEST OK" : $"SELFTEST FAILED: {fails} checks");
 			GetTree().Quit(fails == 0 ? 0 : 1);
