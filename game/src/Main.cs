@@ -5,22 +5,33 @@ using System.Collections.Generic;
 
 namespace Trein;
 
-// The game's root. Command line (after --): --selftest (checks, report to stdout, quit; used by the build),
-// --shot=<file.png>[,yaw,pitch,dist[,near]] (one picture, quit; yaw/pitch in radians; near = rock or a Veg kind number 0..4:
-// look at the nearest one of those; t<f> = the laid track at fraction f of its length).
+// The game's root. Starts on the main menu (over a small generated island, the camera slowly circling it); New game and Load
+// replace the scene (Next says what to start), so nothing of the previous world stays behind.
+// Command line (after --): --selftest (checks, report to stdout, quit; used by the build), --shot=<file.png>[,yaw,pitch,dist[,near]]
+// (one picture, quit; yaw/pitch in radians; near = rock or a Veg kind number 0..4: look at the nearest one of those; t<f> = the
+// laid track at fraction f of its length), --time=<hours>, --track (lay a demo line), --menu (with --shot: picture the main menu),
+// --save=<slot> (with --shot: keep the game), --load=<slot> (start a saved game; with --shot: picture it).
 public partial class Main : Node3D
 {
 	public CameraRig Cam;
 	public Props Props;
 	public Sky3D Sky;
 	public GameWorld World;
+	public GameClock Clock = new();
+	public bool InGame;
+	public string Preset = "";
 	Ui ui;
 	Updater updater;
+	double autosaveT, fpsWorst, fpsSum; int fpsN; string lastSeason;
+	readonly Queue<double> frameMs = new();
+
+	/// what the next scene starts with (set before the scene is replaced)
+	public class Boot { public WorldParams P; public string Preset; public string Slot; }
+	public static Boot Next;
 
 	public override async void _Ready()
 	{
 		Settings.Load();
-		Settings.Apply(GetViewport());
 		Jobs.Start();
 		Log.Info($"Trein build {Build.Number}, {OS.GetName()} {OS.GetModelName()}, {System.Environment.ProcessorCount} cores, {Jobs.Workers} workers");
 		Sky = new Sky3D(); AddChild(Sky);
@@ -29,24 +40,80 @@ public partial class Main : Node3D
 		ui = new Ui(this); AddChild(ui);
 		updater = new Updater(this, ui.Toast);
 		ui.UpdateButton = () => updater.Check();
+		ApplySettings();
 		var args = OS.GetCmdlineUserArgs();
-		var p = new WorldParams(); WorldParams.Presets[0].set(p);
-		if (args.Contains("--selftest") || args.Any(a => a.StartsWith("--shot="))) p.worldSize = 4096;   // smaller and quicker for the checks
+		bool test = args.Contains("--selftest") || args.Any(a => a.StartsWith("--shot="));
+		var shot = args.FirstOrDefault(a => a.StartsWith("--shot="));
+		if (test && args.Contains("--menu")) { MenuScene(); while (World.T == null) await Frames(1); await Frames(30); if (shot != null) await Shot(shot.Substring(7)); return; }
+		var ld = args.FirstOrDefault(a => a.StartsWith("--load="));   // --load=<slot>: start that saved game (with --shot: picture it)
+		if (ld != null && shot != null)
+		{
+			var d = Saves.Read(ld[7..]); if (d == null) { GD.PrintErr("no save " + ld[7..]); GetTree().Quit(1); return; }
+			await StartGame(d.World, d.Preset, d); Clock.Speed = 0; await Shot(shot.Substring(7)); return;
+		}
+		if (ld != null) Next = new Boot { Slot = ld[7..] };
+		if (test)
+		{
+			var p = new WorldParams(); WorldParams.Presets[0].set(p); p.worldSize = 4096;   // smaller and quicker for the checks
+			await StartGame(p, WorldParams.Presets[0].name, null);
+			Clock.Speed = 0;   // pictures and checks: the clock stands still
+			var tod = args.FirstOrDefault(a => a.StartsWith("--time="));
+			Clock.TimeOfDay = tod != null ? float.Parse(tod.Substring(7), System.Globalization.CultureInfo.InvariantCulture) : 15.5f;
+			if (shot != null) { await Shot(shot.Substring(7)); return; }
+			await SelfTest(); return;
+		}
+		var b = Next; Next = null;
+		if (b?.Slot != null)
+		{
+			var d = Saves.Read(b.Slot);
+			if (d != null) { await StartGame(d.World, d.Preset, d); return; }
+			Log.Warn($"could not read save {b.Slot}");
+		}
+		else if (b?.P != null) { await StartGame(b.P, b.Preset, null); return; }
+		MenuScene();
+		updater.Check(quiet: true);
+	}
+
+	// ---- scenes
+
+	/// the main menu over a small island
+	void MenuScene()
+	{
+		InGame = false; ui.ShowHud(false); ui.ShowMainMenu();
+		var p = new WorldParams(); WorldParams.Presets[4].set(p); p.worldSize = 2048; p.seed = 7; p.landShare = 0.45f;
+		Clock.TimeOfDay = 16.5f; Clock.Speed = 0;
+		World = new GameWorld(this); AddChild(World);
+		World.Loaded += () =>
+		{
+			// look at the biggest island from above its shore
+			var T = World.T; var isl = T.Islands?.OrderByDescending(q => q.R).FirstOrDefault();
+			float x = isl != null ? (float)isl.x : T.W / 2, z = isl != null ? (float)isl.z : T.W / 2;
+			Cam.Target = new Vector3(x, Math.Max(T.Surface(x, z) * 0.5f, T.Sea ?? 0), z); Cam.Dist = T.W * 0.42f; Cam.Pitch = 0.5f; Cam.Yaw = 0.8f;
+			ApplySettings();
+		};
+		World.Generate(p, null);
+	}
+
+	async System.Threading.Tasks.Task StartGame(WorldParams p, string preset, SaveData save)
+	{
+		InGame = true; Preset = preset ?? ""; ui.CloseSheet(); ui.ShowHud(false);
 		World = new GameWorld(this); AddChild(World);
 		var loaded = new System.Threading.Tasks.TaskCompletionSource();
 		World.Loaded += () => loaded.TrySetResult();
 		World.Generate(p, (f, l) => CallDeferred(nameof(Progress), f, l));
 		await loaded.Task;
-		StartView();
-		var tod = args.FirstOrDefault(a => a.StartsWith("--time="));   // --time=<hours>: the clock for this run (checks)
-		if (tod != null) Sky.TimeOfDay = float.Parse(tod.Substring(7), System.Globalization.CultureInfo.InvariantCulture);
-		var shot = args.FirstOrDefault(a => a.StartsWith("--shot="));
-		if (shot != null) { await Shot(shot.Substring(7)); return; }
-		if (args.Contains("--selftest")) { await SelfTest(); return; }
-		updater.Check(quiet: true);
+		ui.Loading(1, null);
+		if (save != null) ApplySave(save); else { StartView(); Clock = new GameClock(); }
+		ApplySettings(); ui.ShowHud(true);
 	}
 
 	void Progress(float f, string label) => ui.Loading(f, label);
+
+	/// replaces the scene: a new game, a saved game (slot) or the main menu (null)
+	void Go(Boot b) { Jobs.Epoch++; Next = b; GetTree().ReloadCurrentScene(); }
+	public void NewGame(WorldParams p, string preset) => Go(new Boot { P = p, Preset = preset });
+	public void LoadGame(string slot) { if (InGame) Autosave(); Go(new Boot { Slot = slot }); }
+	public void ToMenu() { Autosave(); Go(null); }
 
 	/// a first view: the highest island's flank, looking at its peak
 	void StartView()
@@ -61,11 +128,105 @@ public partial class Main : Node3D
 		var to = best - at; Cam.Yaw = Mathf.Atan2(-to.X, -to.Z);
 	}
 
+	public void ApplySettings() => Settings.Apply(GetViewport(), Sky, Props, World?.Clouds);
+
+	// ---- saving
+
+	public SaveData Capture()
+	{
+		var N = World.Net;
+		return new SaveData
+		{
+			World = World.P, Preset = Preset, SimTime = Clock.SimTime, Day = Clock.Day, TimeOfDay = Clock.TimeOfDay, TimeSpeed = Clock.TimeSpeed,
+			Season = Clock.Season, Speed = Clock.Speed, Camera = new[] { Cam.Target.X, Cam.Target.Y, Cam.Target.Z, Cam.Dist, Cam.Yaw, Cam.Pitch },
+			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), NextId = N.NextId,
+		};
+	}
+
+	void ApplySave(SaveData d)
+	{
+		Clock = new GameClock { SimTime = d.SimTime, Day = d.Day, TimeOfDay = d.TimeOfDay, TimeSpeed = d.TimeSpeed, Season = d.Season ?? "summer", Speed = Math.Clamp(d.Speed, 0, 8) };
+		if (d.Camera?.Length >= 6) { Cam.Target = new Vector3(d.Camera[0], d.Camera[1], d.Camera[2]); Cam.Dist = d.Camera[3]; Cam.Yaw = d.Camera[4]; Cam.Pitch = d.Camera[5]; }
+		else StartView();
+		var N = World.Net; N.Nodes = d.Nodes ?? new(); N.Segs = d.Segs ?? new(); N.NextId = Math.Max(d.NextId, 1);
+		if (N.Segs.Count > 0) N.RaiseChanged();
+		Log.Info($"loaded: day {d.Day + 1}, {N.Segs.Count} track pieces");
+	}
+
+	/// saves to a slot (null: a new slot); returns false when it could not
+	public bool SaveGame(string slot)
+	{
+		if (!InGame || World?.T == null) return false;
+		var d = Capture(); slot ??= Saves.NewSlot();
+		d.Name = slot == Saves.Auto ? "Autosave" : $"{(Preset == "" ? "Game" : Preset)}";
+		bool ok = Saves.Write(slot, d);
+		if (!ok) ui.Toast("Could not save the game: see the log (Report a problem)");
+		return ok;
+	}
+
+	void Autosave() { if (InGame && World?.T != null) SaveGame(Saves.Auto); autosaveT = 0; }
+
+	public override void _Notification(int what)
+	{
+		// the app goes to the background or closes: keep the game
+		if (what == NotificationApplicationPaused || what == NotificationWMCloseRequest || what == NotificationApplicationFocusOut) Autosave();
+	}
+
+	// ---- every frame
+
 	public override void _Process(double delta)
 	{
 		Jobs.Pump();
+		if (InGame && World?.T != null)
+		{
+			Clock.Advance(delta);
+			if ((autosaveT += delta) > 180) Autosave();
+		}
+		else if (World?.T != null && !InGame) Cam.Yaw += (float)delta * 0.025f;   // the menu: slowly round the island
+		Sky.TimeOfDay = Clock.ShownTime; Sky.Days = Clock.Day;
+		if (Clock.Season != lastSeason) { lastSeason = Clock.Season; Sky.Season = Clock.SeasonWeights(); }
 		Props.Update(Cam.GlobalPosition, delta);
+		// frame times for the performance line
+		double ms = delta * 1000; frameMs.Enqueue(ms); fpsSum += ms; if (frameMs.Count > 120) fpsSum -= frameMs.Dequeue();
 	}
+
+	public string PerfLine()
+	{
+		double avg = frameMs.Count > 0 ? fpsSum / frameMs.Count : 0, worst = frameMs.Count > 0 ? frameMs.Max() : 0;
+		long draws = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
+		long prims = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame);
+		long vmem = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed);
+		return $"{Engine.GetFramesPerSecond():0} fps · {avg:0.0} ms (worst {worst:0.0}) · {draws} draws · {prims / 1000:0}k tris · video {vmem >> 20} MB · " +
+			$"C# {GC.GetTotalMemory(false) >> 20} MB · {Props.Count} props · {Jobs.Pending} jobs · {Clock.TicksLastFrame} ticks";
+	}
+
+	/// the measurements as text to paste: device, settings, view and the numbers
+	public string PerfReport()
+	{
+		var vp = GetViewport().GetVisibleRect().Size;
+		return $"Trein build {Build.Number} on {OS.GetName()} {OS.GetModelName()} ({System.Environment.ProcessorCount} cores), screen {vp.X}×{vp.Y}, " +
+			$"{RenderingServer.GetVideoAdapterName()} ({RenderingServer.GetCurrentRenderingMethod()})\nSettings: {Settings.Json()}\n" +
+			$"World: {World?.P?.worldSize / 1024:0} km, seed {World?.P?.seed}; camera at {Cam.Target.X:0}, {Cam.Target.Y:0}, {Cam.Target.Z:0}, distance {Cam.Dist:0} m\n{PerfLine()}";
+	}
+
+	/// the bug report: measurements, settings, the game (as a save) and the log, copied and kept as files with a screenshot
+	public void Report()
+	{
+		string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss"), dir = "user://reports";
+		DirAccess.MakeDirRecursiveAbsolute(dir);
+		string save = InGame && World?.T != null ? Saves.ToJson(Capture()) : "(not in a game)";
+		string text = $"{PerfReport()}\nClock: {Clock.Text}, speed {Clock.Speed}×\n\n--- log ---\n{Log.Text()}\n\n--- game ---\n{save}\n";
+		using (var f = FileAccess.Open($"{dir}/report-{stamp}.txt", FileAccess.ModeFlags.Write)) f?.StoreString(text);
+		GetViewport().GetTexture().GetImage().SavePng($"{dir}/report-{stamp}.png");
+		DisplayServer.ClipboardSet(text);
+		// on the phone, also into Downloads where it can be shared (may be refused by the system; then only the copy)
+		string dl = OS.GetSystemDir(OS.SystemDir.Downloads); bool kept = false;
+		if (!string.IsNullOrEmpty(dl)) try { using var f2 = FileAccess.Open($"{dl}/trein-report-{stamp}.txt", FileAccess.ModeFlags.Write); if (f2 != null) { f2.StoreString(text); kept = true; } } catch { }
+		ui.Toast(kept ? $"Report copied, and saved in Downloads as trein-report-{stamp}.txt" : "Report copied: paste it into the chat");
+		Log.Info($"report written: report-{stamp}");
+	}
+
+	// ---- checks
 
 	async System.Threading.Tasks.Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
 
@@ -98,6 +259,46 @@ public partial class Main : Node3D
 			Check(T.Sea != null && T.H.Max() > T.Sea + 100, $"islands: sea at {T.Sea}, highest ground {T.H.Max():0} m, {T.Islands?.Count} islands");
 			Check(T.Stats.GetValueOrDefault("lakes") + T.Stats.GetValueOrDefault("river cells") > 0, $"water: {T.Stats.GetValueOrDefault("lakes")} lakes, {T.Stats.GetValueOrDefault("river cells")} river cells, {T.Streams.Count} streams");
 			Log.Info("generation times (ms, cumulative): " + string.Join(", ", T.Stats.Where(kv => kv.Key.EndsWith(" ms")).Select(kv => $"{kv.Key[..^3]} {kv.Value:0}")));
+
+			// the clock: fixed steps, speed, pause, the day turning over
+			var ck = new GameClock { Speed = 4, TimeOfDay = 23.99f }; int ticks = 0, days = 0; ck.Tick += _ => ticks++; ck.NewDay += () => days++;
+			for (int i = 0; i < 10; i++) ck.Advance(0.1);
+			Check(ticks == 40 && days == 1 && ck.Day == 1, $"clock: 1 s at 4× = {ticks} ticks, {days} new day (day {ck.Day + 1}, {ck.Text})");
+			ck.Speed = 0; ticks = 0; ck.Advance(1); Check(ticks == 0, "clock: paused, no ticks");
+			ck.Speed = 1; ticks = 0; ck.Advance(5); Check(ticks == 2 || ticks == 3, $"clock: a 5 s stall counts as at most 0.25 s ({ticks} ticks)");
+
+			// saving: lay a line, save it, read it back, compare
+			var c0 = Cam.Target; var isl = T.Islands?.OrderByDescending(q => q.H).FirstOrDefault();
+			var top = isl != null ? new Vector2((float)isl.x, (float)isl.z) : new Vector2(T.W / 2, T.W / 2); var dd = (top - new Vector2(c0.X, c0.Z)).Normalized();
+			bool laid = World.DemoLine(c0.X, c0.Z, c0.X - dd.Y * 700 + dd.X * 150, c0.Z + dd.X * 700 + dd.Y * 150);
+			Check(laid && World.Net.Segs.Count > 0, $"track: demo line laid, {World.Net.Segs.Count} pieces, {World.Net.Length():0} m");
+			Clock.Day = 3; Clock.TimeOfDay = 7.25f;
+			Check(SaveGame("selftest"), "save: written");
+			var back = Saves.Read("selftest");
+			Check(back != null && back.World.seed == World.P.seed && back.Day == 3 && Math.Abs(back.TimeOfDay - 7.25f) < 1e-4f, $"save: read back (seed {back?.World.seed}, day {back?.Day + 1})");
+			float lenA = World.Net.Segs.Sum(s => s.L), lenB = back?.Segs.Sum(s => s.L) ?? -1;
+			int spA = World.Net.Segs.Sum(s => s.Spans?.Count ?? 0), spB = back?.Segs.Sum(s => s.Spans?.Count ?? 0) ?? -1;
+			Check(back != null && back.Segs.Count == World.Net.Segs.Count && Math.Abs(lenA - lenB) < 0.01f && spA == spB && back.Nodes.Count == World.Net.Nodes.Count,
+				$"save: track the same ({back?.Segs.Count} pieces, {lenB:0.0} m, {spB} bridges/tunnels)");
+			var p0 = back?.Segs.FirstOrDefault(); var p1 = World.Net.Segs.FirstOrDefault();
+			Check(p0 != null && p0.X0 == p1.X0 && p0.K == p1.K && (p0.Prof?.Length ?? 0) == (p1.Prof?.Length ?? 0) && (p0.Spans?.FirstOrDefault()?.Type ?? ' ') == (p1.Spans?.FirstOrDefault()?.Type ?? ' '), "save: a piece's geometry, profile and spans survive");
+			Check(Saves.List().Any(x => x.slot == "selftest"), "save: listed");
+			Saves.Delete("selftest"); Check(!Saves.List().Any(x => x.slot == "selftest"), "save: deleted");
+
+			// the new-game picture
+			var pp = new WorldParams(); WorldParams.Presets[1].set(pp); pp.seed = 1234;
+			var t0 = Time.GetTicksMsec(); var img = WorldGen.Preview(pp, 128); var pt = Time.GetTicksMsec() - t0;
+			int seaPx = 0, landPx = 0; for (int j = 0; j < 128; j += 4) for (int i = 0; i < 128; i += 4) { var c = img.GetPixel(i, j); if (c.B > c.G && c.B > c.R) seaPx++; else landPx++; }
+			Check(seaPx > 20 && landPx > 20, $"new-game picture: {landPx} land and {seaPx} sea samples, {pt} ms");
+
+			// settings: every preset applies; sheets open and close
+			foreach (var q in Settings.Qualities) { Settings.Preset(q); ApplySettings(); }
+			Check(Math.Abs(GetViewport().Scaling3DScale - Settings.D.RenderScale) < 1e-3f && Sky.Sun.DirectionalShadowMaxDistance == Settings.D.ShadowDistance, $"settings: presets apply (now {Settings.D.Quality})");
+			Settings.Load(); ApplySettings();
+			ui.ShowGameMenu(); await Frames(2); ui.ShowSettings(null); await Frames(2); ui.ShowLoad(null); await Frames(2); ui.ShowNewGame(); await Frames(2); ui.ShowMainMenu(); await Frames(2); ui.CloseSheet();
+			Check(!ui.SheetOpen, "ui: menu, settings, load, new game and main menu sheets open and close");
+			Check(PerfLine().Contains("fps"), "performance line: " + PerfLine());
+
 			await Frames(5);
 			GD.Print(fails == 0 ? "SELFTEST OK" : $"SELFTEST FAILED: {fails} checks");
 			GetTree().Quit(fails == 0 ? 0 : 1);
@@ -108,19 +309,19 @@ public partial class Main : Node3D
 	async System.Threading.Tasks.Task Shot(string spec)
 	{
 		var a = spec.Split(',');
-		ui.Visible = false;
+		var args = OS.GetCmdlineUserArgs();
+		if (!args.Contains("--menu")) ui.Visible = args.Contains("--ui");
 		if (a.Length >= 4) { Cam.Yaw = float.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture); Cam.Pitch = float.Parse(a[2], System.Globalization.CultureInfo.InvariantCulture); Cam.Dist = float.Parse(a[3], System.Globalization.CultureInfo.InvariantCulture); }
-		if (OS.GetCmdlineUserArgs().Contains("--track"))
+		if (args.Contains("--track"))
 		{
-			// a demo line from the view's centre towards the mountain, then look at it from beside its middle
+			// a demo line from the view's centre along the hillside
 			var c = Cam.Target; var isl = World.T.Islands?.OrderByDescending(q => q.H).FirstOrDefault();
 			var top = isl != null ? new Vector2((float)isl.x, (float)isl.z) : new Vector2(World.T.W / 2, World.T.W / 2);
 			var d = (top - new Vector2(c.X, c.Z)).Normalized();
-			World.DemoLine(c.X, c.Z, c.X - d.Y * 700 + d.X * 150, c.Z + d.X * 700 + d.Y * 150);   // along the hillside
+			World.DemoLine(c.X, c.Z, c.X - d.Y * 700 + d.X * 150, c.Z + d.X * 700 + d.Y * 150);
 		}
 		if (a.Length >= 5 && a[4].StartsWith("t"))
 		{
-			// t<f>: look at the laid track, f = 0..1 along its length
 			float f = float.Parse(a[4][1..], System.Globalization.CultureInfo.InvariantCulture), want = f * World.Net.Segs.Sum(q => q.L);
 			foreach (var sg in World.Net.Segs)
 			{
@@ -138,7 +339,11 @@ public partial class Main : Node3D
 				if (d < best) { best = d; Cam.Target = new Vector3(list[k], list[k + 1] + 1f, list[k + 2]); }
 			}
 		}
-		await Frames(4); Props.Update(Cam.GlobalPosition, 1, true); await Frames(20);
+		var sv = args.FirstOrDefault(x => x.StartsWith("--save="));   // keep this game as a save (for --load checks)
+		if (sv != null) SaveGame(sv[7..]);
+		var sh = args.FirstOrDefault(x => x.StartsWith("--sheet="));   // a menu sheet in the picture
+		if (sh != null) { ui.Visible = true; switch (sh[8..]) { case "menu": ui.ShowGameMenu(); break; case "settings": ui.ShowSettings(null); break; case "load": ui.ShowLoad(null); break; case "new": ui.ShowNewGame(); break; case "main": ui.ShowMainMenu(); break; } }
+		await Frames(4); Props.Update(Cam.GlobalPosition, 1, true); await Frames(sh != null ? 60 : 20);
 		GetViewport().GetTexture().GetImage().SavePng(a[0]); GD.Print("saved " + a[0]); GetTree().Quit(0);
 	}
 }

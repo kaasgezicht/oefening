@@ -39,13 +39,17 @@ public static class Jobs
 		}
 	}
 
+	/// raised when the scene is replaced (new game, load, back to the menu): results of older jobs are dropped, not delivered
+	public static int Epoch;
+
 	public static void Run<T>(Func<T> work, Action<T> done = null)
 	{
-		Start();
+		Start(); int ep = Epoch;
 		queue.Add(() =>
 		{
+			if (ep != Epoch) return;
 			var r = work();
-			if (done != null) finished.Enqueue(() => done(r));
+			if (done != null) finished.Enqueue(() => { if (ep == Epoch) done(r); });
 		});
 	}
 

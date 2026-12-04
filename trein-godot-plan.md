@@ -78,11 +78,14 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
 ## Checklist (✔ done, ◐ partly, ☐ not started)
 ### Foundations
 - ◐ Project skeleton ✔, CI (models → C# → APK → self-test → picture → release `game-latest`) ✔, update button ✔, settings ✔,
-  logging ✔; save/load ☐, bug report ☐
+  logging ✔; save/load (JSON per slot, autosave every 3 min and when the app goes to the background) ✔, bug report (copy +
+  Downloads + screenshot) ✔, main menu over a small island ✔, new game (presets, seed, size, island size, every world setting
+  in folding sections, land picture) ✔, settings with low/medium/high presets ✔, performance line with copy button ✔
 - ◐ Blender pipeline: helpers (bevelled boxes, sheets, tubes, scalloped tile rows, AO bake to vertex colour with edge subdivision,
   LODs, GLB export, Cycles preview) ✔; cottage ✔, broad-leaved tree, spruce, pine, birch, bush, boulder ✔ (`checks/port-cottage.png`); preview sheet in CI ☐
-- ◐ Jobs (worker threads, results back on the main thread) ✔; fixed-step simulation clock, time speed, pause ☐
-- ◐ Camera: orbit/pan/pinch/twist ✔; follow/cab/vehicle cameras ☐; UI: top bar + toasts only, menus ☐; performance on the
+- ✔ Jobs (worker threads, results back on the main thread; results of a replaced scene dropped); game clock: fixed 0.1 s
+  steps, speed pause/1/2/4/8×, day clock speed, days, season ✔
+- ◐ Camera: orbit/pan/pinch/twist ✔; follow/cab/vehicle cameras ☐; UI: top bar (menu, clock, speed) + sheets ✔; performance on the
   Pixel 9a never measured with the port ☐
 ### World
 - ◐ World generation (gen.js: islands/mountains/erosion/rivers/lakes/streams/maps/vegetation, seeds) on a worker thread ✔;
@@ -146,3 +149,10 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   ring and coping; earth shoulders under the ballast; the flat strip under the track is a full ground cell wider and 0.35 m
   lower so the coarse ground never pokes through. `--shot=...,t<f>` looks at the laid track. Known: viaduct pier feet on steep
   ground show a stray wedge; coarse ground (8 m cells) still needs a fine patch along the track on bigger worlds.
+- 4 Dec 2026: step 1 (foundations and shell), first part: GameClock, saves (`Saves`, `SaveData`: the world is generated again
+  from its settings, the track and clock are restored), the main menu over a small island, New game with the land picture
+  (`WorldGen.Preview`, ~30 ms for 128²), Load (two taps to delete), Settings (quality presets; drawing values by hand make it
+  "custom"), the in-game menu, Report a problem, the performance line. New games and loads replace the whole scene
+  (`Main.Next`, `Jobs.Epoch`), so nothing of the old world lingers. Self-test now checks the clock, a save/load round trip of a
+  laid line, the land picture, the presets and every sheet; `--save=`/`--load=` picture a game before and after loading (same
+  picture). `checks/port-menus.png`. Known: tiny far clouds show as dotted strings at the horizon.

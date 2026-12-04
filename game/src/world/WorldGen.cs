@@ -186,9 +186,36 @@ public static partial class WorldGen
 		return (int)N;
 	}
 
-	static Terrain GenTerrain(WorldParams p, Action<float, string> y)
+	/// a quick picture of the land for the new-game screen: the shaped heights and the coast (no erosion, no water), n × n,
+	/// hill-shaded; sea blue by depth
+	public static Godot.Image Preview(WorldParams p, int n)
 	{
-		int N = GridN(p); float W = p.worldSize, cs = W / N; var fn = new TerrainFn(p);
+		var T = GenTerrain(p, (_, _) => { }, n); var H = T.H; float sea = T.Sea ?? -1e9f, top = Math.Max(1, H.Max());
+		var img = Godot.Image.CreateEmpty(n, n, false, Godot.Image.Format.Rgb8);
+		for (int j = 0; j < n; j++) for (int i = 0; i < n; i++)
+			{
+				float h = H[j * n + i];
+				Godot.Color c;
+				if (h < sea) { float d = Math.Clamp((sea - h) / 60f, 0, 1); c = new Godot.Color(0.45f, 0.75f, 0.85f).Lerp(new Godot.Color(0.12f, 0.33f, 0.55f), d); }
+				else
+				{
+					float u = (h - Math.Max(sea, 0)) / top;
+					c = u < 0.012f && T.Sea != null ? new Godot.Color(0.9f, 0.84f, 0.64f)
+						: u < 0.35f ? new Godot.Color(0.45f, 0.66f, 0.3f).Lerp(new Godot.Color(0.36f, 0.52f, 0.25f), u / 0.35f)
+						: u < 0.7f ? new Godot.Color(0.36f, 0.52f, 0.25f).Lerp(new Godot.Color(0.55f, 0.5f, 0.44f), (u - 0.35f) / 0.35f)
+						: new Godot.Color(0.55f, 0.5f, 0.44f).Lerp(new Godot.Color(0.95f, 0.96f, 1f), Math.Clamp((u - 0.7f) / 0.2f, 0, 1));
+					// light from the north-west
+					float dx = H[j * n + Math.Min(n - 1, i + 1)] - H[j * n + Math.Max(0, i - 1)], dz = H[Math.Min(n - 1, j + 1) * n + i] - H[Math.Max(0, j - 1) * n + i];
+					float sh = Math.Clamp(1f - (dx + dz) / (4f * T.cs) * 1.4f, 0.55f, 1.3f); c = new Godot.Color(c.R * sh, c.G * sh, c.B * sh);
+				}
+				img.SetPixel(i, j, c);
+			}
+		return img;
+	}
+
+	static Terrain GenTerrain(WorldParams p, Action<float, string> y, int nOverride = 0)
+	{
+		int N = nOverride > 0 ? nOverride : GridN(p); float W = p.worldSize, cs = W / N; var fn = new TerrainFn(p);
 		var raw = new float[N * N]; var mmA = new float[N * N];
 		// rows in parallel (the noise is the costly part); min/max after
 		Jobs.For(N, j => { for (int i = 0; i < N; i++) { raw[j * N + i] = (float)fn.At((i + 0.5) * cs, (j + 0.5) * cs, out var mm); mmA[j * N + i] = (float)mm; } });
