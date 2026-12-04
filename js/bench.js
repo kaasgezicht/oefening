@@ -136,17 +136,27 @@ const Bench={sync:false,on:false,n:0,acc:0,backup:null,places:[],notes:[],labels
     this.badges.forEach((e,i)=>{const w=want[i];if(!w){e.hidden=true;return;}const sc=Cam.toScreen(w.t[0],w.t[1],w.t[2]);const far=Math.hypot(w.t[0]-Cam.pos[0],w.t[2]-Cam.pos[2]);if(!sc||sc[0]<-20||sc[1]<-20||sc[0]>innerWidth+20||sc[1]>innerHeight+20||far>4500||(w.pl&&far<w.pl.d*0.35)){e.hidden=true;return;}
       e.hidden=false;e.style.left=sc[0]+'px';e.style.top=sc[1]+'px';e.textContent=w.txt;e.className='bnb'+(w.pin?' pin':'');e._pl=w.pl||null;});}};
 let lastT=0,frameAcc=0;
+/* 4.65 (plan A0): one step of the whole simulation, shared by the frame loop (real=true: input, camera edge-pan, sound, labels) and the
+   fast test mode (Sim.run in qa.js: real=false, no drawing). dt is the real step, sdt the simulated one (dt × fast-forward). */
+function simStep(dt,sdt,real){
+  if(!Bench.on)App.time+=sdt;// ff: fast forward (1, 2, 4 or 8 ×) speeds up the whole simulation
+  if(!Bench.on&&P.timeSpeed>0){const nt=P.timeOfDay+sdt*P.timeSpeed/3600;if(nt>=24)Weather.newDay();P.timeOfDay=nt%24;if(real&&(frameAcc+=dt)>0.5){frameAcc=0;UI.refresh('timeOfDay');Sky.refresh();}}
+  if(real){keyMove(dt);Input.tick();if(typeof Pad!=='undefined')try{Pad.tick(dt);}catch(e){if(!Pad._err){Pad._err=1;Log.err('pad: '+(e.stack||e));}}TouchLog.tick(dt);}
+  if(Bench.on)Bench.sim(sdt);else{if(App.T){const n=Math.min(16,Math.ceil(sdt/0.05-1e-6)),h=sdt/n;for(let k=0;k<n;k++){Trains.update(h);Crane.update(h);}{const n=Math.min(12,Math.max(1,Math.ceil(sdt/0.02))),h=sdt/n;for(let k=0;k<n;k++)Plane.update(h);}/* fast forward while flying: fine steps (one big step threw the plane and the camera about) */;RoadVeh.update(sdt);try{Upkeep.update(sdt);Bio.update(Math.min(sdt,0.25));Mine.tick(dt);}catch(e){if(!Upkeep._err){Upkeep._err=1;Log.err('upkeep: '+(e.stack||e));}}try{Air.update(sdt);if(real){Compass.tick();Air.icons();}Sea.update(sdt);Coast.update(sdt);try{Fires.update(sdt);}catch(e){if(!Fires._err){Fires._err=1;Log.err('fires: '+(e.stack||e));}}if(real)Tiles.update();Explore.update(sdt);Wild.update(sdt);}catch(e){if(!Air._err){Air._err=1;Log.err('air/compass: '+(e.stack||e));}}}Weather.update(sdt);if(App.T){Life.update(sdt);Ledger.tick(sdt);if(Plane.on&&Plane.st)Ledger.add(Ledger.flown(),'km',Math.hypot(Plane.st.v[0],Plane.st.v[1],Plane.st.v[2])*sdt/1000);}}
+  if(real&&Build.active)Build.edgePan(dt);Cam.update(dt);if(real){Sfx.update(dt);Drive.tick();}
+  if(Mine.on)Mine.update(dt);/* the mine's own simulation (it draws in Mine.frame) */
+  if(!real){Money.tick(sdt);if(App.T)Goods.tick(sdt);}/* in the frame loop these run after drawing, with the frame's own clock */
+  if(typeof QA!=='undefined')QA.tick(sdt);}
 function loop(ts){
   requestAnimationFrame(loop);
   if(document.hidden||App.hold)return;
   const raw=(ts-lastT)/1000;if(P.frameCap>0&&raw<1/P.frameCap-0.003&&lastT)return;
-  const dt=lastT?Math.min(raw,0.1):0.016,ff=App.ff||1,sdt=dt*ff;lastT=ts;if(!Bench.on)App.time+=sdt;// ff: fast forward (1, 2, 4 or 8 ×) speeds up the whole simulation
-  if(!Bench.on&&P.timeSpeed>0){const nt=P.timeOfDay+sdt*P.timeSpeed/3600;if(nt>=24)Weather.newDay();P.timeOfDay=nt%24;if((frameAcc+=dt)>0.5){frameAcc=0;UI.refresh('timeOfDay');Sky.refresh();}}
+  const dt=lastT?Math.min(raw,0.1):0.016,ff=App.ff||1,sdt=dt*ff;lastT=ts;
   const c0=performance.now();
-  resizeCanvas();keyMove(dt);Input.tick();if(typeof Pad!=='undefined')try{Pad.tick(dt);}catch(e){if(!Pad._err){Pad._err=1;Log.err('pad: '+(e.stack||e));}}TouchLog.tick(dt);if(Bench.on)Bench.sim(sdt);else{if(App.T){const n=Math.min(16,Math.ceil(sdt/0.05-1e-6)),h=sdt/n;for(let k=0;k<n;k++){Trains.update(h);Crane.update(h);}{const n=Math.min(12,Math.max(1,Math.ceil(sdt/0.02))),h=sdt/n;for(let k=0;k<n;k++)Plane.update(h);}/* fast forward while flying: fine steps (one big step threw the plane and the camera about) */;RoadVeh.update(sdt);try{Upkeep.update(sdt);Bio.update(Math.min(sdt,0.25));Mine.tick(dt);}catch(e){if(!Upkeep._err){Upkeep._err=1;Log.err('upkeep: '+(e.stack||e));}}try{Air.update(sdt);Compass.tick();Air.icons();Sea.update(sdt);Coast.update(sdt);try{Fires.update(sdt);}catch(e){if(!Fires._err){Fires._err=1;Log.err('fires: '+(e.stack||e));}}Tiles.update();Explore.update(sdt);Wild.update(sdt);}catch(e){if(!Air._err){Air._err=1;Log.err('air/compass: '+(e.stack||e));}}}Weather.update(sdt);if(App.T){Life.update(sdt);Ledger.tick(sdt);if(Plane.on&&Plane.st)Ledger.add(Ledger.flown(),'km',Math.hypot(Plane.st.v[0],Plane.st.v[1],Plane.st.v[2])*sdt/1000);}}if(Build.active)Build.edgePan(dt);Cam.update(dt);Sfx.update(dt);Drive.tick();
+  resizeCanvas();simStep(dt,sdt,true);
   if(!MapView.on)try{Grass.update(Math.min(sdt,0.25));}catch(e){if(!Grass._err){Grass._err=1;Log.err('grass: '+(e.stack||e));}}/* 4.60: vehicles press the tall grass */
   R.ensureTargets(R.rtW||gl.canvas.width,R.rtH||gl.canvas.height);
-  try{if(Mine.on){Mine.update(dt);Mine.frame();}else if(!MapView.on)R.frame(Cam,App.time);/* 4.53: the map is painted (MapView.draw), the 3D world waits */}catch(e){Log.err('frame: '+(e.stack||e));throw e;}
+  try{if(Mine.on){Mine.frame();}else if(!MapView.on)R.frame(Cam,App.time);/* 4.53: the map is painted (MapView.draw), the 3D world waits */}catch(e){Log.err('frame: '+(e.stack||e));throw e;}
   if(MapView.on)MapView.draw();if(Plane.on)PlaneUI.hud();
   const cpu=performance.now()-c0,pf=App.perf;pf.fr.push(dt*1000);if(pf.fr.length>240)pf.fr.shift();pf.cpu=(pf.cpu||cpu)*0.95+cpu*0.05;
   AutoRes.tick(ts,pf.fr);{const dtm=Math.min(0.1,(ts-(pf.mlast||ts))/1000);Money.tick(dtm*(App.ff||1));Icons.tick(dtm);TripFX.tick(dtm);LoadUI.tick(dtm);pf.lab=((pf.lab|0)+1)%Math.max(1,P.labelRate|0||1);if(!pf.lab){VillageUI.tick();IndUI.tick();StationUI.tick();BusUI.tick();}Bench.tick();UpgNotes.tick(dtm);if(App.T)Goods.tick(dtm*(App.ff||1));}pf.mlast=ts;if(ts-pf.hudAt>350){pf.hudAt=ts;const st=$('#stats');st.hidden=!P.showStats;

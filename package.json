@@ -5,7 +5,9 @@
   "scripts": {
     "lint": "node tools/lint.js",
     "smoke": "node tools/smoke.js",
-    "check": "node tools/lint.js && node tools/smoke.js"
+    "check": "node tools/lint.js && node tools/qa.js && node tools/smoke.js",
+    "qa": "node tools/qa.js",
+    "bug": "node tools/bugload.js"
   },
   "devDependencies": {
     "eslint": "8.57.1",

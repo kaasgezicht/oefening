@@ -36,6 +36,28 @@ const Fish={G:[],key:'',drv:null,cam:'chase',inp:{steer:0,thr:0},M:null,ic:new M
   nearestG(x,z){let b=null,bd=1e18;for(const g of this.G){const d=Math.hypot(g.x-x,g.z-z);if(d<bd){bd=d;b=g;}}return b?{g:b,d:bd}:null;},
   nearestH(x,z){let b=null,bd=1e18;for(const h of Coast.H){const d=Math.hypot(h.x-x,h.z-z);if(d<bd){bd=d;b=h;}}return b?{h:b,d:bd}:null;},
   // ---- steering toward a point, keeping off the land: probe ahead, and turn toward open water when the way is blocked
+  /* 4.65: the long legs (harbour mouth ⇄ fishing ground) follow a sea route round the land (Fish.route: a 16 m grid; the colliers' 64 m one misses narrow spits); the
+     look-ahead in steer only works near (a low spit across the way blocked every direction it probed, and the boat sailed over it:
+     found by the self-checks). Returns the distance to the end of the leg. */
+  nav(b,tx,tz,dt,vmax){const key=Math.round(tx)+','+Math.round(tz);if(!b.nav||b.nav.k!==key){const P2=this.route([b.x,b.z],[tx,tz]);b.nav={k:key,P:P2,i:1};}
+    const N=b.nav;let wx=tx,wz=tz;if(N.P&&N.i<N.P.length-1){const w=N.P[N.i];wx=w[0];wz=w[1];if(Math.hypot(wx-b.x,wz-b.z)<30)N.i++;}
+    this.steer(b,wx,wz,dt,N.P&&N.i<N.P.length-1?vmax*1.6:vmax);return Math.hypot(tx-b.x,tz-b.z);},
+  /* a sea route from a to b: A* on a 16 m grid over the area round both (a cell is water when it and four points 6 m round it are at
+     least 1 m deep), pulled straight where the water allows (checked every 4 m); cached; null when there is none */
+  route(a,b){const key=`${Math.round(a[0]/8)},${Math.round(a[1]/8)}>${Math.round(b[0]/8)},${Math.round(b[1]/8)}`;this.routes=this.routes||new Map();if(this.routes.has(key))return this.routes.get(key);
+    const T=App.T,C=16;let dep=1.0,cl=6;const wet=(x,z)=>this.sea(x,z,dep),los=(p,q)=>{const d=Math.hypot(q[0]-p[0],q[1]-p[1]),n=Math.max(1,Math.ceil(d/4));for(let k=1;k<n;k++){const t=k/n;if(!wet(p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t))return false;}return true;};
+    if(los(a,b)){const r=[a,b];this.routes.set(key,r);return r;}
+    const A0=a,B0=b;a=[clamp(a[0],70,T.W-70),clamp(a[1],70,T.W-70)];b=[clamp(b[0],70,T.W-70),clamp(b[1],70,T.W-70)];const ends=r=>{if(A0[0]!==a[0]||A0[1]!==a[1])r.unshift(A0.slice());if(B0[0]!==b[0]||B0[1]!==b[1])r.push(B0.slice());return r;};/* a fishing ground past the map's edge: route to the edge, then straight on (open sea there) */
+    let out=null;/* deep water first; a harbour in a lagoon may have only a shallow channel out: then 0.4 m, then any water (never over land) */
+    search:for(const [d0,c0] of [[1.0,6],[0.4,4],[0.05,2]]){dep=d0;cl=c0;if(los(a,b)){out=ends([a,b]);break;}for(const M of [300,900]){const x0=Math.max(0,Math.min(a[0],b[0])-M),z0=Math.max(0,Math.min(a[1],b[1])-M),x1=Math.min(T.W,Math.max(a[0],b[0])+M),z1=Math.min(T.W,Math.max(a[1],b[1])+M),NX=Math.ceil((x1-x0)/C),NZ=Math.ceil((z1-z0)/C),G=new Uint8Array(NX*NZ);
+      for(let j=0;j<NZ;j++)for(let i=0;i<NX;i++){const x=x0+(i+0.5)*C,z=z0+(j+0.5)*C;G[j*NX+i]=wet(x,z)&&wet(x+cl,z)&&wet(x-cl,z)&&wet(x,z+cl)&&wet(x,z-cl)?1:0;}
+      const cell=p=>{const i0=Math.floor((p[0]-x0)/C),j0=Math.floor((p[1]-z0)/C);let best=-1,bd=1e9;for(let dj=-8;dj<=8;dj++)for(let di=-8;di<=8;di++){const i=i0+di,j=j0+dj;if(i<0||j<0||i>=NX||j>=NZ||!G[j*NX+i])continue;const d=di*di+dj*dj;if(d<bd){bd=d;best=j*NX+i;}}return best;};
+      const s0=cell(a),s1=cell(b);if(s0<0||s1<0)continue;const g=new Float32Array(NX*NZ).fill(1e30),from=new Int32Array(NX*NZ).fill(-1),done=new Uint8Array(NX*NZ),H=[];const hh=n=>Math.hypot(n%NX-s1%NX,((n/NX)|0)-((s1/NX)|0));
+      g[s0]=0;H.push([hh(s0),s0]);let found=false;while(H.length){let bi=0;for(let q=1;q<H.length;q++)if(H[q][0]<H[bi][0])bi=q;const [,n]=H[bi];H[bi]=H[H.length-1];H.pop();if(done[n])continue;done[n]=1;if(n===s1){found=true;break;}
+        const i=n%NX,j=(n/NX)|0;for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){if(!di&&!dj)continue;const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=NX||jj>=NZ)continue;const m=jj*NX+ii;if(!G[m]||done[m])continue;if(di&&dj&&(!G[j*NX+ii]||!G[jj*NX+i]))continue;const ng=g[n]+(di&&dj?1.4142:1);if(ng<g[m]){g[m]=ng;from[m]=n;H.push([ng+hh(m),m]);}}}
+      if(!found)continue;const raw=[];for(let n=s1;n>=0;n=from[n]){raw.push([x0+(n%NX+0.5)*C,z0+(((n/NX)|0)+0.5)*C]);if(n===s0)break;}raw.reverse();raw.unshift(a.slice());raw.push(b.slice());
+      out=[raw[0]];let i=0;while(i<raw.length-1){let j=raw.length-1;while(j>i+1&&!los(raw[i],raw[j]))j--;out.push(raw[j]);i=j;}out=ends(out);break search;}}
+    this.routes.set(key,out);if(this.routes.size>200)this.routes.delete(this.routes.keys().next().value);return out;},
   steer(b,tx,tz,dt,vmax){let want=Math.atan2(tz-b.z,tx-b.x);const probe=a=>{let free=0;for(const d of [12,25,45]){if(this.sea(b.x+Math.cos(a)*d,b.z+Math.sin(a)*d,1.0))free++;else break;}return free;};
     if(probe(want)<3&&Math.hypot(tx-b.x,tz-b.z)>40){let best=want,bs=-1;for(const o of [0.4,-0.4,0.8,-0.8,1.2,-1.2,1.7,-1.7]){const f=probe(want+o);if(f>bs){bs=f;best=want+o;}if(f===3)break;}want=best;}
     const da=wrapPi(want-b.hd);b.hd=wrapPi(b.hd+clamp(da,-0.35*dt,0.35*dt));const d=Math.hypot(tx-b.x,tz-b.z),v=Math.min(vmax,0.4+d*0.08)*(Math.abs(da)>1.2?0.4:1);b.v+=(v-b.v)*Math.min(1,dt*0.5);
@@ -86,11 +108,11 @@ const Fish={G:[],key:'',drv:null,cam:'chase',inp:{steer:0,thr:0},M:null,ic:new M
     dt=Math.min(dt,0.5);for(const g of this.G)g.stock=Math.min(1,g.stock+dt*0.0015);
     for(const h of Coast.H)for(const b of h.boats){if(!b.st||b===this.drv)continue;
       if(b.st==='moor'){const m=this.moor(h,b);b.x=m[0];b.z=m[1];b.hd=h.rot;b.v=0;if((b.wait-=dt)<=0){const gs=this.G.filter(g=>g.h===h);if(!gs.length){b.wait=600;continue;}b.g=gs[Math.floor(Math.random()*gs.length)];b.st='out';b.leg=0;}}
-      else if(b.st==='out'){const tgt=b.leg===0?h.gate:[b.g.x,b.g.z];const d=this.steer(b,tgt[0],tgt[1],dt,b.leg===0?2.5:FISH.speed*0.8);if(b.leg===0&&d<15)b.leg=1;else if(b.leg===1&&d<b.g.r*0.6){b.st='fish';b.fishT=90+Math.random()*120;b.a=Math.atan2(b.z-b.g.z,b.x-b.g.x);b.net=0;}}
+      else if(b.st==='out'){const tgt=b.leg===0?h.gate:[b.g.x,b.g.z];const d=b.leg===0?this.steer(b,tgt[0],tgt[1],dt,2.5):this.nav(b,tgt[0],tgt[1],dt,FISH.speed*0.8);if(b.leg===0&&d<15)b.leg=1;else if(b.leg===1&&d<b.g.r*0.6){b.st='fish';b.fishT=90+Math.random()*120;b.a=Math.atan2(b.z-b.g.z,b.x-b.g.x);b.net=0;}}
       else if(b.st==='fish'){/* the nets go out over the stern, then it drifts round the shoal at walking pace, then hauls */b.net=Math.min(1,b.net+dt/20);b.a+=dt*0.025;const tx=b.g.x+Math.cos(b.a)*b.g.r*0.5,tz=b.g.z+Math.sin(b.a)*b.g.r*0.5;this.steer(b,tx,tz,dt,1.4);
         if((b.fishT-=dt)<=0){b.st='haul';b.haulT=30;}}
       else if(b.st==='haul'){b.v*=1-dt*0.5;b.x+=Math.cos(b.hd)*b.v*dt;b.z+=Math.sin(b.hd)*b.v*dt;b.net=Math.max(0,b.net-dt/30);if((b.haulT-=dt)<=0){b.g.stock=Math.max(0,b.g.stock-0.05);b.st='back';b.leg=0;b.net=0;}}
-      else if(b.st==='back'){const m=this.moor(h,b),tgt=b.leg===0?h.gate:m,d=this.steer(b,tgt[0],tgt[1],dt,b.leg===0?FISH.speed*0.8:1.6);if(b.leg===0&&d<15)b.leg=1;else if(b.leg===1&&d<2.5){b.st='moor';b.wait=120+Math.random()*360;}}
+      else if(b.st==='back'){const m=this.moor(h,b),tgt=b.leg===0?h.gate:m,d=b.leg===0?this.nav(b,tgt[0],tgt[1],dt,FISH.speed*0.8):this.steer(b,tgt[0],tgt[1],dt,1.6);if(b.leg===0&&d<15)b.leg=1;else if(b.leg===1&&d<2.5){b.st='moor';b.wait=120+Math.random()*360;}}
       // foam at the stern of a boat under way
       if(b.v>2&&P.smoke&&Math.random()<dt*8&&Math.hypot(b.x-(Cam.pos||[0,0,0])[0],b.z-(Cam.pos||[0,0,0])[2])<900)Particles.spawn(b.x-Math.cos(b.hd)*6.8,T.sea+0.3,b.z-Math.sin(b.hd)*6.8,(Math.random()-0.5)*0.6,0.4,(Math.random()-0.5)*0.6,1.6,0.6,2.2,1);}
     for(const g of Coast.gulls)if(g.follow){g.cx=g.follow.x;g.cz=g.follow.z;}

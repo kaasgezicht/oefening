@@ -60,7 +60,7 @@ Object.assign(Mine,{
     for(const cv of this.caves)if(!cv.open&&this.caveF(cv,p[0],p[1]+2,p[2])<1.7)this.openCave(cv);
     const lc=this.lastCut;if(!lc||Math.hypot(p[0]-lc[0],p[1]-lc[1],p[2]-lc[2])>1.5){this.lastCut=p.slice();if(this.freshTunnel(p[0],p[1],p[2]))g.cuts.push([p[0],p[1],p[2],this.t]);}},
   gain(got,p){const g=this.g;let any=false;for(const k in got){const mat=+k;if(!(mat>=1&&mat<=3))continue;any=true;const t=this.oreOf(mat);this.acc[t]=(this.acc[t]||0)+got[k]*this.YIELD[mat];
-      if(this.seam!==t){this.seam=t;this.seamT=this.t;UI.toast(`${ORE[t].icon} You struck ${t==='coal'?'a coal seam':t==='iron'?'iron ore':'a vein of '+ORE[t].name.toLowerCase()}!`);}}
+      if(this.seam!==t){this.seam=t;this.seamT=this.t;const sa=this.seamSaid||(this.seamSaid={});if(!(this.t-(sa[t]??-1e9)<45)){sa[t]=this.t;/* 4.65: once per kind in 45 s (crossing a seam back and forth repeated it: found by the self-checks) */UI.toast(`${ORE[t].icon} You struck ${t==='coal'?'a coal seam':t==='iron'?'iron ore':'a vein of '+ORE[t].name.toLowerCase()}!`);}}}
     if(!any&&this.seam&&this.t-(this.seamT||0)>3)this.seam='';
     for(const t in this.acc){const n=Math.floor(this.acc[t]);if(n<1)continue;this.acc[t]-=n;const room=this.HOP-this.hopN();const take=Math.min(n,room);if(take>0)g.hop[t]=(g.hop[t]||0)+take;
       if(take<n&&!this.full){this.full=true;UI.toast('The hopper is full: ore spills. Lay rails (🛤) to the face so carts can take it, or drive back to the lift');}if(take>=n)this.full=false;}},

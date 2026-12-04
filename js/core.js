@@ -4,7 +4,7 @@
 // CORE — debug log, parameter registry (every slider), panel UI,
 // save / load / JSON export / import. Step 1 plumbing that later steps plug into.
 // ===================================================================
-const VERSION='4.64.0 (the mine seen from above, carts on rails, hard rock, cave-ins, water, caverns and finds; freight harbours; trains load until full)';
+const VERSION='4.65.0 (self-testing: fast simulation, self-checks, a bug report button)';
 const SAVE_VERSION=2;
 const $=s=>document.querySelector(s);
 const IS_TOUCH=('ontouchstart' in window)||navigator.maxTouchPoints>0;
@@ -292,6 +292,7 @@ def('terrainLod',{tab:'quality',label:'Terrain detail distance',min:60,max:800,s
 def('shadowRes',{tab:'quality',label:'Shadows',kind:'select',options:[[0,'Off'],[1024,'1024'],[2048,'2048'],[4096,'4096']],def:2048,apply:'shadow',q:1});
 def('nightLights',{tab:'quality',label:'Light pools at night',min:0,max:32,step:1,def:16,apply:'live',q:1});
 // --- File / debug
+def('bugBtn',{tab:'file',label:'Show the 🐞 button (save a bug report with a screenshot, your save and the last minute of play; also F9)',kind:'check',def:1,apply:'live'});
 def('showStats',{tab:'file',label:'Show stats',kind:'check',def:0,apply:'live'});
 def('craneSpeed',{tab:'trains',label:'Timber crane speed',min:0.5,max:6,step:0.5,def:2.5,unit:'×',apply:'live'});
 def('btnCaps',{tab:'file',label:'Words under the button icons',kind:'check',def:0,apply:'live'});
@@ -484,7 +485,7 @@ const Money={cash:200000,loan:0,inited:false,paid:new Map(),paidSt:new Set(),pai
     for(const [id,c] of this.paid)if(!live.has(id)){refund+=c*0.5;this.paid.delete(id);}
     for(const st of Track.stations)if(!this.paidSt.has(st.id)){this.paidSt.add(st.id);cost+=25000;}
     for(const t of Trains.list)if(!this.paidTr.has(t.id)){this.paidTr.add(t.id);cost+=40000+t.veh.length*15000;}
-    if(cost>refund)this.spend(Math.round(cost-refund),'building');else if(refund>cost){this.cash+=refund-cost;this.note(refund-cost,'demolition refund');this.hud();}},
+    if(cost>refund)this.spend(Math.round(cost-refund),'building');else if(refund>cost){this.cash+=refund-cost;this.year.inc+=refund-cost;/* 4.65: counted, like every other change of cash */this.note(refund-cost,'demolition refund');this.hud();}},
   newDay(){if(!this.on()||!this.loan)return;const i=this.loan*0.05/(4*Math.max(1,P.daysPerSeason));this.cash-=i;this.year.exp+=i;this.hud();},
   borrow(){if(this.loan>=this.maxLoan){UI.toast('The bank will not lend more');return;}const b=Math.min(50000,this.maxLoan-this.loan);this.loan+=b;this.cash+=b;this.hud();},
   repay(){const r=Math.min(50000,this.loan,Math.max(0,this.cash));if(r<=0){UI.toast(this.loan?'Not enough cash to repay':'No loan');return;}this.loan-=r;this.cash-=r;this.hud();},
@@ -857,6 +858,7 @@ function snapshot(){
     clock:{timeOfDay:P.timeOfDay},track:Track.serialize(),trains:Trains.serialize(),airstrips:Air.serialize(),explore:Explore.serialize(),villages:Life.villages.map(v=>({gp:v.gp||0,level:v.level|0,farm:!!v.farmOwned,port:!!v.portOwned,saw:!!v.sawOwned,mine:!!v.mineOwned,mt:v.mineOwned&&v.mine?v.mine.type:undefined,pc:v.portOwned&&typeof Port!=='undefined'?(()=>{const q=Port.siteOf(v);const r1=o=>{const r={};for(const t in o||{})if(o[t]>0.05)r[t]=+o[t].toFixed(1);return r;};return q&&q.coal?{s:r1(q.coal.stock),m:r1(q.coal.imp),h:+(q.coal.hold||0).toFixed(1)}:undefined;})():undefined,bank:!!v.bankOwned,docks:!!v.docksOwned,air:!!v.airOwned,trans:v.trans||0,log:v.log||[]})),roads:Roads.list.map(r=>({p:Array.from(r.p),w:r.w,kind:r.kind})),buses:{stops:Buses.stops.map(s=>({id:s.id,x:s.x,z:s.z,rx:s.rx,rz:s.rz,rot:s.rot,name:s.name,sawmill:s.sawmill,workshop:s.workshop})),n:Buses.list.length,list:Buses.list.map(b=>({name:b.name,goods:!!b.goods,type:b.type||'',earned:Math.round(b.earned||0),trips:b.trips||0,stops:b.stops.slice(),allStops:!!b.allStops,led:Ledger.save(b),hid:!!b.mapHidden,u:b.type==='unirail'?Upkeep.saveVeh(b):undefined}))},fleet:{rescue:Rescue.serialize(),fires:Fires.serialize(),fish:Fish.serialize(),ships:typeof Ships!=='undefined'?Ships.serialize():null,mines:Mine.serialize(),unlocks:{...Fleet.unlocks},days:Ledger.days,simT:Math.round(Ledger.simT),plane:Ledger.save(Ledger.plane),planeHid:!!Ledger.plane.mapHidden,beaver:Ledger.save(Ledger.beaver),beaverHid:!!Ledger.beaver.mapHidden},money:{cash:Money.cash,loan:Money.loan,paid:[...Money.paid]}};
 }
 function applySnapshot(s){
+  if(typeof QA!=='undefined')QA.rebase();/* 4.65: loaded money is not an unrecorded change */
   if(!s||s.app!=='Trein')throw new Error('Not a Trein save file');
   if(s.saveVersion>SAVE_VERSION)Log.warn('save is from a newer version '+s.saveVersion);
   // saves from the realistic 0.9 builds keep the landscape, track and train settings; the look starts fresh

@@ -678,8 +678,8 @@ const Life={stClean:new Map(),tclear:new Float32Array(256*256),tcAcc:0,roadClear
   // bridges wherever a road crosses a river (wet run) or a mountain stream (segment intersection); deck humps over the water
   findBridges(roads){const T=this.T,B=[],H=(x,z)=>R.sampleHr(T,x,z),wetAt=(x,z)=>{const w=sampleWater(T,x,z);return w[1]>0&&w[0]>H(x,z)-0.15?w[0]:null;};
     const SG=new Map(),key=(x,z)=>Math.floor(x/16)+','+Math.floor(z/16);for(const st of T.streams||[])for(let i=0;i+5<st.length;i+=3){if(st[i+2]<=0)continue;const k=key((st[i]+st[i+3])/2,(st[i+1]+st[i+4])/2);if(!SG.has(k))SG.set(k,[]);SG.get(k).push([st[i],st[i+1],st[i+3],st[i+4],st[i+2]]);}
-    const add=(cx,cz,dx,dz,len,w,lvl,sw)=>{if(B.some(b=>Math.hypot(b.cx-cx,b.cz-cz)<b.len*0.5+3))return;const pts=[],n=Math.max(4,Math.ceil(len/1.5)),ya=H(cx-dx*len/2,cz-dz*len/2)+0.12,yb=H(cx+dx*len/2,cz+dz*len/2)+0.12;
-      for(let k=0;k<=n;k++){const u=k/n,x=cx+dx*len*(u-0.5),z=cz+dz*len*(u-0.5),base=ya+(yb-ya)*u,need=lvl+(lvl>-1e8?2.0:0),hump=Math.max(0,need-base,lvl>-1e8?0.35*len/8:1.0);pts.push([x,base+Math.max(0,hump)*Math.sin(Math.PI*u),z]);}B.push({cx,cz,len,w,pts,lvl,sw:sw||0});};
+    const add=(cx,cz,dx,dz,len,w,lvl,sw)=>{if(B.some(b=>Math.hypot(b.cx-cx,b.cz-cz)<b.len*0.5+3))return false;const pts=[],n=Math.max(4,Math.ceil(len/1.5)),ya=H(cx-dx*len/2,cz-dz*len/2)+0.12,yb=H(cx+dx*len/2,cz+dz*len/2)+0.12;
+      for(let k=0;k<=n;k++){const u=k/n,x=cx+dx*len*(u-0.5),z=cz+dz*len*(u-0.5),base=ya+(yb-ya)*u,need=lvl+(lvl>-1e8?2.0:0),hump=Math.max(0,need-base,lvl>-1e8?0.35*len/8:1.0);pts.push([x,base+Math.max(0,hump)*Math.sin(Math.PI*u),z]);}B.push({cx,cz,len,w,pts,lvl,sw:sw||0});return true;};
     const TN=[];
     for(const r of roads||this.roads){if(r.disc)continue;const p=r.p,S=[];
       // the planned bridges (viaducts) and tunnels of a country road: one straight span each, the deck or tube on the line between its ends
@@ -688,9 +688,12 @@ const Life={stClean:new Map(),tclear:new Float32Array(256*256),tcAcc:0,roadClear
         const ext=2,n=Math.max(4,Math.ceil((L+2*ext)/1.5)),pts=[];let lvl=-1e9,hmax=0;for(let k=0;k<=n;k++){const u=k/n,t=-ext/L+u*(1+2*ext/L),x=ax+(bx-ax)*t,z=az+(bz-az)*t,y=ya+(yb-ya)*clamp(t,0,1);pts.push([x,y,z]);
           const w=sampleWater(T,x,z);if(w[1]>0&&w[0]>H(x,z)-0.15)lvl=Math.max(lvl,w[0]);hmax=Math.max(hmax,y-Math.max(H(x,z),w[1]>0?w[0]:-1e9));}
         if(!B.some(q=>q.planned&&Math.hypot(q.cx-(ax+bx)/2,q.cz-(az+bz)/2)<3))B.push({cx:(ax+bx)/2,cz:(az+bz)/2,len:L+2*ext,w:r.w+0.35,pts,lvl,sw:0,via:hmax,planned:true});}
-      for(let i=0;i+3<p.length;i+=2){if(r.sf&&r.sf[i>>1])continue;/* inside a planned span: no little bridges as well */const x0=p[i],z0=p[i+1],x1=p[i+2],z1=p[i+3],L=Math.hypot(x1-x0,z1-z0),n=Math.max(1,Math.ceil(L));for(let k=(i?1:0);k<=n;k++)S.push([x0+(x1-x0)*k/n,z0+(z1-z0)*k/n]);}
+      for(let i=0;i+3<p.length;i+=2){if(r.sf&&r.sf[i>>1])continue;/* inside a planned span: no little bridges as well */const x0=p[i],z0=p[i+1],x1=p[i+2],z1=p[i+3],L=Math.hypot(x1-x0,z1-z0),n=Math.max(1,Math.ceil(L));for(let k=(i?1:0);k<=n;k++)S.push([x0+(x1-x0)*k/n,z0+(z1-z0)*k/n,k===n?i+2:(i===0&&k===0?0:-1)]);}/* [x, z, the road point it is (index into p) or -1] */
       let run=-1,lv=-1e9;for(let i=0;i<S.length;i++){const wl=wetAt(S[i][0],S[i][1]);if(wl!==null){if(run<0)run=i;lv=Math.max(lv,wl);}
-        if((wl===null||i===S.length-1)&&run>=0){const a=S[Math.max(0,run-2)],b=S[Math.min(S.length-1,i+1)],L=Math.hypot(b[0]-a[0],b[1]-a[1]),mid=S[(run+i)>>1];if(L>2&&L<70&&!this.lakeAt(mid[0],mid[1]))add((a[0]+b[0])/2,(a[1]+b[1])/2,(b[0]-a[0])/L,(b[1]-a[1])/L,L+2,r.w+0.35,lv);run=-1;lv=-1e9;}}
+        if((wl===null||i===S.length-1)&&run>=0){const a=S[Math.max(0,run-2)],b=S[Math.min(S.length-1,i+1)],L=Math.hypot(b[0]-a[0],b[1]-a[1]),mid=S[(run+i)>>1];if(L>2&&L<70&&!this.lakeAt(mid[0],mid[1])&&add((a[0]+b[0])/2,(a[1]+b[1])/2,(b[0]-a[0])/L,(b[1]-a[1])/L,L+2,r.w+0.35,lv)){
+            /* 4.65: the bridge is straight from a to b; the road's own points between them move onto that line, so vehicles following
+               the road stay on the deck (a winding road left the deck and drove through the stream beside it: found by the self-checks) */
+            const ia=Math.max(0,run-2),ib=Math.min(S.length-1,i+1),ux=(b[0]-a[0])/L,uz=(b[1]-a[1])/L;for(let q=ia+1;q<ib;q++){const vi=S[q][2];if(vi<0)continue;const t=clamp((p[vi]-a[0])*ux+(p[vi+1]-a[1])*uz,0,L);p[vi]=a[0]+ux*t;p[vi+1]=a[1]+uz*t;}}run=-1;lv=-1e9;}}
       if(!r.h)for(let i=0;i+1<S.length;i+=3){const a=S[i],b=S[Math.min(S.length-1,i+3)],cand=SG.get(key((a[0]+b[0])/2,(a[1]+b[1])/2));if(!cand)continue;
         for(const c of cand){const d1x=b[0]-a[0],d1z=b[1]-a[1],d2x=c[2]-c[0],d2z=c[3]-c[1],den=d1x*d2z-d1z*d2x;if(Math.abs(den)<1e-6)continue;const t=((c[0]-a[0])*d2z-(c[1]-a[1])*d2x)/den,u=((c[0]-a[0])*d1z-(c[1]-a[1])*d1x)/den;
           if(t<0||t>1||u<0||u>1)continue;const L=Math.hypot(d1x,d1z)||1,sw=clamp(P.riverWidth*6.5*Math.sqrt(c[4]),0.7,3.2);add(a[0]+d1x*t,a[1]+d1z*t,d1x/L,d1z/L,clamp(sw*1.8+5,7,12),r.w+0.35,-1e9,sw);}}}
@@ -1183,7 +1186,7 @@ const Life={stClean:new Map(),tclear:new Float32Array(256*256),tcAcc:0,roadClear
       w.dest=others.length?others[Math.floor(Math.random()*others.length)].st.id:null;}
     if(psi.v&&(off||board)){const gp0=psi.v.gp||0;psi.v.trans=(psi.v.trans||0)+off+board;Life.addGrowth(psi.v,(off+board)*0.5);TripFX.show(si,inc,(off+board)*0.5,psi.v,gp0);}else if(inc>0)TripFX.show(si,inc,0,null,0);
     if(off||board)Log.info(`${tr.name} at ${si.st.name}: ${off} off, ${board} on`+(pl.short?` (coaches ${pl.served.size}/${pl.all.length})`:''));
-    if((board||off)&&!pl.moves)UI.toast(`${si.st.name}: ${off} getting off, ${board} getting on`);},
+    if((board||off)&&!pl.moves&&Trains.cur&&Trains.cur()===tr)UI.toast(`${si.st.name}: ${off} getting off, ${board} getting on`);/* 4.65: only for the train you have selected (every stop of every train repeated it: found by the self-checks) */},
   // after the coaches at the platform are worked: how far to pull up so the next coaches stand at it (null when all are done)
   moveUpBy(tr){const pl=tr.plat;if(!pl||!pl.short||pl.served.size>=pl.all.length)return null;const si=pl.si,half=pl.len/2;
     // signed position along the platform in the direction the train moves (the head is ahead)
