@@ -49,6 +49,7 @@ timeout 300 $G --headless -- --selftest 2>&1 | grep -E "^FAIL|SELFTEST"         
 $G --headless --import                                                         # after new/changed .glb
 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json timeout 500 xvfb-run -a -s "-screen 0 1280x720x24" $G \
   --rendering-driver vulkan --rendering-method mobile --resolution 1100x700 -- --uiscale=1.3 --build=<kind> --shot=<png>,<yaw|keep>,<pitch>,<dist>
+# ultra lighting: --rendering-method forward_plus ... -- --quality=ultra (slow on the software GPU: run it in the background)
 python3 art/build.py <model ...> --samples 16      # from the repo root; build only the models you changed
 ```
 Scenario kinds: pieces, draw, junction, signals, route, bridges, station, grand, webmodels. Log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.

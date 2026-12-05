@@ -49,6 +49,30 @@ public partial class Sky3D : Node3D
 		Apply();
 	}
 
+	public bool Ultra { get; private set; }
+	/// ultra lighting (Forward+ only): light bouncing off the ground and walls (SDFGI + screen-space indirect light), shadows in
+	/// corners and under eaves (SSAO), sun shafts and mist (volumetric fog lit by the sun with forward scattering), reflections
+	/// (SSR on glossy surfaces; the water has its own), soft shadows whose edges widen with distance (PCSS), four shadow cascades,
+	/// a sharper sky light, a richer glow. Everything is switched back off for the other qualities.
+	public void SetUltra(bool on)
+	{
+		Ultra = on; var e = Env.Environment;
+		e.SsaoEnabled = on; e.SsaoRadius = 1.4f; e.SsaoIntensity = 2.4f; e.SsaoPower = 1.6f; e.SsaoDetail = 0.7f; e.SsaoHorizon = 0.06f; e.SsaoLightAffect = 0.12f;
+		e.SsilEnabled = on; e.SsilRadius = 6f; e.SsilIntensity = 1.3f; e.SsilSharpness = 0.98f;
+		e.SdfgiEnabled = on; e.SdfgiCascades = 6; e.SdfgiMinCellSize = 0.4f; e.SdfgiUseOcclusion = true; e.SdfgiBounceFeedback = 0.55f; e.SdfgiEnergy = 1.1f;
+		e.SdfgiReadSkyLight = true;
+		e.VolumetricFogEnabled = on; e.VolumetricFogDensity = 0.0022f; e.VolumetricFogAlbedo = new Color(0.92f, 0.94f, 1f); e.VolumetricFogAnisotropy = 0.62f;
+		e.VolumetricFogLength = 480f; e.VolumetricFogDetailSpread = 2.2f; e.VolumetricFogGIInject = 0.6f; e.VolumetricFogSkyAffect = 0.15f; e.VolumetricFogAmbientInject = 0.35f;
+		e.SsrEnabled = on; e.SsrMaxSteps = 64; e.SsrFadeIn = 0.15f; e.SsrFadeOut = 2f; e.SsrDepthTolerance = 0.3f;
+		e.GlowIntensity = on ? 0.38f : 0.25f; e.GlowBloom = on ? 0.05f : 0.02f; e.GlowHdrThreshold = on ? 1.0f : 1.2f;
+		e.Sky.RadianceSize = on ? Sky.RadianceSizeEnum.Size256 : Sky.RadianceSizeEnum.Size64;
+		Sun.DirectionalShadowMode = on ? DirectionalLight3D.ShadowMode.Parallel4Splits : DirectionalLight3D.ShadowMode.Parallel2Splits;
+		Sun.DirectionalShadowSplit1 = on ? 0.06f : 0.22f; Sun.DirectionalShadowSplit2 = 0.18f; Sun.DirectionalShadowSplit3 = 0.45f;
+		Sun.LightAngularDistance = on ? 0.9f : 1.2f; Sun.ShadowBlur = on ? 1.0f : 1.5f; Sun.LightVolumetricFogEnergy = 1.4f;
+		RenderingServer.DirectionalSoftShadowFilterSetQuality(on ? RenderingServer.ShadowQuality.SoftUltra : RenderingServer.ShadowQuality.SoftLow);
+		RenderingServer.DirectionalShadowAtlasSetSize(on ? 8192 : 2048, true);
+	}
+
 	static float Smooth(float a, float b, float x) { float t = Math.Clamp((x - a) / (b - a), 0f, 1f); return t * t * (3 - 2 * t); }
 	static Vector3 Mix(Vector3 a, Vector3 b, float t) => a + (b - a) * t;
 	static Color C(Vector3 v) => new(v.X, v.Y, v.Z);

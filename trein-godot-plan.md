@@ -80,7 +80,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
 - ◐ Project skeleton ✔, CI (models → C# → APK → self-test → picture → release `game-latest`) ✔, update button ✔, settings ✔,
   logging ✔; save/load (JSON per slot, autosave every 3 min and when the app goes to the background) ✔, bug report (copy +
   Downloads + screenshot) ✔, main menu over a small island ✔, new game (presets, seed, size, island size, every world setting
-  in folding sections, land picture) ✔, settings with low/medium/high presets ✔, performance line with copy button ✔
+  in folding sections, land picture) ✔, settings with low/medium/high/ultra presets ✔ (ultra: best lighting on the Forward+ renderer after a restart), performance line with copy button ✔
 - ◐ Blender pipeline: helpers (bevelled boxes, sheets, tubes, scalloped tile rows, AO bake to vertex colour with edge subdivision,
   LODs, GLB export, Cycles preview) ✔; cottage ✔ (88k, over budget), broad-leaved tree, spruce, pine, birch, bush, boulder ✔ (`checks/port-cottage.png`); preview sheet in CI ☐
 - ✔ Jobs (worker threads, results back on the main thread; results of a replaced scene dropped); game clock: fixed 0.1 s
@@ -297,3 +297,9 @@ before roads (D) as listed; the flicker the user sees (where?).
   detail by distance with dithered fade), shaders `web_kit`/`web_obj` (copied from the benchmark app) and `web_veh` (new: wheels and
   coupling rods turn with INSTANCE_CUSTOM.x). Scenario `--build=webmodels` (`checks/port-webmodels.png`); self-test loads cottage
   85k/62k/13k/2k, loco01 25k, a tree.
+- 5 Dec 2026: ultra quality with best lighting (asked by the user: Forward+, all of soft shadows, bounced light, sun rays/mist,
+  reflections). Godot picks the renderer at start, so the setting writes `user://override.cfg` (project.godot
+  `application/config/project_settings_override`) and offers "Restart now". With Forward+: SDFGI + SSIL (bounced light), SSAO,
+  volumetric fog lit by the sun with forward scattering (shafts), SSR on glossy surfaces and screen-space reflections in the water
+  (`water_ssr.gdshader`, the water body moved to `water.gdshaderinc`), PCSS soft shadows with 4 cascades to 700 m on an 8k atlas,
+  FSR 2 (temporal AA), 256 px sky light, stronger glow. Other qualities switch all of it off. `--quality=<preset>` for one run.

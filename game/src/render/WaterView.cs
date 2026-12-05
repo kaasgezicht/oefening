@@ -11,6 +11,13 @@ public partial class WaterView : Node3D
 {
 	Terrain T;
 	public ShaderMaterial SeaMat, InlandMat;
+	public static bool Ssr;              // ultra: screen-space reflections (water_ssr.gdshader)
+	public static WaterView Current;
+	public void UseSsr(bool on)
+	{
+		var sh = GD.Load<Shader>(on ? "res://shaders/water_ssr.gdshader" : "res://shaders/water.gdshader");
+		if (InlandMat != null) InlandMat.Shader = sh; if (SeaMat != null) SeaMat.Shader = sh;
+	}
 	MeshInstance3D sea;
 	public const float FlowScale = 6f;   // the flow is stored ×6 in the vertex colour (8 bits): the shader divides it back
 	readonly List<MeshInstance3D> inland = new();
@@ -19,7 +26,7 @@ public partial class WaterView : Node3D
 	{
 		T = t;
 		foreach (var m in inland) m.QueueFree(); inland.Clear(); sea?.QueueFree(); sea = null;
-		var shader = GD.Load<Shader>("res://shaders/water.gdshader");
+		Current = this; var shader = GD.Load<Shader>(Ssr ? "res://shaders/water_ssr.gdshader" : "res://shaders/water.gdshader");
 		InlandMat = new ShaderMaterial { Shader = shader };
 		InlandMat.SetShaderParameter("swell", 0f);
 		// the ground height for the shader (half floats): how deep the water is at every pixel, and how steep the bottom (shore foam)

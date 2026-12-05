@@ -54,8 +54,10 @@ public partial class Main : Node3D
 		Builder.Changed = () => ui.ShowBuild(Builder);
 		updater = new Updater(this, ui.Toast);
 		ui.UpdateButton = () => updater.Check();
-		ApplySettings();
 		var args = OS.GetCmdlineUserArgs();
+		var qa = args.FirstOrDefault(a => a.StartsWith("--quality="));   // --quality=ultra: that preset for this run (not saved)
+		if (qa != null) Settings.Preset(qa[10..]);
+		ApplySettings();
 		bool test = args.Contains("--selftest") || args.Any(a => a.StartsWith("--shot="));
 		var shot = args.FirstOrDefault(a => a.StartsWith("--shot="));
 		if (test && args.Contains("--menu")) { MenuScene(); while (World.T == null) await Frames(1); await Frames(30); if (shot != null) await Shot(shot.Substring(7)); return; }
@@ -186,7 +188,7 @@ public partial class Main : Node3D
 		return ok;
 	}
 
-	void Autosave() { if (InGame && World?.T != null) SaveGame(Saves.Auto); autosaveT = 0; }
+	public void Autosave() { if (InGame && World?.T != null) SaveGame(Saves.Auto); autosaveT = 0; }
 
 	public override void _Notification(int what)
 	{
@@ -444,6 +446,8 @@ public partial class Main : Node3D
 			// settings: every preset applies; sheets open and close
 			foreach (var q in Settings.Qualities) { Settings.Preset(q); ApplySettings(); }
 			Check(Math.Abs(GetViewport().Scaling3DScale - Settings.D.RenderScale) < 1e-3f && Sky.Sun.DirectionalShadowMaxDistance == Settings.D.ShadowDistance, $"settings: presets apply (now {Settings.D.Quality})");
+			Check(Settings.D.Quality == "ultra" && Settings.D.BestLight && Sky.Ultra == Settings.ForwardPlus && Settings.NeedsRestart == !Settings.ForwardPlus,
+				$"settings: ultra asks for best lighting; on only with Forward+ (renderer {RenderingServer.GetCurrentRenderingMethod()}, restart needed: {Settings.NeedsRestart})");
 			Settings.Load(); ApplySettings();
 			ui.ShowGameMenu(); await Frames(2); ui.ShowSettings(null); await Frames(2); ui.ShowLoad(null); await Frames(2); ui.ShowNewGame(); await Frames(2); ui.ShowMainMenu(); await Frames(2); ui.CloseSheet();
 			Check(!ui.SheetOpen, "ui: menu, settings, load, new game and main menu sheets open and close");

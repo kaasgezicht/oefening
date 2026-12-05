@@ -347,6 +347,14 @@ public partial class Ui : CanvasLayer
 			qb.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; qrow.AddChild(qb);
 		}
 		if (D.Quality == "custom") b.AddChild(Text("Custom (changed by hand)", 12));
+		b.AddChild(Check("Best lighting (ultra): bounced light, soft shadows, sun rays, reflections", D.BestLight, v => { D.BestLight = v; Changed(false); ShowSettings(back); }));
+		if (Settings.NeedsRestart)
+		{
+			b.AddChild(Text(D.BestLight ? "Best lighting needs a different renderer: it starts after a restart. It is slower on a phone (about 20–40 frames a second)."
+				: "The normal renderer comes back after a restart.", 13));
+			b.AddChild(Btn("Restart now", () => { main.Autosave(); Settings.Restart(GetTree()); }, primary: true));
+		}
+		else if (D.BestLight) b.AddChild(Text("Best lighting is on.", 12));
 		b.AddChild(Slider("Rendering resolution", 0.4f, 1f, 0.01f, D.RenderScale, v => $"{v * 100:0} % of the screen", v => { D.RenderScale = v; Changed(true); }));
 		b.AddChild(Check("Shadows", D.Shadows, v => { D.Shadows = v; Changed(true); }));
 		b.AddChild(Slider("Shadow distance", 80, 1000, 10, D.ShadowDistance, v => $"{v:0} m", v => { D.ShadowDistance = v; Changed(true); }));
