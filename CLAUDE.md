@@ -1,0 +1,53 @@
+# Trein — working notes for Claude (read every session; keep this file short)
+
+## What we are doing
+Porting the web train game (`trein.html`, `js/`, `buildings/`; frozen, bug fixes only) to Godot 4.7.2 .NET/C# for the Pixel 9a.
+Style: cute, cartoon, soft — not low poly. **`trein-godot-plan.md` is the source of truth**: read its Steps and Checklist
+before starting; update the checklist and add a short log entry with every commit.
+- The web code is the behaviour reference: `grep -n` for the function you are porting (e.g. `addTwin` in js/build.js) and
+  read only that range. `trein-handoff.md` (~2900 lines, web history) is never read whole: grep it for a topic.
+
+## Rules
+- Branch `claude/trein-village-growth-texture-lhhj3b`; `git push -u origin claude/trein-village-growth-texture-lhhj3b`. No PR unless asked.
+- Commit messages end with the two trailer lines from the session's attribution note. No model names in code, commits or files.
+- The user prefers clarifying questions before long code; when they say "continue", do the next unchecked item of the plan.
+- Report briefly: what was done, what was tested, numbers that matter (triangles, ms), what is left.
+
+## Reuse first (saves tokens and bake time)
+Before writing anything new, check what can be extended:
+- Models: `art/lib/kit.py` (box, cyl, sphere, tube, join, bake), `art/models/station.py` (B, rod, beam, Face/walls, block, gable,
+  roof, arch, door, chimney, lamp, lantern, bench, planter, basket, board, clock, canopy), `platform.py` (piece, ramp),
+  `island.py` (island pieces, shelter), `footbridge.py` (span). Variants are parameters (`station.build(grand=True)`), not copies.
+- Code: an existing scenario in `Main.cs` (`--build=<kind>`) or self-test block is the template for a new one.
+
+## Model budgets (nearest detail level; plan budget is ≤ 1.2 M triangles in view)
+Big building (station) ≤ 170k · house ≤ 60k (cottage 238k is too heavy, trim later) · shelter/footbridge ≤ 25k ·
+platform piece / prop ≤ 10k · tree ≤ 70k. Over budget: slabs instead of single tiles, one-segment bevels, no bevel on thin rods,
+`KEEP` (decimate before the bake), `BAKE_EDGE` 1.0 for big walls. Per module: `KEEP`, `LODS`, `BAKE_EDGE`.
+
+## Commands (`SP` = this session's scratchpad; the toolchain lives in `$SP/tc` and must be reinstalled in a new container)
+```
+export DOTNET_ROOT=$SP/tc/dotnet PATH=$SP/tc/dotnet:$PATH
+G=$SP/tc/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64
+cd game && dotnet build Trein.csproj 2>&1 | grep -E " error |Build succeeded" | sort -u
+timeout 300 $G --headless -- --selftest 2>&1 | grep -E "^FAIL|SELFTEST"          # must print SELFTEST OK
+$G --headless --import                                                         # after new/changed .glb
+VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json timeout 500 xvfb-run -a -s "-screen 0 1280x720x24" $G \
+  --rendering-driver vulkan --rendering-method mobile --resolution 1100x700 -- --uiscale=1.3 --build=<kind> --shot=<png>,<yaw|keep>,<pitch>,<dist>
+python3 art/build.py <model ...> --samples 16      # from the repo root; build only the models you changed
+```
+Scenario kinds: pieces, draw, junction, route, bridges, station, grand. Log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.
+CI (`.github/workflows/game.yml`) builds models → C# → APK → self-test → release `game-latest` on every push.
+
+## Habits that keep sessions cheap
+- Read ranges (`sed -n a,bp`, `grep -n`), not whole big files; don't re-read what is already known.
+- Filter build/test/scenario output with grep; never dump full Godot or Blender logs.
+- Long jobs (Blender bakes of big buildings take 5–13 min) run in the background while C# work continues.
+- Check model previews as one combined image (PIL) rather than one image each; one scenario screenshot per feature.
+- Every feature gets a self-test check in `Main.cs` and, if visual, a `--build=<kind>` scenario + `checks/port-<name>.png`.
+
+## Code map (game/src)
+`Main.cs` (boot, self-test, scenarios, save/load) · `rail/Track.cs` (TrackGeo, Seg/TNode/Station) · `rail/Network.cs` (TrackNet:
+add/split/remove/undo/carve) · `rail/Stations.cs`, `StationsTown.cs` (frames, checks, levelling, second track) · `rail/Route.cs`, `rail/Planner.cs`
+`render/TrackView.cs` (track meshes, bridges) · `render/StationView.cs` · `ui/BuildTool.cs` + `ui/Ui.Build.cs` ·
+`world/GameWorld.cs`. Station frame: x along the track, y up, z away from it (building side +z); Blender (x,y,z) → Godot (x,z,−y).
