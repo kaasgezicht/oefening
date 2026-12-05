@@ -131,7 +131,7 @@ public partial class BuildTool : Node
 	{
 		if (SG == null) return;
 		var (ok, msg) = Net.CheckStation(SG); SGOk = ok;
-		Info = ok ? "This is where the station will be. Drag it along the line, ⇅ puts the building on the other side. ✓ builds it." : msg + ". Drag it somewhere else.";
+		Info = ok ? "This is where the station will be. Drag it along the line, ⇅ puts the building on the other side, Grand makes it a town station. ✓ builds it." : msg + ". Drag it somewhere else.";
 		main.World.StationsView.ShowGhost(SG, ok); Changed?.Invoke();
 	}
 
@@ -142,7 +142,30 @@ public partial class BuildTool : Node
 		SG.Side = -SG.Side; sgSideSet = true; Net.FitPlatform(SG); StationCheck();
 	}
 
-	public void StationLen(int d) { if (SG == null) return; SG.Len = Math.Clamp(SG.Len + d * 16, 44, 172); Net.FitPlatform(SG); StationCheck(); }
+	public void StationLen(int d) { if (SG == null) return; SG.Len = Math.Clamp(SG.Len + d * 16, SG.Town ? 60 : 44, 172); Net.FitPlatform(SG); StationCheck(); }
+
+	/// the grand station: clock tower, an island platform across the line and a footbridge (its platform is at least 60 m)
+	public void StationGrand() { if (SG == null) return; SG.Town = !SG.Town; if (SG.Town && SG.Len < 60) SG.Len = 60; Net.FitPlatform(SG); StationCheck(); }
+
+	/// the grand station without a second track nearest the view's centre (or null)
+	public Station TwinCandidate()
+	{
+		Station best = null; float bd = 1e9f;
+		foreach (var o in Net.Stations)
+		{
+			if (!o.Town || o.Twin != 0) continue; var f = Net.StationFrame(o); if (f == null) continue;
+			float d = new Vector2(f.Value.Origin.X - Cam.Target.X, f.Value.Origin.Z - Cam.Target.Z).Length(); if (d < bd) { bd = d; best = o; }
+		}
+		return best;
+	}
+
+	public void StationTwin()
+	{
+		var st = TwinCandidate(); if (st == null) return;
+		var (tw, msg) = Net.AddTwin(st);
+		if (tw == null) { main.Toast(msg); return; }
+		Info = $"A second track and platform at {st.Name}. Join its two gold ends to your line with switches."; Changed?.Invoke();
+	}
 
 	void StationBuild()
 	{

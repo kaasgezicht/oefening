@@ -27,7 +27,7 @@ public partial class TrackNet
 	public int UndoCount => undo.Count;
 
 	public void PushUndo() => undo.Push((Nodes.Select(n => new TNode { Id = n.Id, X = n.X, Z = n.Z, Y = n.Y, H = n.H, G = n.G }).ToList(), Segs.ToList(), NextId,
-		Stations.Select(q => new Station { Id = q.Id, Seg = q.Seg, T = q.T, Name = q.Name, Side = q.Side, Len = q.Len, Town = q.Town }).ToList()));
+		Stations.Select(q => q.Clone()).ToList()));
 	public bool Undo() { if (undo.Count == 0) return false; (Nodes, Segs, NextId, Stations) = undo.Pop(); RaiseChanged(); return true; }
 
 	/// adds the planned pieces from a start (an existing node, or a free point) to an end (snap: an existing node to join, or null)
@@ -94,7 +94,7 @@ public partial class TrackNet
 	{
 		PushUndo();
 		var s = Segs.Find(q => q.Id == id); Segs.RemoveAll(q => q.Id == id);
-		int ns = Stations.RemoveAll(q => q.Seg == id); if (ns > 0) Log.Info($"{ns} station(s) on it removed too");
+		int ns = Stations.RemoveAll(q => q.Seg == id); TidyTwins(); if (ns > 0) Log.Info($"{ns} station(s) on it removed too");
 		Nodes.RemoveAll(n => Links(n.Id) == 0);
 		Log.Info($"track piece removed ({(s != null ? s.L : 0):0} m)");
 		RaiseChanged();

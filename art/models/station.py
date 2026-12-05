@@ -277,7 +277,7 @@ def canopy(parts, rnd, x0, x1, zf, zb, H):
     for xe in (x0 - 0.15, x1 + 0.15): valance((xe, zE), (xe, zb))
     return cols, cz
 
-def build(rnd=None):
+def build(rnd=None, grand=False):
     rnd = rnd or random.Random(11)
     parts = []
     # ground anchor at the origin (keeps the joined object's origin on the track centre at rail-top height)
@@ -318,7 +318,7 @@ def build(rnd=None):
     for u in (-2.5, 0.8, 3.2): arch(parts, wing['back'], u, PY + 0.8, 1.0, 2.3)
     chimney(parts, -12.6, 9.0, EW, EW + 4.2, 0.8, 0.6, 2)
     # ---- the canopy over the platform, its clock, baskets, lanterns
-    cols, cz = canopy(parts, rnd, -14.6, 11.5, 1.9, 6.0, PY + 3.75)
+    cols, cz = canopy(parts, rnd, -14.6, 15.4 if grand else 11.5, 1.9, 6.0, PY + 3.75)
     for k in (1, 3, 5):
         if k < len(cols): basket(parts, rnd, cols[k], PY + 3.0, cz)
     clock(parts, 2.6, PY + 3.0, cz + 0.1, 0.42)
@@ -327,7 +327,8 @@ def build(rnd=None):
     # ---- platform furniture
     for x in (-7.6, 7.6, 9.0): bench(parts, x, PY, 5.2, 1.8)
     for x in (-4.5, 4.0, -12.6): planter(parts, rnd, x, PY, 5.25)
-    lamp(parts, -18.2, PY, 4.6); lamp(parts, 13.0, PY, 2.75)
+    lamp(parts, -18.2, PY, 4.6)
+    if not grand: lamp(parts, 13.0, PY, 2.75)
     # the luggage cart with trunks
     parts.append(B(-1.0, PY + 0.55, 3.6, 1.9, 0.08, 0.9, 'wood', 0.02))
     for a, b in ((-0.7, -0.48), (0.7, -0.48), (-0.7, 0.48), (0.7, 0.48)):
@@ -347,4 +348,36 @@ def build(rnd=None):
     for k in range(6):
         x = -12 + rnd.random() * 20; z = 12.4 + 0.6 + rnd.random()
         parts.append(sphere(0.4 + rnd.random() * 0.25, V(x, 0.1, z), rnd.choice(['leaf3', 'leaf4', 'leaf']), 14, 9, scale=(1, 1, 0.8), noise=0.08, seed=k))
-    return apply_loc(join(parts, 'station'))
+    if grand: grand_parts(parts, rnd)
+    return apply_loc(join(parts, 'stationT' if grand else 'station'))
+
+def face_clock(parts, f, u, y, r):
+    """a clock dial set in a wall face (the tower's)"""
+    parts.append(f.box(u, y, 0.04, 2 * r + 0.3, 2 * r + 0.3, 0.12, 'sstone'))
+    p = lambda du, dy, o: f.p(u + du, y + dy, o)
+    parts.append(rod(p(0, 0, 0.08), p(0, 0, 0.16), r, 'clockface', verts=24, bevel=0.01))
+    for k in range(12):
+        an = k / 12 * math.tau; c = p(math.sin(an) * r * 0.8, math.cos(an) * r * 0.8, 0.17)
+        parts.append(rod(c, p(math.sin(an) * r * 0.8, math.cos(an) * r * 0.8, 0.19), 0.05 if k % 3 == 0 else 0.03, 'iron', verts=6))
+    parts.append(beam(p(0, 0, 0.2), p(0, r * 0.5, 0.2), 0.05, 0.02, 'iron', 0.004))
+    parts.append(beam(p(0, 0, 0.21), p(r * 0.62, -r * 0.2, 0.21), 0.04, 0.02, 'iron', 0.004))
+
+def grand_parts(parts, rnd):
+    """the grand station's additions: a clock tower beside the main house and a hall beyond it (the canopy runs on over it)"""
+    EH = PY + 5.2
+    hall = block(parts, rnd, 9.3, 15.0, 6.4, 11.8, -1.0, EH, faces=('front', 'back', 'right'))
+    roof(parts, rnd, 12.15, 9.1, True, 2.85, 2.7, EH, 3.2, ends=(1,))
+    gable(parts, hall['right'], 2.7, EH, EH + 3.2)
+    for u in (-1.4, 1.4): arch(parts, hall['front'], u, PY + 0.8, 1.1, 2.8); arch(parts, hall['back'], u, PY + 0.8, 1.1, 2.8)
+    arch(parts, hall['right'], 0, PY + 0.8, 1.2, 2.8); arch(parts, hall['right'], 0, EH + 0.5, 0.7, 1.3, nv=7)
+    chimney(parts, 13.6, 10.4, EH, EH + 4.0, 0.8, 0.6, 2)
+    TY = G2 + 6.2
+    tw = block(parts, rnd, 5.5, 9.3, 5.8, 9.6, -1.0, TY, bands=(G1, G2, G2 + 3.2))
+    for fn in ('front', 'right', 'back'):
+        arch(parts, tw[fn], 0, G1 + 0.6, 0.9, 2.2); face_clock(parts, tw[fn], 0, G2 + 1.6, 0.85)
+        for u in (-0.7, 0.7): arch(parts, tw[fn], u, G2 + 3.6, 0.5, 1.7, nv=7)
+    door(parts, tw['front'], 0, PY, 1.4, 2.8)
+    parts.append(B(7.4, TY + 0.12, 7.7, 4.3, 0.24, 4.3, 'sstone', 0.04))
+    o = rod((7.4, TY + 0.24, 7.7), (7.4, TY + 5.0, 7.7), 3.0, 'slate', r2=0.08, verts=4, bevel=0.02); o.rotation_mode = 'XYZ'; o.rotation_euler = (0, 0, math.pi / 4); parts.append(o)
+    parts.append(rod((7.4, TY + 4.8, 7.7), (7.4, TY + 6.3, 7.7), 0.05, 'siron'))
+    parts.append(rod((7.4, TY + 5.3, 7.7), (7.4, TY + 5.6, 7.7), 0.16, 'gold', verts=12))

@@ -6,7 +6,7 @@ import bpy
 from mathutils import Vector
 from lib import kit
 
-MODELS = ['cottage', 'tree_oak', 'tree_spruce', 'tree_pine', 'tree_birch', 'bush', 'rock', 'cloud', 'station', 'plat0', 'plat1', 'plat2', 'plat3', 'platEa', 'platEb']
+MODELS = ['cottage', 'tree_oak', 'tree_spruce', 'tree_pine', 'tree_birch', 'bush', 'rock', 'cloud', 'station', 'plat0', 'plat1', 'plat2', 'plat3', 'platEa', 'platEb', 'stationT', 'plat4', 'plat5', 'shelter', 'footbr', 'footbrB']
 OUT = os.path.join(HERE, '..', 'game', 'models'); PREV = os.path.join(HERE, 'out')
 
 def preview(o, path, samples):

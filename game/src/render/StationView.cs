@@ -38,7 +38,17 @@ public partial class StationView : Node3D
 	}
 
 	/// the variant of the platform piece at x (station frame): plain under the building, railings with lamps and benches beyond
-	static string PieceAt(float x, int k) => x > -15.5f && x < 12.5f ? (k % 3 == 1 ? "plat1" : "plat0") : (k % 3 == 1 ? "plat3" : "plat2");
+	static string PieceAt(Station st, float x, int k)
+	{
+		if (st.TwinOf != 0) return k % 3 == 1 ? "plat3" : "plat2";
+		float x1 = st.Town ? 15.5f : 12.5f;
+		if (x > -15.5f && x < x1) return k % 3 == 1 ? "plat1" : "plat0";
+		if (st.Town && x >= x1 && x < 24) return "plat0";   // the footbridge stairs
+		return k % 3 == 1 ? "plat3" : "plat2";
+	}
+	/// the island platform across the line from a grand station (x in the station frame): plain at the shelter and the stairs
+	static string IslandAt(float x, int k) => MathF.Abs(x - ShelterX) < 4.6f || (x > 15 && x < 24) ? "plat4" : (k % 3 == 1 ? "plat5" : "plat4");
+	public const float ShelterX = -8;
 
 	Node3D Make(Station st, Material ghostMat)
 	{
@@ -60,12 +70,22 @@ public partial class StationView : Node3D
 				root.AddChild(mi);
 			}
 		}
-		Add("station", fr.Value, BuildingEnds);
+		if (st.TwinOf == 0) Add(st.Town ? "stationT" : "station", fr.Value, BuildingEnds);
 		var xs = TrackNet.PlatformXs(st);
-		for (int k = 0; k < xs.Length; k++) { var pf = net.PlatformFrame(st, xs[k]); if (pf != null) Add(PieceAt(xs[k], Math.Min(k, xs.Length - 1 - k)), pf.Value, PieceEnds); }
+		for (int k = 0; k < xs.Length; k++) { var pf = net.PlatformFrame(st, xs[k]); if (pf != null) Add(PieceAt(st, xs[k], Math.Min(k, xs.Length - 1 - k)), pf.Value, PieceEnds); }
 		float h = TrackNet.PlatformHalf(st) + TrackNet.PlatPiece / 2;
 		var ea = net.PlatformFrame(st, h); if (ea != null) Add("platEa", ea.Value, PieceEnds);
 		var eb = net.PlatformFrame(st, -h); if (eb != null) Add("platEb", eb.Value, PieceEnds);
+		if (st.Town)
+		{
+			// the island platform across the line (its own frame turned round), its shelter, ramps, and the footbridge
+			for (int k = 0; k < xs.Length; k++) { var pf = net.PlatformFrame(st, xs[k], -1); if (pf != null) Add(IslandAt(xs[k], Math.Min(k, xs.Length - 1 - k)), pf.Value, PieceEnds); }
+			var sh = net.PlatformFrame(st, ShelterX, -1); if (sh != null) Add("shelter", sh.Value, PieceEnds);
+			var ia = net.PlatformFrame(st, h, -1); if (ia != null) Add("platEb", ia.Value, PieceEnds);
+			var ib = net.PlatformFrame(st, -h, -1); if (ib != null) Add("platEa", ib.Value, PieceEnds);
+			Add("footbr", fr.Value, BuildingEnds);
+			if (st.Twin != 0) Add("footbrB", fr.Value, BuildingEnds);
+		}
 		return root;
 	}
 }

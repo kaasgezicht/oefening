@@ -64,14 +64,14 @@ public partial class TrackNet
 	}
 
 	/// the frame of the platform piece whose centre lies x metres along the station's own x axis (following the track); null past a track end
-	public Transform3D? PlatformFrame(Station st, float x)
+	public Transform3D? PlatformFrame(Station st, float x, int flip = 1)
 	{
 		var s = SegById(st.Seg); if (s == null) return null;
 		float u = x * st.Side;   // along the piece's direction
 		var a = Advance(s, st.T, 1, u); if (a.blocked) return null;
 		var q = TrackGeo.Point(a.seg, a.t); float th = q.h + (a.dir < 0 ? Mathf.Pi : 0);   // heading of travel there
 		float hx = u >= 0 ? th : th + Mathf.Pi;   // the direction of the piece's +u
-		return Frame(q.x, TrackGeo.Y(a.seg, a.t), q.z, hx, st.Side);
+		return Frame(q.x, TrackGeo.Y(a.seg, a.t), q.z, hx, st.Side * flip);
 	}
 
 	/// the platform pieces' centres along x (−len/2 … len/2), and the ramp ends
@@ -109,7 +109,7 @@ public partial class TrackNet
 	/// can it stand here? the footprint must be in the world, on land, not too steep, clear of other stations and other track
 	public (bool ok, string msg) CheckStation(Station st)
 	{
-		var T = TrackGeo.T; var fr = StationFrame(st); if (fr == null) return (false, "No track here");
+		var T = TrackGeo.T; if (st.TwinOf != 0) return (true, ""); var fr = StationFrame(st); if (fr == null) return (false, "No track here");
 		var F = fr.Value; float hl = PlatformHalf(st); float lo = 1e9f, hi = -1e9f;
 		foreach (float a in new[] { -hl, -hl / 2, 0, hl / 2, hl })
 			foreach (float b in new[] { 0f, 4, 10, 15 })
@@ -130,16 +130,16 @@ public partial class TrackNet
 		// other stations: their footprints
 		foreach (var o in Stations)
 		{
-			if (o.Id == st.Id) continue; var of = StationFrame(o); if (of == null) continue;
+			if (o.Id == st.Id || o.TwinOf == st.Id) continue; var of = StationFrame(o); if (of == null) continue;
 			var inv = of.Value.AffineInverse(); float oh = PlatformHalf(o);
-			for (float a = -hl - 3; a <= hl + 3.01f; a += 3) foreach (float b in new[] { -1f, 2.5f, 5, 8, 12 })
+			for (float a = -hl - 3; a <= hl + 3.01f; a += 3) foreach (float b in st.Town ? new[] { -12f, -8, -3.6f, -1, 2.5f, 5, 8, 12 } : new[] { -1f, 2.5f, 5, 8, 12 })
 				{
 					var l = inv * (F * new Vector3(a, 0, b));
-					if (MathF.Abs(l.X) < oh + 6 && l.Z > -5 && l.Z < 16) return (false, "Another station is in the way");
+					if (MathF.Abs(l.X) < oh + 6 && l.Z > (o.Town ? -14 : -5) && l.Z < 16) return (false, "Another station is in the way");
 				}
 		}
 		// other track where the building and its platform stand
-		for (float a = -22; a <= 18; a += 3) foreach (float b in new[] { 3f, 6, 9, 12, 15 })
+		for (float a = -22; a <= (st.Town ? 26 : 18); a += 3) foreach (float b in st.Town ? new[] { -3.6f, 3, 6, 9, 12, 15 } : new[] { 3f, 6, 9, 12, 15 })
 			{
 				var w = F * new Vector3(a, 0, b); var n = NearestOnTrack(w.X, w.Z, 3.5f);
 				if (n != null && n.Value.seg.Id != st.Seg && Math.Abs(TrackGeo.Y(n.Value.seg, n.Value.t) - F.Origin.Y) < 9) return (false, "Other track is in the way");
@@ -221,7 +221,7 @@ public partial class TrackNet
 		foreach (var st in Stations)
 		{
 			var fr = StationFrame(st); if (fr == null) continue; var F = fr.Value; var inv = F.AffineInverse();
-			float hl = PlatformHalf(st), x0 = Math.Min(-hl, st.Town ? -25 : -22), x1 = Math.Max(hl, st.Town ? 23 : 17), z0 = 1.6f, z1 = st.Town ? 16 : 14.5f, yG = F.Origin.Y - 0.25f, blend = 14;
+			float hl = PlatformHalf(st), x0 = st.TwinOf != 0 ? -hl : Math.Min(-hl, st.Town ? -25 : -22), x1 = st.TwinOf != 0 ? hl : Math.Max(hl, st.Town ? 26 : 17), z0 = 1.6f, z1 = st.TwinOf != 0 ? 7 : st.Town ? 16 : 14.5f, yG = F.Origin.Y - 0.25f, blend = 14;
 			float r = Math.Max(-x0, x1) + z1 + blend; var o = F.Origin;
 			int i0 = Math.Clamp((int)((o.X - r) / cs), 0, N - 1), i1 = Math.Clamp((int)((o.X + r) / cs), 0, N - 1), j0 = Math.Clamp((int)((o.Z - r) / cs), 0, N - 1), j1 = Math.Clamp((int)((o.Z + r) / cs), 0, N - 1);
 			for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)

@@ -390,6 +390,15 @@ public partial class Main : Node3D
 					net.Split(net.SegById(sta.Seg), sta.T - 10); var f1 = net.StationFrame(sta).Value.Origin;
 					Check(f1.DistanceTo(f0) < 0.05f, $"station: still in place after its piece is split ({f1.DistanceTo(f0) * 100:0.0} cm)");
 					var pfar = net.PlatformFrame(sta, hh); Check(pfar != null, "station: platform pieces follow the track over a joint");
+					// the grand station's second track: parallel 7.2 m out, on the side away from the building, its platform opposite
+					sta.Town = true; sta.Len = 60; net.FitPlatform(sta); var (stw, tmsg) = net.AddTwin(sta);
+					if (stw != null)
+					{
+						var fm = net.StationFrame(sta).Value; var ft = net.StationFrame(stw).Value; var lt = fm.AffineInverse() * ft.Origin;
+						Check(MathF.Abs(lt.Z + TrackNet.TwinGap) < 0.1f && MathF.Abs(lt.X) < 0.1f && ft.Basis.Z.Dot(fm.Basis.Z) < -0.99f,
+							$"second track: its platform {lt.Z:0.00} m across, {lt.X:0.00} m along, facing out; {net.FreeEnds().Count()} free ends");
+					}
+					else Check(false, "second track: " + tmsg);
 					while (net.UndoCount > u0) net.Undo();
 					Check(net.Stations.Count == 0, "station: undo removes it");
 				}
@@ -450,7 +459,7 @@ public partial class Main : Node3D
 			b.RtB = new Route.End { X = t.X, Z = t.Y, Y = TrackGeo.Ground0(t.X, t.Y) + TrackGeo.FormationDrop }; b.RunRoute();
 			while (b.Busy) await Frames(5);
 		}
-		else if (kind == "station")
+		else if (kind == "station" || kind == "grand")
 		{
 			// flat land near the view: a 140 m line there, a station on it
 			var T = World.T; var c = Cam.Target; Vector2 best = default; float bh = 0, bs = 1e9f;
@@ -477,10 +486,12 @@ public partial class Main : Node3D
 			Cam.Goal = null; Cam.Target = new Vector3(best.X, TrackGeo.Ground0(best.X, best.Y), best.Y); await Frames(5);
 			b.SetTool(BuildTool.Mode.Station); await Frames(2);
 			var q = TrackGeo.Point(sg, sg.L * 0.5f); b.Tap(Cam.UnprojectPosition(new Vector3(q.x, TrackGeo.Y(sg, sg.L * 0.5f), q.z)));
+			if (kind == "grand") b.StationGrand();
 			Log.Info($"station ghost: {b.Info}"); b.Confirm(); await Frames(10);
+			if (kind == "grand" && World.Net.Stations.Count > 0) { b.StationTwin(); Log.Info($"second track: {b.Info}"); await Frames(10); }
 			if (World.Net.Stations.Count > 0)
 			{
-				var f = World.Net.StationFrame(World.Net.Stations.Last()).Value; Cam.Target = f * new Vector3(-2, 3, 6);
+				var f = World.Net.StationFrame(World.Net.Stations.First()).Value; Cam.Target = f * new Vector3(kind == "grand" ? 4 : -2, 3, kind == "grand" ? 0 : 6);
 				Cam.Yaw = MathF.Atan2(-f.Basis.Z.X, -f.Basis.Z.Z) + 0.6f;   // from the far side of the track, a little along it
 			}
 			await Frames(30);

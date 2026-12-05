@@ -24,7 +24,13 @@ public class Seg
 }
 
 /// a station: its centre on a piece of track (Seg, T), the building's side (+1: left of the piece's direction), platform length
-public class Station { public int Id, Seg; public float T; public string Name = ""; public int Side = 1; public float Len = 44; public bool Town; }
+/// a station; Town: the grand station (clock tower, island platform across the line, footbridge); Twin: its second track's platform
+/// (a station without a building, TwinOf the grand one)
+public class Station
+{
+	public int Id, Seg; public float T; public string Name = ""; public int Side = 1; public float Len = 44; public bool Town; public int Twin, TwinOf;
+	public Station Clone() => (Station)MemberwiseClone();
+}
 
 /// a piece of a planned route before it becomes track
 public class Piece { public float X0, Z0, H0, K, L, Y0, Y1, G0, G1; public float[] Prof; public List<Span> Spans; public int N; }

@@ -113,7 +113,8 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
 - ◐ Stations: small Victorian station (Blender model after the web design), platform pieces that follow the track with end
   ramps, Station tool (tap the track, drag the see-through station along the line, ⇅ other side, platform 44–172 m, checks for
   water, slopes, other stations and track), track levelled under the platform, ground levelled under it, saved, undo ✔
-  (`checks/port-station.png`); grand station, footbridge, second track ☐; signals, routing ☐
+  (`checks/port-station.png`); grand station (clock tower, island platform with shelter, footbridge), second track with its own
+  platform (+ Second track) ✔ (`checks/port-grand.png`); signals, routing ☐
 - ☐ Trains: locos + coaches + wagons, physics, driving cab, timetables/orders, passengers + goods, track wear + repair
 ### Villages and economy
 - ☐ Villages: growth, house types, gardens, fences, churches, people walking, station crowds
@@ -204,3 +205,11 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   triangles (slate courses of single tiles, bevels everywhere); slates are now long slabs per course, small parts have one-step
   bevels and thin rods none, and big models bake their shading every metre (`BAKE_EDGE`). Self-test: station built, platform
   level, kept through a split of its piece, platform across a joint, undo.
+- 5 Dec 2026: stations (part B), built from the existing parts to keep the work small: the grand station is the small station's
+  script with a clock tower and a hall added (`station.build(grand=True)`, model `stationT`); the island platform pieces
+  (`island.py`, plat4/plat5) are the platform piece with a second edge; the shelter reuses the wall, roof, window and bench parts;
+  the footbridge (`footbridge.py`) is one function for both spans (footbr to the island, footbrB on to the second track's
+  platform); the island ends reuse the platform ramps turned round. `StationsTown.cs` ports addTwin: the second track is the exact
+  offset of the line 7.2 m out (same heading, curvature k/(1−k·o)) over the platform plus 24 m each way, its ends left free for
+  switches, with a twin station (no building) on its outer side. Station tool: Grand toggle (platform at least 60 m), + Second
+  track for the nearest grand station. Self-test: the second platform lies 7.20 m across, opposite, facing out.
