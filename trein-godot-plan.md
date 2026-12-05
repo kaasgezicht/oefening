@@ -109,7 +109,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   ghost (green/amber/red, bridges/tunnels shaded), gold end rings ✔ (`checks/port-build.png`); Route (A* planner on a
   worker thread: tap start and end, Scenic/Direct/Tunnels/Surface, the ghost follows the planned heights, Stop/Clear) ✔; bridge
   styles (stone/brick arch, steel truss, plate girder, concrete, timber trestle; piers skip track below) ✔
-  (`checks/port-bridges.png`), switch/turnout meshes ☐, parallel track ☐
+  (`checks/port-bridges.png`), switch/turnout meshes ✔ (`checks/port-signals.png`), parallel track ☐
 - ◐ Stations: small Victorian station (Blender model after the web design), platform pieces that follow the track with end
   ramps, Station tool (tap the track, drag the see-through station along the line, ⇅ other side, platform 44–172 m, checks for
   water, slopes, other stations and track), track levelled under the platform, ground levelled under it, saved, undo ✔
@@ -230,3 +230,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   (saved, undo), trailing through sets them, signals cut the track into blocks, distance-to-station map for routing. Build bar
   Signals tool: tap the track = signal, a signal = take it away, a junction = throw the points. `signal` model 520 triangles;
   lit lens red/green; a yellow arrow shows where the points lead. Self-test checks points, blocks, routing distance, undo.
+- 5 Dec 2026: turnouts: at each junction the inner rails' first 6 m are switch blades (SignalView), the one not set pulled 12 cm
+  open; the through track carries long timbers under the diverging one until they are 2.8 m apart, and no other piece lays
+  sleepers there; a lever box beside the trunk leans towards the set track. Signal lamps 15 cm with a glow that keeps its size
+  on screen (35–1600 m), so red/green reads from afar. Self-test: one through and one diverging track, two blades drawn.
