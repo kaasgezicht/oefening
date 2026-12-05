@@ -26,6 +26,7 @@ public class SaveData
 	public float[] Camera { get; set; }            // target x, y, z, distance, yaw, pitch
 	public List<TNode> Nodes { get; set; } = new();
 	public List<Seg> Segs { get; set; } = new();
+	public List<Station> Stations { get; set; } = new();
 	public int NextId { get; set; } = 1;
 }
 

@@ -161,7 +161,7 @@ public partial class Main : Node3D
 		{
 			World = World.P, Preset = Preset, SimTime = Clock.SimTime, Day = Clock.Day, TimeOfDay = Clock.TimeOfDay, TimeSpeed = Clock.TimeSpeed,
 			Season = Clock.Season, Speed = Clock.Speed, Camera = new[] { Cam.Target.X, Cam.Target.Y, Cam.Target.Z, Cam.Dist, Cam.Yaw, Cam.Pitch },
-			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), NextId = N.NextId,
+			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), Stations = N.Stations.ToList(), NextId = N.NextId,
 		};
 	}
 
@@ -170,7 +170,7 @@ public partial class Main : Node3D
 		Clock = new GameClock { SimTime = d.SimTime, Day = d.Day, TimeOfDay = d.TimeOfDay, TimeSpeed = d.TimeSpeed, Season = d.Season ?? "summer", Speed = Math.Clamp(d.Speed, 0, 8) };
 		if (d.Camera?.Length >= 6) { Cam.Target = new Vector3(d.Camera[0], d.Camera[1], d.Camera[2]); Cam.Dist = d.Camera[3]; Cam.Yaw = d.Camera[4]; Cam.Pitch = d.Camera[5]; }
 		else StartView();
-		var N = World.Net; N.Nodes = d.Nodes ?? new(); N.Segs = d.Segs ?? new(); N.NextId = Math.Max(d.NextId, 1);
+		var N = World.Net; N.Nodes = d.Nodes ?? new(); N.Segs = d.Segs ?? new(); N.Stations = d.Stations ?? new(); N.NextId = Math.Max(d.NextId, 1);
 		if (N.Segs.Count > 0) N.RaiseChanged();
 		Log.Info($"loaded: day {d.Day + 1}, {N.Segs.Count} track pieces");
 	}
@@ -377,6 +377,22 @@ public partial class Main : Node3D
 					float endGap = rp == null ? -1 : new Vector2(rp.End.X - tgt.X, rp.End.Z - tgt.Y).Length();
 					Check(rp != null && rp.Ok && endGap < 2, $"route: found in {Time.GetTicksMsec() - tr0} ms ({res?.Steps} steps, rung {res?.Steep}), {rp?.Length:0} m for {new Vector2(ra.X - tgt.X, ra.Z - tgt.Y).Length():0} m, ends {endGap:0.0} m from the target: {rp?.Msg}");
 				}
+				// a station: on a straight line laid level-ish, the platform made level, kept through a split, and removed by undo
+				{
+					var se0 = net.FreeEnds().First(); var sst = BuildStart.Of(se0);
+					var sp0 = Planner.Make(sst, new List<Piece> { Planner.PieceGeom(sst, 0, 160) }, null, ProfileMode.Follow);
+					var se = net.AddPieces(se0, sp0.Pieces); var sseg = net.Segs.Last();
+					var g = new Station { Seg = sseg.Id, T = sseg.L / 2, Side = 1, Len = 44 }; net.FitPlatform(g);
+					var chk = net.CheckStation(g); int u0 = net.UndoCount;
+					var sta = net.PlaceStation(g); var f0 = net.StationFrame(sta).Value.Origin; float hh = TrackNet.PlatformHalf(sta), dev = 0;
+					foreach (float x in new[] { -hh, -hh / 2, 0, hh / 2, hh }) { var pf = net.PlatformFrame(sta, x); if (pf != null) dev = Math.Max(dev, MathF.Abs(pf.Value.Origin.Y - f0.Y)); }
+					Check(net.Stations.Count == 1 && dev < 0.05f, $"station: built ({chk.msg}{(chk.ok ? "ok here" : "")}), platform level to {dev * 100:0.0} cm over {2 * hh:0} m, {World.StationsView.Count} drawn");
+					net.Split(net.SegById(sta.Seg), sta.T - 10); var f1 = net.StationFrame(sta).Value.Origin;
+					Check(f1.DistanceTo(f0) < 0.05f, $"station: still in place after its piece is split ({f1.DistanceTo(f0) * 100:0.0} cm)");
+					var pfar = net.PlatformFrame(sta, hh); Check(pfar != null, "station: platform pieces follow the track over a joint");
+					while (net.UndoCount > u0) net.Undo();
+					Check(net.Stations.Count == 0, "station: undo removes it");
+				}
 				// undo all of it
 				while (net.UndoCount > undo0) net.Undo();
 				Check(net.Segs.Count == segs0, $"build: undo takes it all back ({net.Segs.Count} pieces)");
@@ -434,6 +450,41 @@ public partial class Main : Node3D
 			b.RtB = new Route.End { X = t.X, Z = t.Y, Y = TrackGeo.Ground0(t.X, t.Y) + TrackGeo.FormationDrop }; b.RunRoute();
 			while (b.Busy) await Frames(5);
 		}
+		else if (kind == "station")
+		{
+			// flat land near the view: a 140 m line there, a station on it
+			var T = World.T; var c = Cam.Target; Vector2 best = default; float bh = 0, bs = 1e9f;
+			for (float r = 0; r < 2000 && bs > 2.5f; r += 40)
+				for (int k = 0; k < Math.Max(1, (int)(r / 20)); k++)
+				{
+					float a = k * Mathf.Tau / Math.Max(1, (int)(r / 20)); var p = new Vector2(c.X, c.Z) + new Vector2(MathF.Cos(a), MathF.Sin(a)) * r;
+					for (int hi = 0; hi < 4; hi++)
+					{
+						float h = hi * Mathf.Pi / 4; var f = new Vector2(MathF.Cos(h), MathF.Sin(h)); var sd = new Vector2(-f.Y, f.X); float lo = 1e9f, up = -1e9f; bool wet = false;
+						for (float u = -70; u <= 70; u += 14) foreach (float v in new[] { -18f, 0, 18 })
+							{
+								var w = p + f * u + sd * v; if (w.X < 100 || w.Y < 100 || w.X > T.W - 100 || w.Y > T.W - 100) { wet = true; continue; }
+								float g = TrackGeo.Ground0(w.X, w.Y); lo = Math.Min(lo, g); up = Math.Max(up, g); if (TrackGeo.Water0(w.X, w.Y).presence > 0 || g < (T.Sea ?? -1e9f) + 2) wet = true;
+							}
+						if (!wet && up - lo < bs) { bs = up - lo; best = p; bh = h; }
+					}
+				}
+			var d0 = new Vector2(MathF.Cos(bh), MathF.Sin(bh)); var a0 = best - d0 * 70;
+			var st0 = new BuildStart { X = a0.X, Z = a0.Y, Y = TrackGeo.Ground0(a0.X, a0.Y) + TrackGeo.FormationDrop, H = bh };
+			var pl = Planner.Make(st0, new List<Piece> { Planner.PieceGeom(st0, 0, 140) }, null, ProfileMode.Follow);
+			World.Net.AddPieces(null, pl.Pieces); var sg = World.Net.Segs.Last();
+			Log.Info($"station scenario: flat place {bs:0.0} m, line {pl.Msg}");
+			Cam.Goal = null; Cam.Target = new Vector3(best.X, TrackGeo.Ground0(best.X, best.Y), best.Y); await Frames(5);
+			b.SetTool(BuildTool.Mode.Station); await Frames(2);
+			var q = TrackGeo.Point(sg, sg.L * 0.5f); b.Tap(Cam.UnprojectPosition(new Vector3(q.x, TrackGeo.Y(sg, sg.L * 0.5f), q.z)));
+			Log.Info($"station ghost: {b.Info}"); b.Confirm(); await Frames(10);
+			if (World.Net.Stations.Count > 0)
+			{
+				var f = World.Net.StationFrame(World.Net.Stations.Last()).Value; Cam.Target = f * new Vector3(-2, 3, 6);
+				Cam.Yaw = MathF.Atan2(-f.Basis.Z.X, -f.Basis.Z.Z) + 0.6f;   // from the far side of the track, a little along it
+			}
+			await Frames(30);
+		}
 		else if (kind == "bridges")
 		{
 			// six level lines side by side, 10 m above the highest ground along them, one in each bridge style
@@ -466,7 +517,11 @@ public partial class Main : Node3D
 		var a = spec.Split(',');
 		var args = OS.GetCmdlineUserArgs();
 		if (!args.Contains("--menu")) ui.Visible = args.Contains("--ui");
-		if (a.Length >= 4) { Cam.Yaw = float.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture); Cam.Pitch = float.Parse(a[2], System.Globalization.CultureInfo.InvariantCulture); Cam.Dist = float.Parse(a[3], System.Globalization.CultureInfo.InvariantCulture); }
+		if (a.Length >= 4)   // a value that is not a number (e.g. "keep") leaves that one as it is
+		{
+			static float? F(string v) => float.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f) ? f : null;
+			Cam.Yaw = F(a[1]) ?? Cam.Yaw; Cam.Pitch = F(a[2]) ?? Cam.Pitch; Cam.Dist = F(a[3]) ?? Cam.Dist;
+		}
 		if (args.Contains("--track"))
 		{
 			// a demo line from the view's centre along the hillside

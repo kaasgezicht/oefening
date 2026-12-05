@@ -9,13 +9,14 @@ namespace Trein;
 // undo, and the earthworks — the ground is cut and filled from the generated ground (H0) to the track bed, with embankment and
 // cutting slopes, bridges keep the ground, tunnel mouths are opened and a mound covers a too-thin hill. Changed is raised after
 // every edit; the views rebuild from it.
-public class TrackNet
+public partial class TrackNet
 {
 	public List<TNode> Nodes = new();
 	public List<Seg> Segs = new();
+	public List<Station> Stations = new();
 	public int NextId = 1;
 	public event Action Changed;
-	readonly Stack<(List<TNode>, List<Seg>, int)> undo = new();
+	readonly Stack<(List<TNode>, List<Seg>, int, List<Station>)> undo = new();
 	public static float FormationWidth = 5f, EmbSlope = 0.65f, CutSlope = 1.2f;
 
 	public TNode Node(int id) => Nodes.Find(n => n.Id == id);
@@ -25,8 +26,9 @@ public class TrackNet
 	public void RaiseChanged() => Changed?.Invoke();
 	public int UndoCount => undo.Count;
 
-	public void PushUndo() => undo.Push((Nodes.Select(n => new TNode { Id = n.Id, X = n.X, Z = n.Z, Y = n.Y, H = n.H, G = n.G }).ToList(), Segs.ToList(), NextId));
-	public bool Undo() { if (undo.Count == 0) return false; (Nodes, Segs, NextId) = undo.Pop(); RaiseChanged(); return true; }
+	public void PushUndo() => undo.Push((Nodes.Select(n => new TNode { Id = n.Id, X = n.X, Z = n.Z, Y = n.Y, H = n.H, G = n.G }).ToList(), Segs.ToList(), NextId,
+		Stations.Select(q => new Station { Id = q.Id, Seg = q.Seg, T = q.T, Name = q.Name, Side = q.Side, Len = q.Len, Town = q.Town }).ToList()));
+	public bool Undo() { if (undo.Count == 0) return false; (Nodes, Segs, NextId, Stations) = undo.Pop(); RaiseChanged(); return true; }
 
 	/// adds the planned pieces from a start (an existing node, or a free point) to an end (snap: an existing node to join, or null)
 	public TNode AddPieces(TNode start, List<Piece> pieces, TNode snap = null, bool pend = false, bool pushUndo = true)
@@ -71,6 +73,7 @@ public class TrackNet
 		var a = new Seg { Id = NextId++, A = s.A, B = n.Id, X0 = s.X0, Z0 = s.Z0, H0 = s.H0, K = s.K, L = t, Prof = p1, Y0 = p1[0], Y1 = p1[^1], Spans = Spans(0, t) };
 		var b = new Seg { Id = NextId++, A = n.Id, B = s.B, X0 = q.x, Z0 = q.z, H0 = q.h, K = s.K, L = s.L - t, Prof = p2, Y0 = p2[0], Y1 = p2[^1], Spans = Spans(t, s.L) };
 		int i = Segs.IndexOf(s); Segs[i] = a; Segs.Insert(i + 1, b);
+		foreach (var st in Stations) if (st.Seg == s.Id) { if (st.T <= t) st.Seg = a.Id; else { st.Seg = b.Id; st.T -= t; } }
 		return n;
 	}
 
@@ -91,6 +94,7 @@ public class TrackNet
 	{
 		PushUndo();
 		var s = Segs.Find(q => q.Id == id); Segs.RemoveAll(q => q.Id == id);
+		int ns = Stations.RemoveAll(q => q.Seg == id); if (ns > 0) Log.Info($"{ns} station(s) on it removed too");
 		Nodes.RemoveAll(n => Links(n.Id) == 0);
 		Log.Info($"track piece removed ({(s != null ? s.L : 0):0} m)");
 		RaiseChanged();
@@ -169,6 +173,7 @@ public class TrackNet
 					}
 				}
 		}
+		CarveStations(T);
 		var cur = new Rect2I(ri0, rj0, ri1 - ri0, rj1 - rj0);
 		// next time, also reset where the track is now (it may be removed)
 		int ci0 = N, ci1 = -1, cj0 = N, cj1 = -1;

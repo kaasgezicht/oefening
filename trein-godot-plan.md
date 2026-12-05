@@ -110,7 +110,10 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   worker thread: tap start and end, Scenic/Direct/Tunnels/Surface, the ghost follows the planned heights, Stop/Clear) ✔; bridge
   styles (stone/brick arch, steel truss, plate girder, concrete, timber trestle; piers skip track below) ✔
   (`checks/port-bridges.png`), switch/turnout meshes ☐, parallel track ☐
-- ☐ Stations (small/grand, platforms, footbridge, extension), signals, routing
+- ◐ Stations: small Victorian station (Blender model after the web design), platform pieces that follow the track with end
+  ramps, Station tool (tap the track, drag the see-through station along the line, ⇅ other side, platform 44–172 m, checks for
+  water, slopes, other stations and track), track levelled under the platform, ground levelled under it, saved, undo ✔
+  (`checks/port-station.png`); grand station, footbridge, second track ☐; signals, routing ☐
 - ☐ Trains: locos + coaches + wagons, physics, driving cab, timetables/orders, passengers + goods, track wear + repair
 ### Villages and economy
 - ☐ Villages: growth, house types, gardens, fences, churches, people walking, station crowds
@@ -194,3 +197,10 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   concrete box girder, timber trestle) with their own shader materials (riveted steel, brick courses, shuttered concrete, timber
   grain); a "Bridge:" button in the build bar chooses the style for new track (and restyles the plan on screen). Piers and
   trestle bents are left out where another track runs below. `--build=bridges` builds one of each side by side.
+- 5 Dec 2026: step 2 part 4, stations (part A): `Stations.cs` (the station frame, walking along the track across joints, fitting
+  the platform onto the track, levelling the track under it with ramps, the ground under the platform and building, checks),
+  `StationView` (building + 4.1 m platform pieces + end ramps, detail levels by distance, the see-through ghost), the Station
+  tool. Models: `art/models/station.py` (the small station) and `platform.py`. The first build of the station was 1.35 M
+  triangles (slate courses of single tiles, bevels everywhere); slates are now long slabs per course, small parts have one-step
+  bevels and thin rods none, and big models bake their shading every metre (`BAKE_EDGE`). Self-test: station built, platform
+  level, kept through a split of its piece, platform across a joint, undo.

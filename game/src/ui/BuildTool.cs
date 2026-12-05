@@ -12,11 +12,13 @@ namespace Trein;
 //  Draw   — one finger draws the line over the map, from a ring or anywhere; ending on a ring joins it. Two fingers move the camera.
 //           The line is shown as a ghost; ✓ builds it, ✕ throws it away.
 //  Junction — tap a track: the new line branches off there (the piece is split when the first piece is built).
-//  Remove — tap a piece to take it out. Undo takes back the last change.
+//  Station — tap a track: a see-through station appears there; drag it along the line, ⇅ puts the building on the other side,
+//           − + change the platform length, ✓ builds it (the track under the platform is made level).
+//  Remove — tap a piece to take it out (a station, in Station). Undo takes back the last change.
 // Taps go to the tool; one-finger drags still turn the camera (except while drawing).
 public partial class BuildTool : Node
 {
-	public enum Mode { Pieces, Draw, Route }
+	public enum Mode { Pieces, Draw, Route, Station }
 	readonly Main main;
 	public bool Active { get; private set; }
 	public Mode Tool = Mode.Pieces;
@@ -31,6 +33,8 @@ public partial class BuildTool : Node
 	public Route.End RtA, RtB;         // route: start and destination
 	public Route.Prefer Prefer = Route.Prefer.Scenic;
 	public bool Busy;                  // the route search is running
+	public Station SG;                 // station: the ghost (not yet built)
+	public bool SGOk; bool sgSideSet; int sgFinger = -2; bool sgMouse;
 	int routeRun;                      // a newer search (or leaving) makes the running one stop
 
 	Ghost ghost;
@@ -55,7 +59,7 @@ public partial class BuildTool : Node
 		Refresh(); Hint();
 	}
 
-	public void Close() { Active = false; Discard(); RouteClear(false); Cur = null; ghost.Clear(); Changed?.Invoke(); }
+	public void Close() { Active = false; Discard(); RouteClear(false); StationClear(); Cur = null; ghost.Clear(); Changed?.Invoke(); }
 
 	// ---- route
 
@@ -93,19 +97,67 @@ public partial class BuildTool : Node
 		Changed?.Invoke();
 	}
 
-	public void SetTool(Mode m) { Tool = m; Remove = false; Branch = false; NewLine = false; Discard(); RouteClear(false); if (m == Mode.Pieces && Cur == null) { var e = Net.FreeEnds().LastOrDefault(); if (e != null) Cur = BuildStart.Of(e); } Refresh(); Hint(); }
+	public void SetTool(Mode m) { Tool = m; Remove = false; Branch = false; NewLine = false; Discard(); RouteClear(false); StationClear(); if (m == Mode.Pieces && Cur == null) { var e = Net.FreeEnds().LastOrDefault(); if (e != null) Cur = BuildStart.Of(e); } Refresh(); Hint(); }
 
 	void Hint()
 	{
-		if (Remove) Info = "Tap a piece of track to remove it.";
+		if (Remove) Info = Tool == Mode.Station ? "Tap a station to remove it." : "Tap a piece of track to remove it.";
 		else if (Branch) Info = "Tap the track where the junction should be.";
 		else if (Tool == Mode.Pieces) Info = Cur != null ? Info : NewLine ? "Tap the ground where the new line should start." :
 			Net.Segs.Count > 0 ? "Tap a gold ring (a track end) to build from it, Junction to branch off, or New line." : "Tap New line, then tap the ground where your railway should start.";
+		else if (Tool == Mode.Station) Info = SG != null ? Info : Net.Segs.Count > 0 ? "Tap the track where the station should stand." : "Build some track first, then tap it to put a station there.";
 		else if (Tool == Mode.Route) Info = Busy || Plan != null ? Info : RtA == null ? "Tap where the line should start: a gold ring, or open ground." : "Now tap the destination: another ring to join up, or open ground.";
 		else Info = Plan != null ? Info : Net.Segs.Count > 0 ? "Draw with one finger, from a gold ring to extend the track, or anywhere for a new line. End on a ring to join up. Two fingers move the camera." :
 			"Draw your railway with one finger on the map. Two fingers move the camera.";
 		Changed?.Invoke();
 	}
+
+	// ---- station
+
+	public void StationClear() { SG = null; sgFinger = -2; sgMouse = false; main.World?.StationsView?.ShowGhost(null, false); }
+
+	/// puts the ghost on the track near the ground point (keeps its side if the player chose one)
+	void StationAt(Vector3 h)
+	{
+		var q = Net.NearestOnTrack(h.X, h.Z, Math.Max(12, Cam.Dist * 0.06f)); if (q == null) { if (SG == null) main.Toast("Tap on a track to put a station there"); return; }
+		var (seg, t, _) = q.Value;
+		var g = SG ?? new Station { Len = 44 }; int keep = g.Side; g.Seg = seg.Id; g.T = t;
+		int cs = TrackNet.CurveSide(seg);
+		g.Side = cs != 0 ? cs : sgSideSet ? keep : g.Side == 0 ? 1 : g.Side;
+		Net.FitPlatform(g); SG = g; StationCheck();
+	}
+
+	void StationCheck()
+	{
+		if (SG == null) return;
+		var (ok, msg) = Net.CheckStation(SG); SGOk = ok;
+		Info = ok ? "This is where the station will be. Drag it along the line, ⇅ puts the building on the other side. ✓ builds it." : msg + ". Drag it somewhere else.";
+		main.World.StationsView.ShowGhost(SG, ok); Changed?.Invoke();
+	}
+
+	public void StationFlip()
+	{
+		if (SG == null) return; var s = Net.SegById(SG.Seg); int cs = s == null ? 0 : TrackNet.CurveSide(s);
+		if (cs != 0 && -SG.Side != cs) { main.Toast("The curve is too tight here for the building on the inside: it stays on the outside"); return; }
+		SG.Side = -SG.Side; sgSideSet = true; Net.FitPlatform(SG); StationCheck();
+	}
+
+	public void StationLen(int d) { if (SG == null) return; SG.Len = Math.Clamp(SG.Len + d * 16, 44, 172); Net.FitPlatform(SG); StationCheck(); }
+
+	void StationBuild()
+	{
+		if (SG == null || !SGOk) return;
+		var st = Net.PlaceStation(SG); StationClear();
+		Info = $"Station {st.Name} built. Build it near a village and people will come and ride."; Changed?.Invoke();
+	}
+
+	/// the ghost's handle on screen (the building's front over the platform)
+	Vector2? StationHandle()
+	{
+		if (SG == null) return null; var f = Net.StationFrame(SG); if (f == null) return null;
+		var w = f.Value * new Vector3(0, 2, 4); if (Cam.IsPositionBehind(w)) return null; return Cam.UnprojectPosition(w);
+	}
+	bool NearStationHandle(Vector2 sp) { var h = StationHandle(); return h != null && h.Value.DistanceTo(sp) < 90 * S; }
 
 	// ---- pieces
 
@@ -143,6 +195,7 @@ public partial class BuildTool : Node
 	/// builds the ghost (pieces: and moves on to its end)
 	public void Confirm()
 	{
+		if (Tool == Mode.Station) { StationBuild(); return; }
 		if (Plan == null || !Plan.Ok) return;
 		var st = Plan.Start; TNode start = st.Node; Net.PushUndo();
 		if (st.JuncSeg != null)
@@ -166,7 +219,7 @@ public partial class BuildTool : Node
 		Changed?.Invoke();
 	}
 
-	public void Discard() { Plan = null; stroke = null; strokeFinger = -1; if (ghost != null) { ghost.ShowTrail(null, null, 0); } Show(); }
+	public void Discard() { if (Tool == Mode.Station) { StationClear(); Hint(); } Plan = null; stroke = null; strokeFinger = -1; if (ghost != null) { ghost.ShowTrail(null, null, 0); } Show(); }
 
 	public void UndoLast()
 	{
@@ -253,11 +306,14 @@ public partial class BuildTool : Node
 				{
 					if (downAt.Count == 0) maxTouches = 0;
 					downAt[t.Index] = t.Position; downT[t.Index] = Time.GetTicksMsec(); maxTouches = Math.Max(maxTouches, downAt.Count);
+					if (downAt.Count == 1 && Tool == Mode.Station && !Remove && NearStationHandle(t.Position)) { sgFinger = t.Index; GetViewport().SetInputAsHandled(); }
+					else if (downAt.Count > 1) sgFinger = -2;
 					if (downAt.Count == 1 && Tool == Mode.Draw && !Remove && !Branch && BeginStroke(t.Position)) { strokeFinger = t.Index; GetViewport().SetInputAsHandled(); }
 					else if (downAt.Count > 1 && stroke != null) { stroke = null; strokeFinger = -1; ghost.ShowTrail(null, null, 0); }   // two fingers: the camera
 				}
 				else
 				{
+					if (t.Index == sgFinger) { sgFinger = -2; downAt.Remove(t.Index); GetViewport().SetInputAsHandled(); break; }
 					bool wasStroke = t.Index == strokeFinger && stroke != null;
 					if (downAt.TryGetValue(t.Index, out var p0))
 					{
@@ -268,6 +324,8 @@ public partial class BuildTool : Node
 					}
 				}
 				break;
+			case InputEventScreenDrag sd when sd.Index == sgFinger && SG != null:
+				{ var h = Pick(sd.Position); if (h != null) StationAt(h.Value); GetViewport().SetInputAsHandled(); break; }
 			case InputEventScreenDrag d when d.Index == strokeFinger && stroke != null:
 				MoveStroke(d.Position); GetViewport().SetInputAsHandled(); break;
 			// desktop: the mouse (touch screens also send copies of their touches as mouse events, with device −1: ignored)
@@ -275,8 +333,10 @@ public partial class BuildTool : Node
 				if (b.Pressed)
 				{
 					downAt[-1] = b.Position; downT[-1] = Time.GetTicksMsec(); maxTouches = 1;
+					if (Tool == Mode.Station && !Remove && NearStationHandle(b.Position)) { sgMouse = true; GetViewport().SetInputAsHandled(); }
 					if (Tool == Mode.Draw && !Remove && !Branch && BeginStroke(b.Position)) { strokeFinger = -1; GetViewport().SetInputAsHandled(); mouseStroke = true; }
 				}
+				else if (sgMouse) { sgMouse = false; downAt.Remove(-1); GetViewport().SetInputAsHandled(); }
 				else if (downAt.TryGetValue(-1, out var m0))
 				{
 					downAt.Remove(-1);
@@ -284,6 +344,8 @@ public partial class BuildTool : Node
 					else if (m0.DistanceTo(b.Position) < 6 && Time.GetTicksMsec() - downT[-1] < 600) Tap(b.Position);
 				}
 				break;
+			case InputEventMouseMotion sm when sgMouse && sm.Device != -1:
+				{ var h = Pick(sm.Position); if (h != null) StationAt(h.Value); GetViewport().SetInputAsHandled(); break; }
 			case InputEventMouseMotion mm when mouseStroke && mm.Device != -1:
 				MoveStroke(mm.Position); GetViewport().SetInputAsHandled(); break;
 		}
@@ -293,6 +355,12 @@ public partial class BuildTool : Node
 	public void Tap(Vector2 sp)
 	{
 		var h = Pick(sp);
+		if (Tool == Mode.Station)
+		{
+			if (h == null) return;
+			if (Remove) { if (!Net.RemoveStationNear(h.Value.X, h.Value.Z, Math.Max(25, Cam.Dist * 0.05f))) main.Toast("Tap a station to remove it"); return; }
+			StationAt(h.Value); return;
+		}
 		if (Remove)
 		{
 			if (h == null) return;

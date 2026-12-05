@@ -25,7 +25,7 @@ public partial class TrackView : Node3D
 		net.Changed += Sync; Sync();
 	}
 
-	static int Hash(Seg s) => HashCode.Combine(s.X0, s.Z0, s.H0, s.K, s.L, s.Y0, s.Y1, s.Prof?.Length ?? 0) ^ (s.Spans?.Count ?? 0) * 7919 ^ (s.Pend ? 1 : 0) ^ (s.Spans == null ? 0 : s.Spans.Sum(x => x.Style * 31 + (int)x.Type));
+	static int Hash(Seg s) => HashCode.Combine(s.X0, s.Z0, s.H0, s.K, s.L, s.Y0, s.Y1, s.Prof == null ? 0 : s.Prof.Sum()) ^ (s.Spans?.Count ?? 0) * 7919 ^ (s.Pend ? 1 : 0) ^ (s.Spans == null ? 0 : s.Spans.Sum(x => x.Style * 31 + (int)x.Type));
 
 	/// makes the drawn pieces match the track: new or changed pieces are built (in the background), removed ones go
 	public void Sync()

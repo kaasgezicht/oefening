@@ -14,7 +14,7 @@ public partial class Ui
 	{
 		if (BuildButton != null) BuildButton.Text = b != null && b.Active ? "Done" : "Build";
 		if (b == null || !b.Active) { buildBar?.QueueFree(); buildBar = null; buildSig = null; return; }
-		string sig = $"{b.Tool}{b.Remove}{b.Branch}{b.NewLine}{b.Dir}{b.Slope}{b.Len}{b.Cur != null}{b.Cur?.Fixed}{b.Plan != null}{b.Plan?.Ok}{b.Prefer}{b.Busy}{b.RtA != null}{RailSettings.BridgeType}";
+		string sig = $"{b.Tool}{b.Remove}{b.Branch}{b.NewLine}{b.Dir}{b.Slope}{b.Len}{b.Cur != null}{b.Cur?.Fixed}{b.Plan != null}{b.Plan?.Ok}{b.Prefer}{b.Busy}{b.RtA != null}{RailSettings.BridgeType}{b.SG != null}{b.SGOk}{b.SG?.Len}";
 		if (buildBar != null && sig == buildSig) { buildInfo.Text = b.Info; return; }
 		buildSig = sig; buildBar?.QueueFree();
 		buildBar = new PanelContainer(); buildBar.SetAnchorsPreset(Control.LayoutPreset.BottomWide);
@@ -34,6 +34,7 @@ public partial class Ui
 		B(top, "Pieces", () => b.SetTool(BuildTool.Mode.Pieces), on: b.Tool == BuildTool.Mode.Pieces && !b.Remove);
 		B(top, "Draw", () => b.SetTool(BuildTool.Mode.Draw), on: b.Tool == BuildTool.Mode.Draw && !b.Remove);
 		B(top, "Route", () => b.SetTool(BuildTool.Mode.Route), on: b.Tool == BuildTool.Mode.Route && !b.Remove);
+		B(top, "Station", () => b.SetTool(BuildTool.Mode.Station), on: b.Tool == BuildTool.Mode.Station && !b.Remove);
 		B(top, "Junction", b.ToggleBranch, on: b.Branch);
 		B(top, "Remove", b.ToggleRemove, on: b.Remove);
 		B(top, "↶ Undo", b.UndoLast);
@@ -62,6 +63,16 @@ public partial class Ui
 			foreach (var (p, t) in new[] { (Route.Prefer.Scenic, "Scenic"), (Route.Prefer.Direct, "Direct"), (Route.Prefer.Tunnel, "Tunnels"), (Route.Prefer.Surface, "Surface") })
 			{ var pp = p; B(r, t, () => b.SetPrefer(pp), on: b.Prefer == p); }
 			if (b.RtA != null || b.Busy) B(r, b.Busy ? "Stop" : "Clear", () => b.RouteClear());
+		}
+		if (b.Tool == BuildTool.Mode.Station)
+		{
+			if (b.SG == null) return;
+			var r = Row();
+			B(r, "⇅ Other side", b.StationFlip);
+			B(r, "−", () => b.StationLen(-1), enabled: b.SG.Len > 44); var l = Text($"Platform {b.SG.Len:0} m", 13); l.VerticalAlignment = VerticalAlignment.Center; r.AddChild(l); B(r, "+", () => b.StationLen(1), enabled: b.SG.Len < 172);
+			B(r, "✓ Build", b.Confirm, primary: true, enabled: b.SGOk);
+			B(r, "✕", b.Discard);
+			return;
 		}
 		if (b.Tool != BuildTool.Mode.Pieces && b.Plan == null) B(Row(), bridgeName, b.NextBridge);
 		if (b.Tool != BuildTool.Mode.Pieces && b.Plan != null)

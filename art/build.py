@@ -6,7 +6,7 @@ import bpy
 from mathutils import Vector
 from lib import kit
 
-MODELS = ['cottage', 'tree_oak', 'tree_spruce', 'tree_pine', 'tree_birch', 'bush', 'rock', 'cloud']
+MODELS = ['cottage', 'tree_oak', 'tree_spruce', 'tree_pine', 'tree_birch', 'bush', 'rock', 'cloud', 'station', 'plat0', 'plat1', 'plat2', 'plat3', 'platEa', 'platEb']
 OUT = os.path.join(HERE, '..', 'game', 'models'); PREV = os.path.join(HERE, 'out')
 
 def preview(o, path, samples):
@@ -40,7 +40,7 @@ def main():
         mod = importlib.import_module('models.' + name)
         o = mod.build()
         if hasattr(mod, 'KEEP'): o = kit.lod(o, mod.KEEP, name); kit.reset_keep(o)
-        kit.bake_colours(o)
+        kit.bake_colours(o, max_edge=getattr(mod, 'BAKE_EDGE', 0.4))
         lods = [o] + [kit.lod(o, r, f'{name}_lod{i + 1}') for i, r in enumerate(getattr(mod, 'LODS', (0.35, 0.1)))]
         kit.export(lods, os.path.join(OUT, name + '.glb'))
         print(f'{name}: ' + ' / '.join(f'{kit.tris(x)} tris' for x in lods) + f'  ({time.time() - t0:.1f} s)', flush=True)
