@@ -1,10 +1,11 @@
 # Builds Trein (game/, Godot 4.7.2 with C#) as an Android APK on every push that changes game/ or art/, and puts it on the fixed
 # release "game-latest": https://github.com/kaasgezicht/oefening/releases/download/game-latest/trein.apk
-# Steps: models (Blender as a Python module, art/build.py → game/models/*.glb) → C# → import → APK → self-test → one picture.
+# Steps: models (Blender as a Python module, art/build.py → game/models/*.glb; the web version's models, tools/export-models.js →
+# game/webmodels/*.wm) → C# → import → APK → self-test → one picture.
 name: game
 on:
   push:
-    paths: ['game/**', 'art/**', '.github/workflows/game.yml']
+    paths: ['game/**', 'art/**', 'js/**', 'buildings/**', 'tools/export-models.js', '.github/workflows/game.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -41,8 +42,20 @@ jobs:
           sudo apt-get update -qq >/dev/null; sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 >/dev/null
           pip install -q bpy==5.2.5
           python art/build.py --nopreview
+      - name: Cache the web version's models (rebuilt only when the web code changes)
+        id: webmodels
+        uses: actions/cache@v4
+        with:
+          path: game/webmodels
+          key: webmodels-${{ hashFiles('js/**', 'buildings/**', 'trein.html', 'tools/export-models.js') }}
+      - name: Export the web version's models (tools/export-models.js → game/webmodels/*.wm)
+        if: steps.webmodels.outputs.cache-hit != 'true'
+        run: |
+          npm ci --no-audit --no-fund >/dev/null || npm install --no-audit --no-fund >/dev/null
+          npx playwright install --with-deps chromium >/dev/null
+          node tools/export-models.js
       - name: Check the models
-        run: ls -la game/models && test -s game/models/cottage.glb
+        run: ls -la game/models && test -s game/models/cottage.glb && test -s game/webmodels/cottage@0.wm && test -s game/webmodels/loco.wm
       - name: Cache Godot and its export templates
         uses: actions/cache@v4
         with:

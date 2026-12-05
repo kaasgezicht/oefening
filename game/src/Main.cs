@@ -448,6 +448,12 @@ public partial class Main : Node3D
 			ui.ShowGameMenu(); await Frames(2); ui.ShowSettings(null); await Frames(2); ui.ShowLoad(null); await Frames(2); ui.ShowNewGame(); await Frames(2); ui.ShowMainMenu(); await Frames(2); ui.CloseSheet();
 			Check(!ui.SheetOpen, "ui: menu, settings, load, new game and main menu sheets open and close");
 			Check(PerfLine().Contains("fps"), "performance line: " + PerfLine());
+			// the web version's models (tools/export-models.js): a kit building at all four levels, a loco with glass on its own surface, a tree
+			{
+				var lv = Enumerable.Range(0, 4).Select(l => WebModels.Get("cottage@" + l)).ToArray(); var lo = WebModels.Get("loco01"); var tr = WebModels.Get("t0n");
+				Check(lv.All(m => m != null) && lv[0].Tris > lv[1].Tris && lv[1].Tris >= lv[2].Tris && lv[2].Tris > lv[3].Tris && lo != null && lo.Mesh.GetSurfaceCount() >= 1 && tr != null,
+					$"web models: cottage {string.Join("/", lv.Select(m => m?.Tris ?? 0))} triangles, loco01 {lo?.Tris} ({lo?.Mesh.GetSurfaceCount()} surfaces), tree {tr?.Tris}");
+			}
 
 			await Frames(5);
 			GD.Print(fails == 0 ? "SELFTEST OK" : $"SELFTEST FAILED: {fails} checks");
@@ -459,6 +465,20 @@ public partial class Main : Node3D
 	async System.Threading.Tasks.Task BuildScenario(string kind)
 	{
 		ui.Visible = true; ShowHudForShot(); await Frames(3);
+		if (kind == "webmodels")
+		{
+			// the web version's models (tools/export-models.js) in two rows on the ground in front of the camera: buildings behind, vehicles in front
+			var c = Cam.Target; var holder = new Node3D { Name = "WebModelsShow" }; World.AddChild(holder);
+			Props.RemoveWhere(new Rect2(c.X - 110, c.Z - 50, 220, 80), _ => true);
+			string[] bld = { "cottage", "shop", "farmhouse", "tavern", "church", "station" }, veh = { "loco01", "tender01", "coachRed", "coachGreen", "hopper", "plane_body", "heli_body" };
+			int placed = 0, tris = 0;
+			void Put(Node3D n, float x, float z) { if (n == null) return; float y = TrackGeo.Ground0(c.X + x, c.Z + z); n.Position = new Vector3(c.X + x, y, c.Z + z); holder.AddChild(n); placed++; }
+			for (int i = 0; i < bld.Length; i++) { Put(WebModels.Building(bld[i], Transform3D.Identity, 0.3f + 0.1f * i), (i - 2.5f) * 26, -22); tris += WebModels.Get(bld[i] + "@0")?.Tris ?? 0; }
+			float vx = -48;
+			foreach (var v in veh) { var m = WebModels.Get(v); if (m == null) continue; float w = m.Box.Size.X; Put(WebModels.Place(v, Transform3D.Identity, new Color(0, 0.0f, 0.6f, 0)), vx + w / 2 - m.Box.GetCenter().X, 4); vx += w + 3; tris += m.Tris; }
+			Log.Info($"web models: {placed} placed, {tris} triangles at full detail");
+			await Frames(30); return;
+		}
 		OpenBuild(); var b = Builder; var mid = GetViewport().GetVisibleRect().Size / 2;
 		b.ToggleNewLine(); b.Tap(mid);
 		foreach (var d in new[] { 0, 1, 1, 0, -1, 0 }) { b.SetDir(d); b.Confirm(); }

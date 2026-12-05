@@ -150,6 +150,12 @@ chosen tool, the hint as a one-line strip at the top, and a collapse handle; 48 
 and a self-test that no control of the HUD lies outside the safe area in either orientation.
 
 ## Remaining port plan (5 Dec 2026)
+**Models are imported from the web version** (agreed 5 Dec): `tools/export-models.js` runs the web game headless and saves every model
+its code builds (obj list, rolling stock/planes, the building kit at its 4 levels of detail) to `game/webmodels/*.wm` (not committed;
+CI makes them); `render/WebModels.cs` loads them with the web shaders (`web_kit`, `web_obj`, `web_veh`). New Blender models only for
+what is looked at most (trains, houses), later. Still to add to the exporter as their systems are ported: road vehicles (roadveh.js),
+wildlife (wild.js), sea life (sea.js), harbour cranes (harbor.js), fishing boats, rescue gear, mine props; the valve gear (moving
+part types 4–9) of the steam locos.
 Order and size in sessions (one session ≈ one context window). Each step ends playable on the phone and adds self-test checks
 plus one `--build=<kind>` scenario picture. Web references in brackets (lines).
 - **A. Phone UI fixes** (above) — 1 session.
@@ -286,3 +292,8 @@ before roads (D) as listed; the flicker the user sees (where?).
 - 5 Dec 2026: phone UI check at Pixel 9a size in both orientations (`checks/port-ui-landscape.png`, `port-ui-portrait.png`):
   sheets fine; back gesture unused, portrait top bar overflows, build bar too tall in landscape, no safe area, some targets
   < 48 dp. Plan for the rest of the port written (steps A–H, ≈ 25 sessions).
+- 5 Dec 2026: web models imported: `tools/export-models.js` (headless web game → 460 models, 3.4 M triangles, 70 MB gzip, generated
+  in CI, not committed), `render/WebModels.cs` (loader, packed vertices, winding swapped, glass on its own surface, kit levels of
+  detail by distance with dithered fade), shaders `web_kit`/`web_obj` (copied from the benchmark app) and `web_veh` (new: wheels and
+  coupling rods turn with INSTANCE_CUSTOM.x). Scenario `--build=webmodels` (`checks/port-webmodels.png`); self-test loads cottage
+  85k/62k/13k/2k, loco01 25k, a tree.

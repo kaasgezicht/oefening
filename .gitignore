@@ -3,3 +3,4 @@ node_modules/
 game/models/*.glb
 art/out/
 __pycache__/
+game/webmodels/

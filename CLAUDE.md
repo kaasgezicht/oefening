@@ -15,6 +15,8 @@ before starting; update the checklist and add a short log entry with every commi
 
 ## Reuse first (saves tokens and bake time)
 Before writing anything new, check what can be extended:
+- Web models: every model of the web version can be imported (`node tools/export-models.js`, then `WebModels.Get/Place/Building`);
+  add a system's builders to the exporter rather than remodelling. Names: `game/webmodels/index.json`.
 - Models: `art/lib/kit.py` (box, cyl, sphere, tube, join, bake), `art/models/station.py` (B, rod, beam, Face/walls, block, gable,
   roof, arch, door, chimney, lamp, lantern, bench, planter, basket, board, clock, canopy), `platform.py` (piece, ramp),
   `island.py` (island pieces, shelter), `footbridge.py` (span). Variants are parameters (`station.build(grand=True)`), not copies.
@@ -49,7 +51,7 @@ VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json timeout 500 xvfb-run -a -s
   --rendering-driver vulkan --rendering-method mobile --resolution 1100x700 -- --uiscale=1.3 --build=<kind> --shot=<png>,<yaw|keep>,<pitch>,<dist>
 python3 art/build.py <model ...> --samples 16      # from the repo root; build only the models you changed
 ```
-Scenario kinds: pieces, draw, junction, signals, route, bridges, station, grand. Log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.
+Scenario kinds: pieces, draw, junction, signals, route, bridges, station, grand, webmodels. Log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.
 CI (`.github/workflows/game.yml`) builds models → C# → APK → self-test → release `game-latest` on every push.
 
 ## Habits that keep sessions cheap
@@ -62,5 +64,5 @@ CI (`.github/workflows/game.yml`) builds models → C# → APK → self-test →
 ## Code map (game/src)
 `Main.cs` (boot, self-test, scenarios, save/load) · `rail/Track.cs` (TrackGeo, Seg/TNode/Station) · `rail/Network.cs` (TrackNet:
 add/split/remove/undo/carve) · `rail/Stations.cs`, `StationsTown.cs` (frames, checks, levelling, second track) · `rail/Route.cs`, `rail/Planner.cs`
-`rail/Signals.cs` (points, signals, blocks, distance maps) · `render/TrackView.cs` (track meshes, bridges) · `render/StationView.cs`, `SignalView.cs` · `ui/BuildTool.cs` + `ui/Ui.Build.cs` ·
+`rail/Signals.cs` (points, signals, blocks, distance maps) · `render/TrackView.cs` (track meshes, bridges) · `render/WebModels.cs` (imported web models) · `render/StationView.cs`, `SignalView.cs` · `ui/BuildTool.cs` + `ui/Ui.Build.cs` ·
 `world/GameWorld.cs`. Station frame: x along the track, y up, z away from it (building side +z); Blender (x,y,z) → Godot (x,z,−y).
