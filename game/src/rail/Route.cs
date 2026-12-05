@@ -1,0 +1,168 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+
+namespace Trein;
+
+// The route planner (the web version's js/route.js): tap a start and a destination, and an A* search over real track pieces
+// (16 m straights and curves no tighter than the minimum radius) finds a line that hugs the terrain. Each step is priced by
+// length, curvature, grade above an easy grade, and the cutting / embankment it needs; deep cuts are priced as tunnels, high fills
+// and water as bridges. A ladder of tries: easy grades first (the line winds round a mountain to keep to them), then steeper, then
+// tunnels, and only last a line that follows the ground steeply. Runs on a worker thread; Progress can be read meanwhile.
+public static class Route
+{
+	public enum Prefer { Scenic, Direct, Tunnel, Surface }
+	public static float RouteGrade = 0.04f, TunnelMax = 600;
+
+	public class End { public TNode Node; public float X, Z, Y, H; }
+	public class Result { public List<Piece> Pieces; public float H0; public Func<float, float> Target; public int Steep; public bool SteepWarn; public int Steps; }
+
+	public static volatile float Progress;
+
+	public static Result Plan(End a, End b, Prefer prefer, Func<bool> cancelled)
+	{
+		float gy = b.Node != null ? b.Node.Y : TrackGeo.Ground0(b.X, b.Z) + TrackGeo.FormationDrop, dy = Math.Abs(gy - a.Y);
+		float rg = Math.Clamp(RouteGrade, 0.01f, 0.1f);
+		float dist = new Vector2(b.X - a.X, b.Z - a.Z).Length(); int L0 = (int)MathF.Round(Math.Min(160000, 60000 + dist * 25));
+		var tries = new[]
+		{
+			new Opt { Gc = rg, GwF = 1, Lim = (int)MathF.Round(L0 + Math.Min(110000, dy * 300)) },
+			new Opt { Gc = rg * 2.25f, GwF = 0.7f, TunF = 0.6f, Lim = L0 },
+			new Opt { Gc = rg * 1.5f, Cap = 0.15f, GwF = 0.6f, Tun = true, TunX = 3, Lim = L0 },
+			new Opt { Gc = rg * 1.5f, Cap = 0.12f, GwF = 0.6f, Tun = true, TunX = 10, TunF = 0.5f, Lim = L0 },
+			new Opt { Gc = 1e9f, Cap = 0.3f, GwF = 0, Lim = 90000 },
+		};
+		for (int i = 0; i < tries.Length; i++)
+		{
+			int ii = i;
+			var res = Once(a, b, prefer, tries[i], f => Progress = (ii + f) / tries.Length, cancelled);
+			if (cancelled()) return null;
+			if (res != null) { res.Steep = i; res.SteepWarn = i == tries.Length - 1; return res; }
+		}
+		return null;
+	}
+
+	class Opt { public float Gc, GwF = 1, TunF = 0, Cap = 1, TunX = 1; public bool Tun; public int Lim; }
+	struct N { public float X, Z, H, Y, G, K, Tr, Br; public int P; public bool Closed; }
+
+	static Result Once(End a, End b, Prefer prefer, Opt opt, Action<float> progress, Func<bool> cancelled)
+	{
+		var T = TrackGeo.T; float Rmin = Math.Max(RailSettings.MinRadius, 20), Rg = Math.Max(Rmin * 2.4f, 170); const float STEP = 16; float W = T.W; const float M = 14;
+		float gmax = Math.Min(RailSettings.MaxGrade, opt.Cap);
+		float[] KS = { 0, 1 / Rg, -1 / Rg, 1 / Rmin, -1 / Rmin };
+		// four ways to weigh a line: scenic (winding round the hills), direct (short, earthworks cheap), tunnel (straight through on a smooth
+		// grade), surface (hug the ground; tunnels only 10–50 m, bridges at most 100 m)
+		(float earth, float tunnel, float bridge, float curve, float heur) w = prefer switch
+		{
+			Prefer.Direct => (0.18f, 2.2f, 1.8f, 0.12f, 1.6f),
+			Prefer.Tunnel => (0.5f, 0.35f, 1.6f, 0.15f, 1.6f),
+			Prefer.Surface => (1.1f, 2.5f, 2.5f, 0.25f, 1.3f),
+			_ => (0.6f, 7f, 5f, 0.35f, 1.35f),
+		};
+		if (opt.TunF > 0) w.tunnel *= opt.TunF;
+		w.heur *= 2;   // greedy: many lines cost nearly the same, and a plain A* would comb through all of them
+		bool SURF = prefer == Prefer.Surface, TUN = prefer == Prefer.Tunnel || opt.Tun; float TMAX = SURF ? 50 : Math.Max(50, TunnelMax * opt.TunX), BMAX = 100;
+		float GC = Math.Min(gmax, opt.Gc), HG = GC, GW = (prefer == Prefer.Direct ? 1.0f : prefer == Prefer.Tunnel ? 1.8f : 2.5f) * opt.GwF;
+		float gx = b.X, gz = b.Z; float? gh = b.Node != null ? TrackGeo.WrapPi(b.Node.H + Mathf.Pi) : null;
+		float gy = b.Node != null ? b.Node.Y : TrackGeo.Ground0(b.X, b.Z) + TrackGeo.FormationDrop;
+		const float CELL = 7; const int NH = 36;
+		long Key(float x, float z, float h, int r, float y)
+		{
+			long ix = (long)MathF.Round(x / CELL), iz = (long)MathF.Round(z / CELL);
+			long ih = ((long)MathF.Round(TrackGeo.WrapPi(h) / Mathf.Tau * NH) + NH) % NH;
+			return ((((ix * 4000 + iz) * NH + ih) * 16 + r) * 4) + ((long)MathF.Round(y / 12) & 3);
+		}
+		var nodes = new List<N>(); var best = new Dictionary<long, float>(); var heap = new PriorityQueue<int, float>();
+		float Hd(float x, float z) => MathF.Sqrt((gx - x) * (gx - x) + (gz - z) * (gz - z));
+		float HY(float x, float z, float y) => Math.Max(Hd(x, z), Math.Abs(gy - y) / HG);
+		void Push(N n) { nodes.Add(n); heap.Enqueue(nodes.Count - 1, n.G + w.heur * HY(n.X, n.Z, n.Y)); }
+		float G0(float x, float z) => TrackGeo.Ground0(x, z) + TrackGeo.FormationDrop;
+		float GWt(float x, float z) { float g = G0(x, z); var wt = TrackGeo.Water0(x, z); return wt.presence > 0 ? Math.Max(g, wt.surface + 3) : g; }   // over water the line keeps above it
+		if (a.Node != null) Push(new N { X = a.X, Z = a.Z, H = a.H, Y = a.Y, P = -1 });
+		else for (int i = 0; i < 24; i++) Push(new N { X = a.X, Z = a.Z, H = i / 24f * Mathf.Tau, Y = a.Y, P = -1 });
+		int found = -1, exp = 0; List<Piece> join = null;
+		bool OkJoin(List<Piece> bb, float d)
+		{
+			if (bb == null || bb.Count == 0) return false; float s = 0;
+			foreach (var q in bb) { if (Math.Abs(q.K) > 1 / Rmin * 1.02f || Math.Abs(q.K * q.L) >= 2.2f) return false; s += q.L; }
+			return s < d * 1.6f + 20;
+		}
+		var ys = new float[3];
+		while (heap.Count > 0 && exp < opt.Lim)
+		{
+			int id = heap.Dequeue(); var n = nodes[id]; if (n.Closed) continue; n.Closed = true; nodes[id] = n; exp++;
+			if ((exp & 4095) == 0) { progress(exp / (float)opt.Lim); if (cancelled()) return null; }
+			float d = Hd(n.X, n.Z);
+			if (d < STEP * 2.2f && exp > 1 && Math.Abs(n.Y - gy) <= 6 + gmax * d)   // close, and the height can still be met
+			{
+				if (gh != null) { var bb = TrackGeo.Biarc(n.X, n.Z, n.H, gx, gz, gh.Value); if (OkJoin(bb, d)) { found = id; join = bb; break; } }
+				else if (d < STEP * 1.05f) { var ac = TrackGeo.ArcThrough(n.X, n.Z, n.H, gx, gz); if (ac != null && Math.Abs(ac.Value.k) <= 1 / Rmin) { found = id; join = new List<Piece> { new() { X0 = n.X, Z0 = n.Z, H0 = n.H, K = ac.Value.k, L = ac.Value.L } }; break; } }
+			}
+			foreach (var k in KS)
+			{
+				var e = TrackGeo.Point(n.X, n.Z, n.H, k, STEP);
+				if (e.x < M || e.z < M || e.x > W - M || e.z > W - M) continue;
+				var m = TrackGeo.Point(n.X, n.Z, n.H, k, STEP / 2);
+				float gm = G0(m.x, m.z), ge = G0(e.x, e.z), gwe = GWt(e.x, e.z);
+				// the heights this step may end at: following the ground, and on steep ground also at an easy grade (cutting, tunnel, bank,
+				// bridge); with cheap tunnels also an even grade toward the destination
+				float yF = Math.Clamp(gwe, n.Y - gmax * STEP, n.Y + gmax * STEP), yC = Math.Clamp(gwe, n.Y - GC * STEP, n.Y + GC * STEP);
+				int ny = 0; ys[ny++] = yF; if (Math.Abs(yF - yC) > 0.5f) ys[ny++] = yC;
+				if (TUN) { float yG = n.Y + Math.Clamp((gy - n.Y) / Math.Max(d, STEP) * STEP, -GC * STEP, GC * STEP); bool far = true; for (int q = 0; q < ny; q++) if (Math.Abs(ys[q] - yG) <= 0.5f) far = false; if (far) ys[ny++] = yG; }
+				float bas = STEP + w.curve * Math.Abs(k) * Rmin * STEP + (k != n.K ? 3 : 0) + (Math.Sign(k) * Math.Sign(n.K) < 0 ? 6 : 0);
+				for (int yi = 0; yi < ny; yi++)
+				{
+					float y1 = ys[yi], ym = (n.Y + y1) / 2, gr = Math.Abs(y1 - n.Y) / STEP; float tr = n.Tr, br = n.Br;
+					float cost = bas + (gr > GC ? STEP * GW * ((gr - GC) / GC) * ((gr - GC) / GC) : 0);
+					for (int pass = 0; pass < 2 && !float.IsInfinity(cost); pass++)
+					{
+						float yy = pass == 0 ? ym : y1, gg = pass == 0 ? gm : ge; float qx = pass == 0 ? m.x : e.x, qz = pass == 0 ? m.z : e.z;
+						float dd = yy - gg; var wt = TrackGeo.Water0(qx, qz); float c; int kind = 0;   // 1 bridge, 2 tunnel
+						if (wt.presence > 0) { if (!RailSettings.Bridges) c = float.PositiveInfinity; else { c = w.bridge * STEP / 2; kind = 1; } }
+						else if (dd > 0) { if (dd < RailSettings.BridgeMin || !RailSettings.Bridges) c = dd * dd * w.earth * STEP / 8; else { c = w.bridge * STEP / 2 + dd * 0.3f; kind = 1; } }
+						else
+						{
+							if (-dd < RailSettings.TunnelMin || !RailSettings.Tunnels) { c = dd * dd * w.earth * STEP / 8; if (TUN && RailSettings.Tunnels) c = Math.Min(c, w.tunnel * STEP / 2 + 2); }
+							else { c = w.tunnel * STEP / 2; kind = 2; }
+						}
+						br = kind == 1 ? br + STEP / 2 : 0; tr = kind == 2 ? tr + STEP / 2 : 0;
+						if ((SURF && br > BMAX) || tr > TMAX) c = float.PositiveInfinity;
+						else if (kind == 2 && tr > 200 && !(opt.TunX >= 10)) c += Math.Min(24, (tr - 200) * 0.04f);   // long tunnels cost more and more
+						cost += c;
+					}
+					if (float.IsInfinity(cost)) continue;
+					float ng = n.G + cost;
+					int r = SURF ? Math.Min(3, (int)MathF.Ceiling(tr / 16)) * 4 + Math.Min(3, (int)MathF.Ceiling(br / 34)) : Math.Min(3, (int)MathF.Ceiling(tr / Math.Max(64, TMAX / 3)));
+					long kk = Key(e.x, e.z, e.h, r, y1);
+					if (best.TryGetValue(kk, out var prev) && prev <= ng) continue;
+					best[kk] = ng;
+					Push(new N { X = e.x, Z = e.z, H = e.h, Y = y1, G = ng, K = k, P = id, Tr = tr, Br = br });
+				}
+			}
+		}
+		Log.Info($"route search: {exp} steps, {(found >= 0 ? "found" : "no route")} ({prefer}, grades {opt.Gc * 100:0.#} % easy, {gmax * 100:0.#} % at most)");
+		if (found < 0) return null;
+		var ks = new List<float>(); var yl = new List<float>();
+		for (int i = found; nodes[i].P >= 0; i = nodes[i].P) { ks.Add(nodes[i].K); yl.Add(nodes[i].Y); }
+		ks.Reverse(); yl.Reverse();
+		var st = nodes[found]; while (st.P >= 0) st = nodes[st.P];
+		// merge equal steps into longer pieces
+		var pieces = new List<Piece>(); float x = st.X, z = st.Z, h = st.H;
+		for (int i = 0; i < ks.Count;)
+		{
+			int j = i; while (j < ks.Count && ks[j] == ks[i]) j++;
+			var p = new Piece { X0 = x, Z0 = z, H0 = h, K = ks[i], L = STEP * (j - i) }; pieces.Add(p);
+			var e = TrackGeo.Point(p, p.L); x = e.x; z = e.z; h = e.h; i = j;
+		}
+		foreach (var q in join) if (q.L > 0.4f) pieces.Add(q);
+		yl.Insert(0, st.Y); var yArr = yl.ToArray();
+		// the heights the search chose, by distance along the line: the profile follows these, not the bare ground
+		float Tgt(float s)
+		{
+			if (yArr.Length < 2) return yArr[0];
+			float f = Math.Clamp(s / STEP, 0, yArr.Length - 1); int i = Math.Min(yArr.Length - 2, (int)f);
+			return Mathf.Lerp(yArr[i], yArr[i + 1], f - i);
+		}
+		return new Result { Pieces = pieces, H0 = st.H, Target = Tgt, Steps = exp };
+	}
+}

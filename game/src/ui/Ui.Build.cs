@@ -14,7 +14,7 @@ public partial class Ui
 	{
 		if (BuildButton != null) BuildButton.Text = b != null && b.Active ? "Done" : "Build";
 		if (b == null || !b.Active) { buildBar?.QueueFree(); buildBar = null; buildSig = null; return; }
-		string sig = $"{b.Tool}{b.Remove}{b.Branch}{b.NewLine}{b.Dir}{b.Slope}{b.Len}{b.Cur != null}{b.Cur?.Fixed}{b.Plan != null}{b.Plan?.Ok}";
+		string sig = $"{b.Tool}{b.Remove}{b.Branch}{b.NewLine}{b.Dir}{b.Slope}{b.Len}{b.Cur != null}{b.Cur?.Fixed}{b.Plan != null}{b.Plan?.Ok}{b.Prefer}{b.Busy}{b.RtA != null}";
 		if (buildBar != null && sig == buildSig) { buildInfo.Text = b.Info; return; }
 		buildSig = sig; buildBar?.QueueFree();
 		buildBar = new PanelContainer(); buildBar.SetAnchorsPreset(Control.LayoutPreset.BottomWide);
@@ -33,6 +33,7 @@ public partial class Ui
 		var top = Row();
 		B(top, "Pieces", () => b.SetTool(BuildTool.Mode.Pieces), on: b.Tool == BuildTool.Mode.Pieces && !b.Remove);
 		B(top, "Draw", () => b.SetTool(BuildTool.Mode.Draw), on: b.Tool == BuildTool.Mode.Draw && !b.Remove);
+		B(top, "Route", () => b.SetTool(BuildTool.Mode.Route), on: b.Tool == BuildTool.Mode.Route && !b.Remove);
 		B(top, "Junction", b.ToggleBranch, on: b.Branch);
 		B(top, "Remove", b.ToggleRemove, on: b.Remove);
 		B(top, "↶ Undo", b.UndoLast);
@@ -53,7 +54,14 @@ public partial class Ui
 			B(r2, "New line", b.ToggleNewLine, on: b.NewLine);
 			B(r2, "Place", b.Confirm, primary: true, enabled: b.Plan != null && b.Plan.Ok);
 		}
-		else if (b.Plan != null)
+		else if (b.Tool == BuildTool.Mode.Route && b.Plan == null)
+		{
+			var r = Row();
+			foreach (var (p, t) in new[] { (Route.Prefer.Scenic, "Scenic"), (Route.Prefer.Direct, "Direct"), (Route.Prefer.Tunnel, "Tunnels"), (Route.Prefer.Surface, "Surface") })
+			{ var pp = p; B(r, t, () => b.SetPrefer(pp), on: b.Prefer == p); }
+			if (b.RtA != null || b.Busy) B(r, b.Busy ? "Stop" : "Clear", () => b.RouteClear());
+		}
+		if (b.Tool != BuildTool.Mode.Pieces && b.Plan != null)
 		{
 			var r = Row();
 			B(r, "✓ Build", b.Confirm, primary: true, enabled: b.Plan.Ok);

@@ -16,7 +16,7 @@ namespace Trein;
 // Taps go to the tool; one-finger drags still turn the camera (except while drawing).
 public partial class BuildTool : Node
 {
-	public enum Mode { Pieces, Draw }
+	public enum Mode { Pieces, Draw, Route }
 	readonly Main main;
 	public bool Active { get; private set; }
 	public Mode Tool = Mode.Pieces;
@@ -28,6 +28,10 @@ public partial class BuildTool : Node
 	public Plan Plan;                  // the ghost
 	public string Info = "";
 	public Action Changed;             // the bar redraws
+	public Route.End RtA, RtB;         // route: start and destination
+	public Route.Prefer Prefer = Route.Prefer.Scenic;
+	public bool Busy;                  // the route search is running
+	int routeRun;                      // a newer search (or leaving) makes the running one stop
 
 	Ghost ghost;
 	List<Vector2> stroke; BuildStart strokeStart; TNode strokeSnap; double lastMake; int strokeFinger = -1;
@@ -51,9 +55,45 @@ public partial class BuildTool : Node
 		Refresh(); Hint();
 	}
 
-	public void Close() { Active = false; Discard(); Cur = null; ghost.Clear(); Changed?.Invoke(); }
+	public void Close() { Active = false; Discard(); RouteClear(false); Cur = null; ghost.Clear(); Changed?.Invoke(); }
 
-	public void SetTool(Mode m) { Tool = m; Remove = false; Branch = false; NewLine = false; Discard(); if (m == Mode.Pieces && Cur == null) { var e = Net.FreeEnds().LastOrDefault(); if (e != null) Cur = BuildStart.Of(e); } Refresh(); Hint(); }
+	// ---- route
+
+	public void RouteClear(bool hint = true) { routeRun++; Busy = false; RtA = RtB = null; if (Tool == Mode.Route) Plan = null; if (hint) { Show(); Hint(); } }
+	public void SetPrefer(Route.Prefer p) { Prefer = p; if (RtA != null && RtB != null) RunRoute(); else Changed?.Invoke(); }
+
+	Route.End EndAt(Vector2 sp, Vector3 h)
+	{
+		var n = EndNear(sp, RtA?.Node);
+		if (n != null) return new Route.End { Node = n, X = n.X, Z = n.Z, Y = n.Y, H = n.H };
+		return new Route.End { X = h.X, Z = h.Z, Y = TrackGeo.Ground0(h.X, h.Z) + TrackGeo.FormationDrop };
+	}
+
+	public void RunRoute()
+	{
+		if (RtA == null || RtB == null) return;
+		int run = ++routeRun; Busy = true; Plan = null; Route.Progress = 0; Info = "Looking for a route…"; Show();
+		var a = RtA; var b = RtB; var prefer = Prefer; ulong t0 = Time.GetTicksMsec();
+		Jobs.Run(() => Route.Plan(a, b, prefer, () => run != routeRun), res =>
+		{
+			if (run != routeRun) return;
+			Busy = false;
+			if (res == null) { Info = $"No route found within the limits. Try {(prefer == Route.Prefer.Direct ? "a closer destination" : "Direct or Tunnels")}, or tap a point part-way to route it in shorter legs."; Show(); return; }
+			var st = a.Node != null ? BuildStart.Of(a.Node) : new BuildStart { X = a.X, Z = a.Z, Y = a.Y, H = res.H0 };
+			Plan = Planner.Make(st, res.Pieces, b.Node, ProfileMode.Follow, target: res.Target, smooth: prefer == Route.Prefer.Tunnel);
+			// show all of it
+			float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f;
+			foreach (var p in Plan.Pieces) for (float t = 0; t <= p.L; t += 8) { var q = TrackGeo.Point(p, t); x0 = Math.Min(x0, q.x); x1 = Math.Max(x1, q.x); z0 = Math.Min(z0, q.z); z1 = Math.Max(z1, q.z); }
+			Cam.Goal = new Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2); Cam.Dist = Math.Clamp(new Vector2(x1 - x0, z1 - z0).Length() * 1.1f, 120, 2200); Cam.Pitch = Math.Max(Cam.Pitch, 0.9f);
+			Info = Plan.Msg + (Plan.Ok ? $". Found in {(Time.GetTicksMsec() - t0) / 1000.0:0.0} s. ✓ builds it, ✕ throws it away, or try another way." +
+				(res.SteepWarn ? " No line within railway grades was found: this one climbs steeply. Tap a point part-way to route it in legs, or try Tunnels." :
+				 res.Steep >= 2 ? " The easy lines were blocked, so this one goes through in tunnels." : res.Steep == 1 ? " No line at the easy grade was found, so this one climbs a little more steeply." : "") : "");
+			Show();
+		});
+		Changed?.Invoke();
+	}
+
+	public void SetTool(Mode m) { Tool = m; Remove = false; Branch = false; NewLine = false; Discard(); RouteClear(false); if (m == Mode.Pieces && Cur == null) { var e = Net.FreeEnds().LastOrDefault(); if (e != null) Cur = BuildStart.Of(e); } Refresh(); Hint(); }
 
 	void Hint()
 	{
@@ -61,6 +101,7 @@ public partial class BuildTool : Node
 		else if (Branch) Info = "Tap the track where the junction should be.";
 		else if (Tool == Mode.Pieces) Info = Cur != null ? Info : NewLine ? "Tap the ground where the new line should start." :
 			Net.Segs.Count > 0 ? "Tap a gold ring (a track end) to build from it, Junction to branch off, or New line." : "Tap New line, then tap the ground where your railway should start.";
+		else if (Tool == Mode.Route) Info = Busy || Plan != null ? Info : RtA == null ? "Tap where the line should start: a gold ring, or open ground." : "Now tap the destination: another ring to join up, or open ground.";
 		else Info = Plan != null ? Info : Net.Segs.Count > 0 ? "Draw with one finger, from a gold ring to extend the track, or anywhere for a new line. End on a ring to join up. Two fingers move the camera." :
 			"Draw your railway with one finger on the map. Two fingers move the camera.";
 		Changed?.Invoke();
@@ -113,6 +154,7 @@ public partial class BuildTool : Node
 			Follow(ep);
 			Refresh();
 		}
+		else if (Tool == Mode.Route) { RtA = RtB = null; Info = joined ? "Built and joined up." : "Built. Tap its gold ring to route on from there."; Show(); }
 		else { Info = joined ? "Built and joined up." : "Built. Draw on from its gold ring, or anywhere."; Show(); }
 		Changed?.Invoke();
 	}
@@ -139,17 +181,24 @@ public partial class BuildTool : Node
 		if (ghost == null) return;
 		if (!Active) { ghost.Clear(); return; }
 		ghost.ShowPlan(Plan, Cam.Dist);
-		Vector3? m = Cur != null && Tool == Mode.Pieces && !Remove && !Branch ? new Vector3(Cur.X, Cur.Y, Cur.Z) : null;
-		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, m);
+		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, MarkerAt());
 		Changed?.Invoke();
 	}
 
 	public override void _Process(double delta)
 	{
 		if (!Active) return;
+		if (Busy) { var t = $"Looking for a route… {Route.Progress * 100:0} %"; if (t != Info) { Info = t; Changed?.Invoke(); } }
 		// rings scale with the zoom
-		Vector3? m = Cur != null && Tool == Mode.Pieces && !Remove && !Branch ? new Vector3(Cur.X, Cur.Y, Cur.Z) : null;
-		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, m);
+		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, MarkerAt());
+	}
+
+	Vector3? MarkerAt()
+	{
+		if (Remove || Branch) return null;
+		if (Tool == Mode.Pieces && Cur != null) return new Vector3(Cur.X, Cur.Y, Cur.Z);
+		if (Tool == Mode.Route && RtA != null && Plan == null) return new Vector3(RtA.X, RtA.Y, RtA.Z);
+		return null;
 	}
 
 	// ---- the screen: taps, and one finger drawing
@@ -245,6 +294,14 @@ public partial class BuildTool : Node
 			Net.RemoveSeg(q.Value.seg.Id);
 			if (Cur?.Node != null && !Net.Nodes.Contains(Cur.Node)) Cur = null;
 			Refresh(); return;
+		}
+		if (Tool == Mode.Route)
+		{
+			if (h == null || Busy) return;
+			if (RtA == null || (RtB != null && Plan == null)) { RtA = EndAt(sp, h.Value); RtB = null; Plan = null; Show(); Hint(); return; }
+			if (RtB == null) { RtB = EndAt(sp, h.Value); RunRoute(); return; }
+			// a route is shown: a new tap starts again from there
+			RtA = EndAt(sp, h.Value); RtB = null; Plan = null; Show(); Hint(); return;
 		}
 		if (Tool != Mode.Pieces) return;
 		var ring = EndNear(sp);

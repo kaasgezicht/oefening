@@ -37,8 +37,9 @@ public static class Planner
 	static float Clamp(float v, float a, float b) => v < a ? a : v > b ? b : v;
 
 	/// heights, structures and a summary for a set of pieces
-	public static Plan Make(BuildStart st, List<Piece> pieces, TNode snap, ProfileMode mode, float grade = 0, bool pieceMode = false)
+	public static Plan Make(BuildStart st, List<Piece> pieces, TNode snap, ProfileMode mode, float grade = 0, bool pieceMode = false, Func<float, float> target = null, bool smooth = false)
 	{
+		int win = smooth ? 40 : 5, its = smooth ? 6 : 3;   // a routed line follows the heights the search chose (tunnel routes: smoothed hard)
 		var T = TrackGeo.T; float gmax = RailSettings.MaxGrade, y0 = st.Y, Lt = pieces.Sum(p => p.L); float? gIn = st.Fixed ? st.G : null;
 		string bad = "";
 		foreach (var p in pieces)
@@ -50,14 +51,14 @@ public static class Planner
 			(pieceMode ? "Use Up / Down pieces to bring them level first." : "Start further away so it can climb.");
 		if (snap != null)
 		{
-			if (mode == ProfileMode.Follow) { if (!TrackGeo.ProfileFollow(pieces, y0, snap.Y, gmax, gIn)) bad = bad == "" ? TooSteep() : bad; }
+			if (mode == ProfileMode.Follow) { if (!TrackGeo.ProfileFollow(pieces, y0, snap.Y, gmax, gIn, target, win, its)) bad = bad == "" ? TooSteep() : bad; }
 			else
 			{
 				float avg = (snap.Y - y0) / Lt; if (Math.Abs(avg) > gmax * 1.05f && bad == "") bad = TooSteep();
 				TrackGeo.ProfileGrade(pieces, y0, snap.Y, gIn != null ? Clamp(gIn.Value, -gmax, gmax) : null, Clamp(-snap.G, -gmax, gmax));
 			}
 		}
-		else if (mode == ProfileMode.Follow) TrackGeo.ProfileFollow(pieces, y0, null, gmax, gIn);
+		else if (mode == ProfileMode.Follow) TrackGeo.ProfileFollow(pieces, y0, null, gmax, gIn, target, win, its);
 		else if (mode == ProfileMode.EvenToGround)
 		{
 			var lp = pieces[^1]; var e = TrackGeo.Point(lp, lp.L);

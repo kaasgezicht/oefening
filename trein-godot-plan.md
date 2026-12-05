@@ -106,7 +106,8 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   holes) ✔, track meshes (ballast, earth shoulders, rails, sleepers, simple viaduct, tunnel lining, stone portals) ✔, plants
   cleared off the bed ✔; build tool: Pieces (5 curves, slope, length, new line, S-curve join to a nearby ring), Draw (finger
   stroke → constant-radius pieces, joins the ring it ends on), junctions (split a piece, branch off), Remove, Undo, see-through
-  ghost (green/amber/red, bridges/tunnels shaded), gold end rings ✔ (`checks/port-build.png`); Route (A* planner) ☐, bridge
+  ghost (green/amber/red, bridges/tunnels shaded), gold end rings ✔ (`checks/port-build.png`); Route (A* planner on a
+  worker thread: tap start and end, Scenic/Direct/Tunnels/Surface, the ghost follows the planned heights, Stop/Clear) ✔; bridge
   styles ☐, switch/turnout meshes ☐, parallel track ☐
 - ☐ Stations (small/grand, platforms, footbridge, extension), signals, routing
 - ☐ Trains: locos + coaches + wagons, physics, driving cab, timetables/orders, passengers + goods, track wear + repair
@@ -184,3 +185,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   the way: a ground chunk rebuilt twice quickly could keep the older mesh (the track then stood on a wall beside its bed);
   chunk rebuilds now carry a version and stale results are dropped. Note: the web defaults allow 100 % grades and 20 m curves
   (toy settings); kept as they were.
+- 5 Dec 2026: step 2 part 2, Route mode (`Route.cs`, port of route.js): A* over 16 m steps with the web version's costs for
+  earth, bridges and tunnels and the same ladder of easier tries when nothing is found; runs on a worker thread with a
+  progress line and Stop; the plan's heights follow the search's chosen heights. Self-test: a route ~1 km off the line's end
+  is found and ends on the target; `--build=route` picture added.

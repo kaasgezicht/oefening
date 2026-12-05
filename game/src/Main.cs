@@ -367,6 +367,16 @@ public partial class Main : Node3D
 				Check(net.Segs.Count == nSeg + 1 && net.Links(jn.Id) == 2, $"build: a piece split for a junction ({mid.L:0} m into two)");
 				var jp = Planner.Pieces(net, new BuildStart { Node = jn, X = jn.X, Z = jn.Z, Y = jn.Y, H = jn.H, G = jn.G }, 2, 20, ProfileMode.Follow, 0);
 				net.AddPieces(jn, jp.Pieces, jp.Snap); Check(net.Links(jn.Id) == 3, $"build: the branch leaves the junction (3 pieces meet, {jp.Msg})");
+				// the route planner: from the line's end to a spot ~1 km off on land, a real search
+				{
+					var ra = net.FreeEnds().First(); var dir = new Vector2(MathF.Cos(ra.H), MathF.Sin(ra.H));
+					Vector2 tgt = new(ra.X, ra.Z); for (int i = 0; i < 40; i++) { var c2 = new Vector2(ra.X, ra.Z) + dir.Rotated(i * 0.4f) * 900; if (c2.X > 100 && c2.Y > 100 && c2.X < T.W - 100 && c2.Y < T.W - 100 && TrackGeo.Water0(c2.X, c2.Y).presence <= 0 && T.SampleH(c2.X, c2.Y) > (T.Sea ?? -1e9f) + 5) { tgt = c2; break; } }
+					var tr0 = Time.GetTicksMsec();
+					var res = Route.Plan(new Route.End { Node = ra, X = ra.X, Z = ra.Z, Y = ra.Y, H = ra.H }, new Route.End { X = tgt.X, Z = tgt.Y, Y = TrackGeo.Ground0(tgt.X, tgt.Y) + TrackGeo.FormationDrop }, Route.Prefer.Scenic, () => false);
+					var rp = res == null ? null : Planner.Make(BuildStart.Of(ra), res.Pieces, null, ProfileMode.Follow, target: res.Target);
+					float endGap = rp == null ? -1 : new Vector2(rp.End.X - tgt.X, rp.End.Z - tgt.Y).Length();
+					Check(rp != null && rp.Ok && endGap < 2, $"route: found in {Time.GetTicksMsec() - tr0} ms ({res?.Steps} steps, rung {res?.Steep}), {rp?.Length:0} m for {new Vector2(ra.X - tgt.X, ra.Z - tgt.Y).Length():0} m, ends {endGap:0.0} m from the target: {rp?.Msg}");
+				}
 				// undo all of it
 				while (net.UndoCount > undo0) net.Undo();
 				Check(net.Segs.Count == segs0, $"build: undo takes it all back ({net.Segs.Count} pieces)");
@@ -414,6 +424,15 @@ public partial class Main : Node3D
 			var e = World.Net.FreeEnds().OrderBy(n => n.Id).Last(); var pts = new List<Vector2>(); var p = new Vector2(e.X, e.Z); float h = e.H;
 			for (int i = 0; i < 90; i++) { h += MathF.Sin(i * 0.07f) * 0.035f; p += new Vector2(MathF.Cos(h), MathF.Sin(h)) * 4; pts.Add(p); }
 			b.TestStroke(pts, e);
+		}
+		else if (kind == "route")
+		{
+			b.SetTool(BuildTool.Mode.Route); await Frames(2);
+			var e = World.Net.FreeEnds().OrderBy(n => n.Id).Last();
+			b.Tap(Cam.UnprojectPosition(new Vector3(e.X, e.Y, e.Z)));
+			var dir = new Vector2(MathF.Cos(e.H), MathF.Sin(e.H)).Rotated(0.5f); var t = new Vector2(e.X, e.Z) + dir * 600;
+			b.RtB = new Route.End { X = t.X, Z = t.Y, Y = TrackGeo.Ground0(t.X, t.Y) + TrackGeo.FormationDrop }; b.RunRoute();
+			while (b.Busy) await Frames(5);
 		}
 		else if (kind == "junction")
 		{
