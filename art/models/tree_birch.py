@@ -4,7 +4,7 @@ import math, random
 from mathutils import Vector
 from lib.kit import tube, foliage, join, sphere
 
-LODS = (0.15, 0.022, 0.004)
+LODS = (0.15, 0.022, 0.002)
 
 def build(seed=11):
     rnd = random.Random(seed); parts = []

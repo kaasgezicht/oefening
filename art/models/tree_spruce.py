@@ -3,7 +3,7 @@ narrowing to a rounded tip; dark blue-green, lighter at the tips of the tiers.""
 import math, random
 from lib.kit import tube, foliage, join
 
-LODS = (0.15, 0.022, 0.004)
+LODS = (0.15, 0.022, 0.002)
 KEEP = 0.4   # the full model is thinned to this share first: fused puffs carry many triangles that do not show
 
 def build(seed=5):

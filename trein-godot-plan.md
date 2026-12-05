@@ -318,3 +318,5 @@ before roads (D) as listed; the flicker the user sees (where?).
   (`checks/port-ui-*.png`); self-test: back closes the menu, scale fits the screen.
   Performance: the perf line counted shadow passes in its triangles; it now shows the picture and the shadows apart. Far blocks
   were most of the picture (3.2 M at the start view of the test world): rocks and bushes now end at 200× their radius (2.35 M).
+  Far levels of trees, bushes and rocks re-made lighter (trees 80–124 triangles instead of 180–267, bush 82 instead of 206, rock 44
+  instead of 136; same look at that distance): the start view is now 1.44 M (from 3.2 M). Still to measure on the phone itself.

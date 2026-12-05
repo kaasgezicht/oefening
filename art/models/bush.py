@@ -2,7 +2,7 @@
 import math, random
 from lib.kit import foliage, join
 
-LODS = (0.2, 0.04, 0.01)
+LODS = (0.2, 0.04, 0.004)
 
 def build(seed=4):
     rnd = random.Random(seed)

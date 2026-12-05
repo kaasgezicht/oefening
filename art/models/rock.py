@@ -2,7 +2,7 @@
 import math, random
 from lib.kit import apply_mods, blob, crinkle, paint_smooth, mix, join, mat
 
-LODS = (0.2, 0.05, 0.012)
+LODS = (0.2, 0.05, 0.004)
 
 def build(seed=2):
     rnd = random.Random(seed)
