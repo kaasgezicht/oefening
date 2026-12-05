@@ -380,7 +380,7 @@ public partial class BuildTool : Node
 	public void SignalTap(Vector3 h)
 	{
 		float reach = Math.Max(8, Cam.Dist * 0.03f);
-		var j = Net.JunctionNear(h.X, h.Z, reach * 1.3f);
+		var j = Net.JunctionNear(h.X, h.Z, reach * 0.8f);
 		if (j != null) { Net.Flip(j); Info = $"Points set to the {(j.Sw == 0 ? "left" : "right")} track."; Show(); return; }
 		var g = Net.SignalNear(h.X, h.Z, reach);
 		if (g != null) { Net.RemoveSignal(g); Info = $"Signal taken away. {Net.Signals.Count} on the network."; Show(); return; }
