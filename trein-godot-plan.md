@@ -108,7 +108,8 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   stroke → constant-radius pieces, joins the ring it ends on), junctions (split a piece, branch off), Remove, Undo, see-through
   ghost (green/amber/red, bridges/tunnels shaded), gold end rings ✔ (`checks/port-build.png`); Route (A* planner on a
   worker thread: tap start and end, Scenic/Direct/Tunnels/Surface, the ghost follows the planned heights, Stop/Clear) ✔; bridge
-  styles ☐, switch/turnout meshes ☐, parallel track ☐
+  styles (stone/brick arch, steel truss, plate girder, concrete, timber trestle; piers skip track below) ✔
+  (`checks/port-bridges.png`), switch/turnout meshes ☐, parallel track ☐
 - ☐ Stations (small/grand, platforms, footbridge, extension), signals, routing
 - ☐ Trains: locos + coaches + wagons, physics, driving cab, timetables/orders, passengers + goods, track wear + repair
 ### Villages and economy
@@ -189,3 +190,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   earth, bridges and tunnels and the same ladder of easier tries when nothing is found; runs on a worker thread with a
   progress line and Stop; the plan's heights follow the search's chosen heights. Self-test: a route ~1 km off the line's end
   is found and ends on the target; `--build=route` picture added.
+- 5 Dec 2026: step 2 part 3, bridge styles: the web version's six (stone arch, brick arch, steel through truss, plate girder,
+  concrete box girder, timber trestle) with their own shader materials (riveted steel, brick courses, shuttered concrete, timber
+  grain); a "Bridge:" button in the build bar chooses the style for new track (and restyles the plan on screen). Piers and
+  trestle bents are left out where another track runs below. `--build=bridges` builds one of each side by side.

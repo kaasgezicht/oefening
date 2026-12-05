@@ -1,5 +1,6 @@
 // Track: ballast, sleepers, rails, masonry and tunnel lining in one material. Per vertex: COLOR.rgb base colour (as on screen),
-// COLOR.a which material (0 ballast, .06 earth shoulder, .25 sleeper, .5 rail, .75 masonry, 1 tunnel lining); UV runs along the track (metres).
+// COLOR.a which material (0 ballast, .06 earth shoulder, .25 sleeper, .5 rail, .68 steel, .75 stone, .82 brick, .88 concrete,
+// .94 timber, 1 tunnel lining); UV runs along the track (metres).
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx;
 
@@ -40,14 +41,32 @@ void fragment() {
 		vec3 rust = base * (0.85 + 0.3 * vn(wpos.xz * 9.0));
 		c = mix(rust, L(vec3(0.72, 0.72, 0.74)), top);
 		rough = mix(0.75, 0.25, top); spec = mix(0.3, 0.9, top);
-	} else {   // masonry / tunnel lining: coursed stone blocks with mortar joints and a tint per block
+	} else if (m < 0.715) {   // painted steel: rivet rows along the edges, a little weathering streaking down
+		float rv = step(0.8, fract(UV.x * 6.0)) * step(0.5, fract(wpos.y * 6.0 + 0.25));
+		c = base * (0.9 + 0.15 * vn(wpos.xz * 2.0 + wpos.y) - 0.08 * rv * fade) * (0.92 + 0.12 * vn(vec2(wpos.x + wpos.z, wpos.y * 0.3) * 1.5));
+		rough = 0.55; spec = 0.45;
+	} else if (m < 0.785 || m > 0.97) {   // stone masonry / tunnel lining: coursed blocks with mortar joints and a tint per block
 		vec2 q = vec2(UV.x * 1.6, (UV.y + wpos.y) * 2.6);
 		float row = floor(q.y); q.x += h21(vec2(row, 1.0)) * 0.5 + mod(row, 2.0) * 0.5;
 		vec2 b = floor(q), f = fract(q);
 		float joint = smoothstep(0.0, 0.06, f.x) * smoothstep(1.0, 0.94, f.x) * smoothstep(0.0, 0.09, f.y) * smoothstep(1.0, 0.91, f.y);
 		float tint = 0.82 + 0.3 * h21(b);
 		c = base * mix(1.0, mix(0.55, tint, joint), fade) * (0.9 + 0.2 * vn(wpos.xz * 0.5 + wpos.y));
-		if (m > 0.9) c *= 0.55;   // soot in the tunnel
+		if (m > 0.97) c *= 0.55;   // soot in the tunnel
+	} else if (m < 0.85) {   // brick: small courses (75 mm), stretcher bond, light mortar
+		vec2 q = vec2(UV.x * 4.4, (UV.y + wpos.y) * 13.0);
+		float row = floor(q.y); q.x += mod(row, 2.0) * 0.5;
+		vec2 b = floor(q), f = fract(q);
+		float joint = smoothstep(0.0, 0.05, f.x) * smoothstep(1.0, 0.95, f.x) * smoothstep(0.0, 0.12, f.y) * smoothstep(1.0, 0.88, f.y);
+		c = mix(L(vec3(0.78, 0.74, 0.66)), base * (0.8 + 0.35 * h21(b)), mix(1.0, joint, fade)) * (0.9 + 0.2 * vn(wpos.xz * 0.4 + wpos.y));
+	} else if (m < 0.91) {   // concrete: shuttering board lines and soft stains
+		float board = smoothstep(0.0, 0.04, fract(wpos.y * 3.3)) * 0.06;
+		c = base * (0.88 + 0.16 * vn(wpos.xz * 0.8 + wpos.y * 0.7) + board * fade) * (0.95 + 0.1 * vn(vec2(wpos.x + wpos.z, wpos.y) * 4.0));
+		rough = 0.95; spec = 0.2;
+	} else {   // timber: grain along the member, a tint per piece
+		float g = vn(vec2(UV.x * 30.0, (wpos.y + wpos.x + wpos.z) * 2.0));
+		c = base * (0.78 + 0.35 * g * fade) * (0.85 + 0.3 * h21(floor(wpos.xz * 0.5 + wpos.y)));
+		rough = 0.9;
 	}
 	ALBEDO = c; ROUGHNESS = rough; SPECULAR = spec;   // no METALLIC: written from a variable it turned everything sky-blue (software Vulkan)
 	if (dot(NORMAL, VIEW) < 0.0) NORMAL = -NORMAL;   // thin double-sided parts: light the side that is seen

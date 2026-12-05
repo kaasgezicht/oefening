@@ -125,6 +125,13 @@ public partial class BuildTool : Node
 		Show();
 	}
 
+	/// the next bridge style for new track (also restyles the bridges of the plan on screen)
+	public void NextBridge()
+	{
+		RailSettings.BridgeType = (RailSettings.BridgeType + 1) % TrackView.BridgeNames.Length;
+		if (Plan != null) foreach (var p in Plan.Pieces) if (p.Spans != null) foreach (var sp in p.Spans) if (sp.Type == 'b') sp.Style = RailSettings.BridgeType;
+		Refresh();
+	}
 	public void SetDir(int d) { Dir = d; Refresh(); }
 	public void SetSlope(string s) { Slope = s; Refresh(); }
 	public void AddLen(float d) { Len = Math.Clamp(Len + d, 10, 120); Refresh(); }

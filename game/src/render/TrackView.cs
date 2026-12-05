@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Trein;
 
@@ -24,19 +25,19 @@ public partial class TrackView : Node3D
 		net.Changed += Sync; Sync();
 	}
 
-	static int Hash(Seg s) => HashCode.Combine(s.X0, s.Z0, s.H0, s.K, s.L, s.Y0, s.Y1, s.Prof?.Length ?? 0) ^ (s.Spans?.Count ?? 0) * 7919 ^ (s.Pend ? 1 : 0);
+	static int Hash(Seg s) => HashCode.Combine(s.X0, s.Z0, s.H0, s.K, s.L, s.Y0, s.Y1, s.Prof?.Length ?? 0) ^ (s.Spans?.Count ?? 0) * 7919 ^ (s.Pend ? 1 : 0) ^ (s.Spans == null ? 0 : s.Spans.Sum(x => x.Style * 31 + (int)x.Type));
 
 	/// makes the drawn pieces match the track: new or changed pieces are built (in the background), removed ones go
 	public void Sync()
 	{
-		var live = new HashSet<int>();
+		var live = new HashSet<int>(); Seg[] snap = null;
 		foreach (var s in net.Segs)
 		{
 			live.Add(s.Id); int h = Hash(s);
 			if (versions.TryGetValue(s.Id, out var v) && v == h) continue;
 			versions[s.Id] = h;
-			var seg = s; var T = TrackGeo.T; var all = net;
-			Jobs.Run(() => (Build(seg, true, all), Build(seg, false, all), BuildStructs(seg, all)), r =>
+			var seg = s; var T = TrackGeo.T; var all = net; snap ??= net.Segs.ToArray(); var snapL = snap;
+			Jobs.Run(() => (Build(seg, true, all), Build(seg, false, all), BuildStructs(seg, all, snapL)), r =>
 			{
 				if (!versions.TryGetValue(seg.Id, out var cur) || cur != h) return;   // changed again meanwhile
 				if (shown.TryGetValue(seg.Id, out var old)) { old.near.QueueFree(); old.far.QueueFree(); old.st?.QueueFree(); }
@@ -192,12 +193,12 @@ public partial class TrackView : Node3D
 	}
 
 	/// the structures of a piece (viaducts, tunnel portals): their own mesh, so they can cast shadows while the bed does not
-	static ArrayMesh BuildStructs(Seg s, TrackNet net)
+	static ArrayMesh BuildStructs(Seg s, TrackNet net, Seg[] all)
 	{
 		var B = new Buf();
 		if (s.Spans != null) foreach (var sp in s.Spans)
 			{
-				if (sp.Type == 'b') Viaduct(B, s, sp, true, net);
+				if (sp.Type == 'b') Bridge(B, s, sp, all);
 				if (sp.Type == 't')
 				{
 					// a portal where the tube meets daylight (not where the tunnel runs on into the next piece)
@@ -270,52 +271,202 @@ public partial class TrackView : Node3D
 			B.Quad4(P(e * cw, c0, cf), P(e * cw, c1, cf), P(e * cw, c1, -1.4f), P(e * cw, c0, -1.4f), Lat(q, e * out_), cap, new(0, 0), new(0, 0), new(1.6f, 0), new(1.6f, 0));
 	}
 
-	/// a stone viaduct under a bridge span: deck walls with a coping, round arches between tapered piers down to the ground
-	static void Viaduct(Buf B, Seg s, Span sp, bool near, TrackNet net)
+	// ---- bridges: six styles as in the web version (Span.Style): 0 stone arch viaduct, 1 brick arch viaduct, 2 steel through truss,
+	// 3 steel deck plate girders, 4 concrete box girder, 5 timber trestle. Material codes (COLOR.a): .68 steel, .75 stone, .82 brick,
+	// .88 concrete, .94 timber.
+	public static readonly string[] BridgeNames = { "Stone arch", "Brick arch", "Steel truss", "Plate girder", "Concrete", "Timber trestle" };
+	static readonly Color StoneC = Col(0.70f, 0.64f, 0.55f, 0.75f), StoneCapC = Col(0.80f, 0.76f, 0.68f, 0.75f), BrickC = Col(0.62f, 0.33f, 0.24f, 0.82f),
+		SteelC = Col(0.30f, 0.36f, 0.33f, 0.68f), ConcreteC = Col(0.72f, 0.71f, 0.68f, 0.88f), TimberC = Col(0.47f, 0.36f, 0.26f, 0.94f);
+
+	static Vector3 Nrm(Vector3 a, Vector3 b, Vector3 c) => (b - a).Cross(c - a).Normalized();
+	/// a block from 4 bottom and 4 top corners (the shader lights whichever side is seen, so the winding does not matter)
+	static void Prism(Buf B, Vector3[] Bt, Vector3[] Tp, Color col, bool caps)
+	{
+		for (int e = 0; e < 4; e++)
+		{
+			var a = Bt[e]; var b = Bt[(e + 1) % 4]; var c = Tp[(e + 1) % 4]; var d = Tp[e];
+			B.Quad4(a, b, c, d, Nrm(a, b, c), col, new(0, 0), new((b - a).Length(), 0), new((b - a).Length(), 0), new(0, 0));
+		}
+		if (caps)
+		{
+			B.Quad4(Tp[0], Tp[1], Tp[2], Tp[3], Nrm(Tp[0], Tp[1], Tp[2]), col, new(Tp[0].X, Tp[0].Z), new(Tp[1].X, Tp[1].Z), new(Tp[2].X, Tp[2].Z), new(Tp[3].X, Tp[3].Z));
+			B.Quad4(Bt[3], Bt[2], Bt[1], Bt[0], Nrm(Bt[3], Bt[2], Bt[1]), col, Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down);
+		}
+	}
+	static Vector3 Fw(Q q) => new(MathF.Cos(q.h), 0, MathF.Sin(q.h));
+	/// a box centred on c, lined up with the track at q
+	static void Box(Buf B, Vector3 c, Q q, float hl, float hw, float hh, Color col)
+	{
+		var f = Fw(q); var l = Lat(q, 1);
+		Vector3 P(float a, float b, float d) => c + f * a * hl + l * b * hw + new Vector3(0, d * hh, 0);
+		Prism(B, new[] { P(-1, -1, -1), P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1) }, new[] { P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1) }, col, true);
+	}
+	/// a square bar from A to B, half-width r
+	static void Bar(Buf B, Vector3 A, Vector3 Bp, float r, Color col)
+	{
+		var d = (Bp - A).Normalized(); var sd = new Vector3(-d.Z, 0, d.X); if (sd.Length() < 0.2f) sd = Vector3.Right; sd = sd.Normalized();
+		var t = d.Cross(sd).Normalized();
+		Vector3 C(Vector3 P, float a, float b) => P + (sd * a + t * b) * r;
+		Prism(B, new[] { C(A, -1, -1), C(A, 1, -1), C(A, 1, 1), C(A, -1, 1) }, new[] { C(Bp, -1, -1), C(Bp, 1, -1), C(Bp, 1, 1), C(Bp, -1, 1) }, col, true);
+	}
+	/// a beam along the track from t0 to t1, at lateral offset la and height dy (half sizes hw, hh)
+	static void Along(Buf B, Seg s, float t0, float t1, float la, float dy, float hw, float hh, Color col, float step = 2)
+	{
+		int n = Math.Max(1, (int)MathF.Ceiling((t1 - t0) / step));
+		for (int i = 0; i < n; i++)
+		{
+			var a = At(s, t0 + (t1 - t0) * i / n); var b = At(s, t0 + (t1 - t0) * (i + 1) / n);
+			Prism(B, new[] { Wp(a, la - hw, dy - hh), Wp(b, la - hw, dy - hh), Wp(b, la + hw, dy - hh), Wp(a, la + hw, dy - hh) },
+				new[] { Wp(a, la - hw, dy + hh), Wp(b, la - hw, dy + hh), Wp(b, la + hw, dy + hh), Wp(a, la + hw, dy + hh) }, col, i == 0 || i == n - 1);
+		}
+	}
+	/// is there other track below this point (within r metres, lower than top)? A pier would stand on it.
+	static bool TrackUnder(Seg self, Seg[] all, float x, float z, float top, float r)
+	{
+		foreach (var o in all)
+		{
+			if (o.Id == self.Id) continue;
+			var (t, d) = TrackGeo.Nearest(o, x, z); float tc = Math.Clamp(t, 0, o.L);
+			if (t != tc) { var p = TrackGeo.Point(o, tc); d = new Vector2(x - p.x, z - p.z).Length(); }
+			if (d < r && TrackGeo.Y(o, tc) < top - 0.5f) return true;
+		}
+		return false;
+	}
+	/// a pier from the ground up to top: tapered (batter), with a cap and a plinth; skipped where it would stand on track below
+	static void Pier(Buf B, Seg s, Seg[] all, Q q, float top, float hw, float hl, Color col, float bat, Color? cap)
+	{
+		var T = TrackGeo.T; float gy = T.SampleH(q.x, q.z), g = gy - 1.5f, h = top - g;
+		if (h < 1.5f || TrackUnder(s, all, q.x, q.z, top, hw + h * bat + 3.4f)) return;
+		var f = Fw(q); var l = Lat(q, 1); float kb = 1 + h * bat / Math.Max(hw, hl);
+		Vector3 Pt(float a, float b, float y, float k) => new(q.x + f.X * a * hl * k + l.X * b * hw * k, y, q.z + f.Z * a * hl * k + l.Z * b * hw * k);
+		Prism(B, new[] { Pt(-1, -1, g, kb), Pt(1, -1, g, kb), Pt(1, 1, g, kb), Pt(-1, 1, g, kb) }, new[] { Pt(-1, -1, top, 1), Pt(1, -1, top, 1), Pt(1, 1, top, 1), Pt(-1, 1, top, 1) }, col, true);
+		if (cap != null) Box(B, new Vector3(q.x, top + 0.15f, q.z), q, hl + 0.25f, hw + 0.25f, 0.15f, cap.Value);
+		if (h > 3) Box(B, new Vector3(q.x, gy + 0.3f, q.z), q, hl * kb + 0.35f, hw * kb + 0.35f, 0.5f, col);
+	}
+
+	static void Bridge(Buf B, Seg s, Span sp, Seg[] all)
 	{
 		var T = TrackGeo.T; float len = sp.T1 - sp.T0;
-		var stone = Col(0.70f, 0.64f, 0.55f, 0.75f);
 		var mid = At(s, (sp.T0 + sp.T1) / 2); float hMid = mid.y - T.SampleH(mid.x, mid.z);
-		int nSp = Math.Max(1, (int)MathF.Round(len / Math.Clamp(hMid * 0.9f, 9, 22))); float spanL = len / nSp;
-		float rise = Math.Min(spanL * 0.42f, Math.Max(0, hMid - 3) * 0.6f);
-		float Under(float t) { float f = (t - sp.T0) / spanL; float u = Math.Clamp(f - MathF.Floor(Math.Min(f, nSp - 1e-6f)), 0, 1); return -1.6f - rise * (2 * u - 1) * (2 * u - 1); }
-		int m = Math.Max(4, (int)MathF.Ceiling(len / (near ? 1.0f : 3f)));
-		for (int i = 0; i < m; i++)
+		(int n, float l) Split(float target) { int n = Math.Max(1, (int)MathF.Round(len / target)); return (n, len / n); }
+		float Gy(Q q) => T.SampleH(q.x, q.z);
+		int bt = Math.Clamp(sp.Style, 0, 5);
+		if (bt <= 1)
 		{
-			var a = At(s, sp.T0 + len * i / m); var b = At(s, sp.T0 + len * (i + 1) / m); float ua = Under(a.t), ub = Under(b.t);
-			foreach (int e in new[] { -1, 1 })
+			// masonry arch viaducts: stone (segmental arches) or brick (near-semicircular, closer together)
+			bool brick = bt == 1; var wm = brick ? BrickC : StoneC; var cm = StoneCapC;
+			var (nSp, spanL) = Split(brick ? Math.Clamp(hMid * 0.65f, 7, 15) : Math.Clamp(hMid * 0.9f, 9, 22));
+			float rise = Math.Min(spanL * (brick ? 0.48f : 0.32f), Math.Max(0, hMid - 3) * 0.6f);
+			float Under(float t) { float f = (t - sp.T0) / spanL; float u = Math.Clamp(f - MathF.Floor(Math.Min(f, nSp - 1e-6f)), 0, 1); return -1.6f - rise * (2 * u - 1) * (2 * u - 1); }
+			int m = Math.Max(4, (int)MathF.Ceiling(len / 1.0f));
+			for (int i = 0; i < m; i++)
 			{
-				float o = e * 2.75f;
-				if (e > 0)
+				var a = At(s, sp.T0 + len * i / m); var b = At(s, sp.T0 + len * (i + 1) / m); float ua = Under(a.t), ub = Under(b.t);
+				foreach (int e in new[] { -1, 1 })
 				{
-					B.Quad(Wp(a, o, 0.65f), Wp(b, o, 0.65f), Wp(b, o, ub), Wp(a, o, ua), Lat(a, 1), stone, new Vector2(a.t * 0.5f, 0.65f), new Vector2(b.t * 0.5f, ua));
-					B.Quad(Wp(a, o - 0.4f, 0.65f), Wp(a, o - 0.4f, -0.36f), Wp(b, o - 0.4f, -0.36f), Wp(b, o - 0.4f, 0.65f), Lat(a, -1), stone, new Vector2(a.t * 0.5f, 0.65f), new Vector2(b.t * 0.5f, -0.3f));
+					float o = e * 2.75f;
+					B.Quad4(Wp(a, o, 0.65f), Wp(a, o, ua), Wp(b, o, ub), Wp(b, o, 0.65f), Lat(a, e), wm, new(a.t, 0), new(a.t, 0), new(b.t, 0), new(b.t, 0));
+					B.Quad4(Wp(a, o - e * 0.4f, 0.65f), Wp(a, o - e * 0.4f, -0.36f), Wp(b, o - e * 0.4f, -0.36f), Wp(b, o - e * 0.4f, 0.65f), Lat(a, -e), wm, new(a.t, 0), new(a.t, 0), new(b.t, 0), new(b.t, 0));
+					// the arch ring: a band of dressed voussoirs along the intrados on both faces
+					float o2 = e * 2.76f;
+					B.Quad4(Wp(a, o2, ua), Wp(a, o2, ua + 0.55f), Wp(b, o2, ub + 0.55f), Wp(b, o2, ub), Lat(a, e), cm, new(a.t * 1.8f, 0), new(a.t * 1.8f, 0), new(b.t * 1.8f, 0), new(b.t * 1.8f, 0));
 				}
-				else
-				{
-					B.Quad(Wp(a, o, 0.65f), Wp(a, o, ua), Wp(b, o, ub), Wp(b, o, 0.65f), Lat(a, -1), stone, new Vector2(a.t * 0.5f, 0.65f), new Vector2(b.t * 0.5f, ua));
-					B.Quad(Wp(a, o + 0.4f, 0.65f), Wp(b, o + 0.4f, 0.65f), Wp(b, o + 0.4f, -0.36f), Wp(a, o + 0.4f, -0.36f), Lat(a, 1), stone, new Vector2(a.t * 0.5f, 0.65f), new Vector2(b.t * 0.5f, -0.3f));
-				}
-				// coping on the parapet
-				B.Quad(Wp(a, o - e * 0.45f, 0.75f), Wp(a, o + e * 0.05f, 0.75f), Wp(b, o + e * 0.05f, 0.75f), Wp(b, o - e * 0.45f, 0.75f), Vector3.Up, Col(0.78f, 0.74f, 0.66f, 0.75f), Vector2.Zero, Vector2.One);
+				B.Quad4(Wp(a, -2.75f, ua), Wp(a, 2.75f, ua), Wp(b, 2.75f, ub), Wp(b, -2.75f, ub), Vector3.Down, wm, new(-1.4f, a.t), new(1.4f, a.t), new(1.4f, b.t), new(-1.4f, b.t));
 			}
-			// the arch soffit
-			B.Quad(Wp(a, -2.75f, ua), Wp(b, -2.75f, ub), Wp(b, 2.75f, ub), Wp(a, 2.75f, ua), Vector3.Down, stone, new Vector2(-1.4f, a.t * 0.5f), new Vector2(1.4f, b.t * 0.5f));
-		}
-		// piers between the arches, tapered (batter) down into the ground
-		for (int k = 0; k <= nSp; k++)
-		{
-			var q = At(s, sp.T0 + spanL * k); float top = q.y - 1.6f - rise, g = T.SampleH(q.x, q.z) - 1.5f, h = top - g; if (h < 1.0f) continue;
-			float hl = (k == 0 || k == nSp) ? 2.2f : 1.4f, hw = 2.75f, kb = 1 + h * 0.03f / Math.Max(hw, hl);
-			var f = new Vector3(MathF.Cos(q.h), 0, MathF.Sin(q.h)); var l = Lat(q, 1);
-			Vector3 Pt(float a2, float b2, float y, float kk) => new(q.x + f.X * a2 * hl * kk + l.X * b2 * hw * kk, y, q.z + f.Z * a2 * hl * kk + l.Z * b2 * hw * kk);
-			var Bt = new[] { Pt(-1, -1, g, kb), Pt(1, -1, g, kb), Pt(1, 1, g, kb), Pt(-1, 1, g, kb) };
-			var Tp = new[] { Pt(-1, -1, top, 1), Pt(1, -1, top, 1), Pt(1, 1, top, 1), Pt(-1, 1, top, 1) };
-			for (int e = 0; e < 4; e++)
+			foreach (int e in new[] { -1, 1 }) { Along(B, s, sp.T0, sp.T1, e * 2.62f, 0.72f, 0.3f, 0.08f, cm, 3); Along(B, s, sp.T0, sp.T1, e * 2.86f, -0.25f, 0.14f, 0.14f, cm, 3); }
+			for (int k = 0; k <= nSp; k++)
 			{
-				var a2 = Bt[e]; var b2 = Bt[(e + 1) % 4]; var c2 = Tp[(e + 1) % 4]; var d2 = Tp[e];
-				var nrm = (b2 - a2).Cross(d2 - a2).Normalized();
-				B.Quad(a2, d2, c2, b2, -nrm, stone, new Vector2(0, a2.Y * 0.5f), new Vector2((b2 - a2).Length() * 0.5f, d2.Y * 0.5f));
+				var q = At(s, Math.Clamp(sp.T0 + k * spanL, sp.T0 + 1.1f, sp.T1 - 1.1f)); float top = q.y - 1.6f - rise;
+				Pier(B, s, all, q, top + 0.02f, 2.9f, 1.05f + (top - Gy(q)) * 0.02f, wm, brick ? 0.02f : 0.03f, cm);
+			}
+		}
+		else if (bt == 2)
+		{
+			// steel through truss (Warren with verticals) on stone piers
+			var (nSp, spanL) = Split(Math.Clamp(len, 24, 48)); const float H = 5.4f; var sm = SteelC;
+			Along(B, s, sp.T0, sp.T1, 0, -0.78f, 2.65f, 0.16f, sm, 3);
+			for (int k = 0; k < nSp; k++)
+			{
+				float t0 = sp.T0 + k * spanL + 0.4f, t1 = t0 + spanL - 0.8f; int np = Math.Max(3, (int)MathF.Round((t1 - t0) / 4.8f)); float pl = (t1 - t0) / np;
+				foreach (int e in new[] { -1, 1 })
+				{
+					float o = e * 2.8f;
+					Vector3 Bo(float i) => Wp(At(s, t0 + i * pl), o, -0.6f); Vector3 Tn(float i) => Wp(At(s, t0 + i * pl), o, H);
+					Along(B, s, t0, t1, o, -0.6f, 0.18f, 0.22f, sm, pl);
+					for (int i = 0; i < np; i++) { Bar(B, Bo(i), Tn(i + 0.5f), 0.11f, sm); Bar(B, Tn(i + 0.5f), Bo(i + 1), 0.11f, sm); if (i > 0) Bar(B, Bo(i), Tn(i), 0.07f, sm); }
+					for (int i = 0; i < np - 1; i++) Bar(B, Tn(i + 0.5f), Tn(i + 1.5f), 0.2f, sm);
+				}
+				for (int i = 0; i < np; i++)
+				{
+					var q = At(s, t0 + (i + 0.5f) * pl); Bar(B, Wp(q, -2.8f, H), Wp(q, 2.8f, H), 0.08f, sm);
+					if (i < np - 1) { var q2 = At(s, t0 + (i + 1.5f) * pl); Bar(B, Wp(q, -2.8f, H), Wp(q2, 2.8f, H), 0.05f, sm); }
+				}
+				foreach (float tt in new[] { t0, t1 }) { var q = At(s, tt); Pier(B, s, all, q, q.y - 0.95f, 3.3f, 1.3f + (q.y - Gy(q)) * 0.015f, StoneC, 0.02f, ConcreteC); }
+			}
+		}
+		else if (bt == 3)
+		{
+			// deck plate girders: two deep I-girders with stiffeners, walkways and handrails, on stone piers
+			var (nSp, spanL) = Split(Math.Clamp(hMid * 1.1f, 14, 26)); float D = Math.Max(1.4f, spanL / 12); var sm = SteelC;
+			for (int k = 0; k < nSp; k++)
+			{
+				float t0 = sp.T0 + k * spanL + 0.25f, t1 = t0 + spanL - 0.5f;
+				foreach (int e in new[] { -1, 1 })
+				{
+					float o = e * 1.25f;
+					Along(B, s, t0, t1, o, -0.4f - D / 2, 0.06f, D / 2, sm, 3); Along(B, s, t0, t1, o, -0.43f, 0.28f, 0.04f, sm, 3); Along(B, s, t0, t1, o, -0.38f - D, 0.28f, 0.04f, sm, 3);
+					for (float u = t0 + 0.9f; u < t1 - 0.5f; u += 1.8f)
+					{ var q = At(s, u); Box(B, Wp(q, o + e * 0.1f, -0.4f - D / 2), q, 0.04f, 0.06f, D / 2 - 0.05f, sm); Box(B, Wp(q, o - e * 0.1f, -0.4f - D / 2), q, 0.04f, 0.06f, D / 2 - 0.05f, sm); }
+					Along(B, s, t0, t1, e * 2.05f, -0.44f, 0.55f, 0.035f, sm, 3); Along(B, s, t0, t1, e * 2.55f, 0.95f, 0.03f, 0.03f, sm, 3); Along(B, s, t0, t1, e * 2.55f, 0.5f, 0.025f, 0.025f, sm, 3);
+					for (float u = t0; u <= t1; u += 2.4f) { var q = At(s, u); Bar(B, Wp(q, e * 2.55f, -0.44f), Wp(q, e * 2.55f, 0.98f), 0.03f, sm); Bar(B, Wp(q, o, -0.4f - D * 0.9f), Wp(q, e * 2.5f, -0.44f), 0.03f, sm); }
+				}
+				for (float u = t0 + 1.5f; u < t1; u += 3) { var q = At(s, u); Bar(B, Wp(q, -1.2f, -0.5f), Wp(q, 1.2f, -0.3f - D), 0.04f, sm); Bar(B, Wp(q, 1.2f, -0.5f), Wp(q, -1.2f, -0.3f - D), 0.04f, sm); }
+				foreach (float tt in new[] { t0 - 0.25f, t1 + 0.25f }) { var q = At(s, tt); Pier(B, s, all, q, q.y - 0.42f - D - 0.05f, 2.0f, 1.0f + (q.y - Gy(q)) * 0.02f, StoneC, 0.025f, ConcreteC); }
+			}
+		}
+		else if (bt == 4)
+		{
+			// concrete box girder on single columns with hammerhead caps, concrete parapets
+			var (nSp, spanL) = Split(Math.Clamp(len, 20, 40)); float D = Math.Max(1.6f, spanL / 16); var cm = ConcreteC; int m = Math.Max(2, (int)MathF.Ceiling(len / 2));
+			for (int i = 0; i < m; i++)
+			{
+				var a = At(s, sp.T0 + len * i / m); var b = At(s, sp.T0 + len * (i + 1) / m); float top = -0.45f, bot = top - D;
+				Vector2[] S = { new(-3.1f, top), new(-3.1f, top - 0.25f), new(-1.7f, bot), new(1.7f, bot), new(3.1f, top - 0.25f), new(3.1f, top) };
+				for (int k = 0; k < S.Length - 1; k++)
+				{
+					var p0 = S[k]; var p1 = S[k + 1]; var A0 = Wp(a, p0.X, p0.Y); var B0 = Wp(b, p0.X, p0.Y); var B1 = Wp(b, p1.X, p1.Y); var A1 = Wp(a, p1.X, p1.Y);
+					B.Quad4(A0, B0, B1, A1, Nrm(A0, B0, B1), cm, new(a.t, 0), new(b.t, 0), new(b.t, 0), new(a.t, 0));
+				}
+			}
+			foreach (int e in new[] { -1, 1 }) Along(B, s, sp.T0, sp.T1, e * 2.95f, 0.15f, 0.13f, 0.6f, cm, 3);
+			for (int k = 0; k <= nSp; k++)
+			{
+				var q = At(s, Math.Clamp(sp.T0 + k * spanL, sp.T0 + 1.5f, sp.T1 - 1.5f)); float top = q.y - 0.45f - D - 0.9f;
+				Box(B, new Vector3(q.x, top + 0.45f, q.z), q, 0.9f, 2.3f, 0.45f, cm); Pier(B, s, all, q, top, 1.0f, 0.75f, cm, 0.012f, null);
+			}
+		}
+		else
+		{
+			// timber trestle: framed bents every 4.5 m (battered posts, caps, girts, X-bracing), stringers, guard timbers
+			var wm = TimberC;
+			foreach (int e in new[] { -1, 1 }) { Along(B, s, sp.T0, sp.T1, e * 0.85f, -0.75f, 0.17f, 0.24f, wm, 2.25f); Along(B, s, sp.T0, sp.T1, e * 1.9f, -0.3f, 0.12f, 0.12f, wm, 2.25f); }
+			int nb = Math.Max(1, (int)MathF.Round(len / 4.5f));
+			for (int k = 0; k <= nb; k++)
+			{
+				var q = At(s, Math.Clamp(sp.T0 + k * len / nb, sp.T0 + 0.6f, sp.T1 - 0.6f)); float topY = q.y - 1.0f, g = Gy(q) - 0.5f, H = topY - g;
+				if (H < 0.8f || TrackUnder(s, all, q.x, q.z, topY, 4)) continue;
+				Box(B, new Vector3(q.x, topY + 0.1f, q.z), q, 0.2f, 2.2f, 0.13f, wm);
+				(Vector3 a, Vector3 b) Post(float la) { float sg = MathF.Sign(la), bl = la + sg * H * (MathF.Abs(la) > 1 ? 0.17f : 0.06f); return (Wp(q, la, -1.0f), Wp(q, bl, -1.0f - H)); }
+				var posts = new[] { Post(-1.55f), Post(-0.55f), Post(0.55f), Post(1.55f) };
+				foreach (var (pa, pb) in posts) Bar(B, pa, pb, 0.13f, wm);
+				int lvl = Math.Max(1, (int)MathF.Ceiling(H / 5.5f));
+				Vector3 On((Vector3 a, Vector3 b) p, float f) => p.a + (p.b - p.a) * f;
+				for (int v = 1; v <= lvl; v++)
+				{
+					float f0 = (v - 1f) / lvl, f1 = (float)v / lvl;
+					if (v < lvl || H > 3) Bar(B, On(posts[0], f1 * 0.97f), On(posts[3], f1 * 0.97f), 0.09f, wm);
+					Bar(B, On(posts[0], f0 + 0.02f), On(posts[3], f1 - 0.02f), 0.06f, wm); Bar(B, On(posts[3], f0 + 0.02f), On(posts[0], f1 - 0.02f), 0.06f, wm);
+				}
 			}
 		}
 	}

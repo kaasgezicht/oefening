@@ -434,6 +434,22 @@ public partial class Main : Node3D
 			b.RtB = new Route.End { X = t.X, Z = t.Y, Y = TrackGeo.Ground0(t.X, t.Y) + TrackGeo.FormationDrop }; b.RunRoute();
 			while (b.Busy) await Frames(5);
 		}
+		else if (kind == "bridges")
+		{
+			// six level lines side by side, 10 m above the highest ground along them, one in each bridge style
+			var e = World.Net.FreeEnds().OrderBy(n => n.Id).Last(); var f = new Vector2(MathF.Cos(e.H), MathF.Sin(e.H)); var side = new Vector2(-f.Y, f.X);
+			var c0 = new Vector2(e.X, e.Z) + f * 60;
+			for (int k = 0; k < 6; k++)
+			{
+				var c = c0 + side * (k - 2.5f) * 22; float y = 0; for (int i = 0; i <= 18; i++) { var w = c + f * i * 5; y = MathF.Max(y, TrackGeo.Ground0(w.X, w.Y) + 10); }
+				var st = new BuildStart { X = c.X, Z = c.Y, Y = y, H = e.H };
+				RailSettings.BridgeType = k;
+				var pl = Planner.Make(st, new List<Piece> { Planner.PieceGeom(st, 0, 90) }, null, ProfileMode.Fixed, 0);
+				World.Net.AddPieces(null, pl.Pieces); Log.Info($"bridge style {k}: {pl.Msg}");
+			}
+			RailSettings.BridgeType = 0; b.Discard(); await Frames(30);
+			var cc = c0 + f * 45; Cam.Goal = null; Cam.Target = new Vector3(cc.X, TrackGeo.Ground0(cc.X, cc.Y) + 6, cc.Y);
+		}
 		else if (kind == "junction")
 		{
 			var s0 = World.Net.Segs[0]; var q = TrackGeo.Point(s0, s0.L * 0.6f); await Frames(2);

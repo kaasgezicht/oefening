@@ -14,7 +14,7 @@ public partial class Ui
 	{
 		if (BuildButton != null) BuildButton.Text = b != null && b.Active ? "Done" : "Build";
 		if (b == null || !b.Active) { buildBar?.QueueFree(); buildBar = null; buildSig = null; return; }
-		string sig = $"{b.Tool}{b.Remove}{b.Branch}{b.NewLine}{b.Dir}{b.Slope}{b.Len}{b.Cur != null}{b.Cur?.Fixed}{b.Plan != null}{b.Plan?.Ok}{b.Prefer}{b.Busy}{b.RtA != null}";
+		string sig = $"{b.Tool}{b.Remove}{b.Branch}{b.NewLine}{b.Dir}{b.Slope}{b.Len}{b.Cur != null}{b.Cur?.Fixed}{b.Plan != null}{b.Plan?.Ok}{b.Prefer}{b.Busy}{b.RtA != null}{RailSettings.BridgeType}";
 		if (buildBar != null && sig == buildSig) { buildInfo.Text = b.Info; return; }
 		buildSig = sig; buildBar?.QueueFree();
 		buildBar = new PanelContainer(); buildBar.SetAnchorsPreset(Control.LayoutPreset.BottomWide);
@@ -39,6 +39,7 @@ public partial class Ui
 		B(top, "↶ Undo", b.UndoLast);
 
 		if (b.Remove || b.Branch) return;
+		string bridgeName = "Bridge: " + TrackView.BridgeNames[RailSettings.BridgeType];
 		if (b.Tool == BuildTool.Mode.Pieces)
 		{
 			var r1 = Row();
@@ -51,6 +52,7 @@ public partial class Ui
 			string[] ks = { "auto", "level", "up", "down" }, names = { "Slope: follow", "Slope: level", "Slope: up", "Slope: down" };
 			int si = Math.Max(0, Array.IndexOf(ks, b.Slope)); B(r2, names[si], () => b.SetSlope(ks[(si + 1) % ks.Length]));
 			if (b.Dir == 0) { B(r2, "−", () => b.AddLen(-10)); var l = Text($"{b.Len:0} m", 13); l.VerticalAlignment = VerticalAlignment.Center; r2.AddChild(l); B(r2, "+", () => b.AddLen(10)); }
+			B(r2, bridgeName, b.NextBridge);
 			B(r2, "New line", b.ToggleNewLine, on: b.NewLine);
 			B(r2, "Place", b.Confirm, primary: true, enabled: b.Plan != null && b.Plan.Ok);
 		}
@@ -61,9 +63,11 @@ public partial class Ui
 			{ var pp = p; B(r, t, () => b.SetPrefer(pp), on: b.Prefer == p); }
 			if (b.RtA != null || b.Busy) B(r, b.Busy ? "Stop" : "Clear", () => b.RouteClear());
 		}
+		if (b.Tool != BuildTool.Mode.Pieces && b.Plan == null) B(Row(), bridgeName, b.NextBridge);
 		if (b.Tool != BuildTool.Mode.Pieces && b.Plan != null)
 		{
 			var r = Row();
+			B(r, bridgeName, b.NextBridge);
 			B(r, "✓ Build", b.Confirm, primary: true, enabled: b.Plan.Ok);
 			B(r, "✕", b.Discard);
 		}
