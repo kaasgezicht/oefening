@@ -22,6 +22,13 @@ public partial class Main : Node3D
 	public string Preset = "";
 	Ui ui;
 	Updater updater;
+	public BuildTool Builder;
+	public float UiScale => ui.S;
+	public void Toast(string s) => ui.Toast(s);
+	public bool SheetOpen => ui.SheetOpen;
+
+	public void OpenBuild() { if (World?.Net == null) return; ui.CloseSheet(); Builder.Open(); ui.ShowBuild(Builder); }
+	public void CloseBuild() { Builder.Close(); ui.ShowBuild(null); }
 	double autosaveT, fpsWorst, fpsSum; int fpsN; string lastSeason;
 	readonly Queue<double> frameMs = new();
 
@@ -29,6 +36,7 @@ public partial class Main : Node3D
 	public class Boot { public WorldParams P; public string Preset; public string Slot; }
 	public static Boot Next;
 	static bool crashShown;
+	ulong lastAway;
 
 	public override async void _Ready()
 	{
@@ -42,6 +50,8 @@ public partial class Main : Node3D
 		Cam = new CameraRig(); AddChild(Cam);
 		Props = new Props(); AddChild(Props);
 		ui = new Ui(this); AddChild(ui);
+		Builder = new BuildTool(this); AddChild(Builder);   // after the camera: it sees taps and strokes first
+		Builder.Changed = () => ui.ShowBuild(Builder);
 		updater = new Updater(this, ui.Toast);
 		ui.UpdateButton = () => updater.Check();
 		ApplySettings();
@@ -183,7 +193,9 @@ public partial class Main : Node3D
 		// the app goes to the background or closes: keep the game
 		if (what == NotificationApplicationPaused || what == NotificationWMCloseRequest || what == NotificationApplicationFocusOut)
 		{
-			Log.Info(what == NotificationWMCloseRequest ? "closing" : "to the background"); Autosave(); Log.Running(false);
+			// Android sends both "paused" and "focus out": note it once
+			if (Time.GetTicksMsec() - lastAway > 1000) Log.Info(what == NotificationWMCloseRequest ? "closing" : "to the background");
+			lastAway = Time.GetTicksMsec(); Autosave(); Log.Running(false);
 		}
 		else if (what == NotificationApplicationResumed || what == NotificationApplicationFocusIn) { Log.Running(true); }
 		else if (what == NotificationWMGoBackRequest) Log.Info("back button");
@@ -326,6 +338,40 @@ public partial class Main : Node3D
 			Check(Saves.List().Any(x => x.slot == "selftest"), "save: listed");
 			Saves.Delete("selftest"); Check(!Saves.List().Any(x => x.slot == "selftest"), "save: deleted");
 
+			// building: pieces, joining, a junction, drawing, undo
+			{
+				var net = World.Net; int segs0 = net.Segs.Count, undo0 = net.UndoCount;
+				var e0 = net.FreeEnds().Last(); var st = BuildStart.Of(e0);
+				var pl = Planner.Pieces(net, st, 0, 30, ProfileMode.Follow, 0);
+				Check(pl.Ok && pl.Pieces.Count == 1 && Math.Abs(pl.Length - 30) < 0.01f, $"build: a 30 m straight piece from the line's end ({pl.Msg})");
+				var e1 = net.AddPieces(e0, pl.Pieces, pl.Snap);
+				var pr = Planner.Pieces(net, BuildStart.Of(e1), 1, 30, ProfileMode.Fixed, 0.02f);
+				Check(pr.Ok && pr.Pieces[0].K > 0 && Math.Abs(pr.Pieces[0].K * pr.Pieces[0].L - Planner.Turn) < 1e-3f && Math.Abs((pr.Pieces[0].Y1 - pr.Pieces[0].Y0) / pr.Length - 0.02f) < 0.002f,
+					$"build: a gentle right curve turns 22.5° and climbs 2 % ({pr.Msg})");
+				var e2 = net.AddPieces(e1, pr.Pieces, pr.Snap);
+				// a second line off to the side, its free end facing back: draw an S-curve over to it, it must join up
+				var outDir = new Vector2(MathF.Cos(e2.H), MathF.Sin(e2.H)); var side = new Vector2(-outDir.Y, outDir.X);
+				var a0 = new Vector2(e2.X, e2.Z); var q0 = a0 + outDir * 380 + side * 110;
+				var sb = new BuildStart { X = q0.X, Z = q0.Y, Y = TrackGeo.Ground0(q0.X, q0.Y) + TrackGeo.FormationDrop, H = e2.H };
+				var lb = Planner.Pieces(net, sb, 0, 40, ProfileMode.Follow, 0); net.AddPieces(null, lb.Pieces);
+				var other = net.Nodes.OrderBy(n => new Vector2(n.X, n.Z).DistanceTo(q0)).First();
+				var trail = new List<Vector2>();
+				for (int i = 0; i <= 60; i++) { float u = i / 60f; trail.Add((1 - u) * (1 - u) * (1 - u) * a0 + 3 * (1 - u) * (1 - u) * u * (a0 + outDir * 150) + 3 * (1 - u) * u * u * (q0 - outDir * 150) + u * u * u * q0); }
+				var dp = Planner.Draw(net, BuildStart.Of(e2), trail, other, ProfileMode.Follow);
+				Check(dp != null && dp.Pieces.Count >= 2 && dp.Length > 350, $"build: a drawn line follows the stroke ({dp?.Pieces.Count} pieces, {dp?.Length:0} m: {dp?.Msg})");
+				Check(dp?.Snap == other && dp.Ok, $"build: the drawn line joins the other line's end ring ({(dp?.Snap != null ? "joined" : "not joined")}, ok {dp?.Ok})");
+				if (dp != null && dp.Ok && dp.Snap != null) { net.AddPieces(e2, dp.Pieces, dp.Snap); Check(net.Links(other.Id) == 2, "build: the two lines are one now"); }
+				// a junction: split a piece, branch off it
+				var mid = net.Segs.OrderByDescending(q => q.L).First(); int nSeg = net.Segs.Count;
+				var jn = net.Split(mid, mid.L / 2);
+				Check(net.Segs.Count == nSeg + 1 && net.Links(jn.Id) == 2, $"build: a piece split for a junction ({mid.L:0} m into two)");
+				var jp = Planner.Pieces(net, new BuildStart { Node = jn, X = jn.X, Z = jn.Z, Y = jn.Y, H = jn.H, G = jn.G }, 2, 20, ProfileMode.Follow, 0);
+				net.AddPieces(jn, jp.Pieces, jp.Snap); Check(net.Links(jn.Id) == 3, $"build: the branch leaves the junction (3 pieces meet, {jp.Msg})");
+				// undo all of it
+				while (net.UndoCount > undo0) net.Undo();
+				Check(net.Segs.Count == segs0, $"build: undo takes it all back ({net.Segs.Count} pieces)");
+			}
+
 			// the world cache: write, read back, the same world
 			var tw = Time.GetTicksMsec(); WorldCache.Write(World.P, T, T.H0); var wms = Time.GetTicksMsec() - tw;
 			var cT = WorldCache.Read(World.P);
@@ -354,6 +400,31 @@ public partial class Main : Node3D
 		}
 		catch (Exception e) { GD.PrintErr("SELFTEST FAILED: " + e); Quit(1); }
 	}
+
+	async System.Threading.Tasks.Task BuildScenario(string kind)
+	{
+		ui.Visible = true; ShowHudForShot(); await Frames(3);
+		OpenBuild(); var b = Builder; var mid = GetViewport().GetVisibleRect().Size / 2;
+		b.ToggleNewLine(); b.Tap(mid);
+		foreach (var d in new[] { 0, 1, 1, 0, -1, 0 }) { b.SetDir(d); b.Confirm(); }
+		b.SetDir(-2);
+		if (kind == "draw")
+		{
+			b.SetTool(BuildTool.Mode.Draw);
+			var e = World.Net.FreeEnds().OrderBy(n => n.Id).Last(); var pts = new List<Vector2>(); var p = new Vector2(e.X, e.Z); float h = e.H;
+			for (int i = 0; i < 90; i++) { h += MathF.Sin(i * 0.07f) * 0.035f; p += new Vector2(MathF.Cos(h), MathF.Sin(h)) * 4; pts.Add(p); }
+			b.TestStroke(pts, e);
+		}
+		else if (kind == "junction")
+		{
+			var s0 = World.Net.Segs[0]; var q = TrackGeo.Point(s0, s0.L * 0.6f); await Frames(2);
+			b.ToggleBranch(); b.Tap(Cam.UnprojectPosition(new Vector3(q.x, TrackGeo.Y(s0, s0.L * 0.6f), q.z))); b.SetDir(-2);
+		}
+		await Frames(20);
+		Log.Info($"build scenario: {World.Net.Segs.Count} pieces ({string.Join(",", World.Net.Segs.Select(q => $"{q.Id}:{q.L:0}{(q.Spans != null ? "*" : "")}"))}), drawn {World.Rails.Shown} ({World.Rails.ShownIds}), jobs {Jobs.Pending}");
+	}
+
+	void ShowHudForShot() => ui.ShowHud(true);
 
 	async System.Threading.Tasks.Task Shot(string spec)
 	{
@@ -388,6 +459,8 @@ public partial class Main : Node3D
 				if (d < best) { best = d; Cam.Target = new Vector3(list[k], list[k + 1] + 1f, list[k + 2]); }
 			}
 		}
+		var bs = args.FirstOrDefault(x => x.StartsWith("--build="));   // --build=pieces|draw|junction: the build tool in the picture
+		if (bs != null) await BuildScenario(bs[8..]);
 		var sv = args.FirstOrDefault(x => x.StartsWith("--save="));   // keep this game as a save (for --load checks)
 		if (sv != null) SaveGame(sv[7..]);
 		var sh = args.FirstOrDefault(x => x.StartsWith("--sheet="));   // a menu sheet in the picture

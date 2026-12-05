@@ -13,7 +13,7 @@ public partial class TerrainView : Node3D
 	public const int CH = 64;
 	Terrain T;
 	ShaderMaterial mat;
-	class Chunk { public int ci, cj; public MeshInstance3D Node; public Mesh[] Lods = new Mesh[4]; public bool[] Pending = new bool[4]; public int Shown = -1; public Vector3 Centre; }
+	class Chunk { public int ci, cj; public MeshInstance3D Node; public Mesh[] Lods = new Mesh[4]; public bool[] Pending = new bool[4]; public int Shown = -1; public int Ver; public Vector3 Centre; }
 	readonly List<Chunk> chunks = new();
 	public float DetailScale = 1f;
 	public ImageTexture MapTex, WaterTex, MtnTex, NrmTex, TrackTex;
@@ -109,11 +109,13 @@ public partial class TerrainView : Node3D
 	void Request(Chunk c, int l)
 	{
 		if (c.Pending[l]) return;
-		c.Pending[l] = true;
+		c.Pending[l] = true; int ver = c.Ver;
 		Jobs.Run(() => MakeArrays(c.ci, c.cj, 1 << l), arr =>
 		{
+			if (ver != c.Ver) return;   // (Rebuild already cleared the flag for the new round)
+			c.Pending[l] = false;   // the ground changed again while this was made: Update asks for a new one
 			var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
-			c.Lods[l] = m; c.Pending[l] = false;
+			c.Lods[l] = m;
 		});
 	}
 
@@ -123,7 +125,8 @@ public partial class TerrainView : Node3D
 		{
 			float s = CH * T.cs; var r = new Rect2(c.ci * s, c.cj * s, s, s);
 			if (!r.Intersects(area)) continue;
-			for (int l = 0; l < 4; l++) { c.Lods[l] = null; }
+			for (int l = 0; l < 4; l++) { c.Lods[l] = null; c.Pending[l] = false; }
+			c.Ver++;
 			int shown = c.Shown; c.Shown = -1; Request(c, Math.Max(0, shown));
 		}
 	}

@@ -1,0 +1,334 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Trein;
+
+// Building track, like the web version's Build: three ways to lay it.
+//  Pieces — like model track: from a gold ring (a free end) or a new start, choose a piece (straight, gentle or sharp curve
+//           left/right, 22.5° each) and a slope, and place it; the next piece follows on. Close to another ring the piece
+//           becomes an S-curve that joins it.
+//  Draw   — one finger draws the line over the map, from a ring or anywhere; ending on a ring joins it. Two fingers move the camera.
+//           The line is shown as a ghost; ✓ builds it, ✕ throws it away.
+//  Junction — tap a track: the new line branches off there (the piece is split when the first piece is built).
+//  Remove — tap a piece to take it out. Undo takes back the last change.
+// Taps go to the tool; one-finger drags still turn the camera (except while drawing).
+public partial class BuildTool : Node
+{
+	public enum Mode { Pieces, Draw }
+	readonly Main main;
+	public bool Active { get; private set; }
+	public Mode Tool = Mode.Pieces;
+	public bool Remove, NewLine, Branch;
+	public int Dir;                    // −2 … 2
+	public string Slope = "auto";      // auto, level, up, down
+	public float Len = 20;
+	public BuildStart Cur;             // pieces: where the next piece starts
+	public Plan Plan;                  // the ghost
+	public string Info = "";
+	public Action Changed;             // the bar redraws
+
+	Ghost ghost;
+	List<Vector2> stroke; BuildStart strokeStart; TNode strokeSnap; double lastMake; int strokeFinger = -1;
+	readonly Dictionary<int, Vector2> downAt = new(); readonly Dictionary<int, ulong> downT = new(); int maxTouches;
+
+	public BuildTool(Main m) { main = m; }
+	TrackNet Net => main.World?.Net;
+	CameraRig Cam => main.Cam;
+	float S => main.UiScale;
+
+	public override void _Ready() { ghost = new Ghost(); main.AddChild(ghost); }
+
+	// ---- open / close
+
+	public void Open()
+	{
+		if (Net == null) return;
+		Active = true; Remove = false; Branch = false; NewLine = false; Plan = null;
+		if (Cur == null || (Cur.Node != null && !Net.Nodes.Contains(Cur.Node))) Cur = null;
+		if (Cur == null && Tool == Mode.Pieces) { var e = Net.FreeEnds().LastOrDefault(); if (e != null) Cur = BuildStart.Of(e); }
+		Refresh(); Hint();
+	}
+
+	public void Close() { Active = false; Discard(); Cur = null; ghost.Clear(); Changed?.Invoke(); }
+
+	public void SetTool(Mode m) { Tool = m; Remove = false; Branch = false; NewLine = false; Discard(); if (m == Mode.Pieces && Cur == null) { var e = Net.FreeEnds().LastOrDefault(); if (e != null) Cur = BuildStart.Of(e); } Refresh(); Hint(); }
+
+	void Hint()
+	{
+		if (Remove) Info = "Tap a piece of track to remove it.";
+		else if (Branch) Info = "Tap the track where the junction should be.";
+		else if (Tool == Mode.Pieces) Info = Cur != null ? Info : NewLine ? "Tap the ground where the new line should start." :
+			Net.Segs.Count > 0 ? "Tap a gold ring (a track end) to build from it, Junction to branch off, or New line." : "Tap New line, then tap the ground where your railway should start.";
+		else Info = Plan != null ? Info : Net.Segs.Count > 0 ? "Draw with one finger, from a gold ring to extend the track, or anywhere for a new line. End on a ring to join up. Two fingers move the camera." :
+			"Draw your railway with one finger on the map. Two fingers move the camera.";
+		Changed?.Invoke();
+	}
+
+	// ---- pieces
+
+	ProfileMode SlopeMode(out float g)
+	{
+		float m = Math.Min(RailSettings.BuildGrade, RailSettings.MaxGrade); g = 0;
+		switch (Slope) { case "level": return ProfileMode.Fixed; case "up": g = m; return ProfileMode.Fixed; case "down": g = -m; return ProfileMode.Fixed; default: return ProfileMode.Follow; }
+	}
+
+	public void Refresh()
+	{
+		if (Tool != Mode.Pieces || Remove || Branch) { Show(); return; }
+		if (Cur == null) { Plan = null; Show(); return; }
+		var mode = SlopeMode(out float g);
+		Plan = Planner.Pieces(Net, Cur, Dir, Len, mode, g);
+		Info = (Plan.Snap != null ? "" : "Next piece: ") + Plan.Msg;
+		Show();
+	}
+
+	public void SetDir(int d) { Dir = d; Refresh(); }
+	public void SetSlope(string s) { Slope = s; Refresh(); }
+	public void AddLen(float d) { Len = Math.Clamp(Len + d, 10, 120); Refresh(); }
+	public void RotStart(int s) { if (Cur != null && !Cur.Fixed) { Cur.H = TrackGeo.WrapPi(Cur.H + s * Planner.Turn); Refresh(); } }
+	public void ToggleNewLine() { NewLine = !NewLine; Branch = false; Remove = false; if (NewLine) { Cur = null; Plan = null; } Refresh(); Hint(); }
+	public void ToggleBranch() { Branch = !Branch; NewLine = false; Remove = false; if (Branch) { Cur = null; Plan = null; } Refresh(); Hint(); }
+	public void ToggleRemove() { Remove = !Remove; Branch = false; NewLine = false; Discard(); Refresh(); Hint(); }
+
+	/// builds the ghost (pieces: and moves on to its end)
+	public void Confirm()
+	{
+		if (Plan == null || !Plan.Ok) return;
+		var st = Plan.Start; TNode start = st.Node; Net.PushUndo();
+		if (st.JuncSeg != null)
+		{
+			if (!Net.Segs.Contains(st.JuncSeg)) { Discard(); return; }
+			start = Net.Split(st.JuncSeg, st.JuncT, false);
+		}
+		var end = Net.AddPieces(start, Plan.Pieces, Plan.Snap, pushUndo: false);
+		Log.Info($"track built: {Plan.Msg}, {Plan.Pieces.Count} pieces{(st.JuncSeg != null ? ", junction" : "")}");
+		bool joined = Plan.Snap != null; var ep = Plan.End;
+		Plan = null;
+		if (Tool == Mode.Pieces)
+		{
+			Cur = joined ? null : BuildStart.Of(end);
+			if (joined) Info = "Joined up. Tap a gold ring to go on building.";
+			Follow(ep);
+			Refresh();
+		}
+		else { Info = joined ? "Built and joined up." : "Built. Draw on from its gold ring, or anywhere."; Show(); }
+		Changed?.Invoke();
+	}
+
+	public void Discard() { Plan = null; stroke = null; strokeFinger = -1; if (ghost != null) { ghost.ShowTrail(null, null, 0); } Show(); }
+
+	public void UndoLast()
+	{
+		Discard();
+		if (!Net.Undo()) { main.Toast("Nothing to undo"); return; }
+		if (Cur?.Node != null && !Net.Nodes.Contains(Cur.Node)) Cur = null;
+		if (Cur == null && Tool == Mode.Pieces) { var e = Net.FreeEnds().LastOrDefault(); if (e != null) Cur = BuildStart.Of(e); }
+		Refresh(); Hint();
+	}
+
+	/// the camera comes along with the building when the end is near what it looks at
+	void Follow(Vector3 p)
+	{
+		var t = Cam.Target; if (new Vector2(p.X - t.X, p.Z - t.Z).Length() < Math.Max(150, Cam.Dist * 1.4f)) Cam.Goal = new Vector3(p.X, t.Y, p.Z);
+	}
+
+	void Show()
+	{
+		if (ghost == null) return;
+		if (!Active) { ghost.Clear(); return; }
+		ghost.ShowPlan(Plan, Cam.Dist);
+		Vector3? m = Cur != null && Tool == Mode.Pieces && !Remove && !Branch ? new Vector3(Cur.X, Cur.Y, Cur.Z) : null;
+		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, m);
+		Changed?.Invoke();
+	}
+
+	public override void _Process(double delta)
+	{
+		if (!Active) return;
+		// rings scale with the zoom
+		Vector3? m = Cur != null && Tool == Mode.Pieces && !Remove && !Branch ? new Vector3(Cur.X, Cur.Y, Cur.Z) : null;
+		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, m);
+	}
+
+	// ---- the screen: taps, and one finger drawing
+
+	public Vector3? Pick(Vector2 sp)
+	{
+		var T = main.World?.T; if (T == null) return null;
+		var o = Cam.ProjectRayOrigin(sp); var d = Cam.ProjectRayNormal(sp);
+		float t = 0, step = 1f, prevT = 0;
+		for (int i = 0; i < 4000 && t < 40000; i++)
+		{
+			var p = o + d * t;
+			if (p.X < 0 || p.Z < 0 || p.X > T.W || p.Z > T.W) { if (d.Y >= 0) return null; }
+			else if (p.Y <= T.Surface(p.X, p.Z))
+			{
+				float a = prevT, b = t;
+				for (int k = 0; k < 24; k++) { float c = (a + b) / 2; var q = o + d * c; if (q.Y <= T.Surface(q.X, q.Z)) b = c; else a = c; }
+				var r = o + d * b; return new Vector3(Math.Clamp(r.X, 0, T.W), r.Y, Math.Clamp(r.Z, 0, T.W));
+			}
+			prevT = t; step = Math.Max(0.5f, t * 0.01f); t += step;
+		}
+		return null;
+	}
+
+	/// the free end whose ring is under the screen point
+	TNode EndNear(Vector2 sp, TNode except = null)
+	{
+		TNode best = null; float bd = 54 * S;
+		foreach (var n in Net.FreeEnds())
+		{
+			if (except != null && n.Id == except.Id) continue;
+			var w = new Vector3(n.X, n.Y, n.Z); if (Cam.IsPositionBehind(w)) continue;
+			float d = Cam.UnprojectPosition(w).DistanceTo(sp); if (d < bd) { bd = d; best = n; }
+		}
+		return best;
+	}
+
+	public override void _UnhandledInput(InputEvent e)
+	{
+		if (!Active || main.SheetOpen) return;
+		switch (e)
+		{
+			case InputEventScreenTouch t:
+				if (t.Pressed)
+				{
+					if (downAt.Count == 0) maxTouches = 0;
+					downAt[t.Index] = t.Position; downT[t.Index] = Time.GetTicksMsec(); maxTouches = Math.Max(maxTouches, downAt.Count);
+					if (downAt.Count == 1 && Tool == Mode.Draw && !Remove && !Branch && BeginStroke(t.Position)) { strokeFinger = t.Index; GetViewport().SetInputAsHandled(); }
+					else if (downAt.Count > 1 && stroke != null) { stroke = null; strokeFinger = -1; ghost.ShowTrail(null, null, 0); }   // two fingers: the camera
+				}
+				else
+				{
+					bool wasStroke = t.Index == strokeFinger && stroke != null;
+					if (downAt.TryGetValue(t.Index, out var p0))
+					{
+						bool tap = maxTouches == 1 && p0.DistanceTo(t.Position) < 14 * S && Time.GetTicksMsec() - downT[t.Index] < 600;
+						downAt.Remove(t.Index);
+						if (wasStroke) { EndStroke(); GetViewport().SetInputAsHandled(); }
+						else if (tap) Tap(t.Position);
+					}
+				}
+				break;
+			case InputEventScreenDrag d when d.Index == strokeFinger && stroke != null:
+				MoveStroke(d.Position); GetViewport().SetInputAsHandled(); break;
+			// desktop: the mouse (touch screens also send copies of their touches as mouse events, with device −1: ignored)
+			case InputEventMouseButton b when b.Device != -1 && b.ButtonIndex == MouseButton.Left:
+				if (b.Pressed)
+				{
+					downAt[-1] = b.Position; downT[-1] = Time.GetTicksMsec(); maxTouches = 1;
+					if (Tool == Mode.Draw && !Remove && !Branch && BeginStroke(b.Position)) { strokeFinger = -1; GetViewport().SetInputAsHandled(); mouseStroke = true; }
+				}
+				else if (downAt.TryGetValue(-1, out var m0))
+				{
+					downAt.Remove(-1);
+					if (mouseStroke) { mouseStroke = false; EndStroke(); GetViewport().SetInputAsHandled(); }
+					else if (m0.DistanceTo(b.Position) < 6 && Time.GetTicksMsec() - downT[-1] < 600) Tap(b.Position);
+				}
+				break;
+			case InputEventMouseMotion mm when mouseStroke && mm.Device != -1:
+				MoveStroke(mm.Position); GetViewport().SetInputAsHandled(); break;
+		}
+	}
+	bool mouseStroke;
+
+	public void Tap(Vector2 sp)
+	{
+		var h = Pick(sp);
+		if (Remove)
+		{
+			if (h == null) return;
+			var q = Net.NearestOnTrack(h.Value.X, h.Value.Z, Math.Max(6, Cam.Dist * 0.03f));
+			if (q == null) { main.Toast("Tap on a track to remove it"); return; }
+			Net.RemoveSeg(q.Value.seg.Id);
+			if (Cur?.Node != null && !Net.Nodes.Contains(Cur.Node)) Cur = null;
+			Refresh(); return;
+		}
+		if (Tool != Mode.Pieces) return;
+		var ring = EndNear(sp);
+		if (ring != null && !Branch) { Cur = BuildStart.Of(ring); NewLine = false; Refresh(); return; }
+		if (h == null) return;
+		if (Branch)
+		{
+			var q = Net.NearestOnTrack(h.Value.X, h.Value.Z, Math.Max(6, Cam.Dist * 0.03f));
+			if (q == null) { main.Toast("Tap on a track to branch off it"); return; }
+			var (seg, t, _) = q.Value;
+			if (t < 4 || t > seg.L - 4) { main.Toast("Too close to the end of a piece: tap a little further along"); return; }
+			var p = TrackGeo.Point(seg, t); float hd = p.h;
+			// the branch leaves in the direction the camera looks along the track
+			var f = -Cam.GlobalTransform.Basis.Z; if (MathF.Cos(hd) * f.X + MathF.Sin(hd) * f.Z < 0) hd += Mathf.Pi;
+			float g = TrackGeo.Grade(seg, t) * (hd == p.h ? 1 : -1);
+			Cur = new BuildStart { JuncSeg = seg, JuncT = t, X = p.x, Z = p.z, Y = TrackGeo.Y(seg, t), H = TrackGeo.WrapPi(hd), G = g };
+			if (Dir == 0) Dir = 1;
+			Branch = false; Info = "Junction: choose a curve and tap Place."; Refresh(); return;
+		}
+		if (NewLine || Cur == null)
+		{
+			if (!NewLine && Net.Segs.Count > 0) { Hint(); return; }
+			var f = -Cam.GlobalTransform.Basis.Z; float hd = MathF.Atan2(f.Z, f.X);
+			hd = MathF.Round(hd / Planner.Turn) * Planner.Turn;   // square to the 22.5° pieces
+			Cur = new BuildStart { X = h.Value.X, Z = h.Value.Z, Y = TrackGeo.Ground0(h.Value.X, h.Value.Z) + TrackGeo.FormationDrop, H = hd };
+			NewLine = false; Info = "New line: ⟲ ⟳ turn it, choose a piece and tap Place."; Refresh();
+		}
+	}
+
+	bool BeginStroke(Vector2 sp)
+	{
+		var h = Pick(sp); if (h == null) return false;
+		// press on the end of the ghost: draw on from there
+		Discard();
+		var n = EndNear(sp);
+		if (n != null) { strokeStart = BuildStart.Of(n); stroke = new List<Vector2> { new(n.X, n.Z) }; }
+		else
+		{
+			var q = Net.NearestOnTrack(h.Value.X, h.Value.Z, Math.Max(4, Cam.Dist * 0.012f));
+			if (q != null && q.Value.t > 4 && q.Value.t < q.Value.seg.L - 4) { var (seg, t, _) = q.Value; var p = TrackGeo.Point(seg, t); strokeStart = new BuildStart { JuncSeg = seg, JuncT = t, X = p.x, Z = p.z, Y = TrackGeo.Y(seg, t), H = p.h, G = TrackGeo.Grade(seg, t) }; juncPick = true; }
+			else { strokeStart = new BuildStart { X = h.Value.X, Z = h.Value.Z }; juncPick = false; }
+			stroke = new List<Vector2> { new(h.Value.X, h.Value.Z) };
+		}
+		strokeSnap = null; lastMake = 0; return true;
+	}
+	bool juncPick;
+
+	void MoveStroke(Vector2 sp)
+	{
+		var h = Pick(sp); if (h == null || stroke == null) return;
+		var l = stroke[^1]; if (new Vector2(h.Value.X - l.X, h.Value.Z - l.Y).Length() < 2.5f) return;
+		stroke.Add(new Vector2(h.Value.X, h.Value.Z));
+		// a junction start: the branch leaves on the side the finger went
+		if (juncPick && stroke.Count == 3)
+		{
+			var s = strokeStart; var dv = stroke[^1] - stroke[0];
+			if (MathF.Cos(s.H) * dv.X + MathF.Sin(s.H) * dv.Y < 0) { s.H = TrackGeo.WrapPi(s.H + Mathf.Pi); s.G = -s.G; }
+		}
+		var snap = EndNear(sp, strokeStart.Node); strokeSnap = snap;
+		double now = Time.GetTicksMsec();
+		if (now - lastMake > 60) { lastMake = now; MakeStroke(); }
+		ghost.ShowTrail(stroke, (x, z) => main.World.T.Surface(x, z), Cam.Dist);
+	}
+
+	void MakeStroke()
+	{
+		var st = new BuildStart { Node = strokeStart.Node, JuncSeg = strokeStart.JuncSeg, JuncT = strokeStart.JuncT, X = strokeStart.X, Z = strokeStart.Z, Y = strokeStart.Y, H = strokeStart.H, G = strokeStart.G };
+		Plan = Planner.Draw(Net, st, stroke, strokeSnap, RailSettings.FollowProfile ? ProfileMode.Follow : ProfileMode.EvenToGround);
+		Info = Plan == null ? "Keep drawing…" : Plan.Msg + (Plan.Ok ? ". ✓ builds it, ✕ throws it away." : "");
+		Show();
+	}
+
+	void EndStroke()
+	{
+		if (stroke == null) return;
+		MakeStroke();
+		stroke = null; strokeFinger = -1; ghost.ShowTrail(null, null, 0);
+		if (Plan == null) { Info = "Too short: draw a longer line."; Changed?.Invoke(); }
+	}
+
+	// ---- for checks: a stroke from world points
+	public void TestStroke(List<Vector2> pts, TNode from = null, TNode to = null)
+	{
+		strokeStart = from != null ? BuildStart.Of(from) : new BuildStart { X = pts[0].X, Z = pts[0].Y }; juncPick = false;
+		stroke = new List<Vector2>(pts); strokeSnap = to; MakeStroke(); stroke = null;
+	}
+}

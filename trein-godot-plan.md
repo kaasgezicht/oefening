@@ -104,7 +104,10 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
 ### Railway
 - ◐ Track building: track model (arcs, biarcs, profiles, bridge/tunnel spans) ✔, earthworks (cuttings, embankments, tunnel
   holes) ✔, track meshes (ballast, earth shoulders, rails, sleepers, simple viaduct, tunnel lining, stone portals) ✔, plants
-  cleared off the bed ✔; bridge styles, junctions, parallel track, build tool (ghost + confirm) ☐
+  cleared off the bed ✔; build tool: Pieces (5 curves, slope, length, new line, S-curve join to a nearby ring), Draw (finger
+  stroke → constant-radius pieces, joins the ring it ends on), junctions (split a piece, branch off), Remove, Undo, see-through
+  ghost (green/amber/red, bridges/tunnels shaded), gold end rings ✔ (`checks/port-build.png`); Route (A* planner) ☐, bridge
+  styles ☐, switch/turnout meshes ☐, parallel track ☐
 - ☐ Stations (small/grand, platforms, footbridge, extension), signals, routing
 - ☐ Trains: locos + coaches + wagons, physics, driving cab, timetables/orders, passengers + goods, track wear + repair
 ### Villages and economy
@@ -174,3 +177,10 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   350× their radius (they are below a pixel further away); the detail levels switch at about 120 / 50 / 20 pixels tall instead
   of 3× further (props 12 M → 4.5 M triangles in the start view, the picture nearly the same). The log now lists the triangles
   per model and level after a world appears. `--size=8192` runs the checks/pictures on a full-size world.
+- 5 Dec 2026: step 2 part 1, the build tool (`BuildTool`, `Planner`, `Ghost`, build bar in `Ui.Build.cs`): Pieces, Draw,
+  Junction, Remove, Undo as in the web version; taps go to the tool, one finger still turns the camera (Draw: one finger draws,
+  two move the camera); the camera glides along with the piece being built. Self-test: pieces (straight, 22.5° curve at a
+  given grade), a drawn S-curve that joins another line's end, a junction split and branch, undo back to the start. Fixed on
+  the way: a ground chunk rebuilt twice quickly could keep the older mesh (the track then stood on a wall beside its bed);
+  chunk rebuilds now carry a version and stale results are dropped. Note: the web defaults allow 100 % grades and 20 m curves
+  (toy settings); kept as they were.

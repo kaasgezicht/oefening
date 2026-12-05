@@ -25,7 +25,7 @@ public partial class Ui : CanvasLayer
 	/// builds everything again (after the text size changed)
 	public void Rebuild()
 	{
-		root?.QueueFree(); sheet = null; speedBtns.Clear(); loading = null;
+		root?.QueueFree(); sheet = null; speedBtns.Clear(); loading = null; buildBar = null; buildSig = null;
 		float dens = OS.HasFeature("mobile") ? DisplayServer.ScreenGetDpi() / 160f : DisplayServer.ScreenGetScale();
 		var forced = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--uiscale="));   // screenshots: a phone's density
 		if (forced != null) dens = float.Parse(forced[10..], System.Globalization.CultureInfo.InvariantCulture);
@@ -39,6 +39,7 @@ public partial class Ui : CanvasLayer
 		col.OffsetLeft = 10 * S; col.OffsetTop = 8 * S; col.OffsetRight = -10 * S; hud.AddChild(col);
 		var bar = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; bar.AddThemeConstantOverride("separation", (int)(6 * S)); col.AddChild(bar);
 		bar.AddChild(Btn("Menu", () => ShowGameMenu()));
+		BuildButton = Btn("Build", () => { if (main.Builder.Active) main.CloseBuild(); else main.OpenBuild(); }); bar.AddChild(BuildButton);
 		clock = Lbl("", 15); clock.AutowrapMode = TextServer.AutowrapMode.Off; clock.VerticalAlignment = VerticalAlignment.Center; bar.AddChild(clock);
 		foreach (int sp in GameClock.Speeds)
 		{

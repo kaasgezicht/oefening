@@ -23,14 +23,15 @@ public class TrackNet
 	public IEnumerable<TNode> FreeEnds() => Nodes.Where(n => Links(n.Id) < 2);
 	public float Length() => Segs.Where(s => !s.Pend).Sum(s => s.L);
 	public void RaiseChanged() => Changed?.Invoke();
+	public int UndoCount => undo.Count;
 
-	void PushUndo() => undo.Push((Nodes.Select(n => new TNode { Id = n.Id, X = n.X, Z = n.Z, Y = n.Y, H = n.H, G = n.G }).ToList(), Segs.ToList(), NextId));
+	public void PushUndo() => undo.Push((Nodes.Select(n => new TNode { Id = n.Id, X = n.X, Z = n.Z, Y = n.Y, H = n.H, G = n.G }).ToList(), Segs.ToList(), NextId));
 	public bool Undo() { if (undo.Count == 0) return false; (Nodes, Segs, NextId) = undo.Pop(); RaiseChanged(); return true; }
 
 	/// adds the planned pieces from a start (an existing node, or a free point) to an end (snap: an existing node to join, or null)
-	public TNode AddPieces(TNode start, List<Piece> pieces, TNode snap = null, bool pend = false)
+	public TNode AddPieces(TNode start, List<Piece> pieces, TNode snap = null, bool pend = false, bool pushUndo = true)
 	{
-		PushUndo();
+		if (pushUndo) PushUndo();
 		TNode a = start;
 		if (a == null)
 		{
@@ -49,6 +50,41 @@ public class TrackNet
 		}
 		RaiseChanged();
 		return prev;
+	}
+
+	/// cuts a piece in two at distance t (a junction there): the new node in between. pushUndo false when the caller already did.
+	public TNode Split(Seg s, float t, bool pushUndo = true)
+	{
+		t = Math.Clamp(t, 1f, s.L - 1f);
+		if (pushUndo) PushUndo();
+		var q = TrackGeo.Point(s, t);
+		var n = new TNode { Id = NextId++, X = q.x, Z = q.z, Y = TrackGeo.Y(s, t), H = TrackGeo.WrapPi(q.h), G = TrackGeo.Grade(s, t) };
+		Nodes.Add(n);
+		float[] Prof(float a, float b) { int m = Math.Max(2, (int)MathF.Ceiling((b - a) / 4)); var r = new float[m + 1]; for (int i = 0; i <= m; i++) r[i] = TrackGeo.Y(s, a + (b - a) * i / m); return r; }
+		List<Span> Spans(float a, float b)
+		{
+			if (s.Spans == null) return null;
+			var r = s.Spans.Where(sp => sp.T1 > a && sp.T0 < b).Select(sp => new Span { T0 = Math.Max(sp.T0, a) - a, T1 = Math.Min(sp.T1, b) - a, Type = sp.Type, Style = sp.Style }).Where(sp => sp.T1 - sp.T0 > 0.5f).ToList();
+			return r.Count > 0 ? r : null;
+		}
+		var p1 = Prof(0, t); var p2 = Prof(t, s.L);
+		var a = new Seg { Id = NextId++, A = s.A, B = n.Id, X0 = s.X0, Z0 = s.Z0, H0 = s.H0, K = s.K, L = t, Prof = p1, Y0 = p1[0], Y1 = p1[^1], Spans = Spans(0, t) };
+		var b = new Seg { Id = NextId++, A = n.Id, B = s.B, X0 = q.x, Z0 = q.z, H0 = q.h, K = s.K, L = s.L - t, Prof = p2, Y0 = p2[0], Y1 = p2[^1], Spans = Spans(t, s.L) };
+		int i = Segs.IndexOf(s); Segs[i] = a; Segs.Insert(i + 1, b);
+		return n;
+	}
+
+	/// the piece nearest (x, z) within reach: the piece, the distance along it and the distance from it
+	public (Seg seg, float t, float d)? NearestOnTrack(float x, float z, float reach)
+	{
+		(Seg, float, float)? best = null;
+		foreach (var s in Segs)
+		{
+			var (t, d) = TrackGeo.Nearest(s, x, z);
+			if (t < -0.5f || t > s.L + 0.5f || d > reach) continue;
+			if (best == null || d < best.Value.Item3) best = (s, Math.Clamp(t, 0, s.L), d);
+		}
+		return best;
 	}
 
 	public void RemoveSeg(int id)

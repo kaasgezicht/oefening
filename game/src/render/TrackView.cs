@@ -15,6 +15,8 @@ public partial class TrackView : Node3D
 	readonly Dictionary<int, (MeshInstance3D near, MeshInstance3D far, MeshInstance3D st, int ver)> shown = new();
 	readonly Dictionary<int, int> versions = new();
 	public float NearEnd = 450f;
+	public int Shown => shown.Count;
+	public string ShownIds => string.Join(",", shown.Keys);
 
 	public void Init(TrackNet n)
 	{

@@ -1,0 +1,63 @@
+using Godot;
+using System;
+
+namespace Trein;
+
+// The build bar at the bottom of the screen while building track: what to do next (one line), the tools, and for Pieces the piece,
+// slope and length choices with Place. Rebuilt only when its buttons change; the line of text follows every update.
+public partial class Ui
+{
+	PanelContainer buildBar; Label buildInfo; string buildSig;
+	public Button BuildButton;
+
+	public void ShowBuild(BuildTool b)
+	{
+		if (BuildButton != null) BuildButton.Text = b != null && b.Active ? "Done" : "Build";
+		if (b == null || !b.Active) { buildBar?.QueueFree(); buildBar = null; buildSig = null; return; }
+		string sig = $"{b.Tool}{b.Remove}{b.Branch}{b.NewLine}{b.Dir}{b.Slope}{b.Len}{b.Cur != null}{b.Cur?.Fixed}{b.Plan != null}{b.Plan?.Ok}";
+		if (buildBar != null && sig == buildSig) { buildInfo.Text = b.Info; return; }
+		buildSig = sig; buildBar?.QueueFree();
+		buildBar = new PanelContainer(); buildBar.SetAnchorsPreset(Control.LayoutPreset.BottomWide);
+		buildBar.OffsetLeft = 8 * S; buildBar.OffsetRight = -8 * S; buildBar.OffsetBottom = -8 * S; buildBar.GrowVertical = Control.GrowDirection.Begin;
+		buildBar.AddThemeStyleboxOverride("panel", Box(new Color(0.96f, 0.94f, 0.88f, 0.94f), 16, 10, 8));
+		hud.AddChild(buildBar);
+		var v = new VBoxContainer(); v.AddThemeConstantOverride("separation", (int)(6 * S)); buildBar.AddChild(v);
+		buildInfo = Text(b.Info, 13); v.AddChild(buildInfo);
+
+		HFlowContainer Row() { var r = new HFlowContainer(); r.AddThemeConstantOverride("h_separation", (int)(6 * S)); r.AddThemeConstantOverride("v_separation", (int)(6 * S)); v.AddChild(r); return r; }
+		Button B(HFlowContainer r, string t, Action a, bool on = false, bool primary = false, bool enabled = true)
+		{
+			var x = Btn(t, a, primary, small: true); x.ToggleMode = on; if (on) x.ButtonPressed = true; x.Disabled = !enabled; r.AddChild(x); return x;
+		}
+
+		var top = Row();
+		B(top, "Pieces", () => b.SetTool(BuildTool.Mode.Pieces), on: b.Tool == BuildTool.Mode.Pieces && !b.Remove);
+		B(top, "Draw", () => b.SetTool(BuildTool.Mode.Draw), on: b.Tool == BuildTool.Mode.Draw && !b.Remove);
+		B(top, "Junction", b.ToggleBranch, on: b.Branch);
+		B(top, "Remove", b.ToggleRemove, on: b.Remove);
+		B(top, "↶ Undo", b.UndoLast);
+
+		if (b.Remove || b.Branch) return;
+		if (b.Tool == BuildTool.Mode.Pieces)
+		{
+			var r1 = Row();
+			if (b.Cur != null && !b.Cur.Fixed) B(r1, "⟲", () => b.RotStart(-1));
+			B(r1, "◀◀", () => b.SetDir(-2), on: b.Dir == -2); B(r1, "◀", () => b.SetDir(-1), on: b.Dir == -1); B(r1, "▲", () => b.SetDir(0), on: b.Dir == 0);
+			B(r1, "▶", () => b.SetDir(1), on: b.Dir == 1); B(r1, "▶▶", () => b.SetDir(2), on: b.Dir == 2);
+			if (b.Cur != null && !b.Cur.Fixed) B(r1, "⟳", () => b.RotStart(1));
+			var r2 = Row();
+			// the slope: one button that steps through the choices
+			string[] ks = { "auto", "level", "up", "down" }, names = { "Slope: follow", "Slope: level", "Slope: up", "Slope: down" };
+			int si = Math.Max(0, Array.IndexOf(ks, b.Slope)); B(r2, names[si], () => b.SetSlope(ks[(si + 1) % ks.Length]));
+			if (b.Dir == 0) { B(r2, "−", () => b.AddLen(-10)); var l = Text($"{b.Len:0} m", 13); l.VerticalAlignment = VerticalAlignment.Center; r2.AddChild(l); B(r2, "+", () => b.AddLen(10)); }
+			B(r2, "New line", b.ToggleNewLine, on: b.NewLine);
+			B(r2, "Place", b.Confirm, primary: true, enabled: b.Plan != null && b.Plan.Ok);
+		}
+		else if (b.Plan != null)
+		{
+			var r = Row();
+			B(r, "✓ Build", b.Confirm, primary: true, enabled: b.Plan.Ok);
+			B(r, "✕", b.Discard);
+		}
+	}
+}

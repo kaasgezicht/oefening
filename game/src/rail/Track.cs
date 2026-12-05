@@ -28,7 +28,7 @@ public class Piece { public float X0, Z0, H0, K, L, Y0, Y1, G0, G1; public float
 
 public static class RailSettings
 {
-	public static float MinRadius = 20, MaxGrade = 1.0f, CurveRadius = 160, BridgeMin = 5, TunnelMin = 8;
+	public static float MinRadius = 20, MaxGrade = 1.0f, BuildGrade = 0.05f, CurveRadius = 160, BridgeMin = 5, TunnelMin = 8;
 	public static bool Bridges = true, Tunnels = true;
 	public static int BridgeType = 0;
 	public static bool FollowProfile = true;
