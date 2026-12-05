@@ -59,6 +59,7 @@ public partial class Main : Node3D
 		if (test)
 		{
 			var p = new WorldParams(); WorldParams.Presets[0].set(p); p.worldSize = 4096;   // smaller and quicker for the checks
+			var sz = args.FirstOrDefault(a => a.StartsWith("--size=")); if (sz != null) p.worldSize = int.Parse(sz[7..]);   // --size=8192: a full-size world
 			await StartGame(p, WorldParams.Presets[0].name, null);
 			Clock.Speed = 0;   // pictures and checks: the clock stands still
 			var tod = args.FirstOrDefault(a => a.StartsWith("--time="));
@@ -207,6 +208,7 @@ public partial class Main : Node3D
 			Log.Info($"frame {beatFrames} ({beatT:0.0} s): {delta * 1000:0} ms, {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} draws, " +
 				$"{(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame) / 1000}k tris, {MemLine()}, {Props.Count} props, {GetTree().GetNodeCount()} nodes");
 		}
+		if (beatFrames == 8) Log.Info("props drawn (triangles; F = far blocks): " + Props.Breakdown());
 		if (beatT > 20) { beatFrames = -1; Log.Info("running steadily"); }
 	}
 

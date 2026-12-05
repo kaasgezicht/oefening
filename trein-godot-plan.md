@@ -168,3 +168,9 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   second for 20 s: frame time, draws, triangles, memory, props, nodes). A "Debug log" sheet sits in both menus. A phone crash
   just after the world appeared: the likely cause, the water texture as 32-bit floats with filtering (Mali cannot filter those),
   is now half floats.
+- 5 Dec 2026: phone crash on an 8 km world (log from the Pixel 9a: the menu ran, the game died on its second frame with
+  26 000 nodes). Each 64 m cell had its own MultiMesh per model and level: 16 000 cells × models. Now the coarsest level of all
+  cells in a 512 m block is one MultiMesh per model (8 km: 26 000 → 1 150 nodes, 1 250 → 330 draws); rocks and bushes end at
+  350× their radius (they are below a pixel further away); the detail levels switch at about 120 / 50 / 20 pixels tall instead
+  of 3× further (props 12 M → 4.5 M triangles in the start view, the picture nearly the same). The log now lists the triangles
+  per model and level after a world appears. `--size=8192` runs the checks/pictures on a full-size world.

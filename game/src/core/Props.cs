@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Trein;
 
@@ -20,9 +21,15 @@ public partial class Props : Node3D
 		public byte[] Lod = Array.Empty<byte>();
 		public MultiMeshInstance3D[] Nodes;
 		public bool Dirty = true;
+		public string Name; public CellData Cell;
 	}
-	class CellData { public readonly Dictionary<string, Group> Groups = new(); public Vector3 Centre; public bool Near; public bool Far; }
+	class CellData { public readonly Dictionary<string, Group> Groups = new(); public Vector3 Centre; public bool Near; public bool Far; public Region Reg; }
+	// the coarsest level of all cells in a block of Block×Block cells is drawn together: one draw per model per block instead of
+	// per cell (an 8 km world has 16 000 cells; that many separate draws brought phone GPU drivers down)
+	public const int Block = 8;
+	class Region { public readonly Dictionary<string, MultiMeshInstance3D> Nodes = new(); public readonly List<CellData> Cells = new(); public readonly HashSet<string> Dirty = new(); public Vector3 Centre; public bool Far; }
 	readonly Dictionary<(int, int), CellData> cells = new();
+	readonly Dictionary<(int, int), Region> regions = new();
 	public float DetailScale = 1f;   // quality setting: larger = finer models further away
 	public float ViewDistance = 3500f;
 	public int Count { get; private set; }
@@ -34,8 +41,14 @@ public partial class Props : Node3D
 	public void Add(string model, Transform3D t, float random = 0, float sway = 0, float tint = 0)
 	{
 		var k = Key(t.Origin);
-		if (!cells.TryGetValue(k, out var c)) cells[k] = c = new CellData { Centre = new Vector3((k.Item1 + 0.5f) * Cell, t.Origin.Y, (k.Item2 + 0.5f) * Cell) };
-		if (!c.Groups.TryGetValue(model, out var g)) { c.Groups[model] = g = new Group { M = Models.Get(model) }; if (g.M == null) { c.Groups.Remove(model); return; } }
+		if (!cells.TryGetValue(k, out var c))
+		{
+			cells[k] = c = new CellData { Centre = new Vector3((k.Item1 + 0.5f) * Cell, t.Origin.Y, (k.Item2 + 0.5f) * Cell) };
+			var rk = (Mathf.FloorToInt(k.Item1 / (float)Block), Mathf.FloorToInt(k.Item2 / (float)Block));
+			if (!regions.TryGetValue(rk, out var r)) regions[rk] = r = new Region { Centre = new Vector3((rk.Item1 + 0.5f) * Block * Cell, 0, (rk.Item2 + 0.5f) * Block * Cell) };
+			c.Reg = r; r.Cells.Add(c);
+		}
+		if (!c.Groups.TryGetValue(model, out var g)) { c.Groups[model] = g = new Group { M = Models.Get(model), Name = model, Cell = c }; if (g.M == null) { c.Groups.Remove(model); return; } }
 		g.T.Add(t); g.C.Add(new Color(random, sway, tint, 0)); g.Dirty = true; Count++;
 	}
 
@@ -66,7 +79,7 @@ public partial class Props : Node3D
 	}
 
 	/// where each detail level ends, for a model of this radius
-	float End(Model m, int lod) => (lod == 0 ? m.Radius * 10f + 12f : lod == 1 ? m.Radius * 30f + 40f : m.Radius * 90f + 100f) * DetailScale;
+	float End(Model m, int lod) => (lod == 0 ? m.Radius * 5f + 10f : lod == 1 ? m.Radius * 13f + 20f : m.Radius * 38f + 40f) * DetailScale;   // about where a level is 120, 50 and 20 pixels tall
 
 	public void Update(Vector3 cam, double dt, bool force = false)
 	{
@@ -102,6 +115,76 @@ public partial class Props : Node3D
 			}
 			c.Near = near; c.Far = far;
 		}
+		float rh = Block * Cell * 0.71f;
+		foreach (var r in regions.Values)
+		{
+			foreach (var name in r.Dirty) RebuildRegion(r, name);
+			r.Dirty.Clear();
+			float d = new Vector2(r.Centre.X - cam.X, r.Centre.Z - cam.Z).Length();
+			r.Far = d > ViewDistance + rh;
+			foreach (var (name, nd) in r.Nodes)
+			{
+				// small things (rocks, bushes) end long before the trees: past a few hundred metres they are below a pixel
+				bool show = !r.Far && d < SmallEnd(name) + rh;
+				if (nd.Visible != show) nd.Visible = show;
+			}
+		}
+	}
+
+	/// triangles drawn per model and level (visible nodes), for the log
+	public string Breakdown()
+	{
+		var tot = new SortedDictionary<string, long>();
+		void Count(string key, MultiMeshInstance3D nd)
+		{
+			if (nd == null || !nd.Visible || nd.Multimesh.InstanceCount == 0) return;
+			long t = (long)nd.Multimesh.Mesh.GetFaces().Length / 3 * nd.Multimesh.InstanceCount;
+			tot[key] = tot.GetValueOrDefault(key) + t;
+		}
+		foreach (var c in cells.Values) foreach (var (name, g) in c.Groups) if (g.Nodes != null) for (int l = 0; l < g.Nodes.Length; l++) Count($"{name}{l}", g.Nodes[l]);
+		foreach (var r in regions.Values) foreach (var (name, nd) in r.Nodes) Count($"{name}F", nd);
+		return string.Join(", ", tot.Select(kv => $"{kv.Key} {kv.Value / 1000}k"));
+	}
+
+	readonly Dictionary<string, float> smallEnd = new();
+	float SmallEnd(string name)
+	{
+		if (!smallEnd.TryGetValue(name, out var e)) { var m = Models.Get(name); smallEnd[name] = e = m == null || m.Radius >= 3f ? float.MaxValue : m.Radius * 350f; }
+		return e == float.MaxValue ? e : e * DetailScale;
+	}
+
+	/// the coarsest level of one model over a whole block
+	void RebuildRegion(Region r, string name)
+	{
+		int n = 0, last = 0; Model m = null;
+		foreach (var c in r.Cells)
+			if (c.Groups.TryGetValue(name, out var g)) { m = g.M; last = g.M.Lods.Length - 1; for (int i = 0; i < g.T.Count; i++) if (g.Lod[i] == last) n++; }
+		r.Nodes.TryGetValue(name, out var node);
+		if (n == 0) { if (node != null) node.Multimesh.InstanceCount = 0; return; }
+		if (node == null)
+		{
+			node = r.Nodes[name] = new MultiMeshInstance3D
+			{
+				Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, UseColors = true, Mesh = m.Lods[last] },
+				CastShadow = last >= 2 ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On, Visible = false,
+			};
+			AddChild(node);
+		}
+		var buf = new float[n * 20]; int o = 0;
+		foreach (var c in r.Cells)
+			if (c.Groups.TryGetValue(name, out var g))
+				for (int i = 0; i < g.T.Count; i++) if (g.Lod[i] == last) Put(buf, ref o, g.T[i], g.C[i]);
+		node.Multimesh.InstanceCount = n; node.Multimesh.Buffer = buf;
+	}
+
+	static void Put(float[] buf, ref int o, Transform3D t, Color c)
+	{
+		var b = t.Basis;
+		buf[o++] = b.X.X; buf[o++] = b.Y.X; buf[o++] = b.Z.X; buf[o++] = t.Origin.X;
+		buf[o++] = b.X.Y; buf[o++] = b.Y.Y; buf[o++] = b.Z.Y; buf[o++] = t.Origin.Y;
+		buf[o++] = b.X.Z; buf[o++] = b.Y.Z; buf[o++] = b.Z.Z; buf[o++] = t.Origin.Z;
+		buf[o++] = 1; buf[o++] = 1; buf[o++] = 1; buf[o++] = 1;   // instance colour (multiplies the vertex colour)
+		buf[o++] = c.R; buf[o++] = c.G; buf[o++] = c.B; buf[o++] = c.A;
 	}
 
 	void Rebuild(Group g)
@@ -111,7 +194,8 @@ public partial class Props : Node3D
 		g.Nodes ??= new MultiMeshInstance3D[L];
 		var counts = new int[L];
 		for (int i = 0; i < g.T.Count; i++) counts[g.Lod[i]]++;
-		for (int l = 0; l < L; l++)
+		g.Cell.Reg.Dirty.Add(g.Name);   // the coarsest level lives in the block
+		for (int l = 0; l < L - 1; l++)
 		{
 			var node = g.Nodes[l];
 			if (counts[l] == 0) { if (node != null) node.Multimesh.InstanceCount = 0; continue; }
@@ -120,7 +204,7 @@ public partial class Props : Node3D
 				node = g.Nodes[l] = new MultiMeshInstance3D
 				{
 					Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, UseColors = true, Mesh = g.M.Lods[l] },
-					CastShadow = l >= 2 ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On,
+					CastShadow = l >= 3 ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On,
 				};
 				AddChild(node);
 			}
@@ -128,12 +212,7 @@ public partial class Props : Node3D
 			for (int i = 0; i < g.T.Count; i++)
 			{
 				if (g.Lod[i] != l) continue;
-				var t = g.T[i]; var b = t.Basis; var c = g.C[i];
-				buf[o++] = b.X.X; buf[o++] = b.Y.X; buf[o++] = b.Z.X; buf[o++] = t.Origin.X;
-				buf[o++] = b.X.Y; buf[o++] = b.Y.Y; buf[o++] = b.Z.Y; buf[o++] = t.Origin.Y;
-				buf[o++] = b.X.Z; buf[o++] = b.Y.Z; buf[o++] = b.Z.Z; buf[o++] = t.Origin.Z;
-				buf[o++] = 1; buf[o++] = 1; buf[o++] = 1; buf[o++] = 1;   // instance colour (multiplies the vertex colour)
-				buf[o++] = c.R; buf[o++] = c.G; buf[o++] = c.B; buf[o++] = c.A;
+				Put(buf, ref o, g.T[i], g.C[i]);
 			}
 			node.Multimesh.InstanceCount = counts[l];
 			node.Multimesh.Buffer = buf;
