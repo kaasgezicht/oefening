@@ -114,7 +114,8 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   ramps, Station tool (tap the track, drag the see-through station along the line, ⇅ other side, platform 44–172 m, checks for
   water, slopes, other stations and track), track levelled under the platform, ground levelled under it, saved, undo ✔
   (`checks/port-station.png`); grand station (clock tower, island platform with shelter, footbridge), second track with its own
-  platform (+ Second track) ✔ (`checks/port-grand.png`); signals, routing ☐
+  platform (+ Second track) ✔ (`checks/port-grand.png`); signals, points, routing ✔ (`checks/port-signals.png`; red/green
+  from occupancy comes with trains)
 - ☐ Trains: locos + coaches + wagons, physics, driving cab, timetables/orders, passengers + goods, track wear + repair
 ### Villages and economy
 - ☐ Villages: growth, house types, gardens, fences, churches, people walking, station crowds
@@ -225,3 +226,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   line pieces ≤ 200; hard limit 1.2 M in view), with the reasons for drawing surface detail in the shader.
 - 5 Dec 2026: the surface patterns are now pre-computed (`art/textures.py` → `game/textures/surfaces.png`, a texture array, one
   seamless layer per material): the model shader does one lookup instead of noise maths per pixel; same look, cheapest option.
+- 5 Dec 2026: signals and points (`rail/Signals.cs`, after js/network.js): junction trunk/branches, points per junction node
+  (saved, undo), trailing through sets them, signals cut the track into blocks, distance-to-station map for routing. Build bar
+  Signals tool: tap the track = signal, a signal = take it away, a junction = throw the points. `signal` model 520 triangles;
+  lit lens red/green; a yellow arrow shows where the points lead. Self-test checks points, blocks, routing distance, undo.

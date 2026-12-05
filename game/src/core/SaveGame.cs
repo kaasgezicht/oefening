@@ -27,6 +27,7 @@ public class SaveData
 	public List<TNode> Nodes { get; set; } = new();
 	public List<Seg> Segs { get; set; } = new();
 	public List<Station> Stations { get; set; } = new();
+	public List<Signal> Signals { get; set; } = new();
 	public int NextId { get; set; } = 1;
 }
 

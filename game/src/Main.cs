@@ -161,7 +161,7 @@ public partial class Main : Node3D
 		{
 			World = World.P, Preset = Preset, SimTime = Clock.SimTime, Day = Clock.Day, TimeOfDay = Clock.TimeOfDay, TimeSpeed = Clock.TimeSpeed,
 			Season = Clock.Season, Speed = Clock.Speed, Camera = new[] { Cam.Target.X, Cam.Target.Y, Cam.Target.Z, Cam.Dist, Cam.Yaw, Cam.Pitch },
-			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), Stations = N.Stations.ToList(), NextId = N.NextId,
+			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), Stations = N.Stations.ToList(), Signals = N.Signals.ToList(), NextId = N.NextId,
 		};
 	}
 
@@ -170,7 +170,7 @@ public partial class Main : Node3D
 		Clock = new GameClock { SimTime = d.SimTime, Day = d.Day, TimeOfDay = d.TimeOfDay, TimeSpeed = d.TimeSpeed, Season = d.Season ?? "summer", Speed = Math.Clamp(d.Speed, 0, 8) };
 		if (d.Camera?.Length >= 6) { Cam.Target = new Vector3(d.Camera[0], d.Camera[1], d.Camera[2]); Cam.Dist = d.Camera[3]; Cam.Yaw = d.Camera[4]; Cam.Pitch = d.Camera[5]; }
 		else StartView();
-		var N = World.Net; N.Nodes = d.Nodes ?? new(); N.Segs = d.Segs ?? new(); N.Stations = d.Stations ?? new(); N.NextId = Math.Max(d.NextId, 1);
+		var N = World.Net; N.Nodes = d.Nodes ?? new(); N.Segs = d.Segs ?? new(); N.Stations = d.Stations ?? new(); N.Signals = d.Signals ?? new(); N.NextId = Math.Max(d.NextId, 1);
 		if (N.Segs.Count > 0) N.RaiseChanged();
 		Log.Info($"loaded: day {d.Day + 1}, {N.Segs.Count} track pieces");
 	}
@@ -367,6 +367,23 @@ public partial class Main : Node3D
 				Check(net.Segs.Count == nSeg + 1 && net.Links(jn.Id) == 2, $"build: a piece split for a junction ({mid.L:0} m into two)");
 				var jp = Planner.Pieces(net, new BuildStart { Node = jn, X = jn.X, Z = jn.Z, Y = jn.Y, H = jn.H, G = jn.G }, 2, 20, ProfileMode.Follow, 0);
 				net.AddPieces(jn, jp.Pieces, jp.Snap); Check(net.Links(jn.Id) == 3, $"build: the branch leaves the junction (3 pieces meet, {jp.Msg})");
+				// points, signals, blocks and routing at that junction
+				{
+					var J = net.Junction(jn.Id);
+					Check(J != null && J.Trunk != J.Branches[0] && J.Trunk != J.Branches[1] && J.Branches[0] != J.Branches[1], $"points: the junction has a trunk ({J?.Trunk.Id}) and two branches ({J?.Branches[0].Id}, {J?.Branches[1].Id})");
+					jn.Sw = 0; var n0 = net.Next(J.Trunk, jn.Id, false); net.Flip(jn); var n1 = net.Next(J.Trunk, jn.Id, false);
+					net.Next(J.Branches[0], jn.Id, true);
+					Check(n0 == J.Branches[0] && n1 == J.Branches[1] && jn.Sw == 0 && net.Next(J.Branches[1], jn.Id, false) == J.Trunk, "points: from the trunk the train follows the points, flipping changes them, trailing through sets them back");
+					int b0 = net.BlockCount(); var gs = J.Trunk; var g = net.AddSignal(gs, gs.L * 0.5f); int b1 = net.BlockCount();
+					bool split = net.BlockAt(gs.Id, gs.L * 0.25f) != net.BlockAt(gs.Id, gs.L * 0.75f);
+					await Frames(2);
+					Check(b1 == b0 + 1 && split && World.SignalsView.Count == net.Signals.Count && World.SignalsView.Arrows == net.Junctions().Count(), $"signals: one signal splits a block ({b0} → {b1} blocks), {World.SignalsView.Count} drawn, {World.SignalsView.Arrows} points arrows");
+					var sst = new Station { Id = 99999, Seg = gs.Id, T = gs.L * 0.5f }; var br = J.Branches[1]; int toJ = br.A == jn.Id ? -1 : 1;
+					float? dj = net.DistTo(sst, br, br.L * 0.5f, toJ), dAway = net.DistTo(sst, br, br.L * 0.5f, -toJ);
+					float expect = br.L * 0.5f + (gs.A == jn.Id ? gs.L * 0.5f : gs.L * 0.5f);
+					Check(dj != null && MathF.Abs(dj.Value - expect) < 1 && dAway != null && dAway > dj, $"routing: from a branch to a station on the trunk {dj:0} m (expected {expect:0}), the other way round {dAway:0} m");
+					net.Undo(); Check(net.Signals.Count == 0 && net.Links(jn.Id) == 3, "signals: undo takes the signal away again");
+				}
 				// the route planner: from the line's end to a spot ~1 km off on land, a real search
 				{
 					var ra = net.FreeEnds().First(); var dir = new Vector2(MathF.Cos(ra.H), MathF.Sin(ra.H));
@@ -512,10 +529,25 @@ public partial class Main : Node3D
 			RailSettings.BridgeType = 0; b.Discard(); await Frames(30);
 			var cc = c0 + f * 45; Cam.Goal = null; Cam.Target = new Vector3(cc.X, TrackGeo.Ground0(cc.X, cc.Y) + 6, cc.Y);
 		}
-		else if (kind == "junction")
+		else if (kind == "junction" || kind == "signals")
 		{
 			var s0 = World.Net.Segs[0]; var q = TrackGeo.Point(s0, s0.L * 0.6f); await Frames(2);
 			b.ToggleBranch(); b.Tap(Cam.UnprojectPosition(new Vector3(q.x, TrackGeo.Y(s0, s0.L * 0.6f), q.z))); b.SetDir(-2);
+			if (kind == "signals")
+			{
+				// build the branch, put a signal on each of the three tracks near the junction, throw the points to the branch
+				b.Confirm(); b.SetTool(BuildTool.Mode.Signal);
+				var jn = World.Net.Junctions().First(); var J = World.Net.Junction(jn.Id);
+				foreach (var sg in new[] { J.Trunk, J.Branches[0], J.Branches[1] })
+				{
+					float t = sg.A == jn.Id ? Math.Min(14, sg.L * 0.5f) : sg.L - Math.Min(14, sg.L * 0.5f); var p = TrackGeo.Point(sg, t);
+					b.SignalTap(new Vector3(p.x, TrackGeo.Y(sg, t), p.z));
+				}
+				if (World.Net.Junction(jn.Id).Branches[jn.Sw] == J.Branches[0]) b.SignalTap(new Vector3(jn.X, jn.Y, jn.Z));
+				Log.Info($"signals scenario: {World.Net.Signals.Count} signals, {World.SignalsView.Count} drawn, points {jn.Sw}; {b.Info}");
+				Cam.Goal = null; Cam.Target = new Vector3(jn.X, jn.Y, jn.Z); Cam.Dist = 40; Cam.Pitch = 0.45f;
+				Cam.Yaw = MathF.Atan2(-MathF.Cos(J.Trunk.H0), -MathF.Sin(J.Trunk.H0));
+			}
 		}
 		await Frames(20);
 		Log.Info($"build scenario: {World.Net.Segs.Count} pieces ({string.Join(",", World.Net.Segs.Select(q => $"{q.Id}:{q.L:0}{(q.Spans != null ? "*" : "")}"))}), drawn {World.Rails.Shown} ({World.Rails.ShownIds}), jobs {Jobs.Pending}");

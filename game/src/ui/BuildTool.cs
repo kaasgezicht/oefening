@@ -18,7 +18,7 @@ namespace Trein;
 // Taps go to the tool; one-finger drags still turn the camera (except while drawing).
 public partial class BuildTool : Node
 {
-	public enum Mode { Pieces, Draw, Route, Station }
+	public enum Mode { Pieces, Draw, Route, Station, Signal }
 	readonly Main main;
 	public bool Active { get; private set; }
 	public Mode Tool = Mode.Pieces;
@@ -106,6 +106,7 @@ public partial class BuildTool : Node
 		else if (Tool == Mode.Pieces) Info = Cur != null ? Info : NewLine ? "Tap the ground where the new line should start." :
 			Net.Segs.Count > 0 ? "Tap a gold ring (a track end) to build from it, Junction to branch off, or New line." : "Tap New line, then tap the ground where your railway should start.";
 		else if (Tool == Mode.Station) Info = SG != null ? Info : Net.Segs.Count > 0 ? "Tap the track where the station should stand." : "Build some track first, then tap it to put a station there.";
+		else if (Tool == Mode.Signal) Info = Net.Segs.Count == 0 ? "Build some track first." : "Tap the track to put a signal there, a signal to take it away, or a junction to switch its points.";
 		else if (Tool == Mode.Route) Info = Busy || Plan != null ? Info : RtA == null ? "Tap where the line should start: a gold ring, or open ground." : "Now tap the destination: another ring to join up, or open ground.";
 		else Info = Plan != null ? Info : Net.Segs.Count > 0 ? "Draw with one finger, from a gold ring to extend the track, or anywhere for a new line. End on a ring to join up. Two fingers move the camera." :
 			"Draw your railway with one finger on the map. Two fingers move the camera.";
@@ -375,6 +376,20 @@ public partial class BuildTool : Node
 	}
 	bool mouseStroke;
 
+	/// Signals tool: a junction throws its points, a signal is taken away, anywhere else on the track gets a signal
+	public void SignalTap(Vector3 h)
+	{
+		float reach = Math.Max(8, Cam.Dist * 0.03f);
+		var j = Net.JunctionNear(h.X, h.Z, reach * 1.3f);
+		if (j != null) { Net.Flip(j); Info = $"Points set to the {(j.Sw == 0 ? "left" : "right")} track."; Show(); return; }
+		var g = Net.SignalNear(h.X, h.Z, reach);
+		if (g != null) { Net.RemoveSignal(g); Info = $"Signal taken away. {Net.Signals.Count} on the network."; Show(); return; }
+		var q = Net.NearestOnTrack(h.X, h.Z, reach);
+		if (q == null) { main.Toast("Tap closer to the track"); return; }
+		Net.AddSignal(q.Value.seg, q.Value.t);
+		Info = $"Signal placed. {Net.Signals.Count} signal{(Net.Signals.Count > 1 ? "s" : "")} on the network."; Show();
+	}
+
 	public void Tap(Vector2 sp)
 	{
 		var h = Pick(sp);
@@ -384,6 +399,7 @@ public partial class BuildTool : Node
 			if (Remove) { if (!Net.RemoveStationNear(h.Value.X, h.Value.Z, Math.Max(25, Cam.Dist * 0.05f))) main.Toast("Tap a station to remove it"); return; }
 			StationAt(h.Value); return;
 		}
+		if (Tool == Mode.Signal && !Remove) { if (h != null) SignalTap(h.Value); return; }
 		if (Remove)
 		{
 			if (h == null) return;

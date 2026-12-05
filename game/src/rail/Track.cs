@@ -9,7 +9,9 @@ namespace Trein;
 // in the x-z plane as cos h, sin h, grade g) and segments between them, each a circular arc or straight (start x0, z0, heading h0,
 // curvature k, length L) with a vertical profile (Hermite y0/g0 → y1/g1, or sampled heights prof every few metres) and spans
 // where it runs on a bridge or in a tunnel.
-public class TNode { public int Id; public float X, Z, Y, H, G; }
+public class TNode { public int Id; public float X, Z, Y, H, G; public int Sw; }   // Sw: the branch a junction's points are set to (0, 1)
+
+public class Signal { public int Id, Seg; public float T; public Signal Clone() => (Signal)MemberwiseClone(); }
 
 public class Span { public float T0, T1; public char Type; public int Style; }   // 'b' bridge (Style: bridge type), 't' tunnel
 

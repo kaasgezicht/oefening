@@ -19,7 +19,7 @@ public partial class TrackNet
 	List<Seg> LinkedAt(int nid, Seg except) => Segs.Where(o => o != except && !o.Pend && (o.A == nid || o.B == nid)).ToList();
 
 	/// the heading of travel leaving node nid along piece o
-	static float LeaveDir(Seg o, int nid) => o.A == nid ? o.H0 : TrackGeo.WrapPi(TrackGeo.Point(o, o.L).h + Mathf.Pi);
+	public static float LeaveDir(Seg o, int nid) => o.A == nid ? o.H0 : TrackGeo.WrapPi(TrackGeo.Point(o, o.L).h + Mathf.Pi);
 
 	/// the piece that carries on from s through node nid (the straightest way on; null at a track end or where the only way on turns back)
 	public Seg NextAt(Seg s, int nid)

@@ -35,6 +35,7 @@ public partial class Ui
 		B(top, "Draw", () => b.SetTool(BuildTool.Mode.Draw), on: b.Tool == BuildTool.Mode.Draw && !b.Remove);
 		B(top, "Route", () => b.SetTool(BuildTool.Mode.Route), on: b.Tool == BuildTool.Mode.Route && !b.Remove);
 		B(top, "Station", () => b.SetTool(BuildTool.Mode.Station), on: b.Tool == BuildTool.Mode.Station && !b.Remove);
+		B(top, "Signals", () => b.SetTool(BuildTool.Mode.Signal), on: b.Tool == BuildTool.Mode.Signal && !b.Remove);
 		B(top, "Junction", b.ToggleBranch, on: b.Branch);
 		B(top, "Remove", b.ToggleRemove, on: b.Remove);
 		B(top, "↶ Undo", b.UndoLast);
@@ -75,6 +76,7 @@ public partial class Ui
 			B(r, "✕", b.Discard);
 			return;
 		}
+		if (b.Tool == BuildTool.Mode.Signal) return;
 		if (b.Tool != BuildTool.Mode.Pieces && b.Plan == null) B(Row(), bridgeName, b.NextBridge);
 		if (b.Tool != BuildTool.Mode.Pieces && b.Plan != null)
 		{

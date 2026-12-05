@@ -15,6 +15,7 @@ public partial class GameWorld : Node3D
 	public TrackNet Net = new();
 	public TrackView Rails;
 	public StationView StationsView;
+	public SignalView SignalsView;
 	readonly Main main;
 	public bool Ready => T != null;
 	public bool UseCache = true;   // the world kept on disk (WorldCache); off for the menu's island and the checks
@@ -52,7 +53,7 @@ public partial class GameWorld : Node3D
 					return T.TrackMask[k] > 20 || T.Hole[k] > 0;
 				});
 			};
-			Rails = new TrackView(); AddChild(Rails); Rails.Init(Net); StationsView = new StationView(); AddChild(StationsView); StationsView.Init(Net); Log.Info("track view ready");
+			Rails = new TrackView(); AddChild(Rails); Rails.Init(Net); StationsView = new StationView(); AddChild(StationsView); StationsView.Init(Net); SignalsView = new SignalView(); AddChild(SignalsView); SignalsView.Init(Net); Log.Info("track view ready");
 			main.Cam.Ground = (x, z) => T.Surface(x, z);
 			Loaded?.Invoke(); Log.Info("world loaded");
 		});

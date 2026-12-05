@@ -14,21 +14,22 @@ public partial class TrackNet
 	public List<TNode> Nodes = new();
 	public List<Seg> Segs = new();
 	public List<Station> Stations = new();
+	public List<Signal> Signals = new();
 	public int NextId = 1;
 	public event Action Changed;
-	readonly Stack<(List<TNode>, List<Seg>, int, List<Station>)> undo = new();
+	readonly Stack<(List<TNode>, List<Seg>, int, List<Station>, List<Signal>)> undo = new();
 	public static float FormationWidth = 5f, EmbSlope = 0.65f, CutSlope = 1.2f;
 
 	public TNode Node(int id) => Nodes.Find(n => n.Id == id);
 	public int Links(int id) { int c = 0; foreach (var s in Segs) if (s.A == id || s.B == id) c++; return c; }
 	public IEnumerable<TNode> FreeEnds() => Nodes.Where(n => Links(n.Id) < 2);
 	public float Length() => Segs.Where(s => !s.Pend).Sum(s => s.L);
-	public void RaiseChanged() => Changed?.Invoke();
+	public void RaiseChanged() { ClearRouting(); Changed?.Invoke(); }
 	public int UndoCount => undo.Count;
 
-	public void PushUndo() => undo.Push((Nodes.Select(n => new TNode { Id = n.Id, X = n.X, Z = n.Z, Y = n.Y, H = n.H, G = n.G }).ToList(), Segs.ToList(), NextId,
-		Stations.Select(q => q.Clone()).ToList()));
-	public bool Undo() { if (undo.Count == 0) return false; (Nodes, Segs, NextId, Stations) = undo.Pop(); RaiseChanged(); return true; }
+	public void PushUndo() => undo.Push((Nodes.Select(n => new TNode { Id = n.Id, X = n.X, Z = n.Z, Y = n.Y, H = n.H, G = n.G, Sw = n.Sw }).ToList(), Segs.ToList(), NextId,
+		Stations.Select(q => q.Clone()).ToList(), Signals.Select(q => q.Clone()).ToList()));
+	public bool Undo() { if (undo.Count == 0) return false; (Nodes, Segs, NextId, Stations, Signals) = undo.Pop(); RaiseChanged(); return true; }
 
 	/// adds the planned pieces from a start (an existing node, or a free point) to an end (snap: an existing node to join, or null)
 	public TNode AddPieces(TNode start, List<Piece> pieces, TNode snap = null, bool pend = false, bool pushUndo = true)
@@ -74,6 +75,7 @@ public partial class TrackNet
 		var b = new Seg { Id = NextId++, A = n.Id, B = s.B, X0 = q.x, Z0 = q.z, H0 = q.h, K = s.K, L = s.L - t, Prof = p2, Y0 = p2[0], Y1 = p2[^1], Spans = Spans(t, s.L) };
 		int i = Segs.IndexOf(s); Segs[i] = a; Segs.Insert(i + 1, b);
 		foreach (var st in Stations) if (st.Seg == s.Id) { if (st.T <= t) st.Seg = a.Id; else { st.Seg = b.Id; st.T -= t; } }
+		foreach (var g in Signals) if (g.Seg == s.Id) { if (g.T <= t) g.Seg = a.Id; else { g.Seg = b.Id; g.T -= t; } }
 		return n;
 	}
 
@@ -94,7 +96,7 @@ public partial class TrackNet
 	{
 		PushUndo();
 		var s = Segs.Find(q => q.Id == id); Segs.RemoveAll(q => q.Id == id);
-		int ns = Stations.RemoveAll(q => q.Seg == id); TidyTwins(); if (ns > 0) Log.Info($"{ns} station(s) on it removed too");
+		int ns = Stations.RemoveAll(q => q.Seg == id); TidyTwins(); Signals.RemoveAll(q => q.Seg == id); if (ns > 0) Log.Info($"{ns} station(s) on it removed too");
 		Nodes.RemoveAll(n => Links(n.Id) == 0);
 		Log.Info($"track piece removed ({(s != null ? s.L : 0):0} m)");
 		RaiseChanged();
