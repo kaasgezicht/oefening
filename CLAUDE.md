@@ -20,19 +20,10 @@ Before writing anything new, check what can be extended:
   `island.py` (island pieces, shelter), `footbridge.py` (span). Variants are parameters (`station.build(grand=True)`), not copies.
 - Code: an existing scenario in `Main.cs` (`--build=<kind>`) or self-test block is the template for a new one.
 
-## Models: detail in the shader, shape in the mesh
-- **Geometry only for the silhouette** (roof shapes, chimneys, spires, columns, big soft edges, the valance's zigzag). Surface
-  detail (brick courses, mortar, slates, stone joints, timber grain, flagstones) is drawn by `game/shaders/model.gdshader` from
-  the material number in the vertex colour's alpha (`kit.MATS`: palette name prefix → 1 brick, 2 slate, 3 stone, 4 wood,
-  5 tile, 6 paving, 7 iron, 8 glass, 9 plaster). A new surface kind = a new number there and in the shader, not more triangles.
-- Budgets (nearest level): station ≤ 80k (now 78k), grand ≤ 110k (103k) · house ≤ 40k (cottage still 88k: fix in the villages
-  step) · shelter/footbridge ≤ 15k · platform piece/prop ≤ 3k · tree ≤ 70k.
-- **Measure before baking**: `python3 art/build.py <model> --count` prints triangles per colour in seconds-to-minutes, no bake.
-  Find the biggest colour, fix the helper that makes it, count again. Bake only when under budget.
-- `BAKE_EDGE` default 1.5, big buildings 2 (the bake splits long edges to this; the old 0.4 made a 600-triangle platform piece
-  4 000). Avoid `KEEP` (decimation dents shapes).
-- Patterns are chunky (cartoon): bricks 30×10 cm, slates 40 cm in 28 cm rows, stone courses 36 cm. Real sizes vanish at
-  game distances.
+## Models: read `art/ART.md` first
+Shape in the mesh, surface detail in `model.gdshader` (material number in the vertex alpha). Budgets are a **density per m² of
+footprint** (one-off ≤ 350, repeated ≤ 300, line pieces ≤ 200), not a fixed count; hard limit ≤ 1.2 M triangles in view on the
+phone. Always `python3 art/build.py <model> --count` before baking. Why, numbers and helper defaults: `art/ART.md`.
 
 ## Lessons (cost real tokens and bake time — don't repeat)
 - The first station was 1.35 M triangles, then 270k raw: all the detail was geometry. The causes were in shared helpers, not the

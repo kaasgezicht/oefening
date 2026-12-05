@@ -219,5 +219,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   in the shared helpers: box bevels in 3 steps, rounded ends on thin rods, tubes with 16 sides × 12 rings per point, tile rows of
   6 strips, a valance of hundreds of pieces, and the shading bake splitting every edge to 0.4 m. Now (nearest level): station
   134k → 78k, grand 169k → 103k, platform piece ~4k → 0.4–3k, shelter 25k → 13k, footbridge 14k → 4k, cottage 238k → 88k
-  (still over its 40k budget: villages step). Big bakes take 1–2.5 min instead of 6–13. `art/build.py --count` prints triangles
+  (≈ 2 250 triangles per m², the station ≈ 320: target ≈ 12k in the villages step). Big bakes take 1–2.5 min instead of 6–13. `art/build.py --count` prints triangles
   per colour without baking. `CLAUDE.md` holds the working rules and these lessons.
+- 5 Dec 2026: model budgets are now a density per m² of footprint (`art/ART.md`: one-off buildings ≤ 350, repeated ≤ 300,
+  line pieces ≤ 200; hard limit 1.2 M in view), with the reasons for drawing surface detail in the shader.
