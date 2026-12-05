@@ -303,3 +303,4 @@ before roads (D) as listed; the flicker the user sees (where?).
   volumetric fog lit by the sun with forward scattering (shafts), SSR on glossy surfaces and screen-space reflections in the water
   (`water_ssr.gdshader`, the water body moved to `water.gdshaderinc`), PCSS soft shadows with 4 cascades to 700 m on an 8k atlas,
   FSR 2 (temporal AA), 256 px sky light, stronger glow. Other qualities switch all of it off. `--quality=<preset>` for one run.
+  Haze thinned to 0.0007 after the first try washed the colours out (`checks/port-ultra.png`: high above, ultra below).
