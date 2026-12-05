@@ -149,7 +149,7 @@ public partial class Props : Node3D
 	readonly Dictionary<string, float> smallEnd = new();
 	float SmallEnd(string name)
 	{
-		if (!smallEnd.TryGetValue(name, out var e)) { var m = Models.Get(name); smallEnd[name] = e = m == null || m.Radius >= 3f ? float.MaxValue : m.Radius * 350f; }
+		if (!smallEnd.TryGetValue(name, out var e)) { var m = Models.Get(name); smallEnd[name] = e = m == null || m.Radius >= 3f ? float.MaxValue : m.Radius * 200f; }
 		return e == float.MaxValue ? e : e * DetailScale;
 	}
 

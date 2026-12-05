@@ -30,14 +30,22 @@ public partial class Ui : CanvasLayer
 		float dens = OS.HasFeature("mobile") ? DisplayServer.ScreenGetDpi() / 160f : DisplayServer.ScreenGetScale();
 		var forced = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--uiscale="));   // screenshots: a phone's density
 		if (forced != null) dens = float.Parse(forced[10..], System.Globalization.CultureInfo.InvariantCulture);
-		S = Math.Max(1f, dens) * Math.Clamp(Settings.D.TextSize, 0.7f, 1.8f);
+		// Some phones report a dpi far from the truth, and a large text size made everything too big for a portrait screen (the bar ran
+		// off the side, labels wrapped letter by letter). So the scale is checked against the screen itself: a phone is about 410 dp
+		// across; whatever the dpi or text size, the short side of the screen stays at least 340 dp wide.
+		var vsz = GetViewport().GetVisibleRect().Size; float shortSide = Math.Min(vsz.X, vsz.Y);
+		if (forced == null && OS.HasFeature("mobile") && (dens > shortSide / 300f || dens < shortSide / 600f)) dens = shortSide / 410f;
+		float want = Math.Max(1f, dens) * Math.Clamp(Settings.D.TextSize, 0.7f, 1.8f);
+		S = Math.Max(1f, Math.Min(want, shortSide / 340f));
+		Log.Info($"ui scale {S:0.00} (dpi {DisplayServer.ScreenGetDpi()}, density {dens:0.00}, text size {Settings.D.TextSize:0.00}, screen {vsz.X:0}×{vsz.Y:0})");
 		root = new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Theme = MakeTheme() }; root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 		AddChild(root);
 
 		// the in-game bar
 		hud = new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = main.InGame }; hud.SetAnchorsPreset(Control.LayoutPreset.FullRect); root.AddChild(hud);
 		var col = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; col.SetAnchorsPreset(Control.LayoutPreset.TopWide);
-		col.OffsetLeft = 10 * S; col.OffsetTop = 8 * S; col.OffsetRight = -10 * S; hud.AddChild(col);
+		var safe = SafeInsets();
+		col.OffsetLeft = 10 * S + safe.Position.X; col.OffsetTop = 8 * S + safe.Position.Y; col.OffsetRight = -10 * S - safe.Size.X; hud.AddChild(col);
 		var bar = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; bar.AddThemeConstantOverride("separation", (int)(6 * S)); col.AddChild(bar);
 		bar.AddChild(Btn("Menu", () => ShowGameMenu(), wrap: false));
 		BuildButton = Btn("Build", () => { if (main.Builder.Active) main.CloseBuild(); else main.OpenBuild(); }, wrap: false); bar.AddChild(BuildButton);
@@ -52,9 +60,9 @@ public partial class Ui : CanvasLayer
 		speedOne.CustomMinimumSize = new Vector2(56 * S, speedOne.CustomMinimumSize.Y); bar.AddChild(speedOne);
 		void Fit() { bool narrow = GetViewport().GetVisibleRect().Size.X / S < 640; foreach (var b in speedBtns) b.Visible = !narrow; speedOne.Visible = narrow; }
 		Fit(); if (!fitHooked) { fitHooked = true; GetViewport().SizeChanged += () => { if (IsInstanceValid(speedOne)) Fit(); }; }
-		fps = Lbl("", 12); fps.AutowrapMode = TextServer.AutowrapMode.Off; fps.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; fps.HorizontalAlignment = HorizontalAlignment.Right; fps.VerticalAlignment = VerticalAlignment.Center; bar.AddChild(fps);
+		fps = Lbl("", 12); fps.AutowrapMode = TextServer.AutowrapMode.Off; fps.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; fps.HorizontalAlignment = HorizontalAlignment.Right; fps.ClipText = true; fps.CustomMinimumSize = new Vector2(1, 0); fps.VerticalAlignment = VerticalAlignment.Center; bar.AddChild(fps);
 		var pr = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; col.AddChild(pr);
-		perf = Lbl("", 11); perf.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; pr.AddChild(perf);
+		perf = Lbl("", 11); perf.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; perf.AutowrapMode = TextServer.AutowrapMode.Off; perf.ClipText = true; perf.CustomMinimumSize = new Vector2(1, 0); pr.AddChild(perf);
 		var copy = Btn("Copy", () => { DisplayServer.ClipboardSet(main.PerfReport()); Toast("Measurements copied"); }, small: true); pr.AddChild(copy);
 		pr.Visible = Settings.D.ShowPerf; perf.SetMeta("row", pr);
 		RefreshSpeed();
@@ -63,6 +71,16 @@ public partial class Ui : CanvasLayer
 		toast.OffsetTop = -110 * S; toast.OffsetBottom = -40 * S; toast.OffsetLeft = -Math.Min(280 * S, GetViewport().GetVisibleRect().Size.X / 2 - 16 * S); toast.OffsetRight = -toast.OffsetLeft; toast.Visible = false;
 		toast.AddThemeStyleboxOverride("normal", Box(new Color(0.08f, 0.1f, 0.09f, 0.88f), 12));
 		root.AddChild(toast);
+	}
+
+	/// the parts of the screen under the camera hole, rounded corners and gesture bar, in viewport units: Position = left/top, Size = right/bottom
+	public Rect2 SafeInsets()
+	{
+		if (!OS.HasFeature("mobile")) return new Rect2();
+		var scr = DisplayServer.WindowGetSize(); var safe = DisplayServer.GetDisplaySafeArea(); var vp = GetViewport().GetVisibleRect().Size;
+		if (scr.X <= 0 || scr.Y <= 0 || safe.Size.X <= 0) return new Rect2();
+		float kx = vp.X / scr.X, ky = vp.Y / scr.Y;
+		return new Rect2(Math.Max(0, safe.Position.X) * kx, Math.Max(0, safe.Position.Y) * ky, Math.Max(0, scr.X - safe.End.X) * kx, Math.Max(0, scr.Y - safe.End.Y) * ky);
 	}
 
 	// ---- building blocks
@@ -119,6 +137,9 @@ public partial class Ui : CanvasLayer
 		return l;
 	}
 
+	/// a short value next to buttons ("20 m"): never wraps
+	Label Val(string t, float size = 13) { var l = Text(t, size); l.AutowrapMode = TextServer.AutowrapMode.Off; l.VerticalAlignment = VerticalAlignment.Center; return l; }
+
 	Label Text(string t, float size = 14, bool bold = false)
 	{
 		var l = Lbl(t, size, true); if (bold) l.AddThemeColorOverride("font_color", new Color(0.05f, 0.05f, 0.04f));
@@ -127,7 +148,7 @@ public partial class Ui : CanvasLayer
 
 	Button Btn(string t, Action a, bool primary = false, bool small = false, bool wrap = true)
 	{
-		var b = new Button { Text = t, CustomMinimumSize = new Vector2(small ? 44 * S : 0, (small ? 40 : 48) * S), FocusMode = Control.FocusModeEnum.None };
+		var b = new Button { Text = t, CustomMinimumSize = new Vector2(small ? 44 * S : 0, (small ? 44 : 48) * S), FocusMode = Control.FocusModeEnum.None };
 		if (primary) { var bx = Box(new Color(0.95f, 0.66f, 0.25f), 10); b.AddThemeStyleboxOverride("normal", bx); b.AddThemeStyleboxOverride("hover", bx); }
 		if (small) b.AddThemeFontSizeOverride("font_size", (int)(13 * S));
 		// long labels wrap: a button never asks for more width than the sheet has (an unwrapped label made the whole sheet wider than a portrait screen)
@@ -173,7 +194,8 @@ public partial class Ui : CanvasLayer
 		var outer = new VBoxContainer(); panel.AddChild(outer);
 		var head = new HBoxContainer(); outer.AddChild(head);
 		var t = Text(title, 22, true); t.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; t.AutowrapMode = TextServer.AutowrapMode.Off; head.AddChild(t);
-		if (closable) head.AddChild(Btn("Close", () => { CloseSheet(); onClose?.Invoke(); }, small: true));
+		sheetBack = closable ? () => { CloseSheet(); onClose?.Invoke(); } : null;
+		if (closable) head.AddChild(Btn("Close", sheetBack, small: true));
 		var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, CustomMinimumSize = new Vector2(w - 36 * S, 0) };
 		outer.AddChild(scroll);
 		var body = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; scroll.AddChild(body);
@@ -191,7 +213,17 @@ public partial class Ui : CanvasLayer
 	}
 
 	public int SheetOverflow;   // sheets that came out wider than the screen (self-test, screenshots)
-	public void CloseSheet() { sheet?.QueueFree(); sheet = null; }
+	public void CloseSheet() { sheet?.QueueFree(); sheet = null; sheetBack = null; }
+	Action sheetBack;
+
+	/// Android's back gesture: close the open sheet, else leave building, else open the game menu. False: nothing to go back from.
+	public bool Back()
+	{
+		if (sheet != null) { if (sheetBack == null) return true; sheetBack(); return true; }
+		if (main.Builder != null && main.Builder.Active) { main.CloseBuild(); return true; }
+		if (main.InGame) { ShowGameMenu(); return true; }
+		return false;
+	}
 	public bool SheetOpen => sheet != null;
 
 	// ---- sheets

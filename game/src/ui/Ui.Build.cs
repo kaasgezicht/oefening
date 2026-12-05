@@ -25,11 +25,12 @@ public partial class Ui
 		buildInfo = Text(b.Info, 13); v.AddChild(buildInfo);
 
 		HFlowContainer Row() { var r = new HFlowContainer(); r.AddThemeConstantOverride("h_separation", (int)(6 * S)); r.AddThemeConstantOverride("v_separation", (int)(6 * S)); v.AddChild(r); return r; }
-		Button B(HFlowContainer r, string t, Action a, bool on = false, bool primary = false, bool enabled = true)
+		Button B(Container r, string t, Action a, bool on = false, bool primary = false, bool enabled = true)
 		{
 			var x = Btn(t, a, primary, small: true); x.ToggleMode = on; if (on) x.ButtonPressed = true; x.Disabled = !enabled; r.AddChild(x); return x;
 		}
 
+		HBoxContainer Group(Container r) { var g = new HBoxContainer(); g.AddThemeConstantOverride("separation", (int)(4 * S)); r.AddChild(g); return g; }
 		var top = Row();
 		B(top, "Pieces", () => b.SetTool(BuildTool.Mode.Pieces), on: b.Tool == BuildTool.Mode.Pieces && !b.Remove);
 		B(top, "Draw", () => b.SetTool(BuildTool.Mode.Draw), on: b.Tool == BuildTool.Mode.Draw && !b.Remove);
@@ -53,7 +54,7 @@ public partial class Ui
 			// the slope: one button that steps through the choices
 			string[] ks = { "auto", "level", "up", "down" }, names = { "Slope: follow", "Slope: level", "Slope: up", "Slope: down" };
 			int si = Math.Max(0, Array.IndexOf(ks, b.Slope)); B(r2, names[si], () => b.SetSlope(ks[(si + 1) % ks.Length]));
-			if (b.Dir == 0) { B(r2, "−", () => b.AddLen(-10)); var l = Text($"{b.Len:0} m", 13); l.VerticalAlignment = VerticalAlignment.Center; r2.AddChild(l); B(r2, "+", () => b.AddLen(10)); }
+			if (b.Dir == 0) { var g = Group(r2); B(g, "−", () => b.AddLen(-10)); g.AddChild(Val($"{b.Len:0} m")); B(g, "+", () => b.AddLen(10)); }
 			B(r2, bridgeName, b.NextBridge);
 			B(r2, "New line", b.ToggleNewLine, on: b.NewLine);
 			B(r2, "Place", b.Confirm, primary: true, enabled: b.Plan != null && b.Plan.Ok);
@@ -71,7 +72,7 @@ public partial class Ui
 			var r = Row();
 			B(r, "⇅ Other side", b.StationFlip);
 			B(r, "Grand", b.StationGrand, on: b.SG.Town);
-			B(r, "−", () => b.StationLen(-1), enabled: b.SG.Len > 44); var l = Text($"Platform {b.SG.Len:0} m", 13); l.VerticalAlignment = VerticalAlignment.Center; r.AddChild(l); B(r, "+", () => b.StationLen(1), enabled: b.SG.Len < 172);
+			{ var g = Group(r); B(g, "−", () => b.StationLen(-1), enabled: b.SG.Len > 44); g.AddChild(Val($"Platform {b.SG.Len:0} m")); B(g, "+", () => b.StationLen(1), enabled: b.SG.Len < 172); }
 			B(r, "✓ Build", b.Confirm, primary: true, enabled: b.SGOk);
 			B(r, "✕", b.Discard);
 			return;

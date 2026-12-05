@@ -200,7 +200,7 @@ public partial class Main : Node3D
 			lastAway = Time.GetTicksMsec(); Autosave(); Log.Running(false);
 		}
 		else if (what == NotificationApplicationResumed || what == NotificationApplicationFocusIn) { Log.Running(true); }
-		else if (what == NotificationWMGoBackRequest) Log.Info("back button");
+		else if (what == NotificationWMGoBackRequest) { if (ui == null || !ui.Back()) { Log.Info("back: leaving the game"); Autosave(); Quit(0); } }
 		else if (what == NotificationOsMemoryWarning) Log.Warn("the system says memory is low: " + MemLine());
 	}
 
@@ -220,7 +220,7 @@ public partial class Main : Node3D
 		{
 			if (beatFrames > 6) beatNext = beatT + 1;
 			Log.Info($"frame {beatFrames} ({beatT:0.0} s): {delta * 1000:0} ms, {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} draws, " +
-				$"{(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame) / 1000}k tris, {MemLine()}, {Props.Count} props, {GetTree().GetNodeCount()} nodes");
+				$"{Tris()}, {MemLine()}, {Props.Count} props, {GetTree().GetNodeCount()} nodes");
 		}
 		if (beatFrames == 8) Log.Info("props drawn (triangles; F = far blocks): " + Props.Breakdown());
 		if (beatT > 20) { beatFrames = -1; Log.Info("running steadily"); }
@@ -245,13 +245,19 @@ public partial class Main : Node3D
 		double ms = delta * 1000; frameMs.Enqueue(ms); fpsSum += ms; if (frameMs.Count > 120) fpsSum -= frameMs.Dequeue();
 	}
 
+	string Tris() { var vp = GetViewport().GetViewportRid(); return $"{(long)RenderingServer.ViewportGetRenderInfo(vp, RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.PrimitivesInFrame) / 1000}k tris + " +
+		$"{(long)RenderingServer.ViewportGetRenderInfo(vp, RenderingServer.ViewportRenderInfoType.Shadow, RenderingServer.ViewportRenderInfo.PrimitivesInFrame) / 1000}k in shadows"; }
+
 	public string PerfLine()
 	{
 		double avg = frameMs.Count > 0 ? fpsSum / frameMs.Count : 0, worst = frameMs.Count > 0 ? frameMs.Max() : 0;
 		long draws = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
-		long prims = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame);
+		// triangles drawn for the picture and for the shadow maps (the total counts every shadow cascade again)
+		var vp = GetViewport().GetViewportRid();
+		long prims = (long)RenderingServer.ViewportGetRenderInfo(vp, RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.PrimitivesInFrame);
+		long shad = (long)RenderingServer.ViewportGetRenderInfo(vp, RenderingServer.ViewportRenderInfoType.Shadow, RenderingServer.ViewportRenderInfo.PrimitivesInFrame);
 		long vmem = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed);
-		return $"{Engine.GetFramesPerSecond():0} fps · {avg:0.0} ms (worst {worst:0.0}) · {draws} draws · {prims / 1000:0}k tris · video {vmem >> 20} MB · " +
+		return $"{Engine.GetFramesPerSecond():0} fps · {avg:0.0} ms (worst {worst:0.0}) · {draws} draws · {prims / 1000:0}k tris + {shad / 1000:0}k in shadows · video {vmem >> 20} MB · " +
 			$"C# {GC.GetTotalMemory(false) >> 20} MB · {Props.Count} props · {Jobs.Pending} jobs · {Clock.TicksLastFrame} ticks";
 	}
 
@@ -452,6 +458,9 @@ public partial class Main : Node3D
 			ui.ShowGameMenu(); await Frames(2); ui.ShowSettings(null); await Frames(2); ui.ShowLoad(null); await Frames(2); ui.ShowNewGame(); await Frames(2); ui.ShowMainMenu(); await Frames(2); ui.CloseSheet();
 			Check(!ui.SheetOpen, "ui: menu, settings, load, new game and main menu sheets open and close");
 			Check(PerfLine().Contains("fps"), "performance line: " + PerfLine());
+			// Android's back gesture: closes the open sheet first; the interface scale never makes the short side narrower than 340 units
+			{ ui.ShowGameMenu(); await Frames(1); bool wentBack = ui.Back(); await Frames(1); var vs = GetViewport().GetVisibleRect().Size;
+			  Check(wentBack && !ui.SheetOpen && ui.S <= Math.Max(1f, Math.Min(vs.X, vs.Y) / 340f) + 1e-3f, $"ui: back closes the menu; scale {ui.S:0.00} fits a {vs.X:0}×{vs.Y:0} screen"); }
 			// the web version's models (tools/export-models.js): a kit building at all four levels, a loco with glass on its own surface, a tree
 			{
 				var lv = Enumerable.Range(0, 4).Select(l => WebModels.Get("cottage@" + l)).ToArray(); var lo = WebModels.Get("loco01"); var tr = WebModels.Get("t0n");

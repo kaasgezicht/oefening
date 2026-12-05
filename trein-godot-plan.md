@@ -86,7 +86,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
 - ✔ Jobs (worker threads, results back on the main thread; results of a replaced scene dropped); game clock: fixed 0.1 s
   steps, speed pause/1/2/4/8×, day clock speed, days, season ✔
 - ◐ Camera: orbit/pan/pinch/twist ✔; follow/cab/vehicle cameras ☐; UI: top bar (menu, clock, speed) + sheets ✔; performance on the
-  Pixel 9a never measured with the port ☐; phone UI check done (5 Dec), fixes ☐ (see Phone UI check)
+  Pixel 9a never measured with the port ☐; phone UI check done (5 Dec), fixes ◐ (scale, back, safe area, wrapping done; compact landscape build bar ☐)
 ### World
 - ◐ World generation (gen.js: islands/mountains/erosion/rivers/lakes/streams/maps/vegetation, seeds) on a worker thread ✔;
   grid capped at 2048 cells (no streamed 8 m detail for 16–32 km) ☐, world cache ✔
@@ -134,15 +134,15 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
 ## Phone UI check (5 Dec 2026)
 Pixel 9a simulated at half size (1212×540 and 540×1212, `--uiscale=1.32` = 2.64 density at half size). Sheets (menu, settings,
 new game, load) work in both orientations: they fit, scroll, and the big rows are 48 dp. Problems, by how much they hurt:
-1. **Back gesture does nothing** (`Main.cs` only logs it). Android users expect it to close a sheet, then leave build mode,
+1. ✔ (5 Dec) **Back gesture does nothing** (`Main.cs` only logs it). Android users expect it to close a sheet, then leave build mode,
    then open the menu.
 2. ✔ (5 Dec) **Portrait top bar overflows**: now one speed button that steps through the speeds below 640 dp; toast fits the screen.
    Also fixed then (seen on the phone): long button labels did not wrap, so sheets were wider than a portrait screen; sheets now
    follow the screen when it turns, and an over-wide sheet is logged.
 3. **Build bar covers ~45 % of a landscape screen** (4 rows: hint, tools, curves, options). Build is done in landscape, so the
    track you are placing is often under the bar.
-4. **No safe area**: the bar sits 8 dp from the edge, under the camera hole and rounded corners in landscape.
-5. **Small targets**: Close, the speed buttons and the arrows are 40–44 dp (below 48); slider grab areas are 34 dp.
+4. ✔ (5 Dec) **No safe area**: the bar sits 8 dp from the edge, under the camera hole and rounded corners in landscape.
+5. ◐ (5 Dec: small buttons 44 dp) **Small targets**: Close, the speed buttons and the arrows are 40–44 dp (below 48); slider grab areas are 34 dp.
 6. **Small text**: body 15, small 13 at 100 % (Android body text is 16). Text size slider exists (70–180 %) and helps.
 7. "Day 1 · 15:30" is an outlined label straight on the 3D view: readable on sky, poor on bright snow/sand.
 Fixes (one session, before trains, because every later tool adds buttons): back gesture; safe-area margins; top bar = Menu,
@@ -309,3 +309,12 @@ before roads (D) as listed; the flicker the user sees (where?).
 - 5 Dec 2026: phone report: the main menu was cut off left and right in portrait (an unwrapped "Continue — Autosave …" label set
   the sheet's width). Button and switch labels wrap now (not the top bar's), quality buttons flow onto two lines, sheets resize
   when the screen turns, the top bar has one stepping speed button on narrow screens, the toast fits (`checks/port-ui-portrait.png`).
+- 5 Dec 2026: phone report 2: the whole interface was drawn about twice too big on the Pixel 9a (the top bar ran off the screen,
+  "20 m" wrapped letter by letter, the perf line covered the view). The scale came from the dpi Android reports; it is now checked
+  against the screen (dpi far off → short side / 410) and capped so the short side is always ≥ 340 units wide; the log says dpi,
+  density, text size and screen. Value labels ("20 m", "Platform 88 m") never wrap and stay with their − / + buttons; fps and the
+  perf line are one clipped line. Back gesture: closes the sheet, else leaves building, else opens the menu (quit_on_go_back off).
+  Safe-area margins for the top bar; small buttons 44 dp. Checked at a forced 3× scale in both orientations
+  (`checks/port-ui-*.png`); self-test: back closes the menu, scale fits the screen.
+  Performance: the perf line counted shadow passes in its triangles; it now shows the picture and the shadows apart. Far blocks
+  were most of the picture (3.2 M at the start view of the test world): rocks and bushes now end at 200× their radius (2.35 M).

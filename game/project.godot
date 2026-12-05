@@ -7,6 +7,7 @@ run/main_scene="res://Main.tscn"
 config/icon="res://icon.png"
 config/project_settings_override="user://override.cfg"
 config/features=PackedStringArray("4.7", "C#", "Mobile")
+config/quit_on_go_back=false
 
 [display]
 window/handheld/orientation=6
