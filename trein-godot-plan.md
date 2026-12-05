@@ -86,7 +86,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
 - ✔ Jobs (worker threads, results back on the main thread; results of a replaced scene dropped); game clock: fixed 0.1 s
   steps, speed pause/1/2/4/8×, day clock speed, days, season ✔
 - ◐ Camera: orbit/pan/pinch/twist ✔; follow/cab/vehicle cameras ☐; UI: top bar (menu, clock, speed) + sheets ✔; performance on the
-  Pixel 9a never measured with the port ☐
+  Pixel 9a never measured with the port ☐; phone UI check done (5 Dec), fixes ☐ (see Phone UI check)
 ### World
 - ◐ World generation (gen.js: islands/mountains/erosion/rivers/lakes/streams/maps/vegetation, seeds) on a worker thread ✔;
   grid capped at 2048 cells (no streamed 8 m detail for 16–32 km) ☐, world cache ✔
@@ -130,6 +130,55 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
 - ☐ Main menu, new game (all world settings), saves, exploration mode, map (3D and painted 2D), store, stats/graphs, fleet,
   facts, music (classical) + sounds, settings/quality presets, pad controls, UI layout editor, text size
 - ☐ QA: self-test in CI (generate world, run simulation, save/load, invariants), screenshot sheet of fixed views in CI
+
+## Phone UI check (5 Dec 2026)
+Pixel 9a simulated at half size (1212×540 and 540×1212, `--uiscale=1.32` = 2.64 density at half size). Sheets (menu, settings,
+new game, load) work in both orientations: they fit, scroll, and the big rows are 48 dp. Problems, by how much they hurt:
+1. **Back gesture does nothing** (`Main.cs` only logs it). Android users expect it to close a sheet, then leave build mode,
+   then open the menu.
+2. **Portrait top bar overflows**: 4× and 8× are off the screen. The toast is 560 dp wide, also wider than a portrait screen.
+3. **Build bar covers ~45 % of a landscape screen** (4 rows: hint, tools, curves, options). Build is done in landscape, so the
+   track you are placing is often under the bar.
+4. **No safe area**: the bar sits 8 dp from the edge, under the camera hole and rounded corners in landscape.
+5. **Small targets**: Close, the speed buttons and the arrows are 40–44 dp (below 48); slider grab areas are 34 dp.
+6. **Small text**: body 15, small 13 at 100 % (Android body text is 16). Text size slider exists (70–180 %) and helps.
+7. "Day 1 · 15:30" is an outlined label straight on the 3D view: readable on sky, poor on bright snow/sand.
+Fixes (one session, before trains, because every later tool adds buttons): back gesture; safe-area margins; top bar = Menu,
+Build, clock, one speed button that cycles (long press = pause); build bar as one row of tools + one row of options for the
+chosen tool, the hint as a one-line strip at the top, and a collapse handle; 48 dp minimum for every button; body 16 / small
+14; toast width = min(560 dp, screen − 32 dp); a pill behind the clock. Check with the same screenshots (`checks/port-ui-*.png`)
+and a self-test that no control of the HUD lies outside the safe area in either orientation.
+
+## Remaining port plan (5 Dec 2026)
+Order and size in sessions (one session ≈ one context window). Each step ends playable on the phone and adds self-test checks
+plus one `--build=<kind>` scenario picture. Web references in brackets (lines).
+- **A. Phone UI fixes** (above) — 1 session.
+- **B. Trains** (train.js 846, parts of meshes.js/objshaders.js, core.js running loop) — 4–5 sessions:
+  1. Blender: one steam tank loco, one small diesel, two coaches, three wagons (open, covered, tank); kit helpers only;
+     ≤ 300 tri/m² footprint, LODs.
+  2. Running: train state on (seg, t, dir), consist spacing, speed/brake physics with grade and curves, Next() at points,
+     derailment never (stop at ends); blocks red/green from occupancy (`SetAspects`), trains wait at red.
+  3. Orders: a train's list of stations (DistTo already done), dwell, reverse at termini; depot/buy a train from the
+     Build bar; sell. Follow and cab cameras.
+  4. Passengers: per-station waiting counts from nearby houses (simple until villages come), boarding, fares → money.
+  5. Track wear + repair, sparks, steam/smoke particles, sounds of the train.
+- **C. Villages and economy** (life.js 1384, buildings/kit 372 + farm 242 + others, gen.js village seeds) — 5–6 sessions:
+  house kit as Blender models (variants by parameter), village placement and growth on a worker thread, gardens/fences,
+  church; people walking to stations; farms, sawmill, factory and the goods chains on wagons; money, loans, store, stats
+  sheet with graphs, notifications.
+- **D. Roads** (roadveh.js 532, road parts of build.js) — 3 sessions: road planner (reuse the A* planner), painted road on the
+  splat + earthworks, bridges by reusing bridge styles; buses and lorries on orders; Unimog/rail Unimog later.
+- **E. Living world** (render.js 994 weather/seasons, wildlife in life.js) — 3 sessions: weather states + rain/snow particles,
+  overcast deck and cloud shadows; seasons on land and trees; tall grass/flowers; wildlife (deer, birds, gulls, fish); music
+  and ambient sound.
+- **F. Sea and air** (buildings/harbourworks 343, plane.js 393) — 4 sessions: harbours and boats, shipping; airstrip and one
+  plane first, then the helicopter missions and the water bomber.
+- **G. Mines** — 2–3 sessions: mine complexes on the surface (goods), then the underground mine game.
+- **H. Shell and QA** — 2–3 sessions: map (painted 2D, then 3D), exploration mode, facts, pad controls, UI layout editor;
+  streamed detail for 16–32 km worlds; CI screenshot sheet; a full performance pass on a real Pixel 9a (frame time,
+  triangles, draw calls with the performance line).
+Total ≈ 25 sessions. Open questions for the user: which trains first (steam or diesel); whether villages (C) should come
+before roads (D) as listed; the flicker the user sees (where?).
 
 ## Log
 - 4 Dec 2026: plan written; Blender 5.2.5 as a Python module confirmed working in the container.
@@ -234,3 +283,6 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   open; the through track carries long timbers under the diverging one until they are 2.8 m apart, and no other piece lays
   sleepers there; a lever box beside the trunk leans towards the set track. Signal lamps 15 cm with a glow that keeps its size
   on screen (35–1600 m), so red/green reads from afar. Self-test: one through and one diverging track, two blades drawn.
+- 5 Dec 2026: phone UI check at Pixel 9a size in both orientations (`checks/port-ui-landscape.png`, `port-ui-portrait.png`):
+  sheets fine; back gesture unused, portrait top bar overflows, build bar too tall in landscape, no safe area, some targets
+  < 48 dp. Plan for the rest of the port written (steps A–H, ≈ 25 sessions).
