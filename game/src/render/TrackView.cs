@@ -33,11 +33,13 @@ public partial class TrackView : Node3D
 		var live = new HashSet<int>(); Seg[] snap = null;
 		foreach (var s in net.Segs)
 		{
-			live.Add(s.Id); var tu = Turns(s, net); int h = Hash(s); foreach (var u in tu) h = HashCode.Combine(h, u.End, u.Other.Id, u.Div, u.Inner);
+			live.Add(s.Id); var tu = Turns(s, net); var zs = Zones(s, net); int h = Hash(s);
+			foreach (var u in tu) h = HashCode.Combine(h, u.End, u.Other.Id, u.Div, u.Inner);
+			foreach (var z in zs) h = HashCode.Combine(h, z.Other.Id, z.End, z.Lz);
 			if (versions.TryGetValue(s.Id, out var v) && v == h) continue;
 			versions[s.Id] = h;
 			var seg = s; var T = TrackGeo.T; var all = net; snap ??= net.Segs.ToArray(); var snapL = snap;
-			Jobs.Run(() => (Build(seg, true, all, tu), Build(seg, false, all, tu), BuildStructs(seg, all, snapL)), r =>
+			Jobs.Run(() => (Build(seg, true, all, tu, zs), Build(seg, false, all, tu, zs), BuildStructs(seg, all, snapL)), r =>
 			{
 				if (!versions.TryGetValue(seg.Id, out var cur) || cur != h) return;   // changed again meanwhile
 				if (shown.TryGetValue(seg.Id, out var old)) { old.near.QueueFree(); old.far.QueueFree(); old.st?.QueueFree(); }
@@ -133,7 +135,24 @@ public partial class TrackView : Node3D
 		return r;
 	}
 
-	static ArrayMesh Build(Seg s, bool near, TrackNet net, List<Turn> tu = null)
+	/// the long-timber areas of the turnouts near a piece (the through pieces, their node end and Lz), for pieces other than those
+	public static List<Turn> Zones(Seg s, TrackNet net)
+	{
+		var r = new List<Turn>(); var na = net.Node(s.A); var nb = net.Node(s.B);
+		foreach (var n in net.Junctions())
+		{
+			bool close = (na != null && (na.X - n.X) * (na.X - n.X) + (na.Z - n.Z) * (na.Z - n.Z) < 1600) || (nb != null && (nb.X - n.X) * (nb.X - n.X) + (nb.Z - n.Z) * (nb.Z - n.Z) < 1600);
+			if (!close) continue;
+			foreach (var b in net.Junction(n.Id).Branches)
+			{
+				if (b == s) continue; int end = b.A == n.Id ? 0 : 1;
+				var u = Turns(b, net).Find(x => x.End == end); if (u != null && !u.Div) r.Add(new Turn { End = end, Other = b, Lz = u.Lz });
+			}
+		}
+		return r;
+	}
+
+	static ArrayMesh Build(Seg s, bool near, TrackNet net, List<Turn> tu = null, List<Turn> zones = null)
 	{
 		var B = new Buf(); tu ??= new();
 		float step = Math.Min(near ? 1.5f : 6f, MathF.Abs(s.K) > 1e-7f ? (near ? 0.05f : 0.12f) / MathF.Abs(s.K) : 6f);
@@ -202,9 +221,14 @@ public partial class TrackView : Node3D
 				foreach (var u in tu)
 				{
 					float d = FromNode(s, u.End, t); if (d >= u.Lz) continue;
-					if (u.Div) { skip = true; break; }
+					if (u.Div) continue;
 					float ext = Math.Min(3.2f, TrackGeo.Nearest(u.Other, q.x, q.z).d); if (u.Inner > 0) hp = hl + ext; else hm = hl + ext;
 				}
+				if (zones != null) foreach (var z in zones)
+					{
+						var (zt, zd) = TrackGeo.Nearest(z.Other, q.x, q.z); float dn = FromNode(z.Other, z.End, zt);
+						if (dn > -0.3f && dn < z.Lz && zd < 3.4f) { skip = true; break; }   // under a turnout's long timbers
+					}
 				if (skip) continue;
 				var fwd = new Vector3(fx, 0, fz); var lat = Lat(q, 1);
 				B.Quad(A(-hm + bv, top, -hw + bv), A(-hm + bv, top, hw - bv), A(hp - bv, top, hw - bv), A(hp - bv, top, -hw + bv), Vector3.Up, sleeperC, new Vector2(0, 0), new Vector2(1, 0.2f));
