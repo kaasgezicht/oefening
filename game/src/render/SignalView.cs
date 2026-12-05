@@ -25,7 +25,7 @@ public partial class SignalView : Node3D
 		StandardMaterial3D L(Color c, float e) => new() { AlbedoColor = c * 0.4f, EmissionEnabled = e > 0, Emission = c, EmissionEnergyMultiplier = e, Roughness = 0.2f };
 		redOn = L(new Color(1f, 0.12f, 0.06f), 3.2f); redOff = L(new Color(0.25f, 0.05f, 0.04f), 0);
 		greenOn = L(new Color(0.15f, 1f, 0.35f), 3.2f); greenOff = L(new Color(0.04f, 0.2f, 0.08f), 0);
-		arrowMat = new StandardMaterial3D { AlbedoColor = new Color(1f, 0.82f, 0.18f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+		arrowMat = new StandardMaterial3D { AlbedoColor = new Color(1f, 0.82f, 0.18f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
 		lens = new SphereMesh { Radius = 0.12f, Height = 0.24f, RadialSegments = 10, Rings = 5 };
 		arrow = MakeArrow();
 		net.Changed += Sync; Sync();
