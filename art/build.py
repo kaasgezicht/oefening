@@ -1,5 +1,5 @@
 """art/build.py — builds Trein's models in Blender (as a Python module: pip install bpy==5.2.5) and writes game/models/<name>.glb,
-plus a preview picture per model in art/out/ (Cycles, CPU). Usage: python art/build.py [model ...] [--nopreview] [--samples N]"""
+plus a preview picture per model in art/out/ (Cycles, CPU). Usage: python art/build.py [model ...] [--nopreview] [--samples N] [--count: triangles per colour only, no bake]"""
 import sys, os, time, importlib, math
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import bpy
@@ -39,8 +39,13 @@ def main():
         t0 = time.time(); kit.reset()
         mod = importlib.import_module('models.' + name)
         o = mod.build()
+        if '--count' in sys.argv:   # quick budget check: triangles per palette colour, no bake, no export
+            per = {}
+            for f in o.data.polygons: k = o.data.materials[f.material_index].name if o.data.materials else '-'; per[k] = per.get(k, 0) + len(f.vertices) - 2
+            print(f'{name}: {kit.tris(o)} tris before KEEP ({time.time() - t0:.1f} s): ' + ', '.join(f'{k} {v}' for k, v in sorted(per.items(), key=lambda kv: -kv[1])), flush=True)
+            continue
         if hasattr(mod, 'KEEP'): o = kit.lod(o, mod.KEEP, name); kit.reset_keep(o)
-        kit.bake_colours(o, max_edge=getattr(mod, 'BAKE_EDGE', 0.4))
+        kit.bake_colours(o, max_edge=getattr(mod, 'BAKE_EDGE', 1.5))
         lods = [o] + [kit.lod(o, r, f'{name}_lod{i + 1}') for i, r in enumerate(getattr(mod, 'LODS', (0.35, 0.1)))]
         kit.export(lods, os.path.join(OUT, name + '.glb'))
         print(f'{name}: ' + ' / '.join(f'{kit.tris(x)} tris' for x in lods) + f'  ({time.time() - t0:.1f} s)', flush=True)

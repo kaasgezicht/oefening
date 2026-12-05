@@ -1,5 +1,6 @@
 """The cozy cottage (the web game's approved design, Nov 2026) in the new soft style: fieldstone base with quoins, half-timbered plaster
 walls, curved wood-shingle roof in overlapping courses, leaning stone chimney, porch with a little roof, windows with flower boxes."""
+BAKE_EDGE = 1.5   # the game shader draws the surfaces
 import math, random
 from mathutils import Vector
 import bmesh

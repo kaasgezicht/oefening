@@ -82,7 +82,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   Downloads + screenshot) ✔, main menu over a small island ✔, new game (presets, seed, size, island size, every world setting
   in folding sections, land picture) ✔, settings with low/medium/high presets ✔, performance line with copy button ✔
 - ◐ Blender pipeline: helpers (bevelled boxes, sheets, tubes, scalloped tile rows, AO bake to vertex colour with edge subdivision,
-  LODs, GLB export, Cycles preview) ✔; cottage ✔, broad-leaved tree, spruce, pine, birch, bush, boulder ✔ (`checks/port-cottage.png`); preview sheet in CI ☐
+  LODs, GLB export, Cycles preview) ✔; cottage ✔ (88k, over budget), broad-leaved tree, spruce, pine, birch, bush, boulder ✔ (`checks/port-cottage.png`); preview sheet in CI ☐
 - ✔ Jobs (worker threads, results back on the main thread; results of a replaced scene dropped); game clock: fixed 0.1 s
   steps, speed pause/1/2/4/8×, day clock speed, days, season ✔
 - ◐ Camera: orbit/pan/pinch/twist ✔; follow/cab/vehicle cameras ☐; UI: top bar (menu, clock, speed) + sheets ✔; performance on the
@@ -213,3 +213,11 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   offset of the line 7.2 m out (same heading, curvature k/(1−k·o)) over the platform plus 24 m each way, its ends left free for
   switches, with a twin station (no building) on its outer side. Station tool: Grand toggle (platform at least 60 m), + Second
   track for the nearest grand station. Self-test: the second platform lies 7.20 m across, opposite, facing out.
+- 5 Dec 2026: detail moved from triangles into the shader. Models carry a material number in the vertex colour's alpha
+  (`kit.MATS`); `model.gdshader` draws brick, slate, stone, wood, clay tile, paving, iron, glass and plaster from the model-space
+  position with bumps (after the web house-kit shaders; patterns melt into their average with distance). The geometry costs were
+  in the shared helpers: box bevels in 3 steps, rounded ends on thin rods, tubes with 16 sides × 12 rings per point, tile rows of
+  6 strips, a valance of hundreds of pieces, and the shading bake splitting every edge to 0.4 m. Now (nearest level): station
+  134k → 78k, grand 169k → 103k, platform piece ~4k → 0.4–3k, shelter 25k → 13k, footbridge 14k → 4k, cottage 238k → 88k
+  (still over its 40k budget: villages step). Big bakes take 1–2.5 min instead of 6–13. `art/build.py --count` prints triangles
+  per colour without baking. `CLAUDE.md` holds the working rules and these lessons.

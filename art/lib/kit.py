@@ -67,18 +67,22 @@ def place(o, loc=(0, 0, 0), rot=(0, 0, 0), scale=None):
     if scale: o.scale = scale
     return o
 
-def box(size, loc=(0, 0, 0), color='white', bevel=0.04, segs=3, rot=(0, 0, 0), name='box'):
-    """a rounded box: size (x, y, z), centred at loc"""
+def box(size, loc=(0, 0, 0), color='white', bevel=0.04, segs=None, rot=(0, 0, 0), name='box'):
+    """a rounded box: size (x, y, z), centred at loc. segs (bevel steps) by size unless given: 1 below 1 m, 2 above; the game
+    shader adds the surface detail, so more steps only cost triangles"""
+    if segs is None: segs = 1 if max(size) < 1.0 else 2
     bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
     for v in bm.verts: v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
     o = _obj(name, bm, color); _bevel(o, min(bevel, min(size) * 0.45), segs)
     return place(o, loc, rot)
 
-def cyl(r, h, loc=(0, 0, 0), color='white', verts=20, bevel=0.03, r2=None, rot=(0, 0, 0), name='cyl'):
-    """a rounded cylinder along Z (r2: top radius, for cones), centred at loc"""
+def cyl(r, h, loc=(0, 0, 0), color='white', verts=20, bevel=0.03, r2=None, rot=(0, 0, 0), name='cyl', segs=None):
+    """a rounded cylinder along Z (r2: top radius, for cones), centred at loc. Thin ones (r < 0.08) get no rounded ends: at that
+    size the rounding is below a pixel and only costs triangles."""
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=verts, radius1=r, radius2=r if r2 is None else r2, depth=h)
-    o = _obj(name, bm, color); _bevel(o, min(bevel, r * 0.4, h * 0.4), 3, 50)
+    o = _obj(name, bm, color)
+    if bevel > 0 and r >= 0.08: _bevel(o, min(bevel, r * 0.4, h * 0.4), segs or (2 if r > 0.3 else 1), 50)
     return place(o, loc, rot)
 
 def sphere(r, loc=(0, 0, 0), color='white', seg=24, ring=14, scale=(1, 1, 1), name='sphere', noise=0.0, seed=0):
@@ -93,9 +97,11 @@ def sphere(r, loc=(0, 0, 0), color='white', seg=24, ring=14, scale=(1, 1, 1), na
     o = _obj(name, bm, color)
     return place(o, loc, scale=scale)
 
-def tube(points, r, color='white', verts=10, name='tube', radii=None):
-    """a smooth tube through points (a curve with a round bevel, turned into a mesh); radii: a scale per point (tapering)"""
-    cu = bpy.data.curves.new(name, 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = r; cu.bevel_resolution = 3; cu.use_fill_caps = True
+def tube(points, r, color='white', verts=10, name='tube', radii=None, res=3):
+    """a smooth tube through points (a curve with a round bevel, turned into a mesh); radii: a scale per point (tapering).
+    verts: sides round the tube (4, 8, 12, 16); res: rings between two points"""
+    cu = bpy.data.curves.new(name, 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = r; cu.bevel_resolution = max(0, verts // 4 - 1); cu.use_fill_caps = True
+    cu.resolution_u = res
     sp = cu.splines.new('BEZIER'); sp.bezier_points.add(len(points) - 1)
     for i, (p, q) in enumerate(zip(sp.bezier_points, points)):
         p.co = q; p.handle_left_type = p.handle_right_type = 'AUTO'
@@ -133,6 +139,15 @@ def join(objs, name):
 def all_mesh_objects():
     return [o for o in bpy.context.scene.objects if o.type in ('MESH', 'CURVE')]
 
+MATS = [('sbrick', 1), ('brick', 1), ('slate', 2), ('sstone', 3), ('stone', 3), ('wood', 4), ('timber', 4), ('sdoor', 4), ('frame', 4),
+        ('door', 4), ('shingle', 4), ('tile', 5), ('pave', 6), ('siron', 7), ('iron', 7), ('glow', 8), ('glass', 8), ('plaster', 9), ('mortar', 9)]
+def mat_id(name):
+    """the game shader's material number for a palette colour name (0: plain colour)"""
+    n = name.split('.')[0]
+    for pre, k in MATS:
+        if n.startswith(pre): return k
+    return 0
+
 def bake_colours(o, samples=48, ao_dist=1.2, ao_strength=0.85, max_edge=0.4):
     """vertex colours = material colour × baked ambient occlusion (Cycles, CPU)"""
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = samples
@@ -155,6 +170,7 @@ def bake_colours(o, samples=48, ao_dist=1.2, ao_strength=0.85, max_edge=0.4):
     bpy.ops.object.bake(type='AO')
     col = me.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER')
     mats = [m.diffuse_color for m in me.materials]
+    mids = [mat_id(m.name) for m in me.materials]
     base = me.attributes.get('base')   # a smooth colour per vertex (paint_smooth), used where its alpha is set
     for p in me.polygons:
         c = mats[p.material_index] if mats else (1, 1, 1, 1)
@@ -164,7 +180,8 @@ def bake_colours(o, samples=48, ao_dist=1.2, ao_strength=0.85, max_edge=0.4):
                 if b[3] > 0.5: c = b
             a = ao.data[li].color[0]
             a = 1 - ao_strength * (1 - a)
-            col.data[li].color = (c[0] * a, c[1] * a, c[2] * a, 1)
+            k = mids[p.material_index] if mids else 0
+            col.data[li].color = (c[0] * a, c[1] * a, c[2] * a, 1 if k == 0 else (k + 0.5) / 16)
             if base is not None: c = mats[p.material_index] if mats else (1, 1, 1, 1)
     me.color_attributes.remove(ao)
     if base is not None: me.attributes.remove(base)
@@ -189,12 +206,12 @@ def tris(o):
 def export(objs, path):
     for so in bpy.context.scene.objects: so.select_set(so in objs)
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=True, export_vertex_color='ACTIVE',
-                              export_all_vertex_colors=False, export_materials='EXPORT', export_yup=True)
+                              export_all_vertex_colors=False, export_materials='EXPORT', export_yup=True, export_texcoords=False)
 
 def tile_row(length, depth, t, tile_w, colors, rnd, bend=None, scallop=0.14, name='tiles'):
     """one course of roof tiles with rounded (scalloped) lower ends: a strip `length` long (x), `depth` deep (y, the lower edge at
     y = -depth/2), t thick; each tile gets a shade from `colors`. bend(x, y) -> z lifts/sags the course."""
-    n = max(1, round(length / tile_w)); tw = length / n; sub = 6
+    n = max(1, round(length / tile_w)); tw = length / n; sub = 3   # 3 strips per tile keep the round end; the shader does the clay
     bm = bmesh.new(); top, bot = [], []
     for i in range(n * sub + 1):
         x = -length / 2 + i * tw / sub; f = (i % sub) / sub
@@ -212,7 +229,7 @@ def tile_row(length, depth, t, tile_w, colors, rnd, bend=None, scallop=0.14, nam
     for p in o.data.polygons:
         p.material_index = colors.index(shades[p.material_index % n]); p.use_smooth = True
     s = o.modifiers.new('solid', 'SOLIDIFY'); s.thickness = t; s.offset = -1
-    _bevel(o, t * 0.4, 2, 30)
+    _bevel(o, t * 0.4, 1, 30)
     return o
 
 def blob(spheres, voxel, name='blob', smooth=6):

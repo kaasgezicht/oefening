@@ -17,8 +17,8 @@ PAL.update({'slate': (0.30, 0.32, 0.37), 'slate2': (0.27, 0.29, 0.34), 'slate3':
             'cream': (0.92, 0.86, 0.68), 'siron': (0.15, 0.24, 0.20), 'pave': (0.60, 0.42, 0.32), 'sdoor': (0.38, 0.17, 0.12),
             'board': (0.12, 0.20, 0.45), 'gold': (0.88, 0.70, 0.28), 'clockface': (0.96, 0.93, 0.84), 'wood': (0.48, 0.32, 0.19),
             'edge': (0.96, 0.94, 0.88), 'pot': (0.68, 0.38, 0.24)})
-KEEP = 0.3                    # decimated before the bake: the full build is ~300 k triangles
-BAKE_EDGE = 1.0               # big walls: baked shading every metre is enough
+
+BAKE_EDGE = 2.0               # the game shader draws brick and slate; baked shading every 2 m is enough
 PY = 1.0                      # platform top
 G1, G2 = PY + 3.9, PY + 7.4   # first floor, eaves of the main house
 SLATES = ['slate', 'slate2', 'slate3', 'slate', 'slate4']
@@ -35,9 +35,10 @@ def V(x, y, z):
     return Vector((x, -z, y))
 
 def B(cx, cy, cz, sx, sy, sz, col, bevel=0.03, segs=1):
+    if min(sx, sy, sz) < 0.15 or max(sx, sy, sz) < 0.3: bevel = 0   # thin or small dressings: the shader does the stone
     return box((sx, sz, sy), V(cx, cy, cz), col, bevel=bevel, segs=segs)
 
-def rod(a, b, r, col, r2=None, verts=10, bevel=0.01):
+def rod(a, b, r, col, r2=None, verts=8, bevel=0.01):
     """a round bar from a to b (station frame points)"""
     a, b = V(*a), V(*b); d = b - a
     if r < 0.04: verts, bevel = min(verts, 6), 0
@@ -100,7 +101,7 @@ def gable(parts, f, half, yb, ya, col='sbrick'):
 def roof(parts, rnd, xc, zc, along_x, half_len, half, eave, rise, ov=0.35, gov=0.3, ends=(-1, 1), barge=True, crest=True, spike=1.3):
     """a slate gable roof: a deck and courses of slates on both slopes, cream bargeboards with a finial at each gable end, iron
     cresting on the ridge. Ridge along x (along_x) or along z, centred on (xc, zc); the eaves at height eave, the ridge rise above."""
-    a = math.atan2(rise, half); L = (half + gov) / math.cos(a); n = max(4, round(L / 0.24)); step = L / n
+    a = math.atan2(rise, half); L = (half + gov) / math.cos(a); n = max(3, round(L / 0.45)); step = L / n   # deep courses: the shader draws the slates in them
     Lx = 2 * half_len + 2 * ov
     group = []
     ridge = Vector((0, 0, eave + rise + 0.16))
@@ -117,7 +118,7 @@ def roof(parts, rnd, xc, zc, along_x, half_len, half, eave, rise, ov=0.35, gov=0
             m = max(1, round(Lx / 2.6)); w = Lx / m
             for j in range(m):
                 c = Vector((-Lx / 2 + (j + 0.5) * w + 0.08 * ((i % 2) - 0.5), 0, 0))
-                sl = box((w - 0.02, step * 1.5, 0.035), (0, 0, 0), rnd.choice(SLATES), bevel=0.01, segs=1)
+                sl = box((w - 0.02, step * 1.5, 0.035), (0, 0, 0), rnd.choice(SLATES), bevel=0)
                 rot = Vector((a, 0, math.pi if side else 0))
                 from mathutils import Euler
                 off = c.copy(); off.rotate(Euler(rot))
@@ -176,7 +177,7 @@ def door(parts, f, u, y0, w, h):
     parts.append(f.box(u, ys, 0, w, 0.07, 0.05, 'sstone', 0.01))
     for e in (-1, 1): parts.append(f.box(u + e * (r + 0.1), (y0 + ys) / 2, 0, 0.2, ys - y0, 0.2, 'sstone', 0.02))
     pts = [V(*f.p(u + math.cos(math.pi * k / 10) * (r + 0.13), ys + math.sin(math.pi * k / 10) * (r + 0.13), 0.08)) for k in range(11)]
-    parts.append(tube(pts, 0.11, 'sstone', 8))
+    parts.append(tube(pts, 0.11, 'sstone', 8, res=1))
     parts.append(sphere(0.05, V(*f.p(u + 0.15, y0 + 1.1, 0.06)), 'brass', 8, 6))
 
 def chimney(parts, x, z, y0, y1, w, d, pots=2):
@@ -265,14 +266,17 @@ def canopy(parts, rnd, x0, x1, zf, zb, H):
     parts.append(beam((x0, H - 0.12, cz), (x1, H - 0.12, cz), 0.16, 0.12, 'siron'))
     eY = H - 0.15 * math.tan(math.atan2(0.9, half)); zE = zf - 0.25
     def valance(a, b):
+        """the cream valance: one plate with a pointed (zigzag) lower edge, a beam along its top"""
         ax_, az = a; bx, bz = b; L = math.hypot(bx - ax_, bz - az); d = ((bx - ax_) / L, (bz - az) / L)
         parts.append(beam((ax_, eY - 0.07, az), (bx, eY - 0.07, bz), 0.04, 0.16, 'cream'))
-        m = int(L / 0.26)
-        for k in range(m):
-            t = (k + 0.5) / m * L; px, pz = ax_ + d[0] * t, az + d[1] * t
-            o = box((0.22, 0.03, 0.3), V(px, eY - 0.3, pz), 'cream', bevel=0.01)
-            o.rotation_euler = (0, 0, -math.atan2(d[1], d[0])); parts.append(o)
-            tip = cyl(0.11, 0.03, V(px, eY - 0.45, pz), 'cream', 4, 0.005); tip.rotation_euler = (math.pi / 2, math.pi / 4, -math.atan2(d[1], d[0])); parts.append(tip)
+        m = max(1, int(L / 0.26)); yt, yb, yp = eY - 0.12, eY - 0.42, eY - 0.56
+        pts = [(0, yt), (L, yt)] + [(L - (k + f) * L / m, yb if f == 0 else yp) for k in range(m) for f in (0, 0.5)] + [(0, yb)]
+        bm = bmesh.new(); n = (-d[1], d[0])
+        vs = [bm.verts.new(V(ax_ + d[0] * u + n[0] * o, y, az + d[1] * u + n[1] * o)) for o in (-0.015, 0.015) for u, y in pts]
+        N = len(pts); bm.faces.new(vs[:N]); bm.faces.new(vs[N:][::-1])
+        for i in range(N): j = (i + 1) % N; bm.faces.new((vs[i], vs[j], vs[N + j], vs[N + i]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bmesh.ops.triangulate(bm, faces=bm.faces)
+        parts.append(_obj('valance', bm, 'cream', smooth=False))
     valance((x0 - 0.15, zE), (x1 + 0.15, zE))
     for xe in (x0 - 0.15, x1 + 0.15): valance((xe, zE), (xe, zb))
     return cols, cz
