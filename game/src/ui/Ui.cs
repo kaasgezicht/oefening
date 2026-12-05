@@ -14,6 +14,7 @@ public partial class Ui : CanvasLayer
 	Control root, hud, sheet;
 	Label fps, clock, toast, perf, loading;
 	readonly List<Button> speedBtns = new();
+	Button speedOne; bool fitHooked;
 	double toastT, perfT;
 	public Action UpdateButton;
 	public float S;
@@ -38,14 +39,19 @@ public partial class Ui : CanvasLayer
 		var col = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; col.SetAnchorsPreset(Control.LayoutPreset.TopWide);
 		col.OffsetLeft = 10 * S; col.OffsetTop = 8 * S; col.OffsetRight = -10 * S; hud.AddChild(col);
 		var bar = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; bar.AddThemeConstantOverride("separation", (int)(6 * S)); col.AddChild(bar);
-		bar.AddChild(Btn("Menu", () => ShowGameMenu()));
-		BuildButton = Btn("Build", () => { if (main.Builder.Active) main.CloseBuild(); else main.OpenBuild(); }); bar.AddChild(BuildButton);
+		bar.AddChild(Btn("Menu", () => ShowGameMenu(), wrap: false));
+		BuildButton = Btn("Build", () => { if (main.Builder.Active) main.CloseBuild(); else main.OpenBuild(); }, wrap: false); bar.AddChild(BuildButton);
 		clock = Lbl("", 15); clock.AutowrapMode = TextServer.AutowrapMode.Off; clock.VerticalAlignment = VerticalAlignment.Center; bar.AddChild(clock);
 		foreach (int sp in GameClock.Speeds)
 		{
 			int s = sp; var b = Btn(s == 0 ? "II" : s + "×", () => { main.Clock.Speed = s; RefreshSpeed(); }, small: true);
 			b.ToggleMode = true; speedBtns.Add(b); bar.AddChild(b);
 		}
+		// narrow screens (portrait): one speed button instead of five; it steps through the speeds (pause → 1× → 2× → 4× → 8× → pause)
+		speedOne = Btn("", () => { int i = Array.IndexOf(GameClock.Speeds, main.Clock.Speed); main.Clock.Speed = GameClock.Speeds[(i + 1) % GameClock.Speeds.Length]; RefreshSpeed(); }, small: true);
+		speedOne.CustomMinimumSize = new Vector2(56 * S, speedOne.CustomMinimumSize.Y); bar.AddChild(speedOne);
+		void Fit() { bool narrow = GetViewport().GetVisibleRect().Size.X / S < 640; foreach (var b in speedBtns) b.Visible = !narrow; speedOne.Visible = narrow; }
+		Fit(); if (!fitHooked) { fitHooked = true; GetViewport().SizeChanged += () => { if (IsInstanceValid(speedOne)) Fit(); }; }
 		fps = Lbl("", 12); fps.AutowrapMode = TextServer.AutowrapMode.Off; fps.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; fps.HorizontalAlignment = HorizontalAlignment.Right; fps.VerticalAlignment = VerticalAlignment.Center; bar.AddChild(fps);
 		var pr = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; col.AddChild(pr);
 		perf = Lbl("", 11); perf.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; pr.AddChild(perf);
@@ -54,7 +60,7 @@ public partial class Ui : CanvasLayer
 		RefreshSpeed();
 
 		toast = Lbl("", 14); toast.SetAnchorsPreset(Control.LayoutPreset.CenterBottom); toast.HorizontalAlignment = HorizontalAlignment.Center;
-		toast.OffsetTop = -110 * S; toast.OffsetBottom = -40 * S; toast.OffsetLeft = -280 * S; toast.OffsetRight = 280 * S; toast.Visible = false;
+		toast.OffsetTop = -110 * S; toast.OffsetBottom = -40 * S; toast.OffsetLeft = -Math.Min(280 * S, GetViewport().GetVisibleRect().Size.X / 2 - 16 * S); toast.OffsetRight = -toast.OffsetLeft; toast.Visible = false;
 		toast.AddThemeStyleboxOverride("normal", Box(new Color(0.08f, 0.1f, 0.09f, 0.88f), 12));
 		root.AddChild(toast);
 	}
@@ -119,11 +125,13 @@ public partial class Ui : CanvasLayer
 		return l;
 	}
 
-	Button Btn(string t, Action a, bool primary = false, bool small = false)
+	Button Btn(string t, Action a, bool primary = false, bool small = false, bool wrap = true)
 	{
 		var b = new Button { Text = t, CustomMinimumSize = new Vector2(small ? 44 * S : 0, (small ? 40 : 48) * S), FocusMode = Control.FocusModeEnum.None };
 		if (primary) { var bx = Box(new Color(0.95f, 0.66f, 0.25f), 10); b.AddThemeStyleboxOverride("normal", bx); b.AddThemeStyleboxOverride("hover", bx); }
 		if (small) b.AddThemeFontSizeOverride("font_size", (int)(13 * S));
+		// long labels wrap: a button never asks for more width than the sheet has (an unwrapped label made the whole sheet wider than a portrait screen)
+		else if (wrap) b.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 		b.Pressed += a; return b;
 	}
 
@@ -139,7 +147,7 @@ public partial class Ui : CanvasLayer
 
 	Control Check(string name, bool value, Action<bool> set)
 	{
-		var c = new CheckButton { Text = name, ButtonPressed = value, CustomMinimumSize = new Vector2(0, 44 * S), FocusMode = Control.FocusModeEnum.None };
+		var c = new CheckButton { Text = name, ButtonPressed = value, CustomMinimumSize = new Vector2(0, 44 * S), FocusMode = Control.FocusModeEnum.None, AutowrapMode = TextServer.AutowrapMode.WordSmart };
 		c.Toggled += x => set(x); return c;
 	}
 
@@ -171,9 +179,18 @@ public partial class Ui : CanvasLayer
 		var body = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; scroll.AddChild(body);
 		// the scroll area is as tall as its content, up to the screen
 		body.Resized += () => { scroll.CustomMinimumSize = new Vector2(scroll.CustomMinimumSize.X, Math.Min(body.Size.Y, h - 90 * S)); };
+		// something in the sheet that cannot wrap makes it wider than the screen: say what, so screenshots and the log show it
+		void Fit()
+		{
+			if (!IsInstanceValid(panel)) return; var v = GetViewport().GetVisibleRect().Size; float w2 = Math.Min(560 * S, v.X - 24 * S); h = v.Y - 40 * S;
+			panel.CustomMinimumSize = new Vector2(w2, 0); panel.Size = new Vector2(w2, panel.Size.Y); scroll.CustomMinimumSize = new Vector2(w2 - 36 * S, Math.Min(body.Size.Y, h - 90 * S));
+		}
+		var vpn = GetViewport(); Action onSize = Fit; vpn.SizeChanged += onSize; panel.TreeExiting += () => vpn.SizeChanged -= onSize;
+		panel.Resized += () => { float vx = GetViewport().GetVisibleRect().Size.X; if (panel.Size.X > vx + 1) { SheetOverflow++; Log.Warn($"sheet \"{title}\" is {panel.Size.X:0} px wide on a {vx:0} px screen"); } };
 		return body;
 	}
 
+	public int SheetOverflow;   // sheets that came out wider than the screen (self-test, screenshots)
 	public void CloseSheet() { sheet?.QueueFree(); sheet = null; }
 	public bool SheetOpen => sheet != null;
 
@@ -340,11 +357,12 @@ public partial class Ui : CanvasLayer
 		var D = Settings.D;
 		void Changed(bool drawing) { if (drawing) D.Quality = "custom"; Settings.Save(); main.ApplySettings(); }
 		b.AddChild(Text("Quality", 15, true));
-		var qrow = new HBoxContainer(); b.AddChild(qrow);
+		// the quality buttons flow onto a second line when the sheet is narrow (portrait)
+		var qrow = new HFlowContainer(); qrow.AddThemeConstantOverride("h_separation", (int)(8 * S)); qrow.AddThemeConstantOverride("v_separation", (int)(8 * S)); b.AddChild(qrow);
 		foreach (var q in Settings.Qualities)
 		{
 			var qb = Btn(char.ToUpper(q[0]) + q[1..], () => { Settings.Preset(q); Settings.Save(); main.ApplySettings(); ShowSettings(back); }, primary: D.Quality == q);
-			qb.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; qrow.AddChild(qb);
+			qb.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; qb.CustomMinimumSize = new Vector2(96 * S, qb.CustomMinimumSize.Y); qrow.AddChild(qb);
 		}
 		if (D.Quality == "custom") b.AddChild(Text("Custom (changed by hand)", 12));
 		b.AddChild(Check("Best lighting (ultra): bounced light, soft shadows, sun rays, reflections", D.BestLight, v => { D.BestLight = v; Changed(false); ShowSettings(back); }));
@@ -382,6 +400,7 @@ public partial class Ui : CanvasLayer
 	void RefreshSpeed()
 	{
 		for (int i = 0; i < speedBtns.Count; i++) speedBtns[i].SetPressedNoSignal(GameClock.Speeds[i] == main.Clock.Speed);
+		if (speedOne != null) speedOne.Text = main.Clock.Speed == 0 ? "II" : main.Clock.Speed + "×";
 	}
 
 	public void Loading(float f, string label)

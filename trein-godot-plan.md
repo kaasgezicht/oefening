@@ -136,7 +136,9 @@ Pixel 9a simulated at half size (1212×540 and 540×1212, `--uiscale=1.32` = 2.6
 new game, load) work in both orientations: they fit, scroll, and the big rows are 48 dp. Problems, by how much they hurt:
 1. **Back gesture does nothing** (`Main.cs` only logs it). Android users expect it to close a sheet, then leave build mode,
    then open the menu.
-2. **Portrait top bar overflows**: 4× and 8× are off the screen. The toast is 560 dp wide, also wider than a portrait screen.
+2. ✔ (5 Dec) **Portrait top bar overflows**: now one speed button that steps through the speeds below 640 dp; toast fits the screen.
+   Also fixed then (seen on the phone): long button labels did not wrap, so sheets were wider than a portrait screen; sheets now
+   follow the screen when it turns, and an over-wide sheet is logged.
 3. **Build bar covers ~45 % of a landscape screen** (4 rows: hint, tools, curves, options). Build is done in landscape, so the
    track you are placing is often under the bar.
 4. **No safe area**: the bar sits 8 dp from the edge, under the camera hole and rounded corners in landscape.
@@ -304,3 +306,6 @@ before roads (D) as listed; the flicker the user sees (where?).
   (`water_ssr.gdshader`, the water body moved to `water.gdshaderinc`), PCSS soft shadows with 4 cascades to 700 m on an 8k atlas,
   FSR 2 (temporal AA), 256 px sky light, stronger glow. Other qualities switch all of it off. `--quality=<preset>` for one run.
   Haze thinned to 0.0007 after the first try washed the colours out (`checks/port-ultra.png`: high above, ultra below).
+- 5 Dec 2026: phone report: the main menu was cut off left and right in portrait (an unwrapped "Continue — Autosave …" label set
+  the sheet's width). Button and switch labels wrap now (not the top bar's), quality buttons flow onto two lines, sheets resize
+  when the screen turns, the top bar has one stepping speed button on narrow screens, the toast fits (`checks/port-ui-portrait.png`).
