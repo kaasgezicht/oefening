@@ -536,7 +536,14 @@ public partial class Main : Node3D
 			if (kind == "signals")
 			{
 				// build the branch, put a signal on each of the three tracks near the junction, throw the points to the branch
-				b.Confirm(); b.SetTool(BuildTool.Mode.Signal);
+				b.Confirm(); await Frames(2);
+				if (!World.Net.Junctions().Any())
+				{   // the tapped branch was refused here: split the piece and branch off directly
+					var net = World.Net; var jn0 = net.Split(s0, s0.L * 0.6f);
+					var jp = Planner.Pieces(net, new BuildStart { Node = jn0, X = jn0.X, Z = jn0.Z, Y = jn0.Y, H = jn0.H, G = jn0.G }, 2, 30, ProfileMode.Follow, 0);
+					net.AddPieces(jn0, jp.Pieces, jp.Snap);
+				}
+				b.SetTool(BuildTool.Mode.Signal);
 				var jn = World.Net.Junctions().First(); var J = World.Net.Junction(jn.Id);
 				foreach (var sg in new[] { J.Trunk, J.Branches[0], J.Branches[1] })
 				{
