@@ -12,7 +12,7 @@ from mathutils import Vector
 from lib import kit
 from lib.kit import box, cyl, sphere, tube, join, tile_row, PAL, _obj, _bevel
 
-PAL.update({'slate': (0.30, 0.32, 0.37), 'slate2': (0.27, 0.29, 0.34), 'slate3': (0.34, 0.36, 0.41), 'slate4': (0.25, 0.26, 0.30),
+PAL.update({'slate': (0.13, 0.13, 0.15), 'slate2': (0.11, 0.11, 0.13), 'slate3': (0.15, 0.15, 0.17), 'slate4': (0.09, 0.09, 0.11),   # black shingles
             'sbrick': (0.62, 0.29, 0.20), 'sbrick2': (0.52, 0.24, 0.17), 'sstone': (0.88, 0.81, 0.64), 'sstone2': (0.83, 0.75, 0.58),
             'cream': (0.92, 0.86, 0.68), 'siron': (0.15, 0.24, 0.20), 'pave': (0.60, 0.42, 0.32), 'sdoor': (0.38, 0.17, 0.12),
             'board': (0.12, 0.20, 0.45), 'gold': (0.88, 0.70, 0.28), 'clockface': (0.96, 0.93, 0.84), 'wood': (0.48, 0.32, 0.19),
@@ -74,9 +74,9 @@ def block(parts, rnd, x0, x1, z0, z1, y0, y1, bands=(), faces=('front', 'back', 
     parts.append(B((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, 'sbrick', 0.04))
     F = walls(x0, x1, z0, z1)
     for k in faces:
-        f = F[k]
-        parts.append(f.box(0, y0 + 0.25, 0, f.half * 2 + 0.12, 0.5, 0.1, 'sstone', 0.03))
-        for yb in bands: parts.append(f.box(0, yb, 0, f.half * 2 + 0.1, 0.16, 0.1, 'sstone', 0.03))
+        f = F[k]; sh = 0.02 if k in ('left', 'right') else 0   # side faces' trims a little lower: no shared plane at the corners (flicker)
+        parts.append(f.box(0, y0 + 0.25 - sh / 2, 0, f.half * 2 + 0.12, 0.5 - sh, 0.1, 'sstone', 0.03))
+        for yb in bands: parts.append(f.box(0, yb, 0, f.half * 2 + 0.1, 0.16 - sh, 0.1, 'sstone', 0.03))
         for e in (-1, 1):
             y, j = y0 + 0.5, 0
             while y < y1 - 0.12:
@@ -99,44 +99,36 @@ def gable(parts, f, half, yb, ya, col='sbrick'):
     parts.append(o)
 
 def roof(parts, rnd, xc, zc, along_x, half_len, half, eave, rise, ov=0.35, gov=0.3, ends=(-1, 1), barge=True, crest=True, spike=1.3):
-    """a slate gable roof: a deck and courses of slates on both slopes, cream bargeboards with a finial at each gable end, iron
+    """a black-shingled gable roof: one smooth sheet per slope (the shader draws the shingles), cream bargeboards with a finial at each gable end, iron
     cresting on the ridge. Ridge along x (along_x) or along z, centred on (xc, zc); the eaves at height eave, the ridge rise above."""
-    a = math.atan2(rise, half); L = (half + gov) / math.cos(a); n = max(3, round(L / 0.45)); step = L / n   # deep courses: the shader draws the slates in them
+    a = math.atan2(rise, half); L = (half + gov) / math.cos(a)
     Lx = 2 * half_len + 2 * ov
     group = []
     ridge = Vector((0, 0, eave + rise + 0.16))
     u = Vector((0, -math.cos(a), -math.sin(a))); nrm = Vector((0, -math.sin(a), math.cos(a)))
-    bend = lambda x, y: -0.04 * (1 - (2 * x / Lx) ** 2)
+    # each slope is one smooth sheet: the shader draws the black shingles on it (modelled courses were sub-pixel steps far away,
+    # which flickered, and their rows fought the texture's rows). A slight sag along the ridge and a bellcast kick at the eaves.
+    def bend(x, y):
+        k = min(1.0, max(0.0, (-y - (L / 2 - 0.9)) / 0.9))          # local y runs up the slope: the last 0.9 m above the eave
+        return -0.04 * (1 - (2 * x / Lx) ** 2) + 0.09 * k * k
     for side in (0, 1):
-        sy = -1 if side else 1
-        deck = kit.sheet(Lx - 0.08, L + 0.05, 0.16, (0, 0, 0), 'wood', 10, 4, bend=bend, bevel=0.04)
-        p = ridge + u * (L / 2) - nrm * 0.2
-        deck.location = (0, p.y * sy, p.z); deck.rotation_euler = (a, 0, math.pi if side else 0); group.append(deck)
-        for i in range(n):
-            # a course of slates: a few long slabs of slightly different shades, each course lapping the one below
-            p = ridge + u * ((i + 0.6) * step) + nrm * (0.02 * (n - 1 - i) + 0.02)
-            m = max(1, round(Lx / 2.6)); w = Lx / m
-            for j in range(m):
-                c = Vector((-Lx / 2 + (j + 0.5) * w + 0.08 * ((i % 2) - 0.5), 0, 0))
-                sl = box((w - 0.02, step * 1.5, 0.035), (0, 0, 0), rnd.choice(SLATES), bevel=0)
-                rot = Vector((a, 0, math.pi if side else 0))
-                from mathutils import Euler
-                off = c.copy(); off.rotate(Euler(rot))
-                sl.location = (off.x + 0, p.y * sy + off.y, p.z + off.z); sl.rotation_euler = rot; group.append(sl)
-    group.append(cyl(0.11, Lx + 0.05, (0, 0, eave + rise + 0.3), 'slate4', 12, 0.03, rot=(0, 90, 0)))   # ridge roll
+        deck = kit.sheet(Lx, L + 0.04, 0.12, (0, 0, 0), 'slate', max(4, round(Lx / 1.5)), 8, bend=bend, bevel=0.03)
+        p = ridge + u * (L / 2) - nrm * 0.06
+        deck.location = (0, p.y * (-1 if side else 1), p.z); deck.rotation_euler = (a, 0, math.pi if side else 0); group.append(deck)
+    group.append(cyl(0.11, Lx + 0.05, (0, 0, eave + rise + 0.22), 'slate4', 12, 0.03, rot=(0, 90, 0)))   # ridge roll
     if crest:
-        group.append(box((Lx - 0.8, 0.05, 0.05), (0, 0, eave + rise + 0.46), 'siron', bevel=0.01))
+        group.append(box((Lx - 0.8, 0.05, 0.05), (0, 0, eave + rise + 0.38), 'siron', bevel=0.01))
         k = 0; x = -Lx / 2 + 0.4
         while x < Lx / 2 - 0.4:
-            group.append(cyl(0.016, 0.34 if k % 2 else 0.22, (x, 0, eave + rise + 0.56 + (0.06 if k % 2 else 0)), 'siron', 6, 0.004))
-            if k % 4 == 0: group.append(sphere(0.04, (x, 0, eave + rise + 0.76), 'siron', 8, 6))
+            group.append(cyl(0.016, 0.34 if k % 2 else 0.22, (x, 0, eave + rise + 0.48 + (0.06 if k % 2 else 0)), 'siron', 6, 0.004))
+            if k % 4 == 0: group.append(sphere(0.04, (x, 0, eave + rise + 0.68), 'siron', 8, 6))
             x += 0.3; k += 1
     if barge:
         for e in ends:
             xe = e * (half_len + ov - 0.02)
             for sg in (-1, 1):
                 p0 = Vector((xe, 0, eave + rise + 0.05)); p1 = Vector((xe, sg * (half + gov), eave - gov * math.tan(a) + 0.05))
-                d = p1 - p0; bo = box((0.06, 0.3, d.length), (p0 + p1) / 2 - Vector((0, 0, 0.12)), 'cream', bevel=0.02)
+                d = p1 - p0; bo = box((0.06 if sg < 0 else 0.075, 0.3, d.length), (p0 + p1) / 2 - Vector((0, 0, 0.12)), 'cream', bevel=0.02)   # the pair differ in thickness: no shared plane at the apex
                 bo.rotation_mode = 'QUATERNION'; bo.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d.normalized()); group.append(bo)
             group.append(cyl(0.07, 0.75, (xe, 0, eave + rise - 0.1), 'cream', 8, 0.02))                      # king post drop
             group.append(cyl(0.05, spike, (xe, 0, eave + rise + 0.3 + spike / 2), 'siron', 8, 0.01, r2=0.012))  # finial
@@ -149,9 +141,9 @@ def arch(parts, f, u, y0, w, h, nv=9, pair=False):
     """a round-arched window: warm glass, cream glazing bars, stone jambs, a ring of voussoirs with a keystone, a sill"""
     r = w / 2; ys = y0 + h - r
     parts.append(f.box(u, (y0 + ys) / 2, -0.06, w, ys - y0, 0.08, 'glow', 0.01))
-    c = f.p(u, ys, -0.02); o = cyl(r, 0.08, V(*c), 'glow', 20, 0.005)
+    c = f.p(u, ys, -0.035); o = cyl(r, 0.08, V(*c), 'glow', 20, 0.005)   # 1.5 cm behind the pane's face: no shared plane
     o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(V(f.n[0], 0, f.n[1])); parts.append(o)
-    parts.append(f.box(u, (y0 + ys) / 2 + 0.05, 0, 0.05, ys - y0 + 0.1, 0.05, 'cream', 0.01))
+    parts.append(f.box(u, (y0 + ys) / 2 + 0.05, 0, 0.05, ys - y0 + 0.1, 0.065, 'cream', 0.01))   # proud of the cross bars
     for yy in (y0 + (ys - y0) * 0.5, ys): parts.append(f.box(u, yy, 0, w, 0.05, 0.05, 'cream', 0.01))
     if pair: parts.append(f.box(u, (y0 + ys) / 2, 0, 0.16, ys - y0, 0.16, 'sstone', 0.02))
     for e in (-1, 1): parts.append(f.box(u + e * (r + 0.09), (y0 + ys) / 2, 0, 0.18, ys - y0, 0.16, 'sstone2' if e > 0 else 'sstone', 0.02))
@@ -359,12 +351,12 @@ def face_clock(parts, f, u, y, r):
     """a clock dial set in a wall face (the tower's)"""
     parts.append(f.box(u, y, 0.04, 2 * r + 0.3, 2 * r + 0.3, 0.12, 'sstone'))
     p = lambda du, dy, o: f.p(u + du, y + dy, o)
-    parts.append(rod(p(0, 0, 0.08), p(0, 0, 0.16), r, 'clockface', verts=24, bevel=0.01))
+    parts.append(rod(p(0, 0, 0.08), p(0, 0, 0.2), r, 'clockface', verts=24, bevel=0.01))   # dial 4 cm proud of its stone (was flush: flicker)
     for k in range(12):
-        an = k / 12 * math.tau; c = p(math.sin(an) * r * 0.8, math.cos(an) * r * 0.8, 0.17)
-        parts.append(rod(c, p(math.sin(an) * r * 0.8, math.cos(an) * r * 0.8, 0.19), 0.05 if k % 3 == 0 else 0.03, 'iron', verts=6))
-    parts.append(beam(p(0, 0, 0.2), p(0, r * 0.5, 0.2), 0.05, 0.02, 'iron', 0.004))
-    parts.append(beam(p(0, 0, 0.21), p(r * 0.62, -r * 0.2, 0.21), 0.04, 0.02, 'iron', 0.004))
+        an = k / 12 * math.tau; c = p(math.sin(an) * r * 0.8, math.cos(an) * r * 0.8, 0.21)
+        parts.append(rod(c, p(math.sin(an) * r * 0.8, math.cos(an) * r * 0.8, 0.23), 0.05 if k % 3 == 0 else 0.03, 'iron', verts=6))
+    parts.append(beam(p(0, 0, 0.24), p(0, r * 0.5, 0.24), 0.05, 0.02, 'iron', 0.004))
+    parts.append(beam(p(0, 0, 0.25), p(r * 0.62, -r * 0.2, 0.25), 0.04, 0.02, 'iron', 0.004))
 
 def grand_parts(parts, rnd):
     """the grand station's additions: a clock tower beside the main house and a hall beyond it (the canopy runs on over it)"""

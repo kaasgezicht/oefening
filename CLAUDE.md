@@ -36,6 +36,7 @@ phone. Always `python3 art/build.py <model> --count` before baking. Why, numbers
   (`native/shaders/kit.gdshader` has the house-kit materials ported text for text).
 - After a context summary, read `CLAUDE.md` and the plan, not whole source files; grep for what is needed.
 - To check a shader input, render it as false colours (one wide shot), don't hunt with camera angles; revert after.
+- Flicker = same-plane overlaps or sub-pixel steps: run `build.py <model> --zfight` before baking; never model roof courses.
 
 ## Commands (`SP` = this session's scratchpad; the toolchain lives in `$SP/tc` and must be reinstalled in a new container)
 ```

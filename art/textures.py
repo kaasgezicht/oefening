@@ -42,12 +42,25 @@ def layer(k):
         e = np.minimum(dx * T - 0.006, dy * T - 0.0055)
         joint = 1 - np.clip(e / 0.004, 0, 1); h = (1 - joint) * 0.005
         lum = (0.8 + 0.42 * rv) * (0.9 + 0.18 * fbm(6, 1))
-    elif k == 2:   # slate 40 cm wide in 32 cm rows, each thicker at its lower edge
-        dx, dy, rv = cells(4, 5)
-        fy = (Y * 5) % 1
-        h = (1 - fy) * 0.008 - (dx * T < 0.008) * 0.003
-        joint = np.maximum((dx * T < 0.008) * 1.0, (fy < 0.06) * 0.7)
-        lum = 0.82 + 0.34 * rv
+    elif k == 2:   # shingles: 8 rows of 20 cm, 5–7 shingles of random width per row, each thicker at its butt (lower edge), the butts a
+        # little ragged, grit in the surface; worn shades per shingle (the roof colour is near black: brightness carries the pattern)
+        rows = 8; r = np.floor(Y * rows).astype(int); fy = Y * rows - r
+        g = np.random.default_rng(21); cuts = []
+        for _ in range(rows):   # widths 0.7–1.3 × the mean, so no slivers; each row shifted at random
+            w = g.uniform(0.7, 1.3, int(g.integers(5, 8))); cuts.append(np.sort((np.cumsum(w / w.sum()) + g.random()) % 1))
+        dmin = np.ones((N, N)); rv = np.zeros((N, N)); drop = np.zeros((N, N))
+        for row in range(rows):
+            m = r == row; xs = X[m]; cr = cuts[row]
+            d = np.min(np.abs(((xs[:, None] - cr[None, :]) + 0.5) % 1 - 0.5), axis=1)
+            idx = np.searchsorted(cr, xs) % len(cr)
+            vals = np.random.default_rng(40 + row).random((3, len(cr)))
+            dmin[m] = d * T; rv[m] = vals[0][idx]; drop[m] = vals[1][idx] * 0.12
+        fyb = (fy - drop) % 1                                   # ragged butts: each shingle hangs a little lower or higher
+        h = (1 - fyb) * 0.008 + noise(90, seed=23) * 0.0008     # thick at the butt, thin under the row above; grit
+        gap = dmin < 0.006
+        h = h - gap * 0.004
+        joint = np.maximum(gap * 1.0, np.clip(1 - fyb / 0.07, 0, 1) * 0.85)   # the gaps, and the shadow under each butt
+        lum = (0.72 + 0.5 * rv) * (0.9 + 0.2 * fbm(12, 22)) + 0.1 * (noise(128, seed=24) - 0.5)
     elif k == 3:   # ashlar: 4 courses of 36 cm, stones of random length
         r = np.floor(Y * 4); fy = Y * 4 - r
         cut = np.random.default_rng(5).random((4, 6)); cut = np.sort(cut, axis=1)   # 6 joints per course, periodic in x

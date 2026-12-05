@@ -5,7 +5,7 @@ Geometry is only for what changes the outline or catches the light as a form: ro
 recesses, big soft (bevelled) edges, the canopy's zigzag valance. Everything that is surface — brick courses and mortar, slates,
 stone joints, timber grain, flagstones, clay texture — is drawn by `game/shaders/model.gdshader` from the material number the
 bake writes into the vertex colour's alpha (`kit.MATS`, palette name prefix → number; 1 brick, 2 slate, 3 stone, 4 wood, 5 tile,
-6 paving, 7 iron, 8 glass, 9 plaster). The patterns are **pre-computed textures**, not maths per pixel: `art/textures.py` makes
+6 paving, 7 iron, 8 glass, 9 plaster; 2 is drawn as black shingles). The patterns are **pre-computed textures**, not maths per pixel: `art/textures.py` makes
 `game/textures/surfaces.png`, a texture array with one seamless 512² layer per material (RG surface slope, B brightness, A joint
 mask; tile sizes in `TILE`, mirrored in the shader). The shader does one lookup. A new kind of surface = a new number in
 `kit.MATS`, a new layer in `textures.py` (+ `TILE` in both files, `slices/vertical` in the `.import`), not more triangles.
@@ -45,9 +45,18 @@ exceeded, tighten the densities of whatever is drawn most often first.
    biggest colour and fix what makes it (usually a helper default: bevel steps, curve resolution, sides of rods).
 3. Bake once (`python3 art/build.py <model> --samples 16`), look at the preview, import, one in-game screenshot.
 4. To check what the shader receives, render the material numbers as false colours in one wide shot, then revert.
+5. Flicker check: `python3 art/build.py <model> --zfight` lists faces of different pieces that lie in the same plane, face the
+   same way and overlap (the GPU cannot tell which is in front, so they flicker). Fix every visible one: move one piece 1–2 cm
+   or give it a different thickness. Pairs pressed against a wall or inside another block are never seen and can stay.
+
+## Flicker: what causes it (6 Dec 2026, station)
+- Same-plane overlaps: window glass box and its round head both 2 cm proud; crossing glazing bars equally deep; plinths and
+  bands of two walls meeting at a corner; a clock dial flush with its stone; the two bargeboards at a gable apex.
+- Detail smaller than a pixel: roofs made of slate courses 2 cm apart shimmered far away and fought the texture's rows. Roofs
+  are now one smooth sheet per slope (a little sag and a bellcast kick at the eaves); the shader draws the shingles.
 
 ## Helper defaults (the hidden costs found so far)
 `box`: bevel steps 1 below 1 m, 2 above (was 3 everywhere) · `B` (station): no bevel when the thinnest side is < 15 cm ·
 `cyl`: no rounded ends below r 0.08 · `tube(verts, res)`: verts = sides, res = rings between points (it used to ignore verts:
-16 sides × 12 rings) · `tile_row`: 3 strips per tile, 1 bevel step · slate courses 45 cm deep, unbevelled ·
-pattern sizes are chunky on purpose (bricks 30×10 cm, slates 40 cm in 28 cm rows, stone courses 36 cm): real sizes vanish.
+16 sides × 12 rings) · `tile_row`: 3 strips per tile, 1 bevel step · station roofs: one sheet per slope, no courses ·
+pattern sizes are chunky on purpose (bricks 30×10 cm, shingles 20–35 cm in 20 cm rows, stone courses 36 cm): real sizes vanish.

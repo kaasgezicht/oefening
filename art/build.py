@@ -44,6 +44,11 @@ def main():
             for f in o.data.polygons: k = o.data.materials[f.material_index].name if o.data.materials else '-'; per[k] = per.get(k, 0) + len(f.vertices) - 2
             print(f'{name}: {kit.tris(o)} tris before KEEP ({time.time() - t0:.1f} s): ' + ', '.join(f'{k} {v}' for k, v in sorted(per.items(), key=lambda kv: -kv[1])), flush=True)
             continue
+        if '--zfight' in sys.argv:   # flicker check: overlapping faces of different pieces in the same plane, no bake
+            from lib import zfight
+            r = zfight.find(o)
+            print(f'{name}: {sum(v[0] for _, v in r)} overlapping face pairs' + ''.join(f'\n  {a} / {b}: {v[0]} pairs, {v[1]:.2f} m², e.g. at {v[2]}' for (a, b), v in r[:25]), flush=True)
+            continue
         if hasattr(mod, 'KEEP'): o = kit.lod(o, mod.KEEP, name); kit.reset_keep(o)
         kit.bake_colours(o, max_edge=getattr(mod, 'BAKE_EDGE', 1.5))
         lods = [o] + [kit.lod(o, r, f'{name}_lod{i + 1}') for i, r in enumerate(getattr(mod, 'LODS', (0.35, 0.1)))]

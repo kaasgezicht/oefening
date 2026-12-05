@@ -1,5 +1,5 @@
 // Models made in Blender (art/): colour × baked ambient occlusion live in the vertex colours (linear). The colour's alpha
-// holds the surface material (art/lib/kit.py MATS: alpha (k + 0.5) / 16; 1 = plain colour): 1 brick, 2 slate, 3 dressed
+// holds the surface material (art/lib/kit.py MATS: alpha (k + 0.5) / 16; 1 = plain colour): 1 brick, 2 shingles (slate palette), 3 dressed
 // stone, 4 wood, 5 clay tile, 6 paving, 7 painted iron, 8 glass, 9 plaster. Their detail (courses, joints, grain) comes from one
 // tiling texture array made by art/textures.py (layer k − 1: RG slope of the surface, B brightness × 0.5, A joint mask), laid on
 // by the model-space position, so the meshes stay light and the GPU only does one lookup (mipmaps keep it calm far away).
@@ -53,7 +53,7 @@ void fragment() {
 		// colour: brightness from the texture, joints in a mortar colour (light for brick, darker gaps for the rest)
 		vec3 base = COLOR.rgb * tx.b * 2.0;
 		vec3 jc = m == 1 ? COLOR.rgb * vec3(1.45, 1.55, 1.6) : COLOR.rgb * 0.62;
-		c = mix(base, jc, tx.a * (m == 2 ? 0.6 : 1.0));
+		c = mix(base, jc, tx.a * (m == 2 ? 0.8 : 1.0));
 		// bump: the texture's slopes along the tangents found from the screen-space change of the view position and of q
 		vec3 dp1 = dFdx(VERTEX), dp2 = dFdy(VERTEX); vec2 du1 = dFdx(q), du2 = dFdy(q);
 		vec3 N = normalize(NORMAL); vec3 p2 = cross(dp2, N), p1 = cross(N, dp1);
@@ -63,7 +63,7 @@ void fragment() {
 		NORMAL = normalize(N - (T * g.x + B * g.y) * 1.2);
 		if (m == 7) { rough = 0.45; spec = 0.5; }
 		else if (m == 8) { rough = 0.12; spec = 0.65; }
-		else if (m == 2) { rough = 0.6; }
+		else if (m == 2) { rough = 0.72; }   // shingles
 	}
 	ALBEDO = c;
 	ROUGHNESS = rough;
