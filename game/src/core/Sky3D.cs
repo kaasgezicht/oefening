@@ -61,8 +61,8 @@ public partial class Sky3D : Node3D
 		e.SsilEnabled = on; e.SsilRadius = 6f; e.SsilIntensity = 1.3f; e.SsilSharpness = 0.98f;
 		e.SdfgiEnabled = on; e.SdfgiCascades = 6; e.SdfgiMinCellSize = 0.4f; e.SdfgiUseOcclusion = true; e.SdfgiBounceFeedback = 0.55f; e.SdfgiEnergy = 1.1f;
 		e.SdfgiReadSkyLight = true;
-		e.VolumetricFogEnabled = on; e.VolumetricFogDensity = 0.0022f; e.VolumetricFogAlbedo = new Color(0.92f, 0.94f, 1f); e.VolumetricFogAnisotropy = 0.62f;
-		e.VolumetricFogLength = 480f; e.VolumetricFogDetailSpread = 2.2f; e.VolumetricFogGIInject = 0.6f; e.VolumetricFogSkyAffect = 0.15f; e.VolumetricFogAmbientInject = 0.35f;
+		e.VolumetricFogEnabled = on; e.VolumetricFogDensity = 0.0007f; e.VolumetricFogAlbedo = new Color(1f, 0.97f, 0.9f); e.VolumetricFogAnisotropy = 0.7f;
+		e.VolumetricFogLength = 480f; e.VolumetricFogDetailSpread = 2.2f; e.VolumetricFogGIInject = 0.3f; e.VolumetricFogSkyAffect = 0.05f; e.VolumetricFogAmbientInject = 0.08f;
 		e.SsrEnabled = on; e.SsrMaxSteps = 64; e.SsrFadeIn = 0.15f; e.SsrFadeOut = 2f; e.SsrDepthTolerance = 0.3f;
 		e.GlowIntensity = on ? 0.38f : 0.25f; e.GlowBloom = on ? 0.05f : 0.02f; e.GlowHdrThreshold = on ? 1.0f : 1.2f;
 		e.Sky.RadianceSize = on ? Sky.RadianceSizeEnum.Size256 : Sky.RadianceSizeEnum.Size64;
