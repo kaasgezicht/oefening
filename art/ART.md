@@ -5,7 +5,14 @@ Geometry is only for what changes the outline or catches the light as a form: ro
 recesses, big soft (bevelled) edges, the canopy's zigzag valance. Everything that is surface — brick courses and mortar, slates,
 stone joints, timber grain, flagstones, clay texture — is drawn by `game/shaders/model.gdshader` from the material number the
 bake writes into the vertex colour's alpha (`kit.MATS`, palette name prefix → number; 1 brick, 2 slate, 3 stone, 4 wood, 5 tile,
-6 paving, 7 iron, 8 glass, 9 plaster). A new kind of surface is a new number there and in the shader, not more triangles.
+6 paving, 7 iron, 8 glass, 9 plaster). The patterns are **pre-computed textures**, not maths per pixel: `art/textures.py` makes
+`game/textures/surfaces.png`, a texture array with one seamless 512² layer per material (RG surface slope, B brightness, A joint
+mask; tile sizes in `TILE`, mirrored in the shader). The shader does one lookup. A new kind of surface = a new number in
+`kit.MATS`, a new layer in `textures.py` (+ `TILE` in both files, `slices/vertical` in the `.import`), not more triangles.
+After changing `textures.py`, run it and commit the PNG (CI does not run it).
+
+Cheapest to most expensive for the phone: few triangles + textures (this) < few triangles + patterns computed per pixel (the
+first try: several noise evaluations ×3 for the bump) < detail as triangles (the very first station).
 
 ## Why this is better than modelling the detail (5 Dec 2026: station 270k → 67k raw, 78k baked; grand 169k → 103k)
 - **Triangles cost more than once.** Each is transformed for the picture and again for every shadow cascade (2 on the phone).
@@ -17,8 +24,8 @@ bake writes into the vertex colour's alpha (`kit.MATS`, palette name prefix → 
   shading bake needs far fewer vertices (`BAKE_EDGE` 1.5–2 instead of 0.4, which had made a 600-triangle piece 4 000).
 - **Faster work.** Big bakes 1–2.5 min instead of 6–13; smaller files and memory; one material for every model.
 - **Proven look.** The patterns follow the web version's house-kit shaders, which the user approved.
-The price: the pixel shader does more (a few noise lookups, three pattern evaluations for the bump within 80 m), and up close
-there is no real relief at silhouettes. Both are judged on the Pixel 9a with the performance line, not assumed.
+The price: one texture lookup per pixel (about 12 MB of video memory, lossless; ASTC compression later if memory is tight), and
+up close there is no real relief at silhouettes. Both are judged on the Pixel 9a with the performance line, not assumed.
 
 ## Budgets scale with size and with how often a model is drawn
 A fixed triangle count per kind of model is meaningless: a 39 m² cottage and a 290 m² station are not comparable. Budget the

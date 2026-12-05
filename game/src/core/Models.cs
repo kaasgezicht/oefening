@@ -20,7 +20,11 @@ public static class Models
 	public static Model Get(string name)
 	{
 		if (cache.TryGetValue(name, out var m)) return m;
-		Material ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/model.gdshader") };
+		if (Material == null)
+		{
+			Material = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/model.gdshader") };
+			Material.SetShaderParameter("surf", GD.Load<TextureLayered>("res://textures/surfaces.png"));   // art/textures.py
+		}
 		var scene = GD.Load<PackedScene>($"res://models/{name}.glb");
 		if (scene == null) { Log.Error("missing model " + name); return null; }
 		var root = scene.Instantiate();

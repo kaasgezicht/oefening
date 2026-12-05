@@ -223,3 +223,5 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   per colour without baking. `CLAUDE.md` holds the working rules and these lessons.
 - 5 Dec 2026: model budgets are now a density per m² of footprint (`art/ART.md`: one-off buildings ≤ 350, repeated ≤ 300,
   line pieces ≤ 200; hard limit 1.2 M in view), with the reasons for drawing surface detail in the shader.
+- 5 Dec 2026: the surface patterns are now pre-computed (`art/textures.py` → `game/textures/surfaces.png`, a texture array, one
+  seamless layer per material): the model shader does one lookup instead of noise maths per pixel; same look, cheapest option.
