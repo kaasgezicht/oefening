@@ -556,7 +556,8 @@ public partial class Main : Node3D
 				}
 				if (World.Net.Junction(jn.Id).Branches[jn.Sw] == J.Branches[0]) b.SignalTap(new Vector3(jn.X, jn.Y, jn.Z));
 				Log.Info($"signals scenario: {World.Net.Signals.Count} signals, {World.SignalsView.Count} drawn, points {jn.Sw}; {b.Info}");
-				Cam.Yaw = MathF.Atan2(-MathF.Cos(J.Trunk.H0), -MathF.Sin(J.Trunk.H0)); Cam.Dist = 20; Cam.Pitch = 0.5f;
+				Cam.Yaw = MathF.Atan2(-MathF.Cos(J.Trunk.H0), -MathF.Sin(J.Trunk.H0)); Cam.Dist = 16; Cam.Pitch = 1.15f;
+				{ var tb = J.Branches.OrderBy(x => TrackView.Turns(x, World.Net).Any(u => u.Div) ? 1 : 0).First(); int te = tb.A == jn.Id ? 0 : 1; var pc = TrackGeo.Point(tb, TrackView.AtD(tb, te, Math.Min(5, tb.L))); Cam.Target = new Vector3(pc.x, jn.Y, pc.z); }
 			}
 		}
 		await Frames(20);
