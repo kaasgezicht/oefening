@@ -512,6 +512,9 @@ public partial class Main : Node3D
 			if (World.Net.Stations.Count > 0)
 			{
 				var f = World.Net.StationFrame(World.Net.Stations.First()).Value; Cam.Target = f * new Vector3(kind == "grand" ? 4 : -2, 3, kind == "grand" ? 0 : 6);
+				// --at=x,y,z: look at that point of the station frame instead (e.g. the roof)
+				var at = OS.GetCmdlineUserArgs().FirstOrDefault(x => x.StartsWith("--at="))?.Substring(5).Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+				if (at?.Length == 3) Cam.Target = f * new Vector3(at[0], at[1], at[2]);
 				Cam.Yaw = MathF.Atan2(-f.Basis.Z.X, -f.Basis.Z.Z) + 0.6f;   // from the far side of the track, a little along it
 			}
 			await Frames(30);
