@@ -74,7 +74,7 @@ public partial class SignalView : Node3D
 			var J = net.Junction(n.Id); if (J == null) continue;
 			var b = J.Branches[Math.Clamp(n.Sw, 0, 1)];
 			float d = Math.Min(5.5f, b.L * 0.5f); bool fromA = b.A == n.Id;
-			var mi = new MeshInstance3D { Mesh = arrow, MaterialOverride = arrowMat, Transform = At(b, fromA ? d : b.L - d, !fromA, 0, 0.42f), VisibilityRangeEnd = 400, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+			var mi = new MeshInstance3D { Mesh = arrow, MaterialOverride = arrowMat, Transform = At(b, fromA ? d : b.L - d, !fromA, 0, 0.62f).ScaledLocal(new Vector3(1.5f, 1, 1.5f)), VisibilityRangeEnd = 400, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 			built.AddChild(mi); Arrows++;
 		}
 	}
