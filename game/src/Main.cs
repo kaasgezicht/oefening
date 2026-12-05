@@ -549,6 +549,7 @@ public partial class Main : Node3D
 				foreach (var sg in new[] { J.Trunk, J.Branches[0], J.Branches[1] })
 				{
 					float t = sg.A == jn.Id ? Math.Min(20, sg.L * 0.5f) : sg.L - Math.Min(20, sg.L * 0.5f); var p = TrackGeo.Point(sg, t);
+					Log.Info($"signal tap on {sg.Id} (L {sg.L:0}) at {t:0}: {MathF.Sqrt((p.x - jn.X) * (p.x - jn.X) + (p.z - jn.Z) * (p.z - jn.Z)):0} m from the points, cam dist {Cam.Dist:0}");
 					b.SignalTap(new Vector3(p.x, TrackGeo.Y(sg, t), p.z));
 				}
 				if (World.Net.Junction(jn.Id).Branches[jn.Sw] == J.Branches[0]) b.SignalTap(new Vector3(jn.X, jn.Y, jn.Z));
