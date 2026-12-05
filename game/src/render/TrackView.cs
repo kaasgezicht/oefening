@@ -33,11 +33,11 @@ public partial class TrackView : Node3D
 		var live = new HashSet<int>(); Seg[] snap = null;
 		foreach (var s in net.Segs)
 		{
-			live.Add(s.Id); int h = Hash(s);
+			live.Add(s.Id); var tu = Turns(s, net); int h = Hash(s); foreach (var u in tu) h = HashCode.Combine(h, u.End, u.Other.Id, u.Div, u.Inner);
 			if (versions.TryGetValue(s.Id, out var v) && v == h) continue;
 			versions[s.Id] = h;
 			var seg = s; var T = TrackGeo.T; var all = net; snap ??= net.Segs.ToArray(); var snapL = snap;
-			Jobs.Run(() => (Build(seg, true, all), Build(seg, false, all), BuildStructs(seg, all, snapL)), r =>
+			Jobs.Run(() => (Build(seg, true, all, tu), Build(seg, false, all, tu), BuildStructs(seg, all, snapL)), r =>
 			{
 				if (!versions.TryGetValue(seg.Id, out var cur) || cur != h) return;   // changed again meanwhile
 				if (shown.TryGetValue(seg.Id, out var old)) { old.near.QueueFree(); old.far.QueueFree(); old.st?.QueueFree(); }
@@ -103,9 +103,39 @@ public partial class TrackView : Node3D
 		new(0.012f, -0.140f), new(0.068f, -0.160f), new(0.068f, -0.172f),
 	};
 
-	static ArrayMesh Build(Seg s, bool near, TrackNet net)
+	// ---- turnouts: a branch piece leaving a junction. Its inner rail's first BladeL metres are the switch blade (drawn by SignalView,
+	// open or closed with the points); under the turnout the through piece carries long timbers reaching under the diverging track,
+	// and the diverging piece has no sleepers of its own there.
+	public const float BladeL = 6f, BladeOpen = 0.12f;
+	public sealed class Turn { public int End; public Seg Other; public bool Div; public int Inner; public float Lz; }
+	public static float FromNode(Seg s, int end, float t) => end == 0 ? t : s.L - t;
+	public static float AtD(Seg s, int end, float d) => end == 0 ? d : s.L - d;
+
+	/// the turnouts a piece starts or ends in (main thread: reads the junctions)
+	public static List<Turn> Turns(Seg s, TrackNet net)
 	{
-		var B = new Buf();
+		var r = new List<Turn>();
+		for (int end = 0; end < 2; end++)
+		{
+			int nid = end == 0 ? s.A : s.B; var J = net.Junction(nid); if (J == null || J.Trunk == s) continue;
+			var other = J.Branches[0] == s ? J.Branches[1] : J.Branches[0];
+			float trunkBack = TrackGeo.WrapPi(TrackNet.LeaveDir(J.Trunk, nid) + MathF.PI);
+			// how far a branch has moved off the trunk's straight line 8 m on (both usually leave the node in the same direction)
+			var nd = net.Node(nid); float tx = MathF.Cos(trunkBack), tz = MathF.Sin(trunkBack);
+			float dev(Seg b) { float d8 = Math.Min(8, b.L); var p8 = TrackGeo.Point(b, b.A == nid ? d8 : b.L - d8); return MathF.Abs((p8.x - nd.X) * tz - (p8.z - nd.Z) * tx); }
+			int oend = other.A == nid ? 0 : 1;
+			float dd = Math.Min(8, Math.Min(s.L, other.L));
+			var q = At(s, AtD(s, end, dd)); var po = TrackGeo.Point(other, AtD(other, oend, dd));
+			var lat = Lat(q, 1); int inner = lat.X * (po.x - q.x) + lat.Z * (po.z - q.z) >= 0 ? 1 : -1;
+			float lz = 0; for (float d = 0; d <= Math.Min(s.L, 30); d += 0.5f) { var p = TrackGeo.Point(s, AtD(s, end, d)); lz = d; if (TrackGeo.Nearest(other, p.x, p.z).d > 2.8f) break; }
+			r.Add(new Turn { End = end, Other = other, Div = dev(s) > dev(other), Inner = inner, Lz = lz });
+		}
+		return r;
+	}
+
+	static ArrayMesh Build(Seg s, bool near, TrackNet net, List<Turn> tu = null)
+	{
+		var B = new Buf(); tu ??= new();
 		float step = Math.Min(near ? 1.5f : 6f, MathF.Abs(s.K) > 1e-7f ? (near ? 0.05f : 0.12f) / MathF.Abs(s.K) : 6f);
 		int cnt = Math.Max(1, (int)MathF.Ceiling(s.L / step));
 		var st = new Q[cnt + 1]; for (int i = 0; i <= cnt; i++) st[i] = At(s, s.L * i / cnt);
@@ -137,6 +167,7 @@ public partial class TrackView : Node3D
 			foreach (int side in new[] { -1, 1 })
 			{
 				float c = side * (TrackGeo.Gauge / 2 + 0.036f);
+				if (tu.Exists(u => u.Inner == side && FromNode(s, u.End, (a.t + b.t) / 2) < BladeL)) continue;   // the switch blade: SignalView
 				if (near) B.Strip(Section(a, Rail, c), Section(b, Rail, c), Normals(a, Rail, c), Normals(b, Rail, c), railC, a.t, b.t);
 				else B.Quad(Wp(a, c - 0.05f, 0), Wp(b, c - 0.05f, 0), Wp(b, c + 0.05f, 0), Wp(a, c + 0.05f, 0), Vector3.Up, railC, new Vector2(0, a.t), new Vector2(1, b.t));
 			}
@@ -167,24 +198,32 @@ public partial class TrackView : Node3D
 				var q = At(s, t); float fx = MathF.Cos(q.h), fz = MathF.Sin(q.h);
 				Vector3 A(float la, float dy, float f) { var w = Wp(q, la, dy); return new Vector3(w.X + fx * f, w.Y, w.Z + fz * f); }
 				const float top = -0.17f, bot = -0.36f, hl = 1.3f, hw = 0.12f, bv = 0.025f;
+				float hm = hl, hp = hl; bool skip = false;   // half-lengths to the − and + side (turnout timbers are longer)
+				foreach (var u in tu)
+				{
+					float d = FromNode(s, u.End, t); if (d >= u.Lz) continue;
+					if (u.Div) { skip = true; break; }
+					float ext = Math.Min(3.2f, TrackGeo.Nearest(u.Other, q.x, q.z).d); if (u.Inner > 0) hp = hl + ext; else hm = hl + ext;
+				}
+				if (skip) continue;
 				var fwd = new Vector3(fx, 0, fz); var lat = Lat(q, 1);
-				B.Quad(A(-hl + bv, top, -hw + bv), A(-hl + bv, top, hw - bv), A(hl - bv, top, hw - bv), A(hl - bv, top, -hw + bv), Vector3.Up, sleeperC, new Vector2(0, 0), new Vector2(1, 0.2f));
+				B.Quad(A(-hm + bv, top, -hw + bv), A(-hm + bv, top, hw - bv), A(hp - bv, top, hw - bv), A(hp - bv, top, -hw + bv), Vector3.Up, sleeperC, new Vector2(0, 0), new Vector2(1, 0.2f));
 				foreach (int f in new[] { -1, 1 })
 				{
 					var nb = (fwd * f + Vector3.Up).Normalized(); var ns = fwd * f;
 					if (f > 0)
 					{
-						B.Quad(A(-hl + bv, top, hw - bv), A(-hl, top - bv, hw), A(hl, top - bv, hw), A(hl - bv, top, hw - bv), nb, sleeperC, Vector2.Zero, new Vector2(1, 0.05f));
-						B.Quad(A(-hl, top - bv, hw), A(-hl, bot, hw), A(hl, bot, hw), A(hl, top - bv, hw), ns, sleeperC, Vector2.Zero, new Vector2(1, 0.1f));
+						B.Quad(A(-hm + bv, top, hw - bv), A(-hm, top - bv, hw), A(hp, top - bv, hw), A(hp - bv, top, hw - bv), nb, sleeperC, Vector2.Zero, new Vector2(1, 0.05f));
+						B.Quad(A(-hm, top - bv, hw), A(-hm, bot, hw), A(hp, bot, hw), A(hp, top - bv, hw), ns, sleeperC, Vector2.Zero, new Vector2(1, 0.1f));
 					}
 					else
 					{
-						B.Quad(A(hl - bv, top, -hw + bv), A(hl, top - bv, -hw), A(-hl, top - bv, -hw), A(-hl + bv, top, -hw + bv), nb, sleeperC, Vector2.Zero, new Vector2(1, 0.05f));
-						B.Quad(A(hl, top - bv, -hw), A(hl, bot, -hw), A(-hl, bot, -hw), A(-hl, top - bv, -hw), ns, sleeperC, Vector2.Zero, new Vector2(1, 0.1f));
+						B.Quad(A(hp - bv, top, -hw + bv), A(hp, top - bv, -hw), A(-hm, top - bv, -hw), A(-hm + bv, top, -hw + bv), nb, sleeperC, Vector2.Zero, new Vector2(1, 0.05f));
+						B.Quad(A(hp, top - bv, -hw), A(hp, bot, -hw), A(-hm, bot, -hw), A(-hm, top - bv, -hw), ns, sleeperC, Vector2.Zero, new Vector2(1, 0.1f));
 					}
 					// ends
 					var ne = lat * -f;
-					float la = f * -hl;
+					float la = f > 0 ? -hm : hp;
 					B.Quad(A(la, top - bv, -hw), A(la, top - bv, hw), A(la, bot, hw), A(la, bot, -hw), (lat * (f > 0 ? 1 : -1)).Normalized(), sleeperC, Vector2.Zero, new Vector2(0.2f, 0.1f));
 				}
 			}

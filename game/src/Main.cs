@@ -378,6 +378,9 @@ public partial class Main : Node3D
 					bool split = net.BlockAt(gs.Id, gs.L * 0.25f) != net.BlockAt(gs.Id, gs.L * 0.75f);
 					await Frames(2);
 					Check(b1 == b0 + 1 && split && World.SignalsView.Count == net.Signals.Count && World.SignalsView.Arrows == net.Junctions().Count(), $"signals: one signal splits a block ({b0} → {b1} blocks), {World.SignalsView.Count} drawn, {World.SignalsView.Arrows} points arrows");
+					var tus = J.Branches.Select(x => TrackView.Turns(x, net).Find(u => u.End == (x.A == jn.Id ? 0 : 1))).ToList();
+					Check(tus.All(u => u != null) && tus.Count(u => u.Div) == 1 && tus.All(u => u.Lz > 3) && World.SignalsView.Blades == 2 * net.Junctions().Count(),
+						$"points: a turnout (one through and one diverging track, turns {string.Join(" ", tus.Select(u => u == null ? "-" : $"div {u.Div} inner {u.Inner} lz {u.Lz:0.0}"))}), {World.SignalsView.Blades} switch blades drawn");
 					var sst = new Station { Id = 99999, Seg = gs.Id, T = gs.L * 0.5f }; var br = J.Branches[1]; int toJ = br.A == jn.Id ? -1 : 1;
 					float? dj = net.DistTo(sst, br, br.L * 0.5f, toJ), dAway = net.DistTo(sst, br, br.L * 0.5f, -toJ);
 					float expect = br.L * 0.5f + (gs.A == jn.Id ? gs.L * 0.5f : gs.L * 0.5f);
@@ -545,7 +548,7 @@ public partial class Main : Node3D
 				}
 				b.SetTool(BuildTool.Mode.Signal);
 				var jn = World.Net.Junctions().First(); var J = World.Net.Junction(jn.Id);
-				Cam.Goal = null; Cam.Target = new Vector3(jn.X, jn.Y, jn.Z); Cam.Dist = 40; Cam.Pitch = 0.45f; await Frames(2);
+				Cam.Goal = null; Cam.Target = new Vector3(jn.X, jn.Y, jn.Z); Cam.Dist = 40; Cam.Pitch = 0.45f; await Frames(2);   // (the taps use this view; the picture is closer, below)
 				foreach (var sg in new[] { J.Trunk, J.Branches[0], J.Branches[1] })
 				{
 					bool fromA = sg.A == jn.Id; var a = World.Net.Advance(sg, fromA ? 0 : sg.L, fromA ? 1 : -1, 22);
@@ -553,7 +556,7 @@ public partial class Main : Node3D
 				}
 				if (World.Net.Junction(jn.Id).Branches[jn.Sw] == J.Branches[0]) b.SignalTap(new Vector3(jn.X, jn.Y, jn.Z));
 				Log.Info($"signals scenario: {World.Net.Signals.Count} signals, {World.SignalsView.Count} drawn, points {jn.Sw}; {b.Info}");
-				Cam.Yaw = MathF.Atan2(-MathF.Cos(J.Trunk.H0), -MathF.Sin(J.Trunk.H0));
+				Cam.Yaw = MathF.Atan2(-MathF.Cos(J.Trunk.H0), -MathF.Sin(J.Trunk.H0)); Cam.Dist = 20; Cam.Pitch = 0.5f;
 			}
 		}
 		await Frames(20);
