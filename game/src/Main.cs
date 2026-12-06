@@ -17,7 +17,7 @@ public partial class Main : Node3D
 	public Props Props;
 	public Sky3D Sky;
 	public GameWorld World;
-	public GameClock Clock = new();
+	public GameClock Clock = new(); long moneyT;
 	public bool InGame;
 	public string Preset = "";
 	Ui ui;
@@ -128,6 +128,10 @@ public partial class Main : Node3D
 		ui.Loading(1, null);
 		if (save != null) ApplySave(save); else { StartView(); Clock = new GameClock(); }
 		Clock.Tick += dt => World.Trains?.Step(dt);
+		Clock.Tick += _ => { if ((moneyT += 1) % 10 == 0) World.Money.Check(World.Net, World.Trains); };
+		Clock.NewDay += () => World.Money.NewDay(4);
+		World.Trains.MinuteOfDay = () => Clock.TimeOfDay * 60; World.Trains.TimeSpeed = () => Clock.TimeSpeed;
+		if (save == null) World.Money.Baseline(World.Net, World.Trains);
 		ApplySettings(); ui.ShowHud(true);
 		Log.Info($"game shown: {p.worldSize / 1024} km, seed {p.seed}" + (save != null ? $", from save day {save.Day + 1}" : "")); Heartbeat();
 	}
@@ -153,7 +157,7 @@ public partial class Main : Node3D
 		var to = best - at; Cam.Yaw = Mathf.Atan2(-to.X, -to.Z);
 	}
 
-	public void ApplySettings() => Settings.Apply(GetViewport(), Sky, Props, World?.Clouds);
+	public void ApplySettings() { Settings.Apply(GetViewport(), Sky, Props, World?.Clouds); Trains.WearOn = Settings.D.TrackWear; }
 
 	// ---- saving
 
@@ -165,7 +169,7 @@ public partial class Main : Node3D
 			World = World.P, Preset = Preset, SimTime = Clock.SimTime, Day = Clock.Day, TimeOfDay = Clock.TimeOfDay, TimeSpeed = Clock.TimeSpeed,
 			Season = Clock.Season, Speed = Clock.Speed, Camera = new[] { Cam.Target.X, Cam.Target.Y, Cam.Target.Z, Cam.Dist, Cam.Yaw, Cam.Pitch },
 			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), Stations = N.Stations.ToList(), Signals = N.Signals.ToList(), NextId = N.NextId,
-			Trains = World.Trains?.Save(),
+			Trains = World.Trains?.Save(), Stops = World.Trains?.SaveStops(), Money = World.Money.Save(),
 		};
 	}
 
@@ -176,7 +180,7 @@ public partial class Main : Node3D
 		else StartView();
 		var N = World.Net; N.Nodes = d.Nodes ?? new(); N.Segs = d.Segs ?? new(); N.Stations = d.Stations ?? new(); N.Signals = d.Signals ?? new(); N.NextId = Math.Max(d.NextId, 1);
 		if (N.Segs.Count > 0) N.RaiseChanged();
-		World.Trains?.Load(d.Trains);
+		World.Trains?.Load(d.Trains); World.Trains?.LoadStops(d.Stops); World.Money.Load(d.Money); World.Money.Baseline(N, World.Trains);
 		Log.Info($"loaded: day {d.Day + 1}, {N.Segs.Count} track pieces");
 	}
 
@@ -391,6 +395,73 @@ public partial class Main : Node3D
 				Check(net.Stations.Count == nSt && net.Signals.Count == nSig, "trains: test track restored");
 			}
 
+			// passengers, goods, orders, consist changes, track wear, money, saving them, and the train card
+			{
+				var net = World.Net; var TR = World.Trains; var M = World.Money; var s0 = net.Segs.OrderByDescending(q => q.L).First(); int nSt = net.Stations.Count;
+				var A = net.PlaceStation(new Station { Seg = s0.Id, T = s0.L * 0.25f, Len = 44 }); var B = net.PlaceStation(new Station { Seg = s0.Id, T = s0.L * 0.8f, Len = 44 });
+				var q0 = TrackGeo.Point(net.Segs[0], 2); var start = new Vector3(q0.x, 0, q0.z);
+				foreach (var st in new[] { A, B }) { TR.Waiting[st.Id] = 40; TR.Stock[st.Id] = new() { ["produce"] = 40, ["mail"] = 0 }; }
+				double cash0 = M.Cash, inc0 = M.IncToday + M.IncYesterday;
+				var tr = TR.Add(start, 0, true, new List<Veh> { Veh.Coach(0), Veh.Wagon("produce") }); tr.Orders = new() { A.Id, B.Id };
+				int boarded = 0; float loaded = 0; int calls = 0, lastSeen = 0;
+				for (int i = 0; i < 30000 && tr != null; i++)
+				{
+					TR.Step(0.1); boarded = Math.Max(boarded, tr.OnBoard); loaded = Math.Max(loaded, tr.Veh[3].Load);
+					if (tr.LastStation != lastSeen && tr.LastStation != 0) { lastSeen = tr.LastStation; calls++; }
+					if (calls >= 2 && tr.Earned > 0) break;
+				}
+				Check(tr != null && boarded > 0 && loaded > 0 && tr.Earned > 0, $"trains: passengers board ({boarded}) and pay at the next station, goods load ({loaded:0} t) and are paid: € {Money.F(tr?.Earned ?? 0)} earned in {calls} calls");
+				Check(M.IncToday + M.IncYesterday >= inc0 + (tr?.Earned ?? 0) - 1, $"money: the fares reach the cash (€ {Money.F(M.Cash - cash0)} since the train was bought)");
+				// orders: only the far station; the near one is passed
+				TR.Remove(tr);
+				Station Far(Station a, Station b) { var pa = TrackGeo.Point(s0, a.T); var pb = TrackGeo.Point(s0, b.T); return new Vector2(pa.x - q0.x, pa.z - q0.z).Length() > new Vector2(pb.x - q0.x, pb.z - q0.z).Length() ? a : b; }
+				var far = Far(A, B); var near = far == A ? B : A;
+				var t2 = TR.Add(start, 1); t2.Orders = new() { far.Id }; bool stoppedNear = false; int reached = -1;
+				for (int i = 0; i < 20000; i++) { TR.Step(0.1); if (t2.Status == "At " + near.Name) stoppedNear = true; if (t2.Status.StartsWith("At " + far.Name)) { reached = i; break; } }
+				Check(reached > 0 && !stoppedNear, $"trains: with orders it runs past {near.Name} to {far.Name} ({(reached > 0 ? reached / 10 + " s" : "never")}{(stoppedNear ? ", but stopped on the way" : "")})");
+				// a timetable: leaves on the next whole quarter hour
+				t2.Interval = 15; t2.Arrived = false; t2.LastStation = 0; for (int i = 0; i < 3; i++) TR.Step(0.1);
+				Check(t2.DepAt >= 0 && t2.DepAt % 15 == 0 && t2.Status.Contains("departs"), $"trains: a timetable gives the departure ({t2.Status})");
+				t2.Interval = 0;
+				// vehicles: add a coach and take it off again (standing)
+				double exp0 = M.ExpToday; int nv = t2.Veh.Count; var err = TR.AddCar(t2, Veh.Coach(0));
+				Check(err == null && t2.Veh.Count == nv + 1 && M.ExpToday - exp0 >= Money.CarCost - 1, $"trains: a coach added ({err ?? "ok"}, € {Money.F(M.ExpToday - exp0)} spent)");
+				err = TR.RemoveCar(t2); Check(err == null && t2.Veh.Count == nv, $"trains: the coach taken off again ({err ?? "ok"})");
+				// money: borrowing, repaying, interest, a new train paid
+				double l0 = M.Loan; M.Borrow(); bool bor = M.Loan == l0 + Money.Step; double c1 = M.Cash; M.NewDay(4); double interest = c1 - M.Cash; M.Repay();
+				Check(bor && Math.Abs(interest - M.Loan * 0 - (l0 + Money.Step) * 0.05 / 4) < 1 && M.Loan == l0, $"money: borrowed, interest € {Money.F(interest)} a day, repaid (loan € {Money.F(M.Loan)})");
+				M.Baseline(net, TR); exp0 = M.ExpToday; var t3 = TR.Add(new Vector3(TrackGeo.Point(s0, s0.L * 0.55f).x, 0, TrackGeo.Point(s0, s0.L * 0.55f).z), 0); M.Check(net, TR);
+				Check(t3 != null && Math.Abs(M.ExpToday - exp0 - Money.TrainPrice(2)) < 1, $"money: a new train is paid (€ {Money.F(M.ExpToday - exp0)})");
+				if (t3 != null) TR.Sell(t3);
+				// track wear: running wears the track, worn track slows trains, repairs cost money
+				Trains.WearOn = true; foreach (var q in net.Segs) q.Wear = 0; t2.LastStation = far.Id; t2.Orders.Clear();
+				for (int i = 0; i < 600; i++) TR.Step(0.1);
+				float worn = net.Segs.Max(q => q.Wear); foreach (var q in net.Segs) q.Wear = 0.9f; TR.Step(0.1);
+				Check(worn > 0 && t2.WearCap != null && MathF.Abs(t2.WearCap.Value * 3.6f - 40) < 0.5f, $"wear: running wears the track ({worn * 100:0.000} %), worn track caps the speed at {t2.WearCap * 3.6f:0} km/h");
+				exp0 = M.ExpToday; float wc = TR.WornCost(); int fixedN = TR.RepairAll();
+				Check(fixedN == net.Segs.Count && net.Segs.All(q => q.Wear == 0) && M.ExpToday - exp0 >= wc - 1, $"wear: {fixedN} pieces repaired for € {Money.F(wc)}");
+				Trains.WearOn = Settings.D.TrackWear;
+				// saving: orders, vehicles, loads, passengers
+				t2.Auto = false; t2.V = 0; t2.Orders = new() { A.Id }; t2.Interval = 30; var addErr = TR.AddCar(t2, Veh.Wagon("mail")); t2.Auto = true; t2.Veh[^1].Load = 12; t2.Pax.Add(new Pax { From = A.Id, Dest = B.Id, N = 7 });
+				var sv = Saves.FromJson(Saves.ToJson(new SaveData { Trains = TR.Save(), Stops = TR.SaveStops() }));
+				TR.Load(sv.Trains); TR.LoadStops(sv.Stops); var t4 = TR.List.FirstOrDefault();
+				Check(t4 != null && t4.Orders.SequenceEqual(new[] { A.Id }) && t4.Interval == 30 && t4.Veh[^1].Cargo == "mail" && t4.Veh[^1].Load == 12 && t4.OnBoard == 7 && TR.Waiting.ContainsKey(A.Id),
+					$"trains: saved and loaded with orders, wagons, loads and passengers ({t4?.Veh.Count} vehicles, {t4?.OnBoard} aboard{(addErr != null ? ", " + addErr : "")})");
+				// the card: tapping the train selects it; the cab view rides along
+				if (t4 != null)
+				{
+					Cam.Follow = null; Cam.Target = t4.Pose[0].Origin; Cam.Dist = 45; Cam.Pitch = 0.6f; await Frames(2);
+					var spt = Cam.UnprojectPosition(t4.Pose[0].Origin + t4.Pose[0].Basis.Y * 2); var picked = ui.PickTrain(spt); ui.ShowCard(t4);
+					Check(picked == t4 && ui.Selected == t4, $"trains: tapping the train picks it and shows its card ({picked?.Name})");
+					ui.EnterCab(t4); await Frames(2); float cd = Cam.GlobalPosition.DistanceTo(t4.Pose[0].Origin);
+					Check(ui.InCab && cd < 8, $"trains: the cab view sits on the loco ({cd:0.0} m from its middle)");
+					ui.Back(); Check(!ui.InCab, "trains: back leaves the cab"); ui.Back(); Check(ui.Selected == null, "trains: back closes the card");
+				}
+				var sfx = World.TrainsView.Sfx; Check(sfx.Chuff?.Data.Length > 1000 && sfx.Whistle?.Data.Length > 1000 && sfx.Clack?.Data.Length > 100, "sound: chuff, whistle and rail joint made");
+				TR.List.Clear(); net.Stations.Remove(A); net.Stations.Remove(B); TR.Waiting.Clear(); TR.Stock.Clear(); net.RaiseChanged();
+				Check(net.Stations.Count == nSt, "trains: second test track restored");
+			}
+
 			// building: pieces, joining, a junction, drawing, undo
 			{
 				var net = World.Net; int segs0 = net.Segs.Count, undo0 = net.UndoCount;
@@ -438,6 +509,14 @@ public partial class Main : Node3D
 					float? dj = net.DistTo(sst, br, br.L * 0.5f, toJ), dAway = net.DistTo(sst, br, br.L * 0.5f, -toJ);
 					float expect = br.L * 0.5f + (gs.A == jn.Id ? gs.L * 0.5f : gs.L * 0.5f);
 					Check(dj != null && MathF.Abs(dj.Value - expect) < 1 && dAway != null && dAway > dj, $"routing: from a branch to a station on the trunk {dj:0} m (expected {expect:0}), the other way round {dAway:0} m");
+					// a train on the trunk heading for a station on the other branch sets the points for it
+					{
+						var TR = World.Trains; var tgtSt = new Station { Id = 99998, Seg = br.Id, T = br.L * 0.5f, Name = "Test" }; net.Stations.Add(tgtSt);
+						var at = TrackGeo.Point(gs, gs.L * 0.5f); string said = null; Action<string> hear = m => said = m; TR.Say += hear; var rt = TR.Add(new Vector3(at.x, 0, at.z), 0); TR.Say -= hear; bool set = false;
+						if (rt != null) { rt.Orders = new() { tgtSt.Id }; foreach (int rv in new[] { 1, -1 }) { jn.Sw = 0; rt.Rev = rv; TR.SetPointsAhead(rt); if (jn.Sw == 1) { set = true; break; } } }
+						Check(set, $"routing: a train heading for a station beyond the points sets them ({(rt == null ? "no train: " + said : "points " + jn.Sw + $", trunk {gs.L:0} m")})");
+						TR.List.Clear(); net.Stations.Remove(tgtSt); jn.Sw = 0;
+					}
 					net.Undo(); Check(net.Signals.Count == 0 && net.Links(jn.Id) == 3, "signals: undo takes the signal away again");
 				}
 				// the route planner: from the line's end to a spot ~1 km off on land, a real search
@@ -601,7 +680,7 @@ public partial class Main : Node3D
 					var tr = World.Trains.Add(new Vector3(q0.x, 0, q0.z), 3);
 					for (int i = 0; i < 3000 && tr != null && !tr.Status.StartsWith("At "); i++) { World.Trains.Step(0.1); if (i % 100 == 0) Log.Info($"train scenario {i / 10} s: {tr.Status}, {tr.Kmh:0} km/h, rev {tr.Rev}, head {tr.Head.Sid}/{tr.Head.T:0}"); }
 					for (int i = 0; i < 40 && tr != null; i++) World.Trains.Step(0.1);
-					if (tr != null) { tr.Throttle = 0.6f; Cam.Target = tr.Pose[0].Origin + Vector3.Up * 2; Cam.Dist = 55; Cam.Pitch = 0.8f; Cam.Yaw = MathF.Atan2(-tr.Pose[0].Basis.Z.X, -tr.Pose[0].Basis.Z.Z) - 0.5f; Log.Info($"train scenario: {tr.Status}"); }
+					if (tr != null) { tr.Throttle = 0.6f; Cam.Target = tr.Pose[0].Origin + Vector3.Up * 2; Cam.Dist = 55; Cam.Pitch = 0.8f; Cam.Yaw = MathF.Atan2(-tr.Pose[0].Basis.Z.X, -tr.Pose[0].Basis.Z.Z) - 0.5f; Log.Info($"train scenario: {tr.Status}"); ui.ShowCard(tr); }
 					Clock.Speed = 1; await Frames(60); Clock.Speed = 0;
 				}
 			}

@@ -17,6 +17,8 @@ public partial class TrackNet
 	public List<Signal> Signals = new();
 	public int NextId = 1;
 	public event Action Changed;
+	public event Action PointsChanged;   // points thrown by a train (lighter than Changed: no rebuild)
+	public void PointsMoved() => PointsChanged?.Invoke();
 	readonly Stack<(List<TNode>, List<Seg>, int, List<Station>, List<Signal>)> undo = new();
 	public static float FormationWidth = 5f, EmbSlope = 0.65f, CutSlope = 1.2f;
 
@@ -71,8 +73,8 @@ public partial class TrackNet
 			return r.Count > 0 ? r : null;
 		}
 		var p1 = Prof(0, t); var p2 = Prof(t, s.L);
-		var a = new Seg { Id = NextId++, A = s.A, B = n.Id, X0 = s.X0, Z0 = s.Z0, H0 = s.H0, K = s.K, L = t, Prof = p1, Y0 = p1[0], Y1 = p1[^1], Spans = Spans(0, t) };
-		var b = new Seg { Id = NextId++, A = n.Id, B = s.B, X0 = q.x, Z0 = q.z, H0 = q.h, K = s.K, L = s.L - t, Prof = p2, Y0 = p2[0], Y1 = p2[^1], Spans = Spans(t, s.L) };
+		var a = new Seg { Id = NextId++, A = s.A, B = n.Id, X0 = s.X0, Z0 = s.Z0, H0 = s.H0, K = s.K, L = t, Prof = p1, Y0 = p1[0], Y1 = p1[^1], Spans = Spans(0, t), Wear = s.Wear };
+		var b = new Seg { Id = NextId++, A = n.Id, B = s.B, X0 = q.x, Z0 = q.z, H0 = q.h, K = s.K, L = s.L - t, Prof = p2, Y0 = p2[0], Y1 = p2[^1], Spans = Spans(t, s.L), Wear = s.Wear };
 		int i = Segs.IndexOf(s); Segs[i] = a; Segs.Insert(i + 1, b);
 		foreach (var st in Stations) if (st.Seg == s.Id) { if (st.T <= t) st.Seg = a.Id; else { st.Seg = b.Id; st.T -= t; } }
 		foreach (var g in Signals) if (g.Seg == s.Id) { if (g.T <= t) g.Seg = a.Id; else { g.Seg = b.Id; g.T -= t; } }

@@ -85,8 +85,8 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   LODs, GLB export, Cycles preview) ✔; cottage ✔ (88k, over budget), broad-leaved tree, spruce, pine, birch, bush, boulder ✔ (`checks/port-cottage.png`); preview sheet in CI ☐
 - ✔ Jobs (worker threads, results back on the main thread; results of a replaced scene dropped); game clock: fixed 0.1 s
   steps, speed pause/1/2/4/8×, day clock speed, days, season ✔
-- ◐ Camera: orbit/pan/pinch/twist ✔; follow camera ✔ (trains), cab/vehicle cameras ☐; UI: top bar (menu, clock, speed) + sheets ✔; performance on the
-  Pixel 9a never measured with the port ☐; phone UI check done (5 Dec), fixes ◐ (scale, back, safe area, wrapping done; compact landscape build bar ☐)
+- ◐ Camera: orbit/pan/pinch/twist ✔; follow camera ✔ (trains), cab camera ✔ (trains), other vehicle cameras ☐; UI: top bar (menu, clock, speed) + sheets ✔; performance on the
+  Pixel 9a never measured with the port ☐; phone UI check done (5 Dec), fixes ✔ (scale, back, safe area, wrapping; build bar one tools row + one options row + 2-line hint + fold handle; 48 dp buttons; text 16/14; clock pill) — measuring on the Pixel: the user's screenshot of the perf line ☐
 ### World
 - ◐ World generation (gen.js: islands/mountains/erosion/rivers/lakes/streams/maps/vegetation, seeds) on a worker thread ✔;
   grid capped at 2048 cells (no streamed 8 m detail for 16–32 km) ☐, world cache ✔
@@ -120,7 +120,9 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   running on the track with the web physics (pull, grades, curves, air, brakes), automatic driver (line speed, stops at every
   station for 30 s, waits at red signals, turns back at the buffers), blocks and signal lamps from occupancy, steam plume,
   Trains sheet (new train here, coaches, follow camera, driver on/off, speed, take off), saved ✔ (`checks/port-trains.png`);
-  driving cab and manual controls ☐, orders/timetables ☐, passengers + goods ☐, wagons ☐, sounds ☐, track wear ☐
+  (6 Dec, B3–B5) tap a train → card; cab view + manual throttle/brake/reverse/whistle ✔; orders, routing at the points, timetable ✔;
+  passengers + fares, produce/mail wagons loading and paid ✔; add/take off vehicles, sell ✔; money (cash, loans, interest, costs) ✔;
+  procedural sounds (chuff, whistle, rail joints) ✔; track wear + repair + sparks (setting, off by default) ✔; Blender train models ☐ (later)
 ### Villages and economy
 - ☐ Villages: growth, house types, gardens, fences, churches, people walking, station crowds
 - ☐ Goods: farms, sawmill, mines, factories, harbour freight; money, loans, upgrades, notifications
@@ -330,3 +332,13 @@ before roads (D) as listed; the flicker the user sees (where?).
   wheel distance, lamps and window people, and a GPU-particle steam plume; signals relight from the trains every 0.5 s.
   Top bar: Trains (portrait shows the time only). Self-test: a train runs to 43 km/h, stops 30 s at a station, turns back at the
   end; a second train waits at a red signal and goes when the block clears; vehicles stand on the rails; save/load.
+- 6 Dec 2026: interface section 1 and trains B3–B5 in one go. UI: build bar folds (▾) to the tools row, options for a tool in
+  one row, hint at most 2 lines; small buttons 48 dp; text 16 (small 14); a pill behind the clock; a money pill under the bar
+  (tap: cash, loan, today/yesterday, latest, borrow/repay). Trains: tap a train → card (status, aboard, load, next stop,
+  earned; Follow, Cab, Driver on/off with throttle/brake/direction/whistle, Orders, Vehicles, Sell). `core/Money.cs` (the web's
+  Money: track/station/train costs, half back, auto-borrow, 5 % interest a day-share), `core/Sfx.cs` (procedural chuff,
+  whistle, clack). Trains: orders (only the ticked stations), points set toward the destination (no train within 14 m),
+  timetable departures on whole multiples of N minutes, passengers (0.12/s per station, 48 seats a coach, web fare formula),
+  produce/mail wagons (20 t, €120 per t·km), wear (setting) slows to 40/15 km/h, repair from the Trains sheet; sparks when
+  braking hard or on worn track. Self-test: 22 new checks (fares, goods, orders, timetable, vehicles, loans, train paid,
+  wear, save, tap pick, cab, back) — SELFTEST OK. `checks/port-trains.png` shows the card.

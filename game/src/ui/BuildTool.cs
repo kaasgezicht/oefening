@@ -219,6 +219,7 @@ public partial class BuildTool : Node
 	/// builds the ghost (pieces: and moves on to its end)
 	public void Confirm()
 	{
+		if (main.World?.Money?.CanBuild == false) { main.Toast("Out of money: the bank will not lend more. Trains earn it back."); return; }
 		if (Tool == Mode.Station) { StationBuild(); return; }
 		if (Plan == null || !Plan.Ok) return;
 		var st = Plan.Start; TNode start = st.Node; Net.PushUndo();

@@ -30,6 +30,8 @@ public class SaveData
 	public List<Signal> Signals { get; set; } = new();
 	public int NextId { get; set; } = 1;
 	public List<Trains.Saved> Trains { get; set; } = new();
+	public List<Trains.SavedStop> Stops { get; set; }
+	public Money.Saved Money { get; set; }
 }
 
 public static class Saves

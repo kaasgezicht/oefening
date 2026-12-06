@@ -13,6 +13,8 @@ public partial class CameraRig : Camera3D
 	public float MinDist = 2f, MaxDist = 9000f;
 	public Func<float, float, float> Ground;
 	public Func<Vector3?> Follow;   // ride along with something (a train); panning lets go
+	public Func<Transform3D?> Cab;  // ride in a cab: the eye's place and frame (x forward); drags look around
+	public float LookYaw, LookPitch;
 	public Vector3? Goal;   // glide the target there (the build tool following the track end)
 	readonly Dictionary<int, Vector2> touches = new();
 	Vector2 lastMid; float lastSpan, lastAngle;
@@ -47,10 +49,14 @@ public partial class CameraRig : Camera3D
 		}
 	}
 
-	void Turn(Vector2 d) { Goal = null; Yaw -= d.X * 0.008f; Pitch += d.Y * 0.006f; }
+	void Turn(Vector2 d)
+	{
+		if (Cab != null) { LookYaw = Mathf.Clamp(LookYaw - d.X * 0.006f, -2.6f, 2.6f); LookPitch = Mathf.Clamp(LookPitch + d.Y * 0.005f, -0.8f, 0.6f); return; }
+		Goal = null; Yaw -= d.X * 0.008f; Pitch += d.Y * 0.006f; }
 
 	void Pan(Vector2 d)
 	{
+		if (Cab != null) return;
 		Goal = null; Follow = null; float k = Dist * 0.0026f;
 		var right = new Vector3(Mathf.Cos(Yaw), 0, -Mathf.Sin(Yaw)); var fwd = new Vector3(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw));
 		Target += (-right * d.X + fwd * d.Y) * k;
@@ -82,6 +88,14 @@ public partial class CameraRig : Camera3D
 			var g = Goal.Value; float k = Mathf.Min(1, (float)delta * 4);
 			Target = new Vector3(Mathf.Lerp(Target.X, g.X, k), Target.Y, Mathf.Lerp(Target.Z, g.Z, k));
 			if (new Vector2(Target.X - g.X, Target.Z - g.Z).Length() < 0.3f) Goal = null;
+		}
+		var cab = Cab?.Invoke();
+		if (cab != null)
+		{
+			var c = cab.Value; var f = c.Basis.X.Normalized();
+			var fwd = f.Rotated(Vector3.Up, LookYaw); var side = fwd.Cross(Vector3.Up).Normalized(); fwd = fwd.Rotated(side, -LookPitch);
+			LookAtFromPosition(c.Origin, c.Origin + fwd, Vector3.Up); Fov = 72; KeepAspect = KeepAspectEnum.Height;
+			Target = c.Origin; return;
 		}
 		var fp = Follow?.Invoke();
 		if (fp != null) Target = Target.Lerp(fp.Value, Mathf.Min(1, (float)delta * 8));

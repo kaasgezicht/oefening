@@ -5,20 +5,42 @@ using System.Linq;
 
 namespace Trein;
 
-// Trains: the web version's js/train.js (Trains: advance, place, step) and the running parts of js/network.js (occupancy, scan,
-// sigAhead, autoDrive). A train is its head position on the track (piece, distance, direction) and its vehicles behind it;
-// it runs on the game clock's 0.1 s ticks: pull and brakes against gravity on grades, rolling and curve resistance and air;
-// the automatic driver keeps to the line speed, stops at stations (dwell), waits at red signals, reverses at the buffers.
-// Blocks between signals are occupied by every train standing in them, plus the block an automatic train has committed to.
+// Trains: the web version's js/train.js (Trains: advance, place, step) and the running half of js/network.js (occupancy, scan,
+// sigAhead, autoDrive, autoRoute). A train is its head position on the track (piece, distance, direction) and its vehicles behind
+// it; it runs on the game clock's 0.1 s ticks: pull and brakes against gravity on grades, rolling and curve resistance and air.
+// The automatic driver keeps to the line speed, sets the points ahead toward where it is going (its orders, or every station in
+// turn), stops at stations (dwell, or until the timetable's departure), waits at red signals, turns back at the buffers. Manual
+// driving: throttle, brake and direction from the train card; a red signal is never passed either way.
+// Passengers wait at every station (until villages come: a steady trickle) and ride to a station the train will call at; they pay
+// by distance on arrival. Goods wagons (produce, mail) load at one station and are paid at another by the ton and kilometre.
+// Track wear (setting, off by default as in the web version): every train wears the pieces it runs on; worn track slows trains
+// until it is repaired.
 public class TPos { public int Sid; public float T; public int Dir = 1; public TPos Copy() => new() { Sid = Sid, T = T, Dir = Dir }; }
 
 public class Veh
 {
-	public string Kind, Model; public float Len, Pf, Pr, M; public bool Drive;
+	public string Kind, Model, Cargo; public float Len, Pf, Pr, M, Load; public bool Drive;
+	public int FromId; public float FromX, FromZ;
+	public const int Seats = 48; public const float WagonCap = 20;
+	public float Mass => M + Load * 1000;
 	public static Veh Loco01() => new() { Kind = "loco", Model = "loco01", Len = 15.2f, Pf = 4.95f, Pr = -4.3f, M = 108000, Drive = true };
 	public static Veh Tender01() => new() { Kind = "tender", Model = "tender01", Len = 8.0f, Pf = 2.45f, Pr = -2.45f, M = 70000 };
 	public static Veh Coach(int livery) => new() { Kind = "coach", Model = livery % 2 == 0 ? "coachRed" : "coachGreen", Len = 15, Pf = 4.9f, Pr = -4.9f, M = 27000 };
+	// js/train.js wagonMesh(t): the goods wagons by what they carry (grain: the hopper)
+	public static readonly string[] Cargos = { "produce", "mail", "grain", "wood" };
+	public static readonly string[] CargoNames = { "Produce", "Mail", "Grain", "Timber" };
+	public static Veh Wagon(string cargo) => new() { Kind = "wagon", Cargo = cargo, Model = cargo switch { "grain" => "hopper", "produce" => "wagon1", "mail" => "wagon2", _ => "wagon3" }, Len = 9.4f, Pf = 2.8f, Pr = -2.8f, M = 16000 };
+	public static Veh Of(string code) => code switch
+	{
+		"coach0" => Coach(0), "coach1" => Coach(1),
+		_ when code.StartsWith("wagon:") => Wagon(code[6..]),
+		_ => Coach(0),
+	};
+	public string Code => Kind == "coach" ? (Model == "coachGreen" ? "coach1" : "coach0") : "wagon:" + Cargo;
 }
+
+/// a group of passengers on board: where they got on, when, where they go
+public class Pax { public int From { get; set; } public int Dest { get; set; } public float X { get; set; } public float Z { get; set; } public double T0 { get; set; } public int N { get; set; } }
 
 public class Train
 {
@@ -27,18 +49,23 @@ public class Train
 	public float V, Throttle, Brake, Dist; public int Rev = 1;
 	public List<Veh> Veh = new();
 	public bool Auto = true; public float AutoKmh = 45;
-	// the driver's state
-	[System.Text.Json.Serialization.JsonIgnore] public string Status = "Standing", Wait = "";
-	public int LastStation; [System.Text.Json.Serialization.JsonIgnore] public Station NextStation;
-	[System.Text.Json.Serialization.JsonIgnore] public float Dwell, Shake; [System.Text.Json.Serialization.JsonIgnore] public float? RedAt, VCap, StopRem;
-	[System.Text.Json.Serialization.JsonIgnore] public int StopId; [System.Text.Json.Serialization.JsonIgnore] public string ResB;
+	public List<int> Orders = new(); public int OrderIdx, AutoDest;
+	public int Interval;             // timetable: leave stations on the next whole multiple of this many minutes (0: after the dwell)
+	public List<Pax> Pax = new();
+	public double Earned;            // € since it was bought
+	public string Status = "Standing", Wait = "";
+	public int LastStation; public Station NextStation;
+	public float Dwell, Shake; public float? RedAt, VCap, StopRem, WearCap; public float DepAt = -1;
+	public int StopId; public string ResB; public bool Arrived, Whistle;
 	// placement: each vehicle's transform now and one tick ago (drawn in between), its grade and the curvature under it
-	[System.Text.Json.Serialization.JsonIgnore] public Transform3D[] Pose = Array.Empty<Transform3D>(), Prev = Array.Empty<Transform3D>();
-	[System.Text.Json.Serialization.JsonIgnore] public float[] Grade = Array.Empty<float>();
-	[System.Text.Json.Serialization.JsonIgnore] public float K, PrevDist;
-	[System.Text.Json.Serialization.JsonIgnore] public int Beat;
+	public Transform3D[] Pose = Array.Empty<Transform3D>(), Prev = Array.Empty<Transform3D>();
+	public float[] Grade = Array.Empty<float>();
+	public float K, PrevDist; public int Beat, Joint;
 	public float Length => Veh.Sum(v => v.Len + Trains.Couple);
 	public float Kmh => MathF.Abs(V) * 3.6f;
+	public int Seats => Veh.Count(v => v.Kind == "coach") * global::Trein.Veh.Seats;
+	public int OnBoard => Pax.Sum(p => p.N);
+	public bool Goods => Veh.Any(v => v.Kind == "wagon");
 }
 
 public class Trains
@@ -47,13 +74,23 @@ public class Trains
 	// the web version's defaults (js/core.js: locoTE 180 kN, locoPower 1100 kW, adhesion 1, brakeStrength 1, rollingRes 0.002,
 	// gravityScale 0.5, dwell 30 s); the 01 pulls 1.35× the standard loco
 	public static float TE = 180, Power = 1100, Adhesion = 1, BrakeStrength = 1, RollingRes = 0.002f, Gravity = 0.5f, DwellTime = 30, TePull = 1.35f;
+	public static bool WearOn = false;
+	public const float PaxRate = 0.12f, PaxMax = 150, GoodsRate = 0.025f, GoodsMax = 60;
 	public readonly List<Train> List = new();
 	public int NextId = 1;
-	public event Action<Train> Puff;            // an exhaust beat (4 per turn of the driving wheels): the view puffs smoke
+	public double Now;                          // seconds simulated (for fares)
+	public Money Money;
+	public Func<float> MinuteOfDay = () => 0, TimeSpeed = () => 30;  // the clock (timetables): minute of the day, game seconds per second
+	public event Action<Train> Puff;            // an exhaust beat (4 per turn of the driving wheels): smoke and a chuff
+	public event Action<Train> JointClick;      // a rail joint every 18 m
+	public event Action<Train> Toot;            // the whistle (leaving a station)
 	public event Action<string> Say;            // a message for the player
+	public event Action<Train, double, string> Paid;   // a train earned money at a station
 	readonly TrackNet net;
 	readonly Dictionary<string, HashSet<int>> occ = new();
 	readonly Dictionary<int, bool> face = new();   // each signal's lamp as last seen by a train: red?
+	public readonly Dictionary<int, float> Waiting = new();             // passengers waiting per station
+	public readonly Dictionary<int, Dictionary<string, float>> Stock = new();   // goods waiting per station
 
 	public Trains(TrackNet n) { net = n; }
 
@@ -82,6 +119,9 @@ public class Trains
 		return (new Vector3(q.x, y, q.z), pos.Dir > 0 ? q.h : q.h + MathF.PI, TrackGeo.Grade(s, pos.T) * pos.Dir, s.K, s);
 	}
 
+	/// the leading end in the direction of travel, facing that way
+	TPos Lead(Train tr) { if (tr.Rev >= 0) return tr.Head.Copy(); var p = Advance(tr.Head, -tr.Length + Couple).pos; p.Dir = -p.Dir; return p; }
+
 	/// every vehicle's transform from two pivot points on the track (heading and pitch); x forward, y up, z to the side
 	public void Place(Train tr)
 	{
@@ -101,7 +141,7 @@ public class Trains
 	}
 
 	// ---- adding and removing
-	public Train Add(Vector3 near, int coaches = 3, bool auto = true)
+	public Train Add(Vector3 near, int coaches = 3, bool auto = true, IList<Veh> cars = null)
 	{
 		// the nearest point of track to `near`, then a way round that has room for the whole train behind the head
 		(Seg s, float t, float d)? best = null;
@@ -112,7 +152,9 @@ public class Trains
 			if (best == null || d < best.Value.d) best = (s, t, d);
 		}
 		if (best == null) { Say?.Invoke("Build some track first"); return null; }
-		var veh = new List<Veh> { Veh.Loco01(), Veh.Tender01() }; for (int i = 0; i < coaches; i++) veh.Add(Veh.Coach(List.Count));
+		if (Money != null && !Money.CanBuild) { Say?.Invoke("Out of money: the bank will not lend more"); return null; }
+		var veh = new List<Veh> { Veh.Loco01(), Veh.Tender01() };
+		if (cars != null) veh.AddRange(cars); else for (int i = 0; i < coaches; i++) veh.Add(Veh.Coach(List.Count));
 		float L = veh.Sum(v => v.Len + Couple); TPos head = null;
 		foreach (int dir in new[] { 1, -1 })
 		{
@@ -123,6 +165,7 @@ public class Trains
 		if (head == null) { Say?.Invoke($"Not enough track here: this train needs {L:0} m"); return null; }
 		if (Overlaps(head, L, null)) { Say?.Invoke("Another train stands there"); return null; }
 		var tr = new Train { Id = NextId++, Head = head, Veh = veh, Auto = auto, Name = $"Train {List.Count + 1}" };
+		while (List.Any(o => o.Name == tr.Name)) tr.Name = $"Train {tr.Id}";
 		List.Add(tr); Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length);
 		Log.Info($"{tr.Name} added: {veh.Count} vehicles, {L:0} m"); Say?.Invoke($"{tr.Name} is on the line");
 		return tr;
@@ -136,14 +179,36 @@ public class Trains
 	}
 
 	public void Remove(Train tr) { List.Remove(tr); Log.Info($"{tr.Name} removed"); }
+	/// take a train off and sell it (half its price back)
+	public void Sell(Train tr) { Remove(tr); Money?.Sold(tr); }
+
+	/// a coach or wagon on the end, when there is room behind the train
+	public string AddCar(Train tr, Veh v)
+	{
+		if (MathF.Abs(tr.V) > 0.3f) return "Stop the train first";
+		if (Money != null && !Money.CanBuild) return "Out of money";
+		var all = tr.Veh.Append(v).ToList(); float L = all.Sum(q => q.Len + Couple);
+		if (Advance(tr.Head, -L).blocked) return $"No room behind {tr.Name} for another {(v.Kind == "coach" ? "coach" : "wagon")}";
+		tr.Veh.Add(v); Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length); Money?.Spend(Money.CarCost, $"a {(v.Kind == "coach" ? "coach" : "wagon")} for {tr.Name}");
+		return null;
+	}
+	public string RemoveCar(Train tr)
+	{
+		if (MathF.Abs(tr.V) > 0.3f) return "Stop the train first";
+		if (tr.Veh.Count <= 2) return $"{tr.Name} has no coaches or wagons left";
+		var v = tr.Veh[^1]; tr.Veh.RemoveAt(tr.Veh.Count - 1);
+		if (v.Kind == "coach") { int over = tr.OnBoard - tr.Seats; for (int i = tr.Pax.Count - 1; i >= 0 && over > 0; i--) { int k = Math.Min(over, tr.Pax[i].N); tr.Pax[i].N -= k; over -= k; } tr.Pax.RemoveAll(p => p.N <= 0); }
+		Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length); Money?.Earn(Money.CarCost * 0.5, $"a {(v.Kind == "coach" ? "coach" : "wagon")} sold"); return null;
+	}
 
 	/// the track changed: trains whose piece is gone leave the line
 	public void TrackChanged()
 	{
 		int before = List.Count;
-		List.RemoveAll(t => net.SegById(t.Head.Sid) == null || Advance(t.Head, -t.Length + Couple).blocked && net.SegById(Advance(t.Head, -t.Length + Couple).pos.Sid) == null);
+		List.RemoveAll(t => net.SegById(t.Head.Sid) == null);
 		if (List.Count < before) Say?.Invoke("A train lost its track and was taken off");
 		foreach (var t in List) Place(t);
+		foreach (var k in Waiting.Keys.ToList()) if (!net.Stations.Any(s => s.Id == k)) Waiting.Remove(k);
 	}
 
 	// ---- blocks and signals
@@ -168,7 +233,7 @@ public class Trains
 	/// what lies ahead of the train's leading end: signals, stations and the end of the line, nearest first
 	public List<Ev> Scan(Train tr, float maxD)
 	{
-		var pos = tr.Rev < 0 ? Advance(tr.Head, -tr.Length + Couple).pos : tr.Head.Copy(); if (tr.Rev < 0) pos.Dir = -pos.Dir;
+		var pos = Lead(tr);
 		var s = net.SegById(pos.Sid); float t = pos.T, d = 0; int dir = pos.Dir, guard = 0; var ev = new List<Ev>();
 		while (s != null && d < maxD && guard++ < 40)
 		{
@@ -193,10 +258,117 @@ public class Trains
 		return null;
 	}
 
+	// ---- where a train goes
+	/// the station it is heading for: its next order, or (no orders) every station in turn
+	public Station Dest(Train tr)
+	{
+		if (net.Stations.Count == 0) return null;
+		if (tr.Orders.Count > 0)
+		{
+			tr.Orders.RemoveAll(id => !net.Stations.Any(s => s.Id == id)); if (tr.Orders.Count == 0) return Dest(tr);
+			tr.OrderIdx = ((tr.OrderIdx % tr.Orders.Count) + tr.Orders.Count) % tr.Orders.Count;
+			return net.Stations.First(s => s.Id == tr.Orders[tr.OrderIdx]);
+		}
+		var st = net.Stations.FirstOrDefault(s => s.Id == tr.AutoDest);
+		if (st == null) { st = net.Stations.FirstOrDefault(s => s.Id != tr.LastStation) ?? net.Stations[0]; tr.AutoDest = st.Id; }
+		return st;
+	}
+
+	/// the stations this train calls at (for passengers' destinations)
+	IEnumerable<Station> Calls(Train tr) => tr.Orders.Count > 0 ? net.Stations.Where(s => tr.Orders.Contains(s.Id)) : net.Stations;
+
+	void Done(Train tr, int sid)
+	{
+		if (tr.Orders.Count > 0) { if (tr.Orders[tr.OrderIdx % tr.Orders.Count] == sid) tr.OrderIdx = (tr.OrderIdx + 1) % tr.Orders.Count; }
+		else if (tr.AutoDest == sid && net.Stations.Count > 0) { int i = net.Stations.FindIndex(s => s.Id == sid); tr.AutoDest = net.Stations[(i + 1) % net.Stations.Count].Id; }
+	}
+
+	/// sets the points ahead (facing junctions within 300 m) toward the destination, unless a train stands on them
+	public void SetPointsAhead(Train tr) => AutoRoute(tr);
+	void AutoRoute(Train tr)
+	{
+		var st = Dest(tr); if (st == null) return;
+		var D = net.DistMap(st); var pos = Lead(tr);
+		var s = net.SegById(pos.Sid); int dir = pos.Dir, g = 0; float t = pos.T, d = 0;
+		while (s != null && d < 300 && g++ < 40)
+		{
+			if (s.Id == st.Seg) break;
+			d += dir > 0 ? s.L - t : t; int node = dir > 0 ? s.B : s.A; var J = net.Junction(node); var n = net.Node(node);
+			if (J != null && s == J.Trunk && n != null)
+			{
+				int bi = -1; float bv = float.MaxValue;
+				for (int i = 0; i < J.Branches.Length; i++) { var b = J.Branches[i]; if (D.TryGetValue(b.Id + (b.A == node ? "+" : "-"), out var v) && v < bv) { bv = v; bi = i; } }
+				if (bi >= 0 && n.Sw != bi && !List.Any(o => o.Pose.Any(p => new Vector2(p.Origin.X - n.X, p.Origin.Z - n.Z).Length() < 14))) { n.Sw = bi; net.PointsMoved(); }
+			}
+			var nx = net.Next(s, node, false); if (nx == null) break;
+			dir = nx.A == node ? 1 : -1; t = dir > 0 ? 0 : nx.L; s = nx;
+		}
+	}
+
+	Vector3 Where(Station st) { var s = net.SegById(st.Seg); if (s == null) return Vector3.Zero; var q = TrackGeo.Point(s, st.T); return new Vector3(q.x, 0, q.z); }
+
+	/// pulled up at a station: passengers off (they pay), on; goods paid and loaded
+	void Arrive(Train tr, Station st)
+	{
+		var here = Where(st); double pay = 0; int off = 0;
+		foreach (var p in tr.Pax)
+		{
+			if (p.Dest != st.Id && net.Stations.Any(s => s.Id == p.Dest)) continue;
+			off += p.N; if (p.Dest != st.Id) continue;
+			// the web's fare: €350 a km (as the crow flies, in blocks), full pay up to an expected trip time, less when slow
+			float d = MathF.Abs(here.X - p.X) + MathF.Abs(here.Z - p.Z); double T = Now - p.T0, exp = d / 15 + 75, f = Math.Clamp(1.6 - 0.6 * T / exp, 0.25, 1.3);
+			pay += p.N * 350 * (d / 1000) * f;
+		}
+		tr.Pax.RemoveAll(p => p.Dest == st.Id || !net.Stations.Any(s => s.Id == p.Dest));
+		int on = Board(tr, st);
+		// goods: wagons loaded elsewhere are paid and emptied, then empty wagons load what waits here
+		double gpay = 0; float tons = 0;
+		foreach (var v in tr.Veh.Where(v => v.Kind == "wagon"))
+		{
+			if (v.Load > 0 && v.FromId != st.Id) { float d = MathF.Abs(here.X - v.FromX) + MathF.Abs(here.Z - v.FromZ); gpay += v.Load * 120 * (d / 1000); tons += v.Load; v.Load = 0; }
+		}
+		LoadGoods(tr, st);
+		double total = Math.Round(pay + gpay);
+		if (total > 0) { tr.Earned += total; Money?.Earn(total, $"{tr.Name} at {st.Name}"); Paid?.Invoke(tr, total, st.Name); }
+		Log.Info($"{tr.Name} at {st.Name}: {off} off, {on} on" + (tons > 0 ? $", {tons:0} t of goods delivered" : "") + (total > 0 ? $", € {Money.F(total)}" : ""));
+	}
+
+	int Board(Train tr, Station st)
+	{
+		int free = tr.Seats - tr.OnBoard; float w = Waiting.GetValueOrDefault(st.Id); int n = Math.Min(free, (int)w); if (n <= 0) return 0;
+		var dests = Calls(tr).Where(s => s.Id != st.Id).ToList(); if (dests.Count == 0) return 0;
+		var here = Where(st); int left = n;
+		for (int i = 0; i < dests.Count && left > 0; i++)
+		{
+			int k = i == dests.Count - 1 ? left : Math.Max(1, n / dests.Count); k = Math.Min(k, left); left -= k;
+			var g = tr.Pax.Find(p => p.From == st.Id && p.Dest == dests[i].Id && Math.Abs(p.T0 - Now) < 120);
+			if (g != null) g.N += k; else tr.Pax.Add(new Pax { From = st.Id, Dest = dests[i].Id, X = here.X, Z = here.Z, T0 = Now, N = k });
+		}
+		Waiting[st.Id] = w - n; return n;
+	}
+
+	void LoadGoods(Train tr, Station st)
+	{
+		if (!Stock.TryGetValue(st.Id, out var stock)) return; var here = Where(st);
+		foreach (var v in tr.Veh.Where(v => v.Kind == "wagon" && v.Load <= 0))
+		{
+			float have = stock.GetValueOrDefault(v.Cargo); if (have < 1) continue;
+			float k = MathF.Min(Veh.WagonCap, have); v.Load = k; stock[v.Cargo] = have - k; v.FromId = st.Id; v.FromX = here.X; v.FromZ = here.Z;
+		}
+	}
+
 	// ---- the simulation
 	public void Step(double dtD)
 	{
-		float dt = (float)dtD;
+		float dt = (float)dtD; Now += dt;
+		// passengers and goods gather at the stations (until villages come: a steady trickle; the grand station twice as much)
+		foreach (var st in net.Stations)
+		{
+			float m = st.Town ? 2 : 1;
+			Waiting[st.Id] = MathF.Min(PaxMax * m, Waiting.GetValueOrDefault(st.Id) + PaxRate * m * dt);
+			if (!Stock.TryGetValue(st.Id, out var sk)) Stock[st.Id] = sk = new();
+			foreach (var c in new[] { "produce", "mail" }) sk[c] = MathF.Min(GoodsMax, sk.GetValueOrDefault(c) + GoodsRate * (c == "mail" ? 0.6f : 1) * m * dt);
+		}
 		UpdateOcc();
 		foreach (var tr in List) StepOne(tr, dt);
 		Collisions();
@@ -205,14 +377,15 @@ public class Trains
 	void StepOne(Train tr, float dt)
 	{
 		Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length); tr.PrevDist = tr.Dist;
-		float g = 9.81f * Gravity, M = tr.Veh.Sum(v => v.M), v = tr.V;
+		float g = 9.81f * Gravity, M = tr.Veh.Sum(v => v.Mass), v = tr.V;
+		WearCheck(tr);
 		if (tr.Auto) AutoDrive(tr, dt);
 		else
 		{
 			tr.Status = MathF.Abs(v) < 0.1f ? "Standing" : "Driven by you"; tr.ResB = null; tr.RedAt = null; tr.VCap = null;
 			if (net.Signals.Count > 0) { var sa = SigAhead(tr, Scan(tr, v * v / 1.2f + 40)); if (sa != null && sa.Value.red) tr.RedAt = sa.Value.e.D; }
 		}
-		float Fg = 0; for (int i = 0; i < tr.Veh.Count && i < tr.Grade.Length; i++) { float gr = tr.Grade[i]; Fg -= tr.Veh[i].M * g * gr / MathF.Sqrt(1 + gr * gr); }
+		float Fg = 0; for (int i = 0; i < tr.Veh.Count && i < tr.Grade.Length; i++) { float gr = tr.Grade[i]; Fg -= tr.Veh[i].Mass * g * gr / MathF.Sqrt(1 + gr * gr); }
 		float vs = MathF.Max(MathF.Abs(v), 1.2f);
 		float Ft = tr.Throttle * MathF.Min(TE * 1000, Power * 1000 / vs) * tr.Rev * TePull;
 		float adh = 0.26f * (tr.Veh[0].M + 10000) * 9.81f * Adhesion; if (MathF.Abs(Ft) > adh) Ft = MathF.Sign(Ft) * adh * 0.75f;
@@ -227,6 +400,7 @@ public class Trains
 			if (MathF.Sign(nv) != MathF.Sign(v) && MathF.Abs(v) >= 0.05f && MathF.Abs(Fn) < resist) nv = 0;
 		}
 		if (tr.Auto && tr.VCap != null && MathF.Abs(nv) > tr.VCap + 0.05f) nv = MathF.Sign(nv) * MathF.Max(tr.VCap.Value, MathF.Abs(v) - 1.4f * dt);
+		if (tr.WearCap != null && MathF.Abs(nv) > tr.WearCap + 0.05f) { nv = MathF.Sign(nv) * MathF.Max(tr.WearCap.Value, MathF.Abs(v) - 1.2f * dt); if (MathF.Abs(nv) >= tr.WearCap - 0.3f) tr.Status = "Slow: worn track"; }
 		// a red signal is never passed: when the brakes are not enough to stop 3 m before it, brake as hard as it takes
 		if (tr.RedAt != null)
 		{
@@ -241,19 +415,37 @@ public class Trains
 			var front = ds > 0 ? tr.Head : Advance(tr.Head, -tr.Length + Couple).pos;
 			var a = Advance(front, ds, true);
 			if (a.blocked) { if (MathF.Abs(tr.V) > 2.5f) { Say?.Invoke($"{tr.Name} hit the buffers at {MathF.Abs(tr.V) * 3.6f:0} km/h"); tr.Shake = 0.6f; } tr.V = 0; }
-			else { tr.Head = ds > 0 ? a.pos : Advance(a.pos, tr.Length - Couple).pos; tr.Dist += ds; }
+			else
+			{
+				tr.Head = ds > 0 ? a.pos : Advance(a.pos, tr.Length - Couple).pos; tr.Dist += ds;
+				if (WearOn) { var ls = net.SegById(Lead(tr).Sid); if (ls != null) ls.Wear = MathF.Min(1, ls.Wear + M / 1000 * MathF.Abs(ds) / (MathF.Max(ls.L, 1) * 300000)); }
+			}
 		}
 		Place(tr); tr.Shake = MathF.Max(0, tr.Shake - dt);
-		// exhaust beats: four per turn of the 2 m driving wheels
+		// exhaust beats: four per turn of the 2 m driving wheels; a rail joint every 18 m
 		int b = (int)MathF.Floor(MathF.Abs(tr.Dist) / (2 * MathF.PI * 1.0f / 4));
 		if (b != tr.Beat) { tr.Beat = b; Puff?.Invoke(tr); }
+		int j = (int)MathF.Floor(tr.Dist / 18); if (j != tr.Joint) { tr.Joint = j; JointClick?.Invoke(tr); }
 	}
+
+	/// worn track under the train slows it: past 75 % to 40 km/h, past 95 % to 15 km/h
+	void WearCheck(Train tr)
+	{
+		tr.WearCap = null; if (!WearOn) return;
+		float w = 0; foreach (var p in new[] { tr.Head, Advance(tr.Head, -tr.Length + Couple).pos }) { var s = net.SegById(p.Sid); if (s != null) w = MathF.Max(w, s.Wear); }
+		if (w > 0.95f) tr.WearCap = 15 / 3.6f; else if (w > 0.75f) tr.WearCap = 40 / 3.6f;
+	}
+	public static float RepairCost(Seg s) => MathF.Round(s.L * 40 * s.Wear / 10) * 10;
+	public float WornCost() => net.Segs.Where(s => s.Wear > 0.05f).Sum(RepairCost);
+	public int RepairAll() { int n = 0; float c = WornCost(); foreach (var s in net.Segs) if (s.Wear > 0.05f) { s.Wear = 0; n++; } if (c > 0) Money?.Spend(c, "track repairs"); return n; }
 
 	void AutoDrive(Train tr, float dt)
 	{
+		AutoRoute(tr);
 		float v = MathF.Abs(tr.V), look = v * v / (2 * 0.55f) + 60; var ev = Scan(tr, look); float stop = 1e9f; string why = ""; float L = tr.Length;
 		var sa = SigAhead(tr, ev); tr.ResB = null; tr.RedAt = sa != null && sa.Value.red ? sa.Value.e.D : null;
 		if (sa != null && !sa.Value.red && sa.Value.b != null && sa.Value.e.D < v * v / 1.2f + 25) { tr.ResB = sa.Value.b; AddOcc(sa.Value.b, tr.Id); }
+		var dest = Dest(tr);
 		foreach (var e in ev)
 		{
 			if (e.Type == "end") { if (e.D - 6 < stop) { stop = e.D - 6; why = "end"; } break; }
@@ -261,6 +453,7 @@ public class Trains
 			if (e.Type == "station")
 			{
 				var st = (Station)e.O; if (tr.LastStation == st.Id) continue;
+				if (tr.Orders.Count > 0 && dest != null && st.Id != dest.Id) continue;   // with orders: only the ordered stations
 				// the head stops a little short of the platform's far end (the train stands along it)
 				float sd = e.D + MathF.Min(st.Len / 2 - 3, L / 2);
 				if (sd < stop) { stop = sd; why = "station"; tr.NextStation = st; tr.StopId = st.Id; tr.StopRem = sd; }
@@ -278,31 +471,46 @@ public class Trains
 		if (stop < 2.5f && v < 0.3f)
 		{
 			tr.Throttle = 0; tr.Brake = 1; tr.V = 0;
-			if (why == "station")
-			{
-				tr.Dwell += dt; tr.Status = $"At {tr.NextStation?.Name}";
-				if (tr.Dwell > DwellTime) { tr.LastStation = tr.StopId; tr.Dwell = 0; tr.StopRem = null; Log.Info($"{tr.Name} leaves {tr.NextStation?.Name}"); }
-			}
-			else if (why == "end")
+			if (why == "station") { AtStation(tr, tr.NextStation, dt); return; }
+			if (why == "end")
 			{
 				// at the buffers alongside a platform (a terminus: the platform was already under the train when it stopped): a station stop first
 				var under = StationUnder(tr);
-				if (under != null && under.Id != tr.LastStation)
-				{
-					tr.Dwell += dt; tr.NextStation = under; tr.Status = $"At {under.Name}";
-					if (tr.Dwell > DwellTime) { tr.LastStation = under.Id; tr.Dwell = 0; Log.Info($"{tr.Name} leaves {under.Name}"); }
-					return;
-				}
-				tr.Dwell += dt; tr.Status = "Reversing"; if (tr.Dwell > 3) { tr.Rev = -tr.Rev; tr.Dwell = 0; if (net.Stations.Count < 2) tr.LastStation = 0; }
+				if (under != null && under.Id != tr.LastStation && (tr.Orders.Count == 0 || dest == null || dest.Id == under.Id)) { AtStation(tr, under, dt); return; }
+				tr.Dwell += dt; tr.Status = "Reversing"; if (tr.Dwell > 3) { tr.Rev = -tr.Rev; tr.Dwell = 0; tr.Arrived = false; if (net.Stations.Count < 2) tr.LastStation = 0; }
+				return;
 			}
-			else tr.Status = why == "signal" ? "Waiting at a red signal" : "Stopped";
+			tr.Status = why == "signal" ? "Waiting at a red signal" : "Stopped";
 			return;
 		}
-		tr.Dwell = 0;
-		tr.Status = why == "signal" ? "Slowing for a red signal" : why == "station" ? $"Arriving at {tr.NextStation?.Name}" : "Running";
+		tr.Dwell = 0; tr.Arrived = false;
+		tr.Status = why == "signal" ? "Slowing for a red signal" : why == "station" ? $"Arriving at {tr.NextStation?.Name}" : dest != null ? $"Running to {dest.Name}" : "Running";
 		float vn = MathF.Abs(tr.V), err = vt - vn;
 		tr.Throttle = why != "" && vn > vt - 0.4f ? 0 : Math.Clamp(err * 0.4f + 0.12f, 0, 1);
 		tr.Brake = Math.Clamp(-err * 0.35f - 0.05f, 0, 1); if (tr.Brake > 0.02f) tr.Throttle = 0;
+	}
+
+	/// standing at a platform: passengers and goods on arrival, then the dwell (or the timetable), then the whistle and away
+	void AtStation(Train tr, Station st, float dt)
+	{
+		if (st == null) return;
+		tr.NextStation = st;
+		if (!tr.Arrived)
+		{
+			tr.Arrived = true; tr.Dwell = 0; Arrive(tr, st);
+			if (tr.Interval > 0) { float now = MinuteOfDay(), earliest = now + DwellTime * TimeSpeed() / 60; tr.DepAt = MathF.Ceiling(earliest / tr.Interval) * tr.Interval % 1440; } else tr.DepAt = -1;
+		}
+		tr.Dwell += dt;
+		// passengers who arrive while the train stands get on too
+		if ((int)(tr.Dwell * 10) % 50 == 0) Board(tr, st);
+		float until = tr.DepAt < 0 ? 0 : ((tr.DepAt - MinuteOfDay()) % 1440 + 1440) % 1440; if (until > 720) until -= 1440;
+		string hm = tr.DepAt < 0 ? "" : $" · departs {(int)(tr.DepAt / 60) % 24:00}:{(int)(tr.DepAt % 60):00}";
+		tr.Status = $"At {st.Name}{hm}";
+		if (tr.Dwell > DwellTime && (tr.DepAt < 0 || until <= 0 || tr.Dwell > 600))
+		{
+			tr.LastStation = st.Id; tr.Dwell = 0; tr.StopRem = null; tr.DepAt = -1; Done(tr, st.Id);
+			Toot?.Invoke(tr); Log.Info($"{tr.Name} leaves {st.Name}");
+		}
 	}
 
 	/// a station whose marker lies under the train (between its two ends)
@@ -334,18 +542,32 @@ public class Trains
 	}
 
 	// ---- saving
-	public class Saved { public TPos Head { get; set; } public int Coaches { get; set; } public int Livery { get; set; } public bool Auto { get; set; } = true; public float AutoKmh { get; set; } = 45; public string Name { get; set; } public int Rev { get; set; } = 1; public int LastStation { get; set; } }
-	public List<Saved> Save() => List.Select(t => new Saved { Head = t.Head, Coaches = t.Veh.Count(v => v.Kind == "coach"), Livery = t.Veh.FirstOrDefault(v => v.Kind == "coach")?.Model == "coachGreen" ? 1 : 0,
-		Auto = t.Auto, AutoKmh = t.AutoKmh, Name = t.Name, Rev = t.Rev, LastStation = t.LastStation }).ToList();
+	public class Saved
+	{
+		public TPos Head { get; set; } public int Coaches { get; set; } public int Livery { get; set; } public List<string> Cars { get; set; } public List<float> Loads { get; set; }
+		public bool Auto { get; set; } = true; public float AutoKmh { get; set; } = 45; public string Name { get; set; } public int Rev { get; set; } = 1; public int LastStation { get; set; }
+		public List<int> Orders { get; set; } public int OrderIdx { get; set; } public int Interval { get; set; } public List<Pax> Pax { get; set; } public double Earned { get; set; }
+	}
+	public List<Saved> Save() => List.Select(t => new Saved
+	{
+		Head = t.Head, Cars = t.Veh.Skip(2).Select(v => v.Code).ToList(), Loads = t.Veh.Skip(2).Select(v => v.Load).ToList(),
+		Auto = t.Auto, AutoKmh = t.AutoKmh, Name = t.Name, Rev = t.Rev, LastStation = t.LastStation, Orders = t.Orders.ToList(), OrderIdx = t.OrderIdx, Interval = t.Interval, Pax = t.Pax.ToList(), Earned = t.Earned,
+	}).ToList();
 	public void Load(List<Saved> d)
 	{
 		List.Clear(); if (d == null) return;
 		foreach (var o in d)
 		{
 			if (o.Head == null || net.SegById(o.Head.Sid) == null) continue;
-			var veh = new List<Veh> { Veh.Loco01(), Veh.Tender01() }; for (int i = 0; i < o.Coaches; i++) veh.Add(Veh.Coach(o.Livery));
-			var tr = new Train { Id = NextId++, Head = o.Head, Veh = veh, Auto = o.Auto, AutoKmh = o.AutoKmh, Name = o.Name ?? $"Train {List.Count + 1}", Rev = o.Rev == 0 ? 1 : o.Rev, LastStation = o.LastStation };
+			var veh = new List<Veh> { Veh.Loco01(), Veh.Tender01() };
+			if (o.Cars != null) for (int i = 0; i < o.Cars.Count; i++) { var v = Veh.Of(o.Cars[i]); if (o.Loads != null && i < o.Loads.Count) v.Load = o.Loads[i]; veh.Add(v); }
+			else for (int i = 0; i < o.Coaches; i++) veh.Add(Veh.Coach(o.Livery));
+			var tr = new Train { Id = NextId++, Head = o.Head, Veh = veh, Auto = o.Auto, AutoKmh = o.AutoKmh, Name = o.Name ?? $"Train {List.Count + 1}", Rev = o.Rev == 0 ? 1 : o.Rev, LastStation = o.LastStation,
+				Orders = o.Orders ?? new(), OrderIdx = o.OrderIdx, Interval = o.Interval, Pax = o.Pax ?? new(), Earned = o.Earned };
 			List.Add(tr); Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length);
 		}
 	}
+	public class SavedStop { public int Id { get; set; } public float Waiting { get; set; } public float Produce { get; set; } public float Mail { get; set; } }
+	public List<SavedStop> SaveStops() => net.Stations.Select(s => new SavedStop { Id = s.Id, Waiting = Waiting.GetValueOrDefault(s.Id), Produce = Stock.GetValueOrDefault(s.Id)?.GetValueOrDefault("produce") ?? 0, Mail = Stock.GetValueOrDefault(s.Id)?.GetValueOrDefault("mail") ?? 0 }).ToList();
+	public void LoadStops(List<SavedStop> d) { Waiting.Clear(); Stock.Clear(); if (d == null) return; foreach (var s in d) { Waiting[s.Id] = s.Waiting; Stock[s.Id] = new() { ["produce"] = s.Produce, ["mail"] = s.Mail }; } }
 }

@@ -11,16 +11,29 @@ namespace Trein;
 public partial class TrainView : Node3D
 {
 	Trains trains; Main main; SignalView signals;
-	sealed class Shown { public Train T; public List<MultiMeshInstance3D> Cars = new(); public GpuParticles3D Smoke; }
+	sealed class Shown { public Train T; public List<MultiMeshInstance3D> Cars = new(); public GpuParticles3D Smoke, Sparks; }
 	readonly Dictionary<Train, Shown> shown = new();
 	static readonly Vector3 Chimney = new(5.9f, 4.62f, 0);   // js/train.js LOCOS['01'].chim, loco frame
 	double aspectT;
-	ParticleProcessMaterial smokeProc; QuadMesh smokeQuad;
+	ParticleProcessMaterial smokeProc, sparkProc; QuadMesh smokeQuad, sparkQuad;
+	public Sfx Sfx;
 	public int Vehicles { get; private set; }
 
 	public void Init(Main m, Trains t, SignalView sv)
 	{
 		main = m; trains = t; signals = sv;
+		Sfx = new Sfx(); AddChild(Sfx);
+		// sounds: a chuff per exhaust beat (louder when working), the whistle leaving a station, rail joints near the camera
+		trains.Puff += tr => { if (tr.Pose.Length > 0 && MathF.Abs(tr.V) < 25) Sfx.Play(Sfx.Chuff, tr.Pose[0] * Chimney, -14 + 12 * tr.Throttle, 0.9f + (float)GD.RandRange(0, 0.15)); };
+		trains.Toot += tr => { if (tr.Pose.Length > 0) Sfx.Play(Sfx.Whistle, tr.Pose[0] * Chimney, -2); };
+		trains.JointClick += tr => { if (tr.Pose.Length > 1 && MathF.Abs(tr.V) > 2) Sfx.Play(Sfx.Clack, tr.Pose[1].Origin, -10, 0.8f + MathF.Min(MathF.Abs(tr.V) / 40, 0.5f)); };
+		sparkProc = new ParticleProcessMaterial
+		{
+			Direction = new Vector3(0, 0.6f, 0), Spread = 70, InitialVelocityMin = 2, InitialVelocityMax = 5, Gravity = new Vector3(0, -9, 0), ScaleMin = 0.6f, ScaleMax = 1.2f,
+			ColorRamp = new GradientTexture1D { Gradient = new Gradient { Offsets = new[] { 0f, 1f }, Colors = new[] { new Color(1, 0.9f, 0.5f, 1), new Color(1, 0.35f, 0.05f, 0) } } },
+		};
+		sparkQuad = new QuadMesh { Size = new Vector2(0.09f, 0.09f), Material = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+			BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles, VertexColorUseAsAlbedo = true, EmissionEnabled = true, Emission = new Color(1, 0.6f, 0.2f) } };
 		smokeProc = new ParticleProcessMaterial
 		{
 			Direction = new Vector3(0, 1, 0), Spread = 12, InitialVelocityMin = 3.5f, InitialVelocityMax = 6f, Gravity = new Vector3(0.4f, 0.7f, 0),
@@ -44,9 +57,9 @@ public partial class TrainView : Node3D
 	{
 		foreach (var tr in trains.List) if (!shown.ContainsKey(tr)) shown[tr] = Make(tr);
 		var gone = new List<Train>(); foreach (var k in shown.Keys) if (!trains.List.Contains(k)) gone.Add(k);
-		foreach (var k in gone) { foreach (var c in shown[k].Cars) c?.QueueFree(); shown[k].Smoke?.QueueFree(); shown.Remove(k); }
+		foreach (var k in gone) { foreach (var c in shown[k].Cars) c?.QueueFree(); shown[k].Smoke?.QueueFree(); shown[k].Sparks?.QueueFree(); shown.Remove(k); }
 		// the consist changed (coaches added or taken off)
-		foreach (var s in shown.Values) if (s.Cars.Count != s.T.Veh.Count) { foreach (var c in s.Cars) c?.QueueFree(); s.Smoke?.QueueFree(); var n = Make(s.T); s.Cars = n.Cars; s.Smoke = n.Smoke; }
+		foreach (var s in shown.Values) if (s.Cars.Count != s.T.Veh.Count) { foreach (var c in s.Cars) c?.QueueFree(); s.Smoke?.QueueFree(); s.Sparks?.QueueFree(); var n = Make(s.T); s.Cars = n.Cars; s.Smoke = n.Smoke; s.Sparks = n.Sparks; }
 	}
 
 	Shown Make(Train tr)
@@ -56,6 +69,9 @@ public partial class TrainView : Node3D
 		s.Smoke = new GpuParticles3D { Amount = 90, Lifetime = 4.5, ProcessMaterial = smokeProc, DrawPass1 = smokeQuad, LocalCoords = false, Emitting = true,
 			VisibilityAabb = new Aabb(new Vector3(-40, -10, -40), new Vector3(80, 60, 80)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 		AddChild(s.Smoke);
+		s.Sparks = new GpuParticles3D { Amount = 40, Lifetime = 0.5, ProcessMaterial = sparkProc, DrawPass1 = sparkQuad, LocalCoords = false, Emitting = false,
+			VisibilityAabb = new Aabb(new Vector3(-20, -5, -20), new Vector3(40, 20, 40)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+		AddChild(s.Sparks);
 		return s;
 	}
 
@@ -79,6 +95,8 @@ public partial class TrainView : Node3D
 			// steam: a wisp when standing, a plume when working hard
 			s.Smoke.AmountRatio = Math.Clamp(0.12f + tr.Throttle * 0.88f * (1.2f - MathF.Min(MathF.Abs(tr.V) / 30f, 0.7f)), 0.05f, 1f);
 			s.Smoke.SpeedScale = main.Clock.Speed == 0 ? 0 : 1;
+			// sparks from the wheels: braking hard at speed, or running on worn track
+			s.Sparks.Emitting = main.Clock.Speed > 0 && MathF.Abs(tr.V) > 3 && (tr.Brake > 0.6f || tr.WearCap != null); s.Sparks.SpeedScale = s.Smoke.SpeedScale;
 		}
 		Vehicles = nv;
 		if ((aspectT -= delta) < 0) { aspectT = 0.5; if (main.World.Net.Signals.Count > 0) signals?.SetAspects(trains.SignalRed); }

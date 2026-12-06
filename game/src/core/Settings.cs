@@ -20,6 +20,8 @@ public class SettingsData
 	public bool Music { get; set; } = false;
 	public float Volume { get; set; } = 0.8f;
 	public bool ShowFps { get; set; } = false;
+	public bool SoundFx { get; set; } = true;            // train sounds
+	public bool TrackWear { get; set; } = false;         // trains wear the track (repair costs money)
 	public bool BestLight { get; set; } = false;         // ultra lighting: the Forward+ renderer (after a restart) with GI, AO, fog, reflections
 }
 

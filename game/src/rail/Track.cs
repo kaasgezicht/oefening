@@ -22,6 +22,7 @@ public class Seg
 	public float[] Prof;          // heights along the piece (every ≤4 m), or null: the Hermite curve
 	public List<Span> Spans;      // bridges and tunnels, by distance along the piece
 	public bool Pend;             // planned, not yet confirmed
+	public float Wear;            // track wear 0..1 (when wear is on)
 	public int N;                 // (work: profile sample count)
 }
 

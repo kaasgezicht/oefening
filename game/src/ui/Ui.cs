@@ -50,7 +50,8 @@ public partial class Ui : CanvasLayer
 		bar.AddChild(Btn("Menu", () => ShowGameMenu(), wrap: false));
 		BuildButton = Btn("Build", () => { if (main.Builder.Active) main.CloseBuild(); else main.OpenBuild(); }, wrap: false); bar.AddChild(BuildButton);
 		bar.AddChild(Btn("Trains", ShowTrains, wrap: false));
-		clock = Lbl("", 15); clock.AutowrapMode = TextServer.AutowrapMode.Off; clock.VerticalAlignment = VerticalAlignment.Center; bar.AddChild(clock);
+		clock = Lbl("", 15); clock.AutowrapMode = TextServer.AutowrapMode.Off; clock.VerticalAlignment = VerticalAlignment.Center; clock.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+		clock.AddThemeStyleboxOverride("normal", Box(new Color(0.08f, 0.1f, 0.09f, 0.5f), 14, 10, 6)); bar.AddChild(clock);   // a pill behind the clock: readable over sky and snow
 		foreach (int sp in GameClock.Speeds)
 		{
 			int s = sp; var b = Btn(s == 0 ? "II" : s + "×", () => { main.Clock.Speed = s; RefreshSpeed(); }, small: true);
@@ -66,6 +67,10 @@ public partial class Ui : CanvasLayer
 		perf = Lbl("", 11); perf.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; perf.AutowrapMode = TextServer.AutowrapMode.Off; perf.ClipText = true; perf.CustomMinimumSize = new Vector2(1, 0); pr.AddChild(perf);
 		var copy = Btn("Copy", () => { DisplayServer.ClipboardSet(main.PerfReport()); Toast("Measurements copied"); }, small: true); pr.AddChild(copy);
 		pr.Visible = Settings.D.ShowPerf; perf.SetMeta("row", pr);
+		// the money pill: cash (and the loan); tap for the money sheet
+		var mr = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; col.AddChild(mr);
+		moneyPill = Btn("€", ShowMoney, small: true, wrap: false); moneyPill.AddThemeStyleboxOverride("normal", Box(new Color(0.98f, 0.96f, 0.9f, 0.85f), 20, 12)); mr.AddChild(moneyPill);
+		card = null; cardTrain = null;
 		RefreshSpeed();
 
 		toast = Lbl("", 14); toast.SetAnchorsPreset(Control.LayoutPreset.CenterBottom); toast.HorizontalAlignment = HorizontalAlignment.Center;
@@ -88,7 +93,7 @@ public partial class Ui : CanvasLayer
 
 	Theme MakeTheme()
 	{
-		var t = new Theme { DefaultFontSize = (int)(15 * S) };
+		var t = new Theme { DefaultFontSize = (int)(16 * S) };
 		var normal = Box(new Color(0.98f, 0.96f, 0.9f, 0.96f), 10); var hover = Box(new Color(1f, 0.98f, 0.93f, 1f), 10);
 		var pressed = Box(new Color(0.99f, 0.82f, 0.45f, 1f), 10);
 		foreach (var type in new[] { "Button", "OptionButton", "CheckButton" })
@@ -149,9 +154,9 @@ public partial class Ui : CanvasLayer
 
 	Button Btn(string t, Action a, bool primary = false, bool small = false, bool wrap = true)
 	{
-		var b = new Button { Text = t, CustomMinimumSize = new Vector2(small ? 44 * S : 0, (small ? 44 : 48) * S), FocusMode = Control.FocusModeEnum.None };
+		var b = new Button { Text = t, CustomMinimumSize = new Vector2(small ? 48 * S : 0, 48 * S), FocusMode = Control.FocusModeEnum.None };
 		if (primary) { var bx = Box(new Color(0.95f, 0.66f, 0.25f), 10); b.AddThemeStyleboxOverride("normal", bx); b.AddThemeStyleboxOverride("hover", bx); }
-		if (small) b.AddThemeFontSizeOverride("font_size", (int)(13 * S));
+		if (small) b.AddThemeFontSizeOverride("font_size", (int)(14 * S));
 		// long labels wrap: a button never asks for more width than the sheet has (an unwrapped label made the whole sheet wider than a portrait screen)
 		else if (wrap) b.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 		b.Pressed += a; return b;
@@ -221,6 +226,8 @@ public partial class Ui : CanvasLayer
 	public bool Back()
 	{
 		if (sheet != null) { if (sheetBack == null) return true; sheetBack(); return true; }
+		if (InCab) { LeaveCab(); if (cardTrain != null) ShowCard(cardTrain); return true; }
+		if (card != null) { CloseCard(); return true; }
 		if (main.Builder != null && main.Builder.Active) { main.CloseBuild(); return true; }
 		if (main.InGame) { ShowGameMenu(); return true; }
 		return false;
@@ -419,6 +426,9 @@ public partial class Ui : CanvasLayer
 		b.AddChild(Check("Performance measurements (with a copy button)", D.ShowPerf, v => { D.ShowPerf = v; Changed(false); ((Control)perf.GetMeta("row")).Visible = v; }));
 		if (main.InGame)
 		{
+			b.AddChild(Text("Trains", 15, true));
+			b.AddChild(Check("Train sounds", D.SoundFx, v => { D.SoundFx = v; Changed(false); }));
+			b.AddChild(Check("Track wear (worn track slows trains until repaired)", D.TrackWear, v => { D.TrackWear = v; Trains.WearOn = v; Changed(false); }));
 			b.AddChild(Text("Time", 15, true));
 			b.AddChild(Slider("Day clock speed", 0, 600, 1, main.Clock.TimeSpeed, v => v == 0 ? "stopped" : $"{v:0}× (a day in {24 * 60 / Math.Max(v, 1):0} min)", v => main.Clock.TimeSpeed = v));
 			b.AddChild(Slider("Time of day", 0, 23.9f, 0.1f, main.Clock.TimeOfDay, v => $"{(int)v:00}:{(int)(v % 1 * 60):00}", v => main.Clock.TimeOfDay = v));
