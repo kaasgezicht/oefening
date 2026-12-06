@@ -49,6 +49,7 @@ public partial class Ui : CanvasLayer
 		var bar = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; bar.AddThemeConstantOverride("separation", (int)(6 * S)); col.AddChild(bar);
 		bar.AddChild(Btn("Menu", () => ShowGameMenu(), wrap: false));
 		BuildButton = Btn("Build", () => { if (main.Builder.Active) main.CloseBuild(); else main.OpenBuild(); }, wrap: false); bar.AddChild(BuildButton);
+		bar.AddChild(Btn("Trains", ShowTrains, wrap: false));
 		clock = Lbl("", 15); clock.AutowrapMode = TextServer.AutowrapMode.Off; clock.VerticalAlignment = VerticalAlignment.Center; bar.AddChild(clock);
 		foreach (int sp in GameClock.Speeds)
 		{
@@ -453,8 +454,9 @@ public partial class Ui : CanvasLayer
 		if (toastT > 0 && (toastT -= delta) <= 0) toast.Visible = false;
 		if (previewWait >= 0 && (previewWait -= delta) < 0) MakePreview();
 		if (!hud.Visible) return;
-		clock.Text = main.Clock.Text;
+		clock.Text = speedOne.Visible ? main.Clock.Text[(main.Clock.Text.IndexOf('·') + 2)..] : main.Clock.Text;   // narrow: the time only
 		fps.Text = Settings.D.ShowFps ? $"{Engine.GetFramesPerSecond():0} fps" : "";
+		TrainsTick(delta);
 		if (Settings.D.ShowPerf && (perfT -= delta) < 0) { perfT = 0.5; perf.Text = main.PerfLine(); }
 		if (speedBtns.Count > 0 && speedBtns.FindIndex(x => x.ButtonPressed) != Array.IndexOf(GameClock.Speeds, main.Clock.Speed)) RefreshSpeed();
 	}

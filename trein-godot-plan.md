@@ -85,7 +85,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   LODs, GLB export, Cycles preview) ✔; cottage ✔ (88k, over budget), broad-leaved tree, spruce, pine, birch, bush, boulder ✔ (`checks/port-cottage.png`); preview sheet in CI ☐
 - ✔ Jobs (worker threads, results back on the main thread; results of a replaced scene dropped); game clock: fixed 0.1 s
   steps, speed pause/1/2/4/8×, day clock speed, days, season ✔
-- ◐ Camera: orbit/pan/pinch/twist ✔; follow/cab/vehicle cameras ☐; UI: top bar (menu, clock, speed) + sheets ✔; performance on the
+- ◐ Camera: orbit/pan/pinch/twist ✔; follow camera ✔ (trains), cab/vehicle cameras ☐; UI: top bar (menu, clock, speed) + sheets ✔; performance on the
   Pixel 9a never measured with the port ☐; phone UI check done (5 Dec), fixes ◐ (scale, back, safe area, wrapping done; compact landscape build bar ☐)
 ### World
 - ◐ World generation (gen.js: islands/mountains/erosion/rivers/lakes/streams/maps/vegetation, seeds) on a worker thread ✔;
@@ -116,7 +116,11 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   (`checks/port-station.png`); grand station (clock tower, island platform with shelter, footbridge), second track with its own
   platform (+ Second track) ✔ (`checks/port-grand.png`); signals, points, routing ✔ (`checks/port-signals.png`; red/green
   from occupancy comes with trains)
-- ☐ Trains: locos + coaches + wagons, physics, driving cab, timetables/orders, passengers + goods, track wear + repair
+- ◐ Trains (6 Dec, B2): the web's class 01 steam loco + tender + coaches (imported models, wheels and rods turn, lamps at dusk),
+  running on the track with the web physics (pull, grades, curves, air, brakes), automatic driver (line speed, stops at every
+  station for 30 s, waits at red signals, turns back at the buffers), blocks and signal lamps from occupancy, steam plume,
+  Trains sheet (new train here, coaches, follow camera, driver on/off, speed, take off), saved ✔ (`checks/port-trains.png`);
+  driving cab and manual controls ☐, orders/timetables ☐, passengers + goods ☐, wagons ☐, sounds ☐, track wear ☐
 ### Villages and economy
 - ☐ Villages: growth, house types, gardens, fences, churches, people walking, station crowds
 - ☐ Goods: farms, sawmill, mines, factories, harbour freight; money, loans, upgrades, notifications
@@ -320,3 +324,9 @@ before roads (D) as listed; the flicker the user sees (where?).
   were most of the picture (3.2 M at the start view of the test world): rocks and bushes now end at 200× their radius (2.35 M).
   Far levels of trees, bushes and rocks re-made lighter (trees 80–124 triangles instead of 180–267, bush 82 instead of 206, rock 44
   instead of 136; same look at that distance): the start view is now 1.44 M (from 3.2 M). Still to measure on the phone itself.
+- 6 Dec 2026: trains, step B2 (the user chose trains first, the web's models for now, steam first). `rail/Trains.cs` ports
+  js/train.js (advance, place on two pivots, step) and the running half of js/network.js (occupancy per block, scan ahead,
+  sigAhead, autoDrive) on the clock's 0.1 s ticks; `render/TrainView.cs` draws loco01/tender01/coaches between ticks, sets the
+  wheel distance, lamps and window people, and a GPU-particle steam plume; signals relight from the trains every 0.5 s.
+  Top bar: Trains (portrait shows the time only). Self-test: a train runs to 43 km/h, stops 30 s at a station, turns back at the
+  end; a second train waits at a red signal and goes when the block clears; vehicles stand on the rails; save/load.

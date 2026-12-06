@@ -12,6 +12,7 @@ public partial class CameraRig : Camera3D
 	public float Dist = 30f, Yaw = 0.6f, Pitch = 0.45f;
 	public float MinDist = 2f, MaxDist = 9000f;
 	public Func<float, float, float> Ground;
+	public Func<Vector3?> Follow;   // ride along with something (a train); panning lets go
 	public Vector3? Goal;   // glide the target there (the build tool following the track end)
 	readonly Dictionary<int, Vector2> touches = new();
 	Vector2 lastMid; float lastSpan, lastAngle;
@@ -50,7 +51,7 @@ public partial class CameraRig : Camera3D
 
 	void Pan(Vector2 d)
 	{
-		Goal = null; float k = Dist * 0.0026f;
+		Goal = null; Follow = null; float k = Dist * 0.0026f;
 		var right = new Vector3(Mathf.Cos(Yaw), 0, -Mathf.Sin(Yaw)); var fwd = new Vector3(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw));
 		Target += (-right * d.X + fwd * d.Y) * k;
 	}
@@ -82,7 +83,9 @@ public partial class CameraRig : Camera3D
 			Target = new Vector3(Mathf.Lerp(Target.X, g.X, k), Target.Y, Mathf.Lerp(Target.Z, g.Z, k));
 			if (new Vector2(Target.X - g.X, Target.Z - g.Z).Length() < 0.3f) Goal = null;
 		}
-		if (Ground != null)
+		var fp = Follow?.Invoke();
+		if (fp != null) Target = Target.Lerp(fp.Value, Mathf.Min(1, (float)delta * 8));
+		else if (Ground != null)
 		{
 			float r = Mathf.Clamp(Dist * 0.16f, 3, 200), g = Ground(Target.X, Target.Z) * 2;
 			for (int k = 0; k < 8; k++) { float a = k * 0.785f; g += Ground(Target.X + Mathf.Cos(a) * r, Target.Z + Mathf.Sin(a) * r); }

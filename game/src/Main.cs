@@ -127,6 +127,7 @@ public partial class Main : Node3D
 		await loaded.Task;
 		ui.Loading(1, null);
 		if (save != null) ApplySave(save); else { StartView(); Clock = new GameClock(); }
+		Clock.Tick += dt => World.Trains?.Step(dt);
 		ApplySettings(); ui.ShowHud(true);
 		Log.Info($"game shown: {p.worldSize / 1024} km, seed {p.seed}" + (save != null ? $", from save day {save.Day + 1}" : "")); Heartbeat();
 	}
@@ -164,6 +165,7 @@ public partial class Main : Node3D
 			World = World.P, Preset = Preset, SimTime = Clock.SimTime, Day = Clock.Day, TimeOfDay = Clock.TimeOfDay, TimeSpeed = Clock.TimeSpeed,
 			Season = Clock.Season, Speed = Clock.Speed, Camera = new[] { Cam.Target.X, Cam.Target.Y, Cam.Target.Z, Cam.Dist, Cam.Yaw, Cam.Pitch },
 			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), Stations = N.Stations.ToList(), Signals = N.Signals.ToList(), NextId = N.NextId,
+			Trains = World.Trains?.Save(),
 		};
 	}
 
@@ -174,6 +176,7 @@ public partial class Main : Node3D
 		else StartView();
 		var N = World.Net; N.Nodes = d.Nodes ?? new(); N.Segs = d.Segs ?? new(); N.Stations = d.Stations ?? new(); N.Signals = d.Signals ?? new(); N.NextId = Math.Max(d.NextId, 1);
 		if (N.Segs.Count > 0) N.RaiseChanged();
+		World.Trains?.Load(d.Trains);
 		Log.Info($"loaded: day {d.Day + 1}, {N.Segs.Count} track pieces");
 	}
 
@@ -346,6 +349,48 @@ public partial class Main : Node3D
 			Check(Saves.List().Any(x => x.slot == "selftest"), "save: listed");
 			Saves.Delete("selftest"); Check(!Saves.List().Any(x => x.slot == "selftest"), "save: deleted");
 
+			// trains: one on the demo line drives itself to a station, waits, leaves, turns back at the end; a red signal holds a second one
+			{
+				var net = World.Net; var TR = World.Trains; var s0 = net.Segs.OrderByDescending(q => q.L).First();
+				int nSt = net.Stations.Count, nSig = net.Signals.Count;
+				var sta = net.PlaceStation(new Station { Seg = s0.Id, T = s0.L * 0.5f, Len = 88 });
+				var q0 = TrackGeo.Point(net.Segs[0], 2); var tr = TR.Add(new Vector3(q0.x, 0, q0.z), 3);
+				Check(tr != null && Math.Abs(tr.Length - (15.2f + 8 + 45 + 5 * Trains.Couple)) < 0.01f && tr.Pose.Length == 5, $"trains: added ({tr?.Veh.Count} vehicles, {tr?.Length:0.0} m)");
+				int at = -1, left = -1, rev = -1; float vmax = 0; var x0 = tr?.Pose[0].Origin ?? Vector3.Zero;
+				for (int i = 0; i < 12000 && tr != null; i++)
+				{
+					TR.Step(0.1); vmax = Math.Max(vmax, tr.Kmh);
+					if (at < 0 && tr.Status.StartsWith("At ")) at = i;
+					if (at >= 0 && left < 0 && tr.LastStation == sta.Id) left = i;
+					if (rev < 0 && tr.Rev < 0) { rev = i; break; }
+				}
+				Check(at > 0 && left > at && rev > left && vmax > 30 && vmax < 48, $"trains: runs (top {vmax:0} km/h), stops at {sta.Name} after {at / 10} s, leaves after {(left - at) / 10} s, turns back at the end after {rev / 10} s");
+				bool ok = true; foreach (var p in tr?.Pose ?? Array.Empty<Transform3D>()) { var nr = net.NearestOnTrack(p.Origin.X, p.Origin.Z, 3); ok &= nr != null && MathF.Abs(TrackGeo.Y(nr.Value.seg, nr.Value.t) - p.Origin.Y) < 0.6f; }
+				Check(ok, "trains: every vehicle stands on the rails");
+				// a terminus: a platform 25 m from the end of the line is under the train when it stops at the buffers; it still stops there
+				var fe = net.FreeEnds().First(); var fs = net.Linked(fe.Id).First();
+				var term = net.PlaceStation(new Station { Seg = fs.Id, T = fs.A == fe.Id ? Math.Min(25, fs.L / 2) : Math.Max(fs.L - 25, fs.L / 2), Len = 66 });
+				int served = -1; for (int i = 0; i < 20000 && tr != null; i++) { TR.Step(0.1); if (tr.LastStation == term.Id) { served = i; break; } }
+				Check(served > 0, $"trains: a terminus platform by the buffers is served ({(served > 0 ? served / 10 + " s" : "never")})");
+				net.Stations.Remove(term);
+				// a signal between two trains: the one behind waits at it
+				TR.Remove(tr); net.Stations.Remove(sta); net.RaiseChanged();
+				var front = TR.Add(new Vector3(TrackGeo.Point(s0, s0.L * 0.75f).x, 0, TrackGeo.Point(s0, s0.L * 0.75f).z), 1); if (front != null) front.Auto = false;
+				var sig = net.AddSignal(s0, s0.L * 0.75f - 60);
+				var behind = TR.Add(new Vector3(q0.x, 0, q0.z), 1);
+				float sigD = 1e9f;
+				for (int i = 0; i < 4000 && behind != null; i++) TR.Step(0.1);
+				var bq = behind?.Pose[0].Origin ?? Vector3.Zero; var sp = TrackGeo.Point(s0, sig.T); sigD = new Vector2(bq.X - sp.x, bq.Z - sp.z).Length();
+				Check(behind != null && front != null && behind.Status.Contains("red") && behind.Kmh < 0.5f && TR.SignalRed(sig) && sigD < 30, $"trains: the second train waits at the red signal ({behind?.Status}, {sigD:0} m from it)");
+				TR.Remove(front); for (int i = 0; i < 30; i++) TR.Step(0.1);
+				Check(behind != null && !TR.SignalRed(sig) && behind.Kmh > 1, $"trains: the block clears, the signal turns green and the train goes ({behind?.Kmh:0} km/h)");
+				// saved and read behind with the game
+				var sv = TR.Save(); TR.Load(sv);
+				Check(TR.List.Count == 1 && TR.List[0].Veh.Count == 3 && TR.List[0].Pose[0].Origin.DistanceTo(bq) < 200, $"trains: saved and loaded ({TR.List.Count} train)");
+				TR.List.Clear(); net.Signals.Remove(sig); net.RaiseChanged();
+				Check(net.Stations.Count == nSt && net.Signals.Count == nSig, "trains: test track restored");
+			}
+
 			// building: pieces, joining, a junction, drawing, undo
 			{
 				var net = World.Net; int segs0 = net.Segs.Count, undo0 = net.UndoCount;
@@ -512,7 +557,7 @@ public partial class Main : Node3D
 			b.RtB = new Route.End { X = t.X, Z = t.Y, Y = TrackGeo.Ground0(t.X, t.Y) + TrackGeo.FormationDrop }; b.RunRoute();
 			while (b.Busy) await Frames(5);
 		}
-		else if (kind == "station" || kind == "grand")
+		else if (kind == "station" || kind == "grand" || kind == "trains")
 		{
 			// flat land near the view: a 140 m line there, a station on it
 			var T = World.T; var c = Cam.Target; Vector2 best = default; float bh = 0, bs = 1e9f;
@@ -549,6 +594,16 @@ public partial class Main : Node3D
 				var at = OS.GetCmdlineUserArgs().FirstOrDefault(x => x.StartsWith("--at="))?.Substring(5).Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
 				if (at?.Length == 3) Cam.Target = f * new Vector3(at[0], at[1], at[2]);
 				Cam.Yaw = MathF.Atan2(-f.Basis.Z.X, -f.Basis.Z.Z) + 0.6f;   // from the far side of the track, a little along it
+				if (kind == "trains")
+				{
+					// a steam train arriving: put it on the line, let it run until it stands at the platform, look at the loco
+					b.Close(); var s0 = World.Net.SegById(World.Net.Stations.First().Seg); var q0 = TrackGeo.Point(s0, 3);
+					var tr = World.Trains.Add(new Vector3(q0.x, 0, q0.z), 3);
+					for (int i = 0; i < 3000 && tr != null && !tr.Status.StartsWith("At "); i++) { World.Trains.Step(0.1); if (i % 100 == 0) Log.Info($"train scenario {i / 10} s: {tr.Status}, {tr.Kmh:0} km/h, rev {tr.Rev}, head {tr.Head.Sid}/{tr.Head.T:0}"); }
+					for (int i = 0; i < 40 && tr != null; i++) World.Trains.Step(0.1);
+					if (tr != null) { tr.Throttle = 0.6f; Cam.Target = tr.Pose[0].Origin + Vector3.Up * 2; Cam.Dist = 48; Cam.Pitch = 0.5f; Cam.Yaw = MathF.Atan2(-tr.Pose[0].Basis.Z.X, -tr.Pose[0].Basis.Z.Z) - 0.5f; Log.Info($"train scenario: {tr.Status}"); }
+					Clock.Speed = 1; await Frames(60); Clock.Speed = 0;
+				}
 			}
 			await Frames(30);
 		}

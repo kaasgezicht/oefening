@@ -29,6 +29,7 @@ public class SaveData
 	public List<Station> Stations { get; set; } = new();
 	public List<Signal> Signals { get; set; } = new();
 	public int NextId { get; set; } = 1;
+	public List<Trains.Saved> Trains { get; set; } = new();
 }
 
 public static class Saves
