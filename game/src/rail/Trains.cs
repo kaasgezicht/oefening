@@ -76,6 +76,9 @@ public class Trains
 	public static float TE = 180, Power = 1100, Adhesion = 1, BrakeStrength = 1, RollingRes = 0.002f, Gravity = 0.5f, DwellTime = 30, TePull = 1.35f;
 	public static bool WearOn = false;
 	public const float PaxRate = 0.12f, PaxMax = 150, GoodsRate = 0.025f, GoodsMax = 60;
+	/// passengers a station gets (a second) and how many wait at most: from the village it serves (the web: 0.05 × people × (1 + 0.9 level), up to 16 + 12 level; no village 0.01)
+	public Func<Station, (float rate, float cap)> Supply = _ => (PaxRate, PaxMax);
+	public event Action<Station, int> Moved;   // people got off and on at a station (the village grows)
 	public readonly List<Train> List = new();
 	public int NextId = 1;
 	public double Now;                          // seconds simulated (for fares)
@@ -320,7 +323,7 @@ public class Trains
 			pay += p.N * 350 * (d / 1000) * f;
 		}
 		tr.Pax.RemoveAll(p => p.Dest == st.Id || !net.Stations.Any(s => s.Id == p.Dest));
-		int on = Board(tr, st);
+		int on = Board(tr, st); if (off + on > 0) Moved?.Invoke(st, off + on);
 		// goods: wagons loaded elsewhere are paid and emptied, then empty wagons load what waits here
 		double gpay = 0; float tons = 0;
 		foreach (var v in tr.Veh.Where(v => v.Kind == "wagon"))
@@ -365,7 +368,8 @@ public class Trains
 		foreach (var st in net.Stations)
 		{
 			float m = st.Town ? 2 : 1;
-			Waiting[st.Id] = MathF.Min(PaxMax * m, Waiting.GetValueOrDefault(st.Id) + PaxRate * m * dt);
+			var (rate, cap) = Supply(st); float w0 = Waiting.GetValueOrDefault(st.Id);
+			Waiting[st.Id] = w0 >= cap * m ? w0 : MathF.Min(cap * m, w0 + rate * m * dt);
 			if (!Stock.TryGetValue(st.Id, out var sk)) Stock[st.Id] = sk = new();
 			foreach (var c in new[] { "produce", "mail" }) sk[c] = MathF.Min(GoodsMax, sk.GetValueOrDefault(c) + GoodsRate * (c == "mail" ? 0.6f : 1) * m * dt);
 		}

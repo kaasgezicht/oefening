@@ -7,6 +7,7 @@ namespace Trein;
 public class WorldParams
 {
 	public int seed = 39536;
+	public int villages = 8; public float villageSize = 2.5f, people = 1;   // villages per 4 × 4 km, their size, how many travel
 	public float worldSize = 8192;
 	public string mapStyle = "peaks";   // land, island, islands, peaks (Mountain islands)
 	public int islandGen = 2, mtnGen = 2;

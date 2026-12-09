@@ -1,0 +1,123 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Trein;
+
+// Draws the villages: every house as the web's kit building with its four levels of detail (WebModels.Building), a building site
+// in three stages while a house goes up (the web's site0/1/2), the streets and paths as cobbled ribbons laid on the ground
+// (pulled a little toward the camera so the ground never shows through), the squares, and each village's name over it.
+public partial class VillageView : Node3D
+{
+	Villages V; Terrain T;
+	readonly Dictionary<House, Node3D> houses = new();
+	readonly Dictionary<House, (int stage, MultiMeshInstance3D mi)> sites = new();
+	readonly Dictionary<Village, MeshInstance3D> streets = new();
+	readonly Dictionary<Village, Label3D> labels = new();
+	ShaderMaterial streetMat;
+	bool dirty = true;
+	public int HouseCount => houses.Count;
+	public int SiteCount => sites.Count;
+
+	const string StreetShader = @"
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 col = vec3(0.34, 0.31, 0.27);
+varying vec3 wp;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0); v.xyz *= 0.996;   // a little toward the eye: never under the ground
+	POSITION = PROJECTION_MATRIX * v;
+}
+void fragment() {
+	vec2 c = wp.xz * 2.2; vec2 id = floor(c + vec2(0.0, floor(c.x) * 0.5)); vec2 f = fract(c + vec2(0.0, floor(c.x) * 0.5)) - 0.5;
+	float stone = smoothstep(0.5, 0.36, max(abs(f.x), abs(f.y)));
+	float edge = COLOR.r;   // 1 in the middle, 0 at the edges
+	vec3 c0 = col * (0.82 + 0.3 * hash(id));
+	ALBEDO = mix(col * 0.72, c0, stone * (0.55 + 0.45 * edge));
+	ROUGHNESS = 0.92;
+}";
+
+	public void Init(Villages v, Terrain t)
+	{
+		V = v; T = t;
+		streetMat = new ShaderMaterial { Shader = new Shader { Code = StreetShader } };
+		V.Changed += () => dirty = true;
+		V.HouseAdded += _ => dirty = true; V.HouseDone += _ => dirty = true;
+	}
+
+	public override void _Process(double delta)
+	{
+		if (V == null) return;
+		// building sites move on to their next stage
+		foreach (var h in V.Building) { int st = Math.Min(2, (int)(h.Prog * 3)); if (!sites.TryGetValue(h, out var s) || s.stage != st) { dirty = true; break; } }
+		if (dirty) { dirty = false; Sync(); }
+	}
+
+	void Sync()
+	{
+		foreach (var h in V.Houses)
+		{
+			bool show = !h.Gone && h.Done;
+			if (show && !houses.ContainsKey(h)) { var n = WebModels.Building(Villages.Defs[h.V].Kit, h.Frame, h.Hash); AddChild(n); houses[h] = n; }
+			else if (!show && houses.TryGetValue(h, out var n)) { n.QueueFree(); houses.Remove(h); }
+			bool site = !h.Gone && !h.Done; int stage = Math.Min(2, (int)(h.Prog * 3));
+			if (sites.TryGetValue(h, out var s) && (!site || s.stage != stage)) { s.mi?.QueueFree(); sites.Remove(h); }
+			if (site && !sites.ContainsKey(h))
+			{
+				float sc = h.V == 2 ? 1.25f : 1; var f = h.Frame; f.Basis = f.Basis.Scaled(new Vector3(sc, sc, sc));
+				var mi = WebModels.Place("site" + stage, f, new Color(h.Hash, 0.5f, 0, 0)); if (mi != null) AddChild(mi); sites[h] = (stage, mi);
+			}
+		}
+		foreach (var v in V.List)
+		{
+			if (streets.TryGetValue(v, out var old)) old.QueueFree();
+			var m = StreetMesh(v); var mi = new MeshInstance3D { Mesh = m, MaterialOverride = streetMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(mi); streets[v] = mi;
+			if (!labels.TryGetValue(v, out var lb))
+			{
+				lb = new Label3D { Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FixedSize = true, PixelSize = 0.0012f, FontSize = 40, OutlineSize = 12, NoDepthTest = true,
+					Modulate = new Color(1, 1, 1), OutlineModulate = new Color(0.1f, 0.12f, 0.1f, 0.85f), VisibilityRangeBegin = 160 };
+				AddChild(lb); labels[v] = lb;
+			}
+			lb.Text = v.Name + (v.Level > 0 ? $" · {Villages.Levels[v.Level].name.ToLower()}" : "");
+			lb.Position = new Vector3(v.X, T.SampleH(v.X, v.Z) + 38, v.Z);
+		}
+	}
+
+	/// the streets, paths and square of one village: ribbons sampled every 2 m along and at 5 points across, on the ground
+	ArrayMesh StreetMesh(Village v)
+	{
+		var vs = new List<Vector3>(); var cs = new List<Color>(); var idx = new List<int>();
+		float Y(float x, float z) => T.SampleH(x, z) + 0.06f;
+		void Ribbon(List<Vector2> P, float w)
+		{
+			// points every ≤2 m along the polyline
+			var pts = new List<Vector2> { P[0] };
+			for (int i = 1; i < P.Count; i++) { float L = (P[i] - P[i - 1]).Length(); int n = Math.Max(1, (int)MathF.Ceiling(L / 2)); for (int k = 1; k <= n; k++) pts.Add(P[i - 1].Lerp(P[i], k / (float)n)); }
+			if (pts.Count < 2) return;
+			int baseI = vs.Count; const int A = 5;
+			for (int i = 0; i < pts.Count; i++)
+			{
+				var t = (pts[Math.Min(i + 1, pts.Count - 1)] - pts[Math.Max(i - 1, 0)]); t = t.LengthSquared() < 1e-6f ? Vector2.Right : t.Normalized(); var n = new Vector2(-t.Y, t.X);
+				for (int a = 0; a < A; a++) { float u = -1 + 2f * a / (A - 1); var q = pts[i] + n * u * w; vs.Add(new Vector3(q.X, Y(q.X, q.Y), q.Y)); cs.Add(new Color(1 - MathF.Abs(u), 0, 0)); }
+			}
+			for (int i = 0; i + 1 < pts.Count; i++) for (int a = 0; a + 1 < A; a++) { int p = baseI + i * A + a, q = p + A; idx.AddRange(new[] { p, q, p + 1, p + 1, q, q + 1 }); }
+		}
+		foreach (var w in v.Ways) if (w.P.Count >= 2) Ribbon(w.P, w.W);
+		if (v.Plaza != null)
+		{
+			// the square: a disc of rings
+			var pz = v.Plaza.Value; int c = vs.Count; const int S = 28, Rg = 4;
+			vs.Add(new Vector3(pz.X, Y(pz.X, pz.Y), pz.Y)); cs.Add(new Color(1, 0, 0));
+			for (int r = 1; r <= Rg; r++) for (int s = 0; s < S; s++) { float a = s * MathF.Tau / S, rr = pz.Z * r / Rg; float x = pz.X + MathF.Cos(a) * rr, z = pz.Y + MathF.Sin(a) * rr; vs.Add(new Vector3(x, Y(x, z), z)); cs.Add(new Color(r == Rg ? 0.3f : 1, 0, 0)); }
+			for (int s = 0; s < S; s++) idx.AddRange(new[] { c, c + 1 + s, c + 1 + (s + 1) % S });
+			for (int r = 1; r < Rg; r++) for (int s = 0; s < S; s++) { int p = c + 1 + (r - 1) * S + s, p2 = c + 1 + (r - 1) * S + (s + 1) % S, q = p + S, q2 = p2 + S; idx.AddRange(new[] { p, q, p2, p2, q, q2 }); }
+		}
+		var m = new ArrayMesh(); if (idx.Count == 0) return m;
+		var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
+		arr[(int)Mesh.ArrayType.Vertex] = vs.ToArray(); arr[(int)Mesh.ArrayType.Normal] = vs.Select(_ => Vector3.Up).ToArray(); arr[(int)Mesh.ArrayType.Color] = cs.ToArray(); arr[(int)Mesh.ArrayType.Index] = idx.ToArray();
+		m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); return m;
+	}
+}

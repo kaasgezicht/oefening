@@ -116,6 +116,7 @@ public partial class Ui
 			if (Time.GetTicksMsec() - tapMs < 350 && up.Value.DistanceTo(tapAt) < 14 * S && (main.Builder == null || !main.Builder.Active))
 			{
 				var tr = PickTrain(up.Value); if (tr != null) { ShowCard(tr); GetViewport().SetInputAsHandled(); }
+				else { var v = PickVillage(up.Value); if (v != null) { ShowVillage(v); GetViewport().SetInputAsHandled(); } }
 			}
 		}
 	}
@@ -133,6 +134,33 @@ public partial class Ui
 					float d = cam.UnprojectPosition(o).DistanceTo(at); if (d < bd) { bd = d; best = tr; }
 				}
 		return best;
+	}
+
+	/// the village whose name (over its square) is nearest the screen point
+	public Village PickVillage(Vector2 at)
+	{
+		var VL = main.World?.Villages; var cam = GetViewport().GetCamera3D(); if (VL == null || cam == null) return null;
+		Village best = null; float bd = 60 * S;
+		foreach (var v in VL.List)
+			foreach (var y in new[] { 0f, 38f })
+			{
+				var o = new Vector3(v.X, main.World.T.SampleH(v.X, v.Z) + y, v.Z); if (cam.IsPositionBehind(o)) continue;
+				float d = cam.UnprojectPosition(o).DistanceTo(at); if (d < bd) { bd = d; best = v; }
+			}
+		return best;
+	}
+
+	/// a village: its level, houses, people carried by train and how far it is from the next level
+	public void ShowVillage(Village v)
+	{
+		var VL = main.World.Villages; var b = Sheet(v.Name);
+		int n = v.Houses.Count(h => !h.Gone && h.Done), sites = v.Houses.Count(h => !h.Gone && !h.Done);
+		b.AddChild(Text($"{Villages.Levels[v.Level].name} · {n} houses" + (sites > 0 ? $", {sites} being built" : ""), 16, true));
+		b.AddChild(Text($"{v.Trans} people carried by train", 14));
+		if (v.Level + 1 < Villages.Levels.Length) { var nx = Villages.Levels[v.Level + 1]; b.AddChild(Text($"Growth {v.Gp:0} of {nx.need:0} for a {nx.name.ToLower()}", 14)); }
+		else b.AddChild(Text($"Growth {v.Gp:0}: a town", 14));
+		b.AddChild(Text($"It wants {Math.Max(0, VL.WantHouses(v) - v.Houses.Count(h => !h.Gone && !h.Fixed))} more houses now. Build a station near it and run trains: every passenger to or from it makes it grow.", 14));
+		b.AddChild(Btn("Look at it", () => { CloseSheet(); main.Cam.Follow = null; main.Cam.Target = new Vector3(v.X, main.World.T.SampleH(v.X, v.Z), v.Z); main.Cam.Dist = 180; }, small: true));
 	}
 
 	// ---- the train card

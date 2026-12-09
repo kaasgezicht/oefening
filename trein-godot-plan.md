@@ -124,7 +124,10 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   passengers + fares, produce/mail wagons loading and paid ✔; add/take off vehicles, sell ✔; money (cash, loans, interest, costs) ✔;
   procedural sounds (chuff, whistle, rail joints) ✔; track wear + repair + sparks (setting, off by default) ✔; Blender train models ☐ (later)
 ### Villages and economy
-- ☐ Villages: growth, house types, gardens, fences, churches, people walking, station crowds
+- ◐ Villages (9 Dec, C1): sites, plans (cluster/street/green/hill), streets, church + inn on the square, houses (web kit:
+  cottage, shop, farmhouse, church, inn) on levelled plots, names, passengers from the village to its station, growth from
+  people carried (building sites → houses, hamlet → village → town), tap a name for the village, saved ✔ (`checks/port-village.png`);
+  gardens, fences, people walking, station crowds, lamps, roads between villages ☐
 - ☐ Goods: farms, sawmill, mines, factories, harbour freight; money, loans, upgrades, notifications
 - ☐ Roads: country road planner, road building, bridges; buses, lorries, Unimog (rail Unimog, excavator)
 ### Air and sea
@@ -342,3 +345,12 @@ before roads (D) as listed; the flicker the user sees (where?).
   produce/mail wagons (20 t, €120 per t·km), wear (setting) slows to 40/15 km/h, repair from the Trains sheet; sparks when
   braking hard or on worn track. Self-test: 22 new checks (fares, goods, orders, timetable, vehicles, loans, train paid,
   wear, save, tap pick, cab, back) — SELFTEST OK. `checks/port-trains.png` shows the card.
+- 9 Dec 2026: villages, step C1 (the user chose: sites, streets, imported houses, names, passengers from houses, growth from
+  transport; houses built visibly). `world/Villages.cs` ports life.js's layout and growth (sites, the four plans, layWay,
+  newLane, growHouse, fitsRect, updateGrowth, addGrowth, levels) on the worker thread after the land (≈100 ms for 3 villages);
+  plots are levelled in H and H0 so track earthworks keep them; track over a plot (or its cutting/embankment) takes the house
+  down. `render/VillageView.cs`: kit buildings with LODs, building sites site0/1/2, cobbled street ribbons (pulled toward the
+  eye, no z-fight), names. Stations take passengers at the village's rate (0.05/s × people × (1 + 0.9 level), up to 16 + 12
+  level); every passenger on or off gives 0.5 growth. Saved as a log of what grew, replayed on the laid-out village.
+  Self-test: 9 village checks (count, level/dry/apart plots, names, drawn, tap, station rate, growth from trains, building
+  sites → houses → level, save/replay) — SELFTEST OK. Note: the 4 km check world has 8 m cells, so plots are coarse there.

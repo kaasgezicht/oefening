@@ -52,7 +52,7 @@ VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json timeout 500 xvfb-run -a -s
 # ultra lighting: --rendering-method forward_plus ... -- --quality=ultra (slow on the software GPU: run it in the background)
 python3 art/build.py <model ...> --samples 16      # from the repo root; build only the models you changed
 ```
-Scenario kinds: pieces, draw, junction, signals, route, bridges, station, grand, webmodels, trains. Log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.
+Scenario kinds: pieces, draw, junction, signals, route, bridges, station, grand, webmodels, trains, village. Log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.
 CI (`.github/workflows/game.yml`) builds models → C# → APK → self-test → release `game-latest` on every push.
 
 ## Habits that keep sessions cheap
@@ -66,4 +66,4 @@ CI (`.github/workflows/game.yml`) builds models → C# → APK → self-test →
 `Main.cs` (boot, self-test, scenarios, save/load) · `rail/Track.cs` (TrackGeo, Seg/TNode/Station) · `rail/Network.cs` (TrackNet:
 add/split/remove/undo/carve) · `rail/Stations.cs`, `StationsTown.cs` (frames, checks, levelling, second track) · `rail/Route.cs`, `rail/Planner.cs`
 `rail/Signals.cs` (points, signals, blocks, distance maps) · `rail/Trains.cs` (running, auto driver, orders, passengers, goods, wear) · `render/TrainView.cs` · `core/Money.cs` · `core/Sfx.cs` · `ui/Ui.Trains.cs` (train card, cab, orders, vehicles, money) · `render/TrackView.cs` (track meshes, bridges) · `render/WebModels.cs` (imported web models) · `render/StationView.cs`, `SignalView.cs` · `ui/BuildTool.cs` + `ui/Ui.Build.cs` ·
-`world/GameWorld.cs`. Station frame: x along the track, y up, z away from it (building side +z); Blender (x,y,z) → Godot (x,z,−y).
+`world/GameWorld.cs` · `world/Villages.cs` + `render/VillageView.cs` (village layout, growth, houses, streets). Station frame: x along the track, y up, z away from it (building side +z); Blender (x,y,z) → Godot (x,z,−y).

@@ -19,7 +19,8 @@ public partial class GameWorld : Node3D
 	public Trains Trains; public TrainView TrainsView; public Money Money = new();
 	readonly Main main;
 	public bool Ready => T != null;
-	public bool UseCache = true;   // the world kept on disk (WorldCache); off for the menu's island and the checks
+	public bool UseCache = true, WithVillages = true;
+	public Villages Villages = new(); public VillageView VillagesView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
 	public event Action Loaded;
 
 	public GameWorld(Main m) { main = m; }
@@ -29,10 +30,15 @@ public partial class GameWorld : Node3D
 		P = p;
 		Jobs.Run(() =>
 		{
-			var c = UseCache ? WorldCache.Read(p) : null;
-			if (c != null) { progress?.Invoke(0.95f, "Reading the world"); return c; }
-			var g = WorldGen.Generate(p, (f, l) => progress?.Invoke(f, l));
-			if (UseCache) { var h = (float[])g.H0.Clone(); Jobs.Run(() => WorldCache.Write(p, g, h)); }
+			var g = UseCache ? WorldCache.Read(p) : null;
+			if (g != null) progress?.Invoke(0.95f, "Reading the world");
+			else
+			{
+				g = WorldGen.Generate(p, (f, l) => progress?.Invoke(f, l));
+				if (UseCache) { var h = (float[])g.H0.Clone(); var g2 = g; Jobs.Run(() => WorldCache.Write(p, g2, h)); }
+			}
+			// the villages: laid out on the generated land (the same every time for the same world), plots levelled
+			if (WithVillages) { progress?.Invoke(0.97f, "Laying out the villages"); var t0 = Time.GetTicksMsec(); Villages.Generate(g, p); Log.Info($"villages laid out in {Time.GetTicksMsec() - t0} ms"); }
 			return g;
 		}, t =>
 		{
@@ -57,6 +63,16 @@ public partial class GameWorld : Node3D
 			Rails = new TrackView(); AddChild(Rails); Rails.Init(Net); StationsView = new StationView(); AddChild(StationsView); StationsView.Init(Net); SignalsView = new SignalView(); AddChild(SignalsView); SignalsView.Init(Net); Log.Info("track view ready");
 			Trains = new Trains(Net); TrainsView = new TrainView(); AddChild(TrainsView); TrainsView.Init(main, Trains, SignalsView);
 			Net.Changed += Trains.TrackChanged; Trains.Say += main.Toast; Trains.Money = Money; Net.PointsChanged += SignalsView.Sync;
+			// villages: the ground under new plots, trees off them, passengers from the houses, growth from the trains
+			VillagesView = new VillageView(); AddChild(VillagesView); VillagesView.Init(Villages, T);
+			Villages.Levelled += r => Ground.Refresh(r);
+			Villages.HouseAdded += h => main.Props.RemoveWhere(new Rect2(h.X - h.R - 3, h.Z - h.R - 3, 2 * h.R + 6, 2 * h.R + 6), q => h.Rect.In(q.X, q.Z, 2));
+			Villages.LevelUp += (v, lv) => main.Toast($"{v.Name} is a {Villages.Levels[lv].name.ToLower()} now");
+			Net.Changed += () => Villages.TrackChanged();
+			Villages.Attractors = v => Net.Stations.Select(st => { var s = Net.SegById(st.Seg); if (s == null) return (0f, 0f, 0f); var q = TrackGeo.Point(s, st.T); return (q.x, q.z, new Vector2(q.x - v.X, q.z - v.Z).Length() < v.R0 * 3 + 300 ? 0.9f : 0f); }).Where(a => a.Item3 > 0).ToList();
+			Village VillageOf(Station st) { var s = Net.SegById(st.Seg); if (s == null) return null; var q = TrackGeo.Point(s, st.T); return Villages.Nearest(q.x, q.z); }
+			Trains.Supply = st => { var v = VillageOf(st); float pp = P.people; return v == null ? (0.01f, 16) : (0.05f * pp * (1 + v.Level * 0.9f), 16 + v.Level * 12); };
+			Trains.Moved += (st, n) => { var v = VillageOf(st); if (v == null) return; v.Trans += n; Villages.AddGrowth(v, n * 0.5f); };
 			main.Cam.Ground = (x, z) => T.Surface(x, z);
 			Loaded?.Invoke(); Log.Info("world loaded");
 		});
@@ -75,6 +91,7 @@ public partial class GameWorld : Node3D
 			var (model, height, sway) = Kinds[type]; var a = V.Trees[type];
 			for (int k = 0; k + 7 < a.Count; k += 8)
 			{
+				if (Villages.List.Count > 0 && Villages.Blocks(a[k], a[k + 2])) continue;
 				float s = a[k + 3] / height, tint = a[k + 5] - 1f;
 				var t = new Transform3D(new Basis(Vector3.Up, a[k + 4]).Scaled(new Vector3(s, s, s)), new Vector3(a[k], a[k + 1], a[k + 2]));
 				main.Props.Add(model, t, a[k + 6], sway, tint); n++;
@@ -83,6 +100,7 @@ public partial class GameWorld : Node3D
 		var r = V.Rocks;   // rocks: size is about the boulder's height; squashed and turned by their own random number
 		for (int k = 0; k + 7 < r.Count; k += 8)
 		{
+			if (Villages.List.Count > 0 && Villages.Blocks(r[k], r[k + 2])) continue;
 			float s = r[k + 3] / 0.9f, q = r[k + 6];
 			var t = new Transform3D(new Basis(Vector3.Up, r[k + 4]).Scaled(new Vector3(s * (0.8f + 0.4f * q), s * r[k + 5], s)), new Vector3(r[k], r[k + 1], r[k + 2]));
 			main.Props.Add("rock", t, q, 0f, 0f); n++;

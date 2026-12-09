@@ -105,7 +105,7 @@ public partial class Main : Node3D
 		Log.Info("main menu: making the island"); InGame = false; ui.ShowHud(false); ui.ShowMainMenu();
 		var p = new WorldParams(); WorldParams.Presets[4].set(p); p.worldSize = 2048; p.seed = 7; p.landShare = 0.45f;
 		Clock.TimeOfDay = 16.5f; Clock.Speed = 0;
-		World = new GameWorld(this) { UseCache = false }; AddChild(World);
+		World = new GameWorld(this) { UseCache = false, WithVillages = false }; AddChild(World);
 		World.Loaded += () =>
 		{
 			// look at the biggest island from above its shore
@@ -128,6 +128,7 @@ public partial class Main : Node3D
 		ui.Loading(1, null);
 		if (save != null) ApplySave(save); else { StartView(); Clock = new GameClock(); }
 		Clock.Tick += dt => World.Trains?.Step(dt);
+		Clock.Tick += dt => World.Villages?.Step(dt);
 		Clock.Tick += _ => { if ((moneyT += 1) % 10 == 0) World.Money.Check(World.Net, World.Trains); };
 		Clock.NewDay += () => World.Money.NewDay(4);
 		World.Trains.MinuteOfDay = () => Clock.TimeOfDay * 60; World.Trains.TimeSpeed = () => Clock.TimeSpeed;
@@ -169,7 +170,7 @@ public partial class Main : Node3D
 			World = World.P, Preset = Preset, SimTime = Clock.SimTime, Day = Clock.Day, TimeOfDay = Clock.TimeOfDay, TimeSpeed = Clock.TimeSpeed,
 			Season = Clock.Season, Speed = Clock.Speed, Camera = new[] { Cam.Target.X, Cam.Target.Y, Cam.Target.Z, Cam.Dist, Cam.Yaw, Cam.Pitch },
 			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), Stations = N.Stations.ToList(), Signals = N.Signals.ToList(), NextId = N.NextId,
-			Trains = World.Trains?.Save(), Stops = World.Trains?.SaveStops(), Money = World.Money.Save(),
+			Trains = World.Trains?.Save(), Stops = World.Trains?.SaveStops(), Money = World.Money.Save(), Villages = World.Villages?.Save(),
 		};
 	}
 
@@ -180,7 +181,7 @@ public partial class Main : Node3D
 		else StartView();
 		var N = World.Net; N.Nodes = d.Nodes ?? new(); N.Segs = d.Segs ?? new(); N.Stations = d.Stations ?? new(); N.Signals = d.Signals ?? new(); N.NextId = Math.Max(d.NextId, 1);
 		if (N.Segs.Count > 0) N.RaiseChanged();
-		World.Trains?.Load(d.Trains); World.Trains?.LoadStops(d.Stops); World.Money.Load(d.Money); World.Money.Baseline(N, World.Trains);
+		World.Trains?.Load(d.Trains); World.Trains?.LoadStops(d.Stops); World.Money.Load(d.Money); World.Villages?.Load(d.Villages); World.Money.Baseline(N, World.Trains);
 		Log.Info($"loaded: day {d.Day + 1}, {N.Segs.Count} track pieces");
 	}
 
@@ -462,6 +463,58 @@ public partial class Main : Node3D
 				Check(net.Stations.Count == nSt, "trains: second test track restored");
 			}
 
+			// villages: laid out on the land, houses on level dry plots apart from each other, drawn; a village by the line gets passengers
+			// to its station, grows when trains carry them (building sites, then houses, the next level), and its growth is saved
+			{
+				var VL = World.Villages; var net = World.Net; var TR = World.Trains;
+				Check(VL.List.Count > 0 && VL.Houses.Count >= VL.List.Count * 4, $"villages: {VL.List.Count} laid out with {VL.Houses.Count} houses ({string.Join(", ", VL.List.Select(v => $"{v.Name} {v.Plan} {v.Houses.Count}"))})");
+				float dev = 0, ins = MathF.Max(2, T.cs); bool apart = true, dry = true;
+				foreach (var h in VL.Houses.Where(q => !q.Gone))
+				{
+					foreach (var c in new[] { h.Rect.W(h.Rect.X0 + ins, h.Rect.Z0 + ins), h.Rect.W(h.Rect.X1 - ins, h.Rect.Z0 + ins), h.Rect.W(h.Rect.X1 - ins, h.Rect.Z1 - ins), h.Rect.W(h.Rect.X0 + ins, h.Rect.Z1 - ins) }) dev = MathF.Max(dev, MathF.Abs(T.SampleH(c.X, c.Y) - h.Y));
+					if (T.SampleWater(h.X, h.Z).presence > 0) dry = false;
+					foreach (var o in VL.Houses) if (o != h && !o.Gone && MathF.Abs(o.X - h.X) < 45 && MathF.Abs(o.Z - h.Z) < 45 && VRect.Hit(h.Rect, o.Rect)) apart = false;
+				}
+				Check(dev < 0.3f && apart && dry, $"villages: plots level (worst point {ins:0} m inside a corner {dev * 100:0} cm), dry, none overlapping");
+				Check(VL.List.Select(v => v.Name).Distinct().Count() == VL.List.Count, "villages: every name different");
+				await Frames(2);
+				Check(World.VillagesView.HouseCount == VL.Houses.Count(h => !h.Gone && h.Done), $"villages: {World.VillagesView.HouseCount} houses drawn as kit buildings");
+				{
+					var v0 = VL.List[0]; Cam.Follow = null; Cam.Target = new Vector3(v0.X, T.SampleH(v0.X, v0.Z), v0.Z); Cam.Dist = 200; Cam.Pitch = 0.6f; await Frames(2);
+					var pv = ui.PickVillage(Cam.UnprojectPosition(new Vector3(v0.X, T.SampleH(v0.X, v0.Z) + 38, v0.Z))); if (pv != null) ui.ShowVillage(pv); bool open = ui.SheetOpen; ui.CloseSheet();
+					Check(pv == v0 && open, $"villages: tapping {v0.Name}'s name shows the village");
+				}
+				// a village by the test line
+				var s0 = net.Segs.OrderByDescending(q => q.L).First(); var mq = TrackGeo.Point(s0, s0.L * 0.5f); var side = new Vector2(-MathF.Sin(mq.h), MathF.Cos(mq.h));
+				Village tv = null; string why = "";
+				foreach (float off in new[] { 140f, -140f, 200f, -200f, 270f, -270f, 340f, -340f }) { var c = new Vector2(mq.x, mq.z) + side * off; if (T.SampleWater(c.X, c.Y).presence > 0) continue; tv = VL.Found(T, World.P, c.X, c.Y, 5); if (tv.Houses.Count >= 3) break; why += $" {off:0} m: {tv.Plan}, {tv.Ways.Count} ways, {tv.Houses.Count} houses;"; VL.Remove(tv); tv = null; }
+				if (tv == null) Log.Warn("villages: no room by the line:" + why);
+				var A = net.PlaceStation(new Station { Seg = s0.Id, T = s0.L * 0.5f - 50, Len = 44 }); var B = net.PlaceStation(new Station { Seg = s0.Id, T = s0.L * 0.5f + 50, Len = 44 });
+				var pa = TrackGeo.Point(s0, A.T); var av = VL.Nearest(pa.x, pa.z);   // the village the station serves
+				var sup = TR.Supply(A);
+				Check(tv != null && tv.Houses.Count >= 3 && MathF.Abs(sup.rate - 0.05f * World.P.people) < 1e-4f && sup.cap == 16, $"villages: {tv?.Name} by the line ({tv?.Houses.Count} houses), its station gets {sup.rate * 60:0.0} passengers a minute, up to {sup.cap:0}");
+				TR.Waiting[A.Id] = 40; TR.Waiting[B.Id] = 40; float gp0 = av?.Gp ?? 0; int tr0 = av?.Trans ?? 0;
+				var q0 = TrackGeo.Point(net.Segs[0], 2); var tr = TR.Add(new Vector3(q0.x, 0, q0.z), 2);
+				for (int i = 0; i < 20000 && tr != null && (av?.Gp ?? 0) <= gp0 + 5; i++) TR.Step(0.1);
+				Check(av != null && av.Gp > gp0 + 5 && av.Trans > tr0, $"villages: the trains carry {av?.Trans - tr0} people of {av?.Name}, growth {gp0:0} → {av?.Gp:0}");
+				TR.List.Clear(); net.Stations.Remove(A); net.Stations.Remove(B); net.RaiseChanged();
+				// growth: more points, building sites, houses, a level
+				tv = VL.List.Where(v => v != tv).OrderByDescending(v => v.Houses.Count(h => !h.Gone)).First();   // the biggest village grows
+				if (tv != null)
+				{
+					int n0 = tv.Houses.Count(h => !h.Gone); VL.AddGrowth(tv, 120); bool sawSite = false;
+					for (int i = 0; i < 40000 && (tv.Houses.Count(h => !h.Gone) < n0 + 3 || VL.Building.Count > 0); i++) { VL.Step(0.1); if (VL.Building.Count > 0 && !sawSite) { await Frames(2); sawSite = World.VillagesView.SiteCount > 0; } }
+					int n1 = tv.Houses.Count(h => !h.Gone);
+					Check(n1 >= n0 + 3 && tv.Level == 1 && sawSite && VL.Building.Count == 0, $"villages: growth points build houses ({n0} → {n1}, a building site drawn first), {tv.Name} is a {Villages.Levels[tv.Level].name.ToLower()}");
+					// saved: the growth replays on the laid-out village
+					var sv = Saves.FromJson(Saves.ToJson(new SaveData { Villages = VL.Save() })).Villages;
+					foreach (var h in tv.Houses.Skip(tv.GenHouses)) VL.Houses.Remove(h);
+					tv.Houses.RemoveRange(tv.GenHouses, tv.Houses.Count - tv.GenHouses); tv.Ways.RemoveRange(tv.GenWays, tv.Ways.Count - tv.GenWays); tv.Log.Clear(); tv.Gp = 0;
+					VL.Load(sv);
+					Check(tv.Houses.Count(h => !h.Gone) == n1 && tv.Level == 1, $"villages: growth saved and replayed ({tv.Houses.Count(h => !h.Gone)} houses)");
+				}
+			}
+
 			// building: pieces, joining, a junction, drawing, undo
 			{
 				var net = World.Net; int segs0 = net.Segs.Count, undo0 = net.UndoCount;
@@ -615,6 +668,16 @@ public partial class Main : Node3D
 			foreach (var v in veh) { var m = WebModels.Get(v); if (m == null) continue; float w = m.Box.Size.X; Put(WebModels.Place(v, Transform3D.Identity, new Color(0, 0.0f, 0.6f, 0)), vx + w / 2 - m.Box.GetCenter().X, 4); vx += w + 3; tris += m.Tris; }
 			Log.Info($"web models: {placed} placed, {tris} triangles at full detail");
 			await Frames(30); return;
+		}
+		if (kind == "village")
+		{
+			// the biggest village from above at an angle, with houses going up (growth points given, a few minutes of game time)
+			var VL = World.Villages; var v = VL.List.OrderByDescending(q => q.Houses.Count).FirstOrDefault();
+			if (v == null) { Log.Warn("village scenario: no villages"); return; }
+			VL.AddGrowth(v, 140); for (int i = 0; i < 1200; i++) VL.Step(0.1);
+			Cam.Follow = null; Cam.Target = new Vector3(v.X, World.T.SampleH(v.X, v.Z), v.Z); Cam.Dist = 150; Cam.Pitch = 0.55f;
+			Log.Info($"village scenario: {v.Name} ({v.Plan}), {v.Houses.Count(h => !h.Gone)} houses, {VL.Building.Count} building sites, level {v.Level}");
+			Clock.Speed = 0; await Frames(30); return;
 		}
 		OpenBuild(); var b = Builder; var mid = GetViewport().GetVisibleRect().Size / 2;
 		b.ToggleNewLine(); b.Tap(mid);
