@@ -40,6 +40,7 @@ phone (the Deck has more headroom; keep the budgets). Always `python3 art/build.
   (`native/shaders/kit.gdshader` has the house-kit materials ported text for text).
 - After a context summary, read `CLAUDE.md` and the plan, not whole source files; grep for what is needed.
 - To check a shader input, render it as false colours (one wide shot), don't hunt with camera angles; revert after.
+- Scripted edits: never append a `// comment` to a line that has code after the insertion point (it comments the rest out; happened 4×).
 - Flicker = same-plane overlaps or sub-pixel steps: run `build.py <model> --zfight` before baking; never model roof courses.
 
 ## Commands (`SP` = this session's scratchpad; the toolchain lives in `$SP/tc` and must be reinstalled in a new container)

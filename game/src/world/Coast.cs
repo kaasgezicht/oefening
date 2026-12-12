@@ -29,11 +29,12 @@ public class Coast
 	readonly Random rnd = new(23); float R() => (float)rnd.NextDouble();
 	public bool On => T != null && T.Sea != null;
 
-	bool IsSea(float x, float z) => x < 0 || z < 0 || x > T.W || z > T.W || T.SampleH(x, z) < sea - 0.25f;
+	bool coarse; float Hc(float x, float z) => T.SampleH(x, z, T.H);
+	bool IsSea(float x, float z) => x < 0 || z < 0 || x > T.W || z > T.W || (coarse ? Hc(x, z) : T.SampleH(x, z)) < sea - 0.25f;
 	bool Deep(float x, float z, float d)
 	{
 		if (x < 30 || z < 30 || x > T.W - 30 || z > T.W - 30) return false; var w = T.SampleWater(x, z);
-		return w.presence > 0 && MathF.Abs(w.surface - sea) < 0.6f && sea - T.SampleH(x, z) > d;
+		return w.presence > 0 && MathF.Abs(w.surface - sea) < 0.6f && sea - Hc(x, z) > d;   // the coarse map: sea life roams far from the camera
 	}
 
 	/// the sea surface (m) at (x, z): the three swell waves of the water shader (water.gdshaderinc wave()), at the shader's TIME
@@ -48,11 +49,12 @@ public class Coast
 	public void Init(Terrain t, Villages vil, WorldParams p, float swell)
 	{
 		T = t; L.Clear(); H.Clear(); Gulls.Clear(); Wrecks.Clear(); Whales.Clear(); Pods.Clear(); Schools.Clear(); if (T.Sea == null) return;
-		sea = T.Sea.Value; Swell = swell; float W = T.W; var rng = new Random(p.seed * 313 + 29); float Rn() => (float)rng.NextDouble();
+		// places are chosen on the coarse map (sampling the fine ground made fine pages over the whole sea)
+		sea = T.Sea.Value; Swell = swell; coarse = true; float W = T.W; var rng = new Random(p.seed * 313 + 29); float Rn() => (float)rng.NextDouble();
 		// islands: land components on a coarse grid, with their coast cells
 		int G = Math.Min(256, T.N); float gc = W / G; var land = new bool[G * G]; var comp = new int[G * G]; Array.Fill(comp, -1);
 		var C = new List<(int id, float area, List<int> coast)>();
-		for (int j = 0; j < G; j++) for (int i = 0; i < G; i++) land[j * G + i] = T.SampleH((i + 0.5f) * gc, (j + 0.5f) * gc) > sea + 1;
+		for (int j = 0; j < G; j++) for (int i = 0; i < G; i++) land[j * G + i] = Hc((i + 0.5f) * gc, (j + 0.5f) * gc) > sea + 1;
 		for (int n0 = 0; n0 < G * G; n0++)
 		{
 			if (!land[n0] || comp[n0] >= 0) continue; int id = C.Count, n1 = 0; var st = new Stack<int>(); st.Push(n0); comp[n0] = id; var coast = new List<int>();
@@ -77,7 +79,7 @@ public class Coast
 				for (int a = 0; a < 24; a++) { float dx = MathF.Cos(a * 0.2618f), dz = MathF.Sin(a * 0.2618f); if (IsSea(x0 + dx * 110, z0 + dz * 110)) { sx += dx; sz += dz; ns++; } }
 				float f = ns / 24f; if (f < 0.38f || f > 0.85f) continue; float sl = MathF.Sqrt(sx * sx + sz * sz); if (sl < 1e-3f) continue; float ddx = sx / sl, ddz = sz / sl;
 				float r = -60, x = x0, z = z0; for (; r < 160; r += 2) { x = x0 + ddx * r; z = z0 + ddz * r; if (IsSea(x, z)) break; } if (r >= 160) continue;
-				x -= ddx * 16; z -= ddz * 16; float h = T.SampleH(x, z) - sea; if (h < 2 || h > 48) continue;
+				x -= ddx * 16; z -= ddz * 16; float h = Hc(x, z) - sea; if (h < 2 || h > 48) continue;
 				float mn = 1e9f, mx = -1e9f; for (int a = 0; a < 8; a++) { float hh = T.SampleH(x + MathF.Cos(a * 0.785f) * 4, z + MathF.Sin(a * 0.785f) * 4); mn = Math.Min(mn, hh); mx = Math.Max(mx, hh); }
 				if (mx - mn > 7 || V.Any(v => new Vector2(v.X - x, v.Z - z).Length() < v.R + 300)) continue;
 				cand.Add((x, z, mx, MathF.Atan2(ddz, ddx), f + (h > 5 && h < 24 ? 0.15f : 0) + Rn() * 0.25f));
@@ -96,8 +98,8 @@ public class Coast
 				{
 					float x = v.X + dx * r, z = v.Z + dz * r; if (x < 40 || z < 40 || x > W - 40 || z > W - 40) break;
 					if (!IsSea(x, z)) continue;
-					bool ok = new[] { 14f, 26f, 40f }.All(d => IsSea(x + dx * d, z + dz * d) && T.SampleH(x + dx * d, z + dz * d) <= sea - 2) && !IsSea(x - dx * 8, z - dz * 8);
-					int back = 0; if (ok) for (int k = 1; k <= 14; k++) { if (T.SampleH(x - dx * k, z - dz * k) > sea + 1.3f) break; back = k; }
+					bool ok = new[] { 14f, 26f, 40f }.All(d => IsSea(x + dx * d, z + dz * d) && Hc(x + dx * d, z + dz * d) <= sea - 2) && !IsSea(x - dx * 8, z - dz * 8);
+					int back = 0; if (ok) for (int k = 1; k <= 14; k++) { if (Hc(x - dx * k, z - dz * k) > sea + 1.3f) break; back = k; }
 					if (ok && (best == null || r < best.Value.r)) best = (x, z, r, dx, dz, back);
 					break;
 				}
@@ -117,15 +119,15 @@ public class Coast
 		// wrecks: one per 2 km square that is mostly sea, in shallow water (5–13 m: the floor shows) if it can, else 6–70 m deep, clear of harbours
 		{
 			const float Cw = 2000; (string k, float share, float lift)[] KIND = { ("wreckSail", 0.45f, 2.9f), ("wreckSteam", 0.3f, 2.9f), ("wreckTrawl", 0.25f, 0.9f) };
-			bool IsDeep(float x, float z) => x > 60 && z > 60 && x < W - 60 && z < W - 60 && T.SampleH(x, z) < sea - 6;
-			bool Ok(float x, float z) { if (x < 60 || z < 60 || x > W - 60 || z > W - 60 || H.Any(h => new Vector2(h.X - x, h.Z - z).Length() < 350)) return false; for (int a = 0; a < 6; a++) { float q = T.SampleH(x + MathF.Cos(a) * 16, z + MathF.Sin(a) * 16); if (MathF.Abs(q - T.SampleH(x, z)) > 4 || q > sea - 3) return false; } return true; }
+			bool IsDeep(float x, float z) => x > 60 && z > 60 && x < W - 60 && z < W - 60 && Hc(x, z) < sea - 6;
+			bool Ok(float x, float z) { if (x < 60 || z < 60 || x > W - 60 || z > W - 60 || H.Any(h => new Vector2(h.X - x, h.Z - z).Length() < 350)) return false; for (int a = 0; a < 6; a++) { float q = Hc(x + MathF.Cos(a) * 16, z + MathF.Sin(a) * 16); if (MathF.Abs(q - Hc(x, z)) > 4 || q > sea - 3) return false; } return true; }
 			for (float cz = 0; cz < W; cz += Cw) for (float cx = 0; cx < W; cx += Cw)
 				{
 					int n = 0; for (int k = 0; k < 16; k++) if (IsDeep(cx + (k % 4 + 0.5f) * Cw / 4, cz + (k / 4 + 0.5f) * Cw / 4)) n++; if (n < 6) { Rn(); continue; }
-					var sh = new List<Vector2>(); for (float gz = cz + 25; gz < cz + Cw; gz += 50) for (float gx = cx + 25; gx < cx + Cw; gx += 50) { float d = sea - T.SampleH(gx, gz); if (d >= 5 && d <= 13) sh.Add(new Vector2(gx, gz)); }
+					var sh = new List<Vector2>(); for (float gz = cz + 25; gz < cz + Cw; gz += 50) for (float gx = cx + 25; gx < cx + Cw; gx += 50) { float d = sea - Hc(gx, gz); if (d >= 5 && d <= 13) sh.Add(new Vector2(gx, gz)); }
 					Vector2? spot = null;
-					for (int k = 0; k < 30 && sh.Count > 0 && spot == null; k++) { var q = sh[rng.Next(sh.Count)]; float x = q.X + (Rn() - 0.5f) * 40, z = q.Y + (Rn() - 0.5f) * 40, d = sea - T.SampleH(x, z); if (d >= 5 && d <= 13 && Ok(x, z)) spot = new Vector2(x, z); }
-					for (int k = 0; k < 40 && spot == null; k++) { float x = cx + Rn() * Cw, z = cz + Rn() * Cw, d = sea - T.SampleH(x, z); if (d >= 6 && d <= 70 && Ok(x, z)) spot = new Vector2(x, z); }
+					for (int k = 0; k < 30 && sh.Count > 0 && spot == null; k++) { var q = sh[rng.Next(sh.Count)]; float x = q.X + (Rn() - 0.5f) * 40, z = q.Y + (Rn() - 0.5f) * 40, d = sea - Hc(x, z); if (d >= 5 && d <= 13 && Ok(x, z)) spot = new Vector2(x, z); }
+					for (int k = 0; k < 40 && spot == null; k++) { float x = cx + Rn() * Cw, z = cz + Rn() * Cw, d = sea - Hc(x, z); if (d >= 6 && d <= 70 && Ok(x, z)) spot = new Vector2(x, z); }
 					if (spot is not Vector2 sp) continue; float u = Rn(); int ki = 0; for (; ki < KIND.Length - 1; ki++) { if (u < KIND[ki].share) break; u -= KIND[ki].share; }
 					var kd = KIND[ki]; float roll = kd.k == "wreckTrawl" ? (Rn() < 0.5f ? -1 : 1) * (1.0f + Rn() * 0.3f) : (Rn() - 0.5f) * 0.5f, pitch = (Rn() - 0.5f) * 0.12f;
 					Wrecks.Add(new Wreck { X = sp.X, Z = sp.Y, Y = T.SampleH(sp.X, sp.Y) + kd.lift * MathF.Cos(roll) - 0.3f, Rot = Rn() * 6.283f, Kind = kd.k, Pitch = pitch, Roll = roll, Hash = Rn() });
