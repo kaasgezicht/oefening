@@ -166,6 +166,30 @@ chosen tool, the hint as a one-line strip at the top, and a collapse handle; 48 
 14; toast width = min(560 dp, screen − 32 dp); a pill behind the clock. Check with the same screenshots (`checks/port-ui-*.png`)
 and a self-test that no control of the HUD lies outside the safe area in either orientation.
 
+## Big worlds, up to 128 × 128 km (agreed 12 Dec 2026)
+The user's goal: worlds up to 128 km square, no less detail than now, no loading while playing (one progress bar when a world is
+made is fine), no frame drops while zooming or flying. One system for every size; goods only coal, iron and wood.
+Today: one grid in memory (8 km = 1024² at 8 m, 12 km = 2048² at 6 m), everything generated at once, whole-world textures.
+128 km at 4 m would be 32768² (~40 GB), so:
+- **Two levels.** A *coarse map* of the whole world (≤ 2048², so 64 m cells at 128 km, 4 m at 8 km): today's generator unchanged
+  (shape, coast, erosion, lakes, rivers, streams, maps) plus the sites of villages and industries. *Detail tiles* (256 m, 4 m cells)
+  made on worker threads around the camera: the coarse height (bicubic) + detail noise for what the coarse grid can't hold (scaled
+  by relief and mountain mask), rivers and streams carved from their polylines, the player's earthworks from a sparse edit layer.
+  Where the coarse cells are already ≤ 4 m the tile is just the coarse map, so small worlds look as they do now.
+- **Terrain API.** Everything reads the ground through `Terrain` (SampleH, SampleWater, maps, normals) and writes through an edit
+  layer (track bed, levelled plots, runways); nothing indexes the big arrays directly any more.
+- **Floating origin.** The world node is shifted so the camera stays near 0 (rebased in whole 1024 m steps, so positions stay exact);
+  shaders get `origin` as a global for anything they compute from world position (noise, clouds, waves).
+- **Streaming views.** Terrain as a clipmap (nested rings, each a texture of height, normal and maps filled in strips as the camera
+  moves); trees, bushes, rocks per detail tile into the existing prop cells; grass already follows the camera; water per tile (sea as
+  a plane at sea level); villages, fields, coast life and wildlife made per region when the camera comes near and dropped far away
+  (their state saved only when changed by the player: stations, growth).
+- **Budgets.** Work per frame capped (tile jobs on workers, at most ~2 ms of main-thread uploads a frame); the `--bench` run
+  (zoom 15 m ↔ 6 km, a low fast flight, an orbit, a high pass; avg fps, 1 % low, frames over 20/33 ms) gates every step.
+Steps: W1 benchmark + baseline ✔ · W2 terrain API and edit layer ✔ (world/Grid.cs) · W2b fix today's hitches ☐ · W3 floating origin ☐ · W4 coarse + detail height, tile cache ☐ ·
+W5 clipmap terrain ☐ · W6 streamed props, grass, water ☐ · W7 streamed villages, fields, coast, wildlife; counts per area ☐ ·
+W8 128 km preset, bench at 128 km on the Mac and the Deck ☐. Then goods: mines (coal, iron), steelworks, freight harbour, wood workshops.
+
 ## Remaining port plan (5 Dec 2026)
 **Models are imported from the web version** (agreed 5 Dec): `tools/export-models.js` runs the web game headless and saves every model
 its code builds (obj list, rolling stock/planes, the building kit at its 4 levels of detail) to `game/webmodels/*.wm` (not committed;
@@ -398,3 +422,4 @@ before roads (D) as listed; the flicker the user sees (where?).
   or a 1280×800 screen); toasts moved to the top (they covered the cards). Still to do for the Deck: gamepad controls (plan H,
   now more important: Steam Input maps the trackpads/touchscreen meanwhile), a Deck quality preset and a measured frame time.
 - 12 Dec 2026: farmland and the first industries (Farms.cs, FarmView.cs): fields from the seed, farm and sawmill upgrades on the village sheet, goods supply and acceptance by place. The 8 km world is wet and hilly: sites need 2000 tries (wet = standing water, presence > 0.5); sand and the coast are refused.
+- 12 Dec 2026: big worlds W1–W2. `--bench` (with `--size=8192 --shot=x.png,keep,keep,keep --bench=<csv>`): 8 km world on the M1, vsync off: zoom 138 fps avg / 1 % low 24 / worst 291 ms; fly 179 / 22 / 172 ms; orbit 120 / 30 / 72 ms; high 161 / 73 / 18 ms. The hitches are our C# per-frame work (100–290 ms when the camera reaches new ground), not shader compiles. W2: the ground with earthworks lives in `Grid` pages (64², made on demand, H0/H/masks); T.H is now only the coarse generated map; carving resets only the pages with earthworks and those under the track.

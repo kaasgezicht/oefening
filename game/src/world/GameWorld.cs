@@ -35,7 +35,7 @@ public partial class GameWorld : Node3D
 			else
 			{
 				g = WorldGen.Generate(p, (f, l) => progress?.Invoke(f, l));
-				if (UseCache) { var h = (float[])g.H0.Clone(); var g2 = g; Jobs.Run(() => WorldCache.Write(p, g2, h)); }
+				if (UseCache) { var h = (float[])g.H.Clone(); var g2 = g; Jobs.Run(() => WorldCache.Write(p, g2, h)); }
 			}
 			// the villages: laid out on the generated land (the same every time for the same world), plots levelled
 			if (WithVillages) { progress?.Invoke(0.97f, "Laying out the villages"); var t0 = Time.GetTicksMsec(); Villages.Generate(g, p); Log.Info($"villages laid out in {Time.GetTicksMsec() - t0} ms"); }
@@ -53,12 +53,8 @@ public partial class GameWorld : Node3D
 			{
 				var r = Net.Carve(T); Ground.Refresh(r);
 				// clear trees, bushes and rocks off the bed and its slopes (and out of tunnel mouths)
-				int N = T.N;
-				main.Props.RemoveWhere(new Rect2(r.Position.X * T.cs, r.Position.Y * T.cs, (r.Size.X + 1) * T.cs, (r.Size.Y + 1) * T.cs), p =>
-				{
-					int i = Math.Clamp((int)(p.X / T.cs), 0, N - 1), j = Math.Clamp((int)(p.Z / T.cs), 0, N - 1), k = j * N + i;
-					return T.TrackMask[k] > 20 || T.Hole[k] > 0;
-				});
+				var GG = T.G;
+				main.Props.RemoveWhere(new Rect2(r.Position.X * GG.cs, r.Position.Y * GG.cs, (r.Size.X + 1) * GG.cs, (r.Size.Y + 1) * GG.cs), p => GG.MaskAt(p.X, p.Z) > 20 || GG.HoleAt(p.X, p.Z) > 0);
 			};
 			Rails = new TrackView(); AddChild(Rails); Rails.Init(Net); StationsView = new StationView(); AddChild(StationsView); StationsView.Init(Net); SignalsView = new SignalView(); AddChild(SignalsView); SignalsView.Init(Net); Log.Info("track view ready");
 			Trains = new Trains(Net); TrainsView = new TrainView(); AddChild(TrainsView); TrainsView.Init(main, Trains, SignalsView);
@@ -106,7 +102,7 @@ public partial class GameWorld : Node3D
 				if (!(w.presence > 0 && w.surface > T.SampleH(cx, cz) + 0.05f) && !(outside && T.Sea != null)) return null;
 				return T.Sea is float sl && (outside || MathF.Abs(w.surface - sl) < 0.6f) && Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : w.surface; };
 			// airstrips: a village upgrade; cargo flights between them
-			Air = new Air { T = T, Vil = Villages, Money = Money, Say = main.Toast, OnTrack = (x, z) => { int i = Math.Clamp((int)(x / T.cs), 0, T.N - 1), j = Math.Clamp((int)(z / T.cs), 0, T.N - 1); return T.TrackMask != null && T.TrackMask[j * T.N + i] > 0; } };
+			Air = new Air { T = T, Vil = Villages, Money = Money, Say = main.Toast, OnTrack = (x, z) => T.G.MaskAt(x, z) > 0 };
 			Air.Levelled += r => { Ground.Refresh(r); main.Props.RemoveWhere(new Rect2(r.Position.X * T.cs, r.Position.Y * T.cs, r.Size.X * T.cs, r.Size.Y * T.cs), q => Air.At(q.X, q.Z) != null || Air.List.Exists(s => new Vector2(q.X - s.X, q.Z - s.Z).Length() < 340 && MathF.Abs(-(q.X - s.X) * MathF.Sin(s.H) + (q.Z - s.Z) * MathF.Cos(s.H)) < 60)); Grass?.Reset(); };
 			AirView = new AirView(); AddChild(AirView); AirView.Init(Air);
 			Plane.Strip = c => Air.SpawnSpot(c) is { } q ? (q.x, q.z, q.h) : null;

@@ -55,7 +55,7 @@ public static class TrackGeo
 	static float Clamp(float v, float a, float b) => v < a ? a : v > b ? b : v;
 	static float Smooth(float a, float b, float x) { float t = Clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 
-	public static float Ground0(float x, float z) => T.SampleH(x, z, T.H0 ?? T.H);
+	public static float Ground0(float x, float z) => T.G.Sample0(x, z);
 	public static (float surface, float presence) Water0(float x, float z) => T.SampleWater(x, z);
 
 	/// position (x, z) and heading at distance t along a piece

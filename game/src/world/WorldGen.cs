@@ -26,7 +26,7 @@ public static partial class WorldGen
 		T.Stats["water ms"] = sw.ElapsedMilliseconds;
 		GenMaps(T);
 		GenVegetation(p, T, (f, l) => progress(0.85f + f * 0.15f, l));
-		T.H0 = (float[])T.H.Clone();   // the ground as generated: track and road earthworks are cut into H from it
+		T.MakeGrid();   // the fine ground over it: earthworks are cut in there, H stays as generated
 		T.Stats["total ms"] = sw.ElapsedMilliseconds;
 		progress(1, "Done");
 		return T;

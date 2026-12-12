@@ -121,11 +121,7 @@ public partial class TrackNet
 	/// (gravel / bare earth), Hole the cells opened at tunnel mouths, Tun the ground over tunnels. Returns the changed cell rectangle.
 	public Rect2I Carve(Terrain T)
 	{
-		int N = T.N; float cs = T.cs; var H = T.H;
-		T.TrackMask ??= new byte[N * N]; T.Hole ??= new byte[N * N]; T.TunMask ??= new byte[N * N];
-		var mask = T.TrackMask; var hole = T.Hole; var tun = T.TunMask;
-		// start again from the generated ground where the track was or is
-		var dirty = T.CarveDirty; Array.Clear(mask); Array.Clear(hole); Array.Clear(tun);
+		var G = T.G; int N = G.N; float cs = G.cs;
 		float hw = FormationWidth / 2 + cs * 1.05f, emb = EmbSlope, cut = CutSlope, reach = 70;
 		var area = new List<(int i0, int i1, int j0, int j1)>();
 		foreach (var s in Segs)
@@ -135,13 +131,12 @@ public partial class TrackNet
 			area.Add((Math.Clamp((int)MathF.Floor((x0 - reach) / cs), 0, N - 1), Math.Clamp((int)MathF.Ceiling((x1 + reach) / cs), 0, N - 1),
 				Math.Clamp((int)MathF.Floor((z0 - reach) / cs), 0, N - 1), Math.Clamp((int)MathF.Ceiling((z1 + reach) / cs), 0, N - 1)));
 		}
-		// reset the old and new areas to the generated ground
+		// back to the generated ground: the pages with earthworks now (the old track, the stations) and the pages under the track
+		var reset = new HashSet<Grid.Page>(G.Edited());
+		foreach (var r in area) foreach (var pg in G.Pages(r.i0, r.j0, r.i1, r.j1)) reset.Add(pg);
+		if (reset.Count == 0) return new Rect2I();
 		int ri0 = N, ri1 = -1, rj0 = N, rj1 = -1;
-		void Grow(int i0, int i1, int j0, int j1) { ri0 = Math.Min(ri0, i0); ri1 = Math.Max(ri1, i1); rj0 = Math.Min(rj0, j0); rj1 = Math.Max(rj1, j1); }
-		foreach (var r in area) Grow(r.i0, r.i1, r.j0, r.j1);
-		if (dirty.Size.X > 0) Grow(dirty.Position.X, dirty.End.X, dirty.Position.Y, dirty.End.Y);
-		if (ri1 < 0) return new Rect2I();
-		for (int j = rj0; j <= rj1; j++) Array.Copy(T.H0, j * N + ri0, H, j * N + ri0, ri1 - ri0 + 1);
+		foreach (var pg in reset) { G.Reset(pg); ri0 = Math.Min(ri0, pg.Pi * Grid.P); ri1 = Math.Max(ri1, Math.Min(N - 1, pg.Pi * Grid.P + Grid.P - 1)); rj0 = Math.Min(rj0, pg.Pj * Grid.P); rj1 = Math.Max(rj1, Math.Min(N - 1, pg.Pj * Grid.P + Grid.P - 1)); }
 		for (int si = 0; si < Segs.Count; si++)
 		{
 			var s = Segs[si]; var (i0, i1, j0, j1) = area[si];
@@ -153,36 +148,31 @@ public partial class TrackNet
 					float tc = Math.Clamp(t, 0, s.L);
 					if (t != tc) { var q = TrackGeo.Point(s, tc); d = MathF.Sqrt((x - q.x) * (x - q.x) + (z - q.z) * (z - q.z)); }
 					if (d > hw + reach) continue;
-					int k = j * N + i; var sp = TrackGeo.SpanAt(s.Spans, tc);
+					var sp = TrackGeo.SpanAt(s.Spans, tc); float h = G.H(i, j);
 					if (sp != null && sp.Type == 't')
 					{
 						bool oA = !(sp.T0 < 0.01f && contA), oB = !(sp.T1 > s.L - 0.01f && contB);
 						float e = Math.Min(oA ? tc - sp.T0 : 99, oB ? sp.T1 - tc : 99);
-						if (d < 4.8f && e < 3.5f) { hole[k] = 1; H[k] = Math.Min(H[k], TrackGeo.Y(s, tc) - TrackGeo.FormationDrop); mask[k] = 255; continue; }
+						if (d < 4.8f && e < 3.5f) { G.SetHole(i, j, 1); G.SetH(i, j, Math.Min(h, TrackGeo.Y(s, tc) - TrackGeo.FormationDrop)); G.SetMask(i, j, 255); continue; }
 						if (e > 1.2f && d < 20 && t == tc)
 						{
 							bool pt = e < 9; float yc = TrackGeo.Y(s, tc) + (pt ? TrackGeo.TunPortal + 0.6f : TrackGeo.TunCy + TrackGeo.TunR + 2.2f) - Math.Max(0, d - (pt ? 8.5f : 5)) * 0.75f;
-							if (yc > H[k]) { float w = Math.Clamp((20 - d) / (20 - (pt ? 8.5f : 5)), 0, 1); H[k] += Math.Min(yc - H[k], 14) * w * w * (3 - 2 * w); }
-							byte tv = (byte)MathF.Round(255 * Math.Clamp(1 - (d - 12) / 8, 0, 1)); if (tv > tun[k]) tun[k] = tv;
+							if (yc > h) { float w = Math.Clamp((20 - d) / (20 - (pt ? 8.5f : 5)), 0, 1); G.SetH(i, j, h + Math.Min(yc - h, 14) * w * w * (3 - 2 * w)); }
+							byte tv = (byte)MathF.Round(255 * Math.Clamp(1 - (d - 12) / 8, 0, 1)); if (tv > G.Tun(i, j)) G.SetTun(i, j, tv);
 						}
 						continue;
 					}
-					if (sp != null && sp.Type == 'b') { if (d < hw + 3 && mask[k] < 25) mask[k] = 25; continue; }
+					if (sp != null && sp.Type == 'b') { if (d < hw + 3 && G.Mask(i, j) < 25) G.SetMask(i, j, 25); continue; }
 					float yF = TrackGeo.Y(s, tc) - TrackGeo.FormationDrop - 0.35f;   // a little under the bed: the coarse ground must not rise through the ballast
-					if (d <= hw) { H[k] = yF; mask[k] = 255; }
+					if (d <= hw) { G.SetH(i, j, yF); G.SetMask(i, j, 255); }
 					else
 					{
-						float dd = d - hw; H[k] = Math.Clamp(H[k], yF - dd * emb, yF + dd * cut);
-						byte m = (byte)MathF.Round(255 * Math.Clamp(1 - dd / 3, 0, 1)); if (m > mask[k]) mask[k] = m;
+						float dd = d - hw; float nh = Math.Clamp(h, yF - dd * emb, yF + dd * cut); if (nh != h) G.SetH(i, j, nh);
+						byte m = (byte)MathF.Round(255 * Math.Clamp(1 - dd / 3, 0, 1)); if (m > G.Mask(i, j)) G.SetMask(i, j, m);
 					}
 				}
 		}
 		CarveStations(T);
-		var cur = new Rect2I(ri0, rj0, ri1 - ri0, rj1 - rj0);
-		// next time, also reset where the track is now (it may be removed)
-		int ci0 = N, ci1 = -1, cj0 = N, cj1 = -1;
-		foreach (var r in area) { ci0 = Math.Min(ci0, r.i0); ci1 = Math.Max(ci1, r.i1); cj0 = Math.Min(cj0, r.j0); cj1 = Math.Max(cj1, r.j1); }
-		T.CarveDirty = ci1 < 0 ? new Rect2I() : new Rect2I(ci0, cj0, ci1 - ci0, cj1 - cj0);
-		return cur;
+		return new Rect2I(ri0, rj0, ri1 - ri0, rj1 - rj0);
 	}
 }

@@ -45,21 +45,22 @@ public partial class GrassView : Node3D
 	}
 	public float Dens(float x, float z)
 	{
-		int N = T.N; float cs = T.cs; int i = Math.Clamp((int)(x / cs), 0, N - 1), j = Math.Clamp((int)(z / cs), 0, N - 1), k = j * N + i;
-		if (T.Sea is float sl && T.H[k] < sl + 2.2f) return 0;   // beaches
+		int N = T.N; int k = Math.Clamp((int)(z / T.cs), 0, N - 1) * N + Math.Clamp((int)(x / T.cs), 0, N - 1);   // the coarse maps
+		var G = T.G; float cs = G.cs; int i = G.Cell(x), j = G.Cell(z); float h = G.H(i, j);                       // the fine ground
+		if (T.Sea is float sl && h < sl + 2.2f) return 0;   // beaches
 		if (T.Data != null && T.Data[k * 4 + 2] > 110) return 0;   // sandy lake shores
-		if (T.Water != null && T.Water[k * 4 + 3] > 0 && T.Water[k * 4] > T.H[k] - 0.4f) return 0;
-		bool Bad(int q) => T.TrackMask != null && T.TrackMask[q] > 0;
-		if (Bad(k) || (V != null && V.List.Count > 0 && V.Blocks(x, z))) return 0;
+		if (T.Water != null && T.Water[k * 4 + 3] > 0 && T.Water[k * 4] > h - 0.4f) return 0;
+		bool Bad(int a, int b) => G.Mask(a, b) > 0;
+		if (Bad(i, j) || (V != null && V.List.Count > 0 && V.Blocks(x, z))) return 0;
 		if (Blocked(x, z)) return 0;   // runways and the like
-		int i0 = Math.Max(0, i - 1), i1 = Math.Min(N - 1, i + 1), j0 = Math.Max(0, j - 1), j1 = Math.Min(N - 1, j + 1);
-		float sl2 = (MathF.Abs(T.H[j * N + i1] - T.H[j * N + i0]) + MathF.Abs(T.H[j1 * N + i] - T.H[j0 * N + i])) / (2 * cs);
+		int i0 = Math.Max(0, i - 1), i1 = Math.Min(G.N - 1, i + 1), j0 = Math.Max(0, j - 1), j1 = Math.Min(G.N - 1, j + 1);
+		float sl2 = (MathF.Abs(G.H(i1, j) - G.H(i0, j)) + MathF.Abs(G.H(i, j1) - G.H(i, j0))) / (2 * cs);
 		if (sl2 > 0.85f) return 0; float steep = 1 - Math.Clamp((sl2 - 0.45f) / 0.4f, 0, 1);
-		float verge = 0; for (int b = j0; b <= j1 && verge == 0; b++) for (int a = i0; a <= i1; a++) if (Bad(b * N + a)) { verge = 0.95f; break; }
+		float verge = 0; for (int b = j0; b <= j1 && verge == 0; b++) for (int a = i0; a <= i1; a++) if (Bad(a, b)) { verge = 0.95f; break; }
 		if (verge == 0 && V != null && V.List.Count > 0 && (V.Blocks(x + 6, z) || V.Blocks(x - 6, z) || V.Blocks(x, z + 6) || V.Blocks(x, z - 6))) verge = 0.8f;   // along the plots
 		float f = T.Data != null ? T.Data[k * 4 + 3] / 255f : 0, edge = f > 0.02f ? (f < 0.75f ? Math.Clamp(f * 3, 0, 1) : 0.25f) : 0;
 		float meadow = f < 0.3f ? Math.Clamp((Vn(x, z, 55, 3.1f) * 0.7f + Vn(x, z, 17, 7.7f) * 0.3f - 0.42f) * 3.2f, 0, 1) * (1 - f * 2.5f) : 0;
-		float tl = P.treeLine * P.maxHeight, alt = Math.Clamp((tl * 1.05f - T.H[k]) / (tl * 0.2f), 0, 1);
+		float tl = P.treeLine * P.maxHeight, alt = Math.Clamp((tl * 1.05f - h) / (tl * 0.2f), 0, 1);
 		return Math.Max(Math.Max(verge, edge), meadow) * steep * alt;
 	}
 

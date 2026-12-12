@@ -217,7 +217,7 @@ public partial class TrackNet
 	/// the ground under a station's platform back and building: level at the rail top − 0.25 m, sloping back to the land round it
 	void CarveStations(Terrain T)
 	{
-		int N = T.N; float cs = T.cs; var H = T.H;
+		var G = T.G; int N = G.N; float cs = G.cs;
 		foreach (var st in Stations)
 		{
 			var fr = StationFrame(st); if (fr == null) continue; var F = fr.Value; var inv = F.AffineInverse();
@@ -229,8 +229,8 @@ public partial class TrackNet
 					var l = inv * new Vector3((i + 0.5f) * cs, yG, (j + 0.5f) * cs);
 					if (l.Z < z0) continue;   // the track's own side is the track carve's
 					float dx = Math.Max(0, Math.Max(x0 - l.X, l.X - x1)), dz = Math.Max(0, l.Z - z1), dd = MathF.Sqrt(dx * dx + dz * dz);
-					if (dd > blend) continue; int k = j * N + i;
-					H[k] = dd <= 0 ? yG : Math.Clamp(H[k], yG - dd * EmbSlope, yG + dd * CutSlope);
+					if (dd > blend) continue;
+					G.SetH(i, j, dd <= 0 ? yG : Math.Clamp(G.H(i, j), yG - dd * EmbSlope, yG + dd * CutSlope));
 				}
 		}
 	}

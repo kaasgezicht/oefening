@@ -102,8 +102,7 @@ public class Villages
 	bool Wet(float x, float z) { var w = T.SampleWater(x, z); return w.presence > 0 && w.surface > H(x, z) - 0.6f; }
 	bool Track(float x, float z)
 	{
-		if (T.TrackMask == null) return OnTrack(x, z);
-		int i = Math.Clamp((int)(x / T.cs), 0, T.N - 1), j = Math.Clamp((int)(z / T.cs), 0, T.N - 1); return T.TrackMask[j * T.N + i] > 0 || OnTrack(x, z);
+		return T.G.MaskAt(x, z) > 0 || OnTrack(x, z);
 	}
 
 	static float SegDist(Vector4 sg, float x, float z, out float px, out float pz)
@@ -419,20 +418,20 @@ public class Villages
 	/// the ground under a plot made level (generated and current heights, so the earthworks of track keep it)
 	void Level(House hs, float y)
 	{
-		var Q = hs.Rect; float inner = MathF.Max(1.5f, T.cs * 1.1f);
-		int N = T.N; float cs = T.cs, x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+		var Q = hs.Rect; float inner = MathF.Max(1.5f, T.G.cs * 1.1f);
+		int N = T.G.N; float cs = T.G.cs, x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
 		foreach (var p in Q.Corners()) { x0 = MathF.Min(x0, p.X); x1 = MathF.Max(x1, p.X); z0 = MathF.Min(z0, p.Y); z1 = MathF.Max(z1, p.Y); }
 		float rim = inner + 5; int i0 = Math.Max(0, (int)MathF.Floor((x0 - rim) / cs)), i1 = Math.Min(N - 1, (int)MathF.Ceiling((x1 + rim) / cs)), j0 = Math.Max(0, (int)MathF.Floor((z0 - rim) / cs)), j1 = Math.Min(N - 1, (int)MathF.Ceiling((z1 + rim) / cs));
 		for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
 			{
-				float px = (i + 0.5f) * cs, pz = (j + 0.5f) * cs; int k = j * N + i;
+				float px = (i + 0.5f) * cs, pz = (j + 0.5f) * cs;
 				// inside (with 1.5 m) level; a soft 4 m skirt round it eases into the land
 				float m = Q.In(px, pz, inner) ? 1 : Q.In(px, pz, inner + 4) ? 0.5f : 0; if (m == 0) continue;
 				// a neighbour's plot keeps its own level
 				bool other = false; foreach (var o in Houses) if (o != hs && !o.Gone && MathF.Abs(o.X - px) < 30 && MathF.Abs(o.Z - pz) < 30 && o.Rect.In(px, pz, m < 1 ? inner : 1)) { other = true; break; }
 				if (other) continue;
 				if (m < 1) { float e = inner; while (e < inner + 4 && !Q.In(px, pz, e)) e += 0.5f; m = 1 - (e - inner) / 4; m = Math.Clamp(m, 0, 1); m = m * m * (3 - 2 * m); }
-				T.H[k] = T.H[k] + (y - T.H[k]) * m; if (T.H0 != null) T.H0[k] = T.H0[k] + (y - T.H0[k]) * m;
+				T.G.Blend(i, j, y, m);
 			}
 		Levelled?.Invoke(new Rect2I(i0, j0, i1 - i0, j1 - j0));
 	}
@@ -487,14 +486,14 @@ public class Villages
 	/// track built over houses: they are taken down
 	public int TrackChanged()
 	{
-		if (T?.TrackMask == null) return 0; int n = 0, N = T.N;
+		if (T?.G == null) return 0; int n = 0;
 		foreach (var h in Houses)
 		{
 			if (h.Gone) continue; bool hit = false;
 			for (int i = 0; i <= 4 && !hit; i++) for (int j = 0; j <= 4 && !hit; j++)
 				{
 					var p = h.Rect.W(h.Rect.X0 + (h.Rect.X1 - h.Rect.X0) * i / 4, h.Rect.Z0 + (h.Rect.Z1 - h.Rect.Z0) * j / 4);
-					if (T.TrackMask[Math.Clamp((int)(p.Y / T.cs), 0, N - 1) * N + Math.Clamp((int)(p.X / T.cs), 0, N - 1)] > 60 || MathF.Abs(T.SampleH(p.X, p.Y) - h.Y) > 1.2f) hit = true;   // on the track, or its cutting or embankment dug the plot
+					if (T.G.MaskAt(p.X, p.Y) > 60 || MathF.Abs(T.SampleH(p.X, p.Y) - h.Y) > 1.2f) hit = true;   // on the track, or its cutting or embankment dug the plot
 				}
 			if (hit) { h.Gone = true; n++; }
 		}

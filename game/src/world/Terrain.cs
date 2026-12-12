@@ -7,10 +7,8 @@ namespace Trein;
 public class Terrain
 {
 	public int N; public float W, cs;
-	public float[] H;            // ground height, metres (with the earthworks of track and roads cut in)
-	public float[] H0;           // the ground as generated (the earthworks are worked out from it)
-	public byte[] TrackMask, Hole, TunMask;   // earthworks: track bed + slopes (0..255), tunnel mouths opened, ground over tunnels
-	public Godot.Rect2I CarveDirty;           // the cells the last earthworks touched
+	public float[] H;            // the coarse map's height, metres, as generated (the ground itself, with earthworks: G)
+	public Grid G;               // the fine ground: generated height, earthworks, track masks, in pages made on demand (world/Grid.cs)
 	public float[] Mm;           // mountain mask 0..1 (rock, crags)
 	public float? Sea;           // sea level on island maps
 	public float[] Water;        // per cell ×4: surface height, flow x, flow z, presence (0 none, 1 water, 2 waterfall)
@@ -28,8 +26,22 @@ public class Terrain
 	public Veg Veg;
 	public Dictionary<string, double> Stats = new();
 
+	/// the fine grid over the coarse map: the same cells for now (each page a copy of its block of H)
+	public void MakeGrid()
+	{
+		var h = H; int n = N;
+		G = new Grid(N, cs, (pi, pj) =>
+		{
+			var a = new float[Grid.P * Grid.P];
+			for (int j = 0; j < Grid.P; j++) { int gj = Math.Min(pj * Grid.P + j, n - 1); for (int i = 0; i < Grid.P; i++) a[j * Grid.P + i] = h[gj * n + Math.Min(pi * Grid.P + i, n - 1)]; }
+			return a;
+		});
+	}
+
+	/// the ground (with earthworks) at x, z; with `arr` the bilinear sample of a coarse array (the generator's)
 	public float SampleH(float x, float z, float[] arr = null)
 	{
+		if (arr == null && G != null) return G.Sample(x, z);
 		float fx = x / cs - 0.5f, fz = z / cs - 0.5f;
 		fx = M.Clamp(fx, 0, N - 1.001f); fz = M.Clamp(fz, 0, N - 1.001f);
 		int i = (int)fx, j = (int)fz; float u = fx - i, v = fz - j; var h = arr ?? H; int k = j * N + i;

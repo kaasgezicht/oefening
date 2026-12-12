@@ -72,13 +72,12 @@ public class Air
 	/// grade the ground: the runway, its shoulders and the apron side follow the line, blended into the land over 25 m (H and H0)
 	void Grade(Strip s)
 	{
-		var ln = Line(s.X, s.Z, s.H); s.M = ln.m; s.C = ln.c; int N = T.N; float cs = T.cs, c = MathF.Cos(s.H), sn = MathF.Sin(s.H), L = Len / 2, W = Wd / 2, Mb = 25, u0 = -L - 12, u1 = L + 12, w0 = -W - 55, w1 = W + 18, R2 = L + Mb + 60;
+		var ln = Line(s.X, s.Z, s.H); s.M = ln.m; s.C = ln.c; var GG = T.G; int N = GG.N; float cs = GG.cs, c = MathF.Cos(s.H), sn = MathF.Sin(s.H), L = Len / 2, W = Wd / 2, Mb = 25, u0 = -L - 12, u1 = L + 12, w0 = -W - 55, w1 = W + 18, R2 = L + Mb + 60;
 		int i0 = Math.Max(0, (int)((s.X - R2) / cs)), i1 = Math.Min(N - 1, (int)MathF.Ceiling((s.X + R2) / cs)), j0 = Math.Max(0, (int)((s.Z - R2) / cs)), j1 = Math.Min(N - 1, (int)MathF.Ceiling((s.Z + R2) / cs));
 		for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
 			{
 				float x = (i + 0.5f) * cs, z = (j + 0.5f) * cs, dx = x - s.X, dz = z - s.Z, u = dx * c + dz * sn, w = -dx * sn + dz * c, ou = Math.Max(0, Math.Max(u0 - u, u - u1)), ow = Math.Max(0, Math.Max(w0 - w, w - w1)), o = MathF.Sqrt(ou * ou + ow * ow);
-				if (o > Mb) continue; float wt = o <= 0 ? 1 : 1 - (o / Mb) * (o / Mb) * (3 - 2 * o / Mb); int k = j * N + i; float g = ln.c + ln.m * Math.Clamp(u, -L, L), hh = T.H[k], tg = hh > g ? g : Math.Min(g, hh + Fill);
-				T.H[k] = hh + (tg - hh) * wt; if (T.H0 != null) T.H0[k] = T.H0[k] + (tg - T.H0[k]) * wt;
+				if (o > Mb) continue; float wt = o <= 0 ? 1 : 1 - (o / Mb) * (o / Mb) * (3 - 2 * o / Mb); float g = ln.c + ln.m * Math.Clamp(u, -L, L); GG.Blend(i, j, hh => hh > g ? g : Math.Min(g, hh + Fill), wt);
 			}
 		Levelled?.Invoke(new Rect2I(i0, j0, i1 - i0 + 1, j1 - j0 + 1));
 	}

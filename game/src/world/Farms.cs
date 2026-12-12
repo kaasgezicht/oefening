@@ -116,11 +116,11 @@ public class Farms
 	}
 	void Level(float x, float z, float r)
 	{
-		int N = T.N; float cs = T.cs, y = T.SampleH(x, z), M = 12; int i0 = Math.Max(0, (int)((x - r - M) / cs)), i1 = Math.Min(N - 1, (int)((x + r + M) / cs)), j0 = Math.Max(0, (int)((z - r - M) / cs)), j1 = Math.Min(N - 1, (int)((z + r + M) / cs));
+		int N = T.G.N; float cs = T.G.cs, y = T.SampleH(x, z), M = 12; int i0 = Math.Max(0, (int)((x - r - M) / cs)), i1 = Math.Min(N - 1, (int)((x + r + M) / cs)), j0 = Math.Max(0, (int)((z - r - M) / cs)), j1 = Math.Min(N - 1, (int)((z + r + M) / cs));
 		for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
 			{
 				float px = (i + 0.5f) * cs, pz = (j + 0.5f) * cs, o = Math.Max(Math.Max(MathF.Abs(px - x) - r, MathF.Abs(pz - z) - r), 0), wt = o <= 0 ? 1 : Math.Max(0, 1 - o / M); if (wt <= 0) continue;
-				int k = j * N + i; T.H[k] += (y - T.H[k]) * wt; if (T.H0 != null) T.H0[k] += (y - T.H0[k]) * wt;
+				T.G.Blend(i, j, y, wt);
 			}
 		Levelled?.Invoke(new Rect2I(i0, j0, i1 - i0 + 1, j1 - j0 + 1)); Cleared?.Invoke(new Rect2(x - r - 4, z - r - 4, 2 * r + 8, 2 * r + 8));
 	}

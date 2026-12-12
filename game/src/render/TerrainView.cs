@@ -54,16 +54,25 @@ public partial class TerrainView : Node3D
 			}
 	}
 
+	/// the track mask over the whole grid (the shader's gravel and bare earth), from the pages that have one
+	byte[] maskBuf;
+	byte[] MaskBytes()
+	{
+		int N = T.N; maskBuf ??= new byte[N * N]; Array.Clear(maskBuf);
+		foreach (var p in T.G.Edited()) if (p.Mask != null)
+				for (int j = 0; j < Grid.P; j++) { int gj = p.Pj * Grid.P + j; if (gj >= N) break; int n = Math.Min(Grid.P, N - p.Pi * Grid.P); Array.Copy(p.Mask, j * Grid.P, maskBuf, gj * N + p.Pi * Grid.P, n); }
+		return maskBuf;
+	}
+
 	void Normals(int j0, int j1)
 	{
-		int N = T.N;
+		int N = T.N; var G = T.G;
 		Jobs.For(j1 - j0 + 1, jj =>
 		{
 			int j = j0 + jj;
 			for (int i = 0; i < N; i++)
 			{
-				float l = T.H[j * N + Math.Max(i - 1, 0)], r = T.H[j * N + Math.Min(i + 1, N - 1)];
-				float u = T.H[Math.Max(j - 1, 0) * N + i], d = T.H[Math.Min(j + 1, N - 1) * N + i];
+				float l = G.H(i - 1, j), r = G.H(i + 1, j), u = G.H(i, j - 1), d = G.H(i, j + 1);
 				var nv = new Vector3((l - r) / (2 * T.cs), 1, (u - d) / (2 * T.cs)).Normalized();
 				nb[(j * N + i) * 2] = (byte)Math.Clamp(nv.X * 127.5f + 127.5f, 0, 255); nb[(j * N + i) * 2 + 1] = (byte)Math.Clamp(nv.Z * 127.5f + 127.5f, 0, 255);
 			}
@@ -77,7 +86,7 @@ public partial class TerrainView : Node3D
 		int N = T.N, j0 = Math.Max(0, cells.Position.Y - 1), j1 = Math.Min(N - 1, cells.End.Y + 1);
 		Normals(j0, j1);
 		var ni = Image.CreateFromData(N, N, false, Image.Format.Rg8, nb); ni.GenerateMipmaps(); NrmTex.Update(ni);
-		if (T.TrackMask != null) { trackImg.SetData(N, N, false, Image.Format.R8, T.TrackMask); TrackTex.Update(trackImg); }
+		trackImg.SetData(N, N, false, Image.Format.R8, MaskBytes()); TrackTex.Update(trackImg);
 		Rebuild(new Rect2((cells.Position.X - 2) * T.cs, (cells.Position.Y - 2) * T.cs, (cells.Size.X + 4) * T.cs, (cells.Size.Y + 4) * T.cs));
 	}
 
@@ -133,10 +142,10 @@ public partial class TerrainView : Node3D
 
 	Godot.Collections.Array MakeArrays(int ci, int cj, int step)
 	{
-		int N = T.N, n = CH / step + 1; float cs = T.cs; var H = T.H;
+		int N = T.N, n = CH / step + 1; float cs = T.cs; var G = T.G;
 		int verts = n * n + 4 * n, idx = 0;
 		var pos = new Vector3[verts]; var nrm = new Vector3[verts];
-		float Hat(int i, int j) { i = Math.Clamp(i, 0, N - 1); j = Math.Clamp(j, 0, N - 1); return H[j * N + i]; }
+		float Hat(int i, int j) => G.H(i, j);
 		Vector3 Nat(int i, int j)
 		{
 			float l = Hat(i - step, j), r = Hat(i + step, j), d = Hat(i, j - step), u = Hat(i, j + step);

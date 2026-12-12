@@ -343,6 +343,33 @@ public partial class Main : Node3D
 
 	// ---- checks
 
+	/// the benchmark: real-time camera paths, frame times per phase (average fps, 1 % low, worst frame, frames over 20 and 33 ms)
+	async System.Threading.Tasks.Task Bench(string csv)
+	{
+		System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture; DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); Engine.MaxFps = 0; ui.Visible = false; Clock.Speed = 1;
+		float W = World.T.W; var c0 = Cam.Target; Cam.Follow = null; await Frames(60);
+		var lines = new List<string> { "phase,t,ms,process_ms,pipelines,camx,camz,dist" }; var rep = new List<string>();
+		async System.Threading.Tasks.Task Run(string name, float secs, Action<float> at)
+		{
+			var ms = new List<double>(); ulong t0 = Time.GetTicksUsec(), last = t0;
+			while (true)
+			{
+				float t = (Time.GetTicksUsec() - t0) / 1e6f; if (t > secs) break; at(t / secs); await Frames(1);
+				ulong now = Time.GetTicksUsec(); double d = (now - last) / 1000.0; last = now; ms.Add(d);
+				double pc = Performance.GetMonitor(Performance.Monitor.PipelineCompilationsMesh) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsSurface) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsSpecialization);
+				lines.Add($"{name},{t:0.000},{d:0.00},{Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0.0},{pc:0},{Cam.Target.X:0},{Cam.Target.Z:0},{Cam.Dist:0}");
+			}
+			var so = ms.OrderByDescending(q => q).ToList(); double avg = ms.Average(), p1 = so.Take(Math.Max(1, so.Count / 100)).Average();
+			string r = $"bench {name}: {1000 / avg:0} fps avg, 1 % low {1000 / p1:0} fps, worst {so[0]:0.0} ms, >20 ms {ms.Count(q => q > 20)}, >33 ms {ms.Count(q => q > 33)} of {ms.Count} frames"; rep.Add(r); GD.Print(r);
+		}
+		float G(float x, float z) => World.T.SampleH(Math.Clamp(x, 0, W), Math.Clamp(z, 0, W));
+		await Run("zoom", 20, u => { float k = 0.5f - 0.5f * MathF.Cos(u * MathF.Tau * 2); Cam.Target = new Vector3(c0.X, G(c0.X, c0.Z), c0.Z); Cam.Dist = 15 * MathF.Pow(400, k); Cam.Pitch = 0.35f + 0.6f * k; Cam.Yaw = u * 3; });
+		await Run("fly", 20, u => { float x = W * (0.1f + 0.8f * u), z = W * 0.5f + W * 0.3f * MathF.Sin(u * 6); Cam.Target = new Vector3(x, G(x, z), z); Cam.Dist = 60; Cam.Pitch = 0.3f; Cam.Yaw = MathF.Atan2(0, 1) + MathF.PI; });
+		await Run("orbit", 10, u => { Cam.Target = new Vector3(c0.X, G(c0.X, c0.Z), c0.Z); Cam.Dist = 250; Cam.Pitch = 0.4f; Cam.Yaw = u * MathF.Tau; });
+		await Run("high", 10, u => { float x = W * (0.2f + 0.6f * u), z = W * 0.4f; Cam.Target = new Vector3(x, G(x, z), z); Cam.Dist = 3000; Cam.Pitch = 0.9f; Cam.Yaw = 0.5f; });
+		if (csv != null) System.IO.File.WriteAllLines(csv, lines.Concat(rep.Select(q => "# " + q)));
+		Log.Info(string.Join(" | ", rep));
+	}
 	async System.Threading.Tasks.Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
 
 	async System.Threading.Tasks.Task SelfTest()
@@ -682,9 +709,9 @@ public partial class Main : Node3D
 			}
 
 			// the world cache: write, read back, the same world
-			var tw = Time.GetTicksMsec(); WorldCache.Write(World.P, T, T.H0); var wms = Time.GetTicksMsec() - tw;
+			var tw = Time.GetTicksMsec(); WorldCache.Write(World.P, T, T.H); var wms = Time.GetTicksMsec() - tw;
 			var cT = WorldCache.Read(World.P);
-			bool same = cT != null && cT.N == T.N && cT.H.SequenceEqual(T.H0) && cT.Water.SequenceEqual(T.Water) && cT.Data.SequenceEqual(T.Data) && cT.Mm.SequenceEqual(T.Mm)
+			bool same = cT != null && cT.N == T.N && cT.H.SequenceEqual(T.H) && cT.Water.SequenceEqual(T.Water) && cT.Data.SequenceEqual(T.Data) && cT.Mm.SequenceEqual(T.Mm)
 				&& cT.Sea == T.Sea && cT.Islands?.Count == T.Islands?.Count && cT.Streams.Count == T.Streams.Count && Enumerable.Range(0, 5).All(k => cT.Veg.Trees[k].Count == T.Veg.Trees[k].Count) && cT.Veg.Rocks.Count == T.Veg.Rocks.Count;
 			Check(same, $"world cache: written in {wms} ms, read back in {cT?.Stats.GetValueOrDefault("cache read ms"):0} ms, the same world (generating took {T.Stats.GetValueOrDefault("total ms"):0} ms)");
 			WorldCache.Delete(World.P);
@@ -747,7 +774,7 @@ public partial class Main : Node3D
 					float x = (float)rng.NextDouble() * Tt.W, z = (float)rng.NextDouble() * Tt.W; int k = Math.Clamp((int)(z / Tt.cs), 0, Tt.N - 1) * Tt.N + Math.Clamp((int)(x / Tt.cs), 0, Tt.N - 1);
 					float d = GV.Dens(x, z); if (d > any) { any = d; bx = x; bz = z; }
 					if (Tt.Water[k * 4 + 3] > 0 && Tt.Water[k * 4] > Tt.H[k] + 0.2f) { onWater = Math.Max(onWater, d); nw++; }
-					if (Tt.TrackMask != null && Tt.TrackMask[k] > 0) { onTrack = Math.Max(onTrack, d); ntr++; }
+					if (Tt.G.MaskAt(x, z) > 0) { onTrack = Math.Max(onTrack, d); ntr++; }
 				}
 				int ti = (int)(bx / 16), tj = (int)(bz / 16); int n1 = GV.TileCount(ti, tj); GV.Reset(); int n2 = GV.TileCount(ti, tj);
 				Check(any > 0.8f && onWater == 0 && onTrack == 0 && n1 > 0 && n1 == n2, $"grass: meadows up to {any:0.00}, none on {nw} water and {ntr} track samples, a tile the same twice ({n1} tufts)");
@@ -1228,6 +1255,8 @@ public partial class Main : Node3D
 		if (sv != null) SaveGame(sv[7..]);
 		var sh = args.FirstOrDefault(x => x.StartsWith("--sheet="));   // a menu sheet in the picture
 		if (sh != null) { ui.Visible = true; switch (sh[8..]) { case "menu": ui.ShowGameMenu(); break; case "settings": ui.ShowSettings(null); break; case "load": ui.ShowLoad(null); break; case "new": ui.ShowNewGame(); break; case "stats": ui.ShowStats(); break; case "store": ui.ShowStore(); break; case "messages": ui.ShowMessages(); break; case "main": ui.ShowMainMenu(); break; case "log": ui.ShowLog(null); break; case "crash": ui.ShowCrashNotice(() => { }); break; } }
+		var bn = args.FirstOrDefault(x => x == "--bench" || x.StartsWith("--bench="));   // --bench[=<csv>]: frame times while the camera zooms and flies (vsync off)
+		if (bn != null) { await Bench(bn.Length > 8 ? bn[8..] : null); Quit(0); return; }
 		var mkArg = args.FirstOrDefault(x => x.StartsWith("--mark="));   // --mark=<note>: a dev report of the screen's middle after the scenario
 		if (mkArg != null && Dev != null) { ui.Visible = false; await Frames(30); GD.Print("report: " + Dev.ScriptedMark(GetViewport().GetVisibleRect().Size / 2, mkArg[7..])); Quit(0); return; }
 		var fl = args.FirstOrDefault(x => x.StartsWith("--flicker="));   // flicker check: views round the subject, 3 frames each (tools/flicker.py)
