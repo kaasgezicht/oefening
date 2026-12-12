@@ -26,7 +26,7 @@ public class WorldParams
 	public float talus = 34;
 	// water
 	public float lakeFill = 0.92f, maxLakeDepth = 14, minLakeArea = 2500, minLakeDepth = 0.8f, riverThreshold = 0.12f, riverWidth = 1, riverDepth = 1.4f;
-	public float fallSlope = 0.45f, streams = 1, oceanSwell = 4;
+	public float fallSlope = 0.45f, streams = 1, oceanSwell = 4, lighthouses = 1;   // lighthouses per big island
 	// vegetation
 	public float snowLine = 0.86f, forestCover = 0.4f, forestScale = 420, treeDensity = 0.34f, coniferShare = 0.5f, treeLine = 0.8f, treeMaxSlope = 38, treeSize = 0.85f;
 	public float bushes = 0.6f, rocks = 0.7f;

@@ -1,0 +1,180 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Trein;
+
+// The coast and the sea on island maps (the web's coast.js and sea.js): lighthouses on the headlands of the big islands, fishing
+// harbours (a quay with moored boats) at the coastal villages, seagulls circling the harbours, the lighthouses and the shore, and sea
+// life — whales that surface, blow, dive with their flukes up and now and then breach; dolphin pods porpoising along; fish schools
+// with fish leaping out. Everything follows from the seed and the world, so nothing is saved. Plain C#; CoastView draws it.
+public class Coast
+{
+	public class Lighthouse { public float X, Y, Z, Rot, Ph; public int Isle; }
+	public class Boat { public int K; public int Side; public float At, Ph; public float X, Z, Hd, Y, Pitch, Roll; }
+	public class Harbour { public float X, Z, Rot; public Village V; public List<Boat> Boats = new(); }
+	public class Gull { public float Cx, Cz, R, Y, A, W, Ph; public Harbour Sit; public float At; public int Side; }
+	public class Whale { public float X, Z, H, T, Y = -6, Pitch, Roll, Fl, FlUp, Hash, Sp, Vy, Blow; public string St = "under"; public bool Splashed; }
+	public class Pod { public float X, Z, H, Sp = 6; public List<(float ox, float oz, float ph, float y, float pitch)> M = new(); }
+	public class Jump { public float X, Z, H, T, D, Hgt; }
+	public class School { public float X, Z, H, Next, Hash; public List<Jump> Jumps = new(); }
+
+	public readonly List<Lighthouse> L = new(); public readonly List<Harbour> H = new(); public readonly List<Gull> Gulls = new();
+	public readonly List<Whale> Whales = new(); public readonly List<Pod> Pods = new(); public readonly List<School> Schools = new();
+	public event Action<float, float, float> Spout, Splash;   // x, y, z: a whale blows / falls back (CoastView puffs spray)
+	Terrain T; float sea; public float Swell; public float WindDir = 60;
+	readonly Random rnd = new(23); float R() => (float)rnd.NextDouble();
+	public bool On => T != null && T.Sea != null;
+
+	bool IsSea(float x, float z) => x < 0 || z < 0 || x > T.W || z > T.W || T.SampleH(x, z) < sea - 0.25f;
+	bool Deep(float x, float z, float d)
+	{
+		if (x < 30 || z < 30 || x > T.W - 30 || z > T.W - 30) return false; var w = T.SampleWater(x, z);
+		return w.presence > 0 && MathF.Abs(w.surface - sea) < 0.6f && sea - T.SampleH(x, z) > d;
+	}
+
+	/// the sea surface (m) at (x, z): the three swell waves of the water shader (water.gdshaderinc wave()), at the shader's TIME
+	public float Height(float x, float z, double time)
+	{
+		if (T?.Sea == null) return 0; if (Swell <= 0) return sea; float t = (float)(time % 3600);
+		float W(float px, float pz, float dx, float dz, float len, float amp, float tt) { var d = new Vector2(dx, dz).Normalized(); float k = 6.2831f / len, c = MathF.Sqrt(9.8f / k); return amp * MathF.Sin(k * (d.X * px + d.Y * pz - c * tt)); }
+		return sea + W(x, z, 1, 0.35f, 90, Swell * 0.9f, t) + W(x, z, 0.6f, -1, 47, Swell * 0.45f, t * 1.1f) + W(x, z, -0.3f, 1, 23, Swell * 0.2f, t * 1.2f);
+	}
+	public static double ShaderTime => Time.GetTicksMsec() / 1000.0;
+
+	public void Init(Terrain t, Villages vil, WorldParams p, float swell)
+	{
+		T = t; L.Clear(); H.Clear(); Gulls.Clear(); Whales.Clear(); Pods.Clear(); Schools.Clear(); if (T.Sea == null) return;
+		sea = T.Sea.Value; Swell = swell; float W = T.W; var rng = new Random(p.seed * 313 + 29); float Rn() => (float)rng.NextDouble();
+		// islands: land components on a coarse grid, with their coast cells
+		int G = Math.Min(256, T.N); float gc = W / G; var land = new bool[G * G]; var comp = new int[G * G]; Array.Fill(comp, -1);
+		var C = new List<(int id, float area, List<int> coast)>();
+		for (int j = 0; j < G; j++) for (int i = 0; i < G; i++) land[j * G + i] = T.SampleH((i + 0.5f) * gc, (j + 0.5f) * gc) > sea + 1;
+		for (int n0 = 0; n0 < G * G; n0++)
+		{
+			if (!land[n0] || comp[n0] >= 0) continue; int id = C.Count, n1 = 0; var st = new Stack<int>(); st.Push(n0); comp[n0] = id; var coast = new List<int>();
+			while (st.Count > 0)
+			{
+				int n = st.Pop(); n1++; int i = n % G, j = n / G; bool edge = false;
+				foreach (var (di, dj) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }) { int a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= G || b >= G) { edge = true; continue; } int m = b * G + a; if (!land[m]) { edge = true; continue; } if (comp[m] < 0) { comp[m] = id; st.Push(m); } }
+				if (edge) coast.Add(n);
+			}
+			C.Add((id, n1 * gc * gc / 1e6f, coast));
+		}
+		// lighthouses: on headlands (the sea all round but one side), a little back from the waterline, on fairly level rock, away from villages
+		float want = p.lighthouses; var V = vil?.List ?? new();
+		foreach (var c in C.OrderByDescending(q => q.area))
+		{
+			if (c.area < 1.2f || want <= 0) continue;
+			int n = Math.Max(1, Math.Min(6, (int)MathF.Round(MathF.Sqrt(c.area) / 2f * want))); float spacing = Math.Max(1100, MathF.Sqrt(c.area) * 1000 / Math.Max(1.5f, n) * 0.9f);
+			var cand = new List<(float x, float z, float y, float rot, float s)>();
+			foreach (int g in c.coast)
+			{
+				float x0 = (g % G + 0.5f) * gc, z0 = (g / G + 0.5f) * gc, sx = 0, sz = 0; int ns = 0;
+				for (int a = 0; a < 24; a++) { float dx = MathF.Cos(a * 0.2618f), dz = MathF.Sin(a * 0.2618f); if (IsSea(x0 + dx * 110, z0 + dz * 110)) { sx += dx; sz += dz; ns++; } }
+				float f = ns / 24f; if (f < 0.38f || f > 0.85f) continue; float sl = MathF.Sqrt(sx * sx + sz * sz); if (sl < 1e-3f) continue; float ddx = sx / sl, ddz = sz / sl;
+				float r = -60, x = x0, z = z0; for (; r < 160; r += 2) { x = x0 + ddx * r; z = z0 + ddz * r; if (IsSea(x, z)) break; } if (r >= 160) continue;
+				x -= ddx * 16; z -= ddz * 16; float h = T.SampleH(x, z) - sea; if (h < 2 || h > 48) continue;
+				float mn = 1e9f, mx = -1e9f; for (int a = 0; a < 8; a++) { float hh = T.SampleH(x + MathF.Cos(a * 0.785f) * 4, z + MathF.Sin(a * 0.785f) * 4); mn = Math.Min(mn, hh); mx = Math.Max(mx, hh); }
+				if (mx - mn > 7 || V.Any(v => new Vector2(v.X - x, v.Z - z).Length() < v.R + 300)) continue;
+				cand.Add((x, z, mx, MathF.Atan2(ddz, ddx), f + (h > 5 && h < 24 ? 0.15f : 0) + Rn() * 0.25f));
+			}
+			int k2 = 0;
+			foreach (var q in cand.OrderByDescending(q => q.s)) { if (k2 >= n) break; if (L.Any(o => new Vector2(o.X - q.x, o.Z - q.z).Length() < spacing)) continue; L.Add(new Lighthouse { X = q.x, Y = q.y, Z = q.z, Rot = q.rot, Ph = Rn() * 6.283f, Isle = c.id }); k2++; }
+		}
+		// fishing harbours: a quay out from the nearest stretch of open shore within 420 m of a coastal village
+		foreach (var v in V)
+		{
+			(float x, float z, float r, float dx, float dz, int back)? best = null;
+			for (int a = 0; a < 48; a++)
+			{
+				float dx = MathF.Cos(a * 0.1309f), dz = MathF.Sin(a * 0.1309f);
+				for (float r = v.R * 0.7f; r < 420; r += 4)
+				{
+					float x = v.X + dx * r, z = v.Z + dz * r; if (x < 40 || z < 40 || x > W - 40 || z > W - 40) break;
+					if (!IsSea(x, z)) continue;
+					bool ok = new[] { 14f, 26f, 40f }.All(d => IsSea(x + dx * d, z + dz * d) && T.SampleH(x + dx * d, z + dz * d) <= sea - 2) && !IsSea(x - dx * 8, z - dz * 8);
+					int back = 0; if (ok) for (int k = 1; k <= 14; k++) { if (T.SampleH(x - dx * k, z - dz * k) > sea + 1.3f) break; back = k; }
+					if (ok && (best == null || r < best.Value.r)) best = (x, z, r, dx, dz, back);
+					break;
+				}
+			}
+			if (best is { } b && !L.Any(o => new Vector2(o.X - b.x, o.Z - b.z).Length() < 120))
+			{
+				var hb = new Harbour { X = b.x - b.dx * (b.back - 6), Z = b.z - b.dz * (b.back - 6), Rot = MathF.Atan2(b.dz, b.dx), V = v };
+				int nb = 1 + rng.Next(3); for (int i = 0; i < nb; i++) hb.Boats.Add(new Boat { K = rng.Next(3), Side = i % 2 == 1 ? 1 : -1, At = 10 + i * 9 + Rn() * 2, Ph = Rn() * 6 });
+				H.Add(hb);
+			}
+		}
+		// seagulls: a flock over every harbour and lighthouse and along the coast; three sit on each quay
+		void Flock(float x, float z, int n, float r, float y) { for (int i = 0; i < n; i++) Gulls.Add(new Gull { Cx = x, Cz = z, R = r * (0.6f + Rn() * 0.7f), Y = y + Rn() * 18, A = Rn() * 6.283f, W = (Rn() < 0.5f ? -1 : 1) * (7 + Rn() * 3), Ph = Rn() * 20 }); }
+		foreach (var h in H) { Flock(h.X + MathF.Cos(h.Rot) * 20, h.Z + MathF.Sin(h.Rot) * 20, 5 + rng.Next(4), 40, 10); for (int i = 0; i < 3; i++) Gulls.Add(new Gull { Sit = h, At = 4 + i * 7 + Rn() * 3, Side = Rn() < 0.5f ? -1 : 1, Ph = Rn() * 20 }); }
+		foreach (var l in L) Flock(l.X + MathF.Cos(l.Rot) * 40, l.Z + MathF.Sin(l.Rot) * 40, 3 + rng.Next(3), 55, l.Y - sea + 12);
+		foreach (var c in C) if (c.area > 1.2f) for (int k = 0; k < Math.Min(6, (int)MathF.Round(c.area / 6) + 1); k++) { int g = c.coast[rng.Next(c.coast.Count)]; Flock((g % G + 0.5f) * gc, (g / G + 0.5f) * gc, 2 + rng.Next(4), 70, 14); }
+		// sea life by the area of deep sea: a whale per ~3 km², a dolphin pod per 6, a fish school per 2
+		int nd = 0; for (int k = 0; k < 300; k++) if (Deep(30 + Rn() * (W - 60), 30 + Rn() * (W - 60), 25)) nd++;
+		float km = nd / 300f * W * W / 1e6f; int Cnt(float per, int lo, int hi) => (int)MathF.Round(Math.Clamp(km / per, lo, hi));
+		Vector2? Spot(float d) { for (int k = 0; k < 400; k++) { float x = 30 + Rn() * (W - 60), z = 30 + Rn() * (W - 60); if (Deep(x, z, d)) return new Vector2(x, z); } return null; }
+		for (int i = 0; i < Cnt(3, 8, 120); i++) if (Spot(25) is Vector2 q) Whales.Add(new Whale { X = q.X, Z = q.Y, H = Rn() * 6.28f, T = Rn() * 30, Hash = Rn(), Sp = 1.6f + Rn() * 0.8f });
+		for (int i = 0; i < Cnt(6, 5, 60); i++) if (Spot(10) is Vector2 q) { var pd = new Pod { X = q.X, Z = q.Y, H = Rn() * 6.28f }; for (int k = 0; k < 5; k++) pd.M.Add(((Rn() - 0.5f) * 12, (Rn() - 0.5f) * 10, Rn() * 6.28f, 0, 0)); Pods.Add(pd); }
+		for (int i = 0; i < Cnt(2, 10, 120); i++) if (Spot(4) is Vector2 q) Schools.Add(new School { X = q.X, Z = q.Y, H = Rn() * 6.28f, Next = Rn() * 3, Hash = Rn() });
+		Log.Info($"coast: {L.Count} lighthouses on {C.Count(c => c.area >= 1.2f)} islands, {H.Count} fishing harbours, {Gulls.Count} seagulls; sea life: {Whales.Count} whales, {Pods.Count} dolphin pods, {Schools.Count} fish schools");
+	}
+
+	static float WrapPi(float a) { while (a > MathF.PI) a -= MathF.Tau; while (a < -MathF.PI) a += MathF.Tau; return a; }
+
+	/// moves the gulls and the sea life (real seconds, like the web: animals don't race at 8× game speed)
+	public void Step(float dt)
+	{
+		if (!On) return; double now = ShaderTime; float t = (float)now;
+		foreach (var g in Gulls) if (g.Sit == null) { g.A += dt * g.W / g.R; g.Ph += dt; }
+		void TurnAway(ref float x, ref float z, ref float h, float d, float minD, float hash) { float ax = x + MathF.Cos(h) * d, az = z + MathF.Sin(h) * d; if (!Deep(ax, az, minD)) h += dt * 1.2f; else h += MathF.Sin(t * 0.05f + hash * 20) * dt * 0.05f; }
+		foreach (var w in Whales)
+		{
+			TurnAway(ref w.X, ref w.Z, ref w.H, 60, 20, w.Hash);
+			float v = w.St == "under" ? w.Sp * 1.3f : w.St == "breach" ? w.Sp * 0.5f : w.Sp; w.X += MathF.Cos(w.H) * v * dt; w.Z += MathF.Sin(w.H) * v * dt; w.T -= dt; w.Fl += dt * (w.St == "under" ? 1.6f : 0.9f);
+			float surf = Height(w.X, w.Z, now) - sea;
+			if (w.St == "under") { w.Y += (-7 - w.Y) * Math.Min(1, dt * 0.5f); w.Pitch *= 1 - dt; w.Roll *= 1 - dt; if (w.T < 0) { if (R() < 0.15f) { w.St = "breach"; w.T = 4.2f; w.Vy = 9.5f; w.Y = -5; } else { w.St = "surface"; w.T = 9 + R() * 6; w.Blow = 1.2f; } } }
+			else if (w.St == "surface")
+			{
+				w.Y += (surf - 0.85f - w.Y) * Math.Min(1, dt * 1.5f); w.Pitch += (0 - w.Pitch) * Math.Min(1, dt); w.Roll = MathF.Sin(t * 0.4f + w.Hash * 9) * 0.08f;
+				if (w.Blow > 0) { w.Blow -= dt; if (w.Blow <= 0 || R() < dt * 2) Spout?.Invoke(w.X + MathF.Cos(w.H) * 4, sea + surf + 1, w.Z + MathF.Sin(w.H) * 4); }
+				if (w.T < 0) { w.St = "dive"; w.T = 6; }
+			}
+			else if (w.St == "dive")
+			{
+				float f = 1 - w.T / 6; w.Pitch = -0.55f * MathF.Sin(Math.Min(1, f * 1.3f) * MathF.PI / 2) - 0.15f; w.Y += (surf - 0.8f - f * 6 - w.Y) * Math.Min(1, dt * 2); w.FlUp = MathF.Sin(Math.Min(1, f * 1.6f) * MathF.PI);
+				if (w.T < 0) { w.St = "under"; w.T = 25 + R() * 30; w.FlUp = 0; }
+			}
+			else if (w.St == "breach")
+			{
+				w.Vy -= 9.81f * dt; w.Y += w.Vy * dt; w.Pitch = MathF.Atan2(w.Vy, w.Sp * 2) * 0.95f; w.Roll += dt * 0.6f;
+				if (w.Vy < 0 && w.Y < surf - 1 && !w.Splashed) { w.Splashed = true; Splash?.Invoke(w.X, sea + surf, w.Z); }
+				if (w.T < 0 || w.Y < -6) { w.St = "under"; w.T = 30 + R() * 30; w.Splashed = false; w.Roll = 0; }
+			}
+		}
+		foreach (var d in Pods)
+		{
+			TurnAway(ref d.X, ref d.Z, ref d.H, 40, 6, 0.3f); d.X += MathF.Cos(d.H) * d.Sp * dt; d.Z += MathF.Sin(d.H) * d.Sp * dt;
+			for (int i = 0; i < d.M.Count; i++) { var m = d.M[i]; float ph = m.ph + dt * (2.2f + d.Sp * 0.06f), s = MathF.Sin(ph); d.M[i] = (m.ox, m.oz, ph, s > 0 ? s * 1.4f : s * 0.9f, MathF.Cos(ph) * 0.6f); }
+		}
+		foreach (var s in Schools)
+		{
+			TurnAway(ref s.X, ref s.Z, ref s.H, 25, 3, s.Hash); s.X += MathF.Cos(s.H) * 1.2f * dt; s.Z += MathF.Sin(s.H) * 1.2f * dt; s.Next -= dt;
+			if (s.Next < 0 && s.Jumps.Count < 4) { s.Next = 0.3f + R() * 2.5f; float a = R() * 6.28f, r = R() * 9; s.Jumps.Add(new Jump { X = s.X + MathF.Cos(a) * r, Z = s.Z + MathF.Sin(a) * r, H = R() * 6.28f, D = 0.7f + R() * 0.5f, Hgt = 0.6f + R() * 0.9f }); }
+			foreach (var j in s.Jumps) j.T += dt; s.Jumps.RemoveAll(j => j.T > j.D);
+		}
+		// moored boats ride the swell at the quay
+		foreach (var h in H)
+		{
+			float c = MathF.Cos(h.Rot), sn = MathF.Sin(h.Rot);
+			foreach (var b in h.Boats)
+			{
+				float lz = b.Side * 4.2f; b.X = h.X + c * b.At - sn * lz; b.Z = h.Z + sn * b.At + c * lz; b.Hd = h.Rot;
+				b.Y = Height(b.X, b.Z, now) + MathF.Sin(t * 0.9f + b.Ph) * 0.06f; float f = Height(b.X + c * 3, b.Z + sn * 3, now), bk = Height(b.X - c * 3, b.Z - sn * 3, now);
+				b.Pitch = MathF.Atan2(f - bk, 6); b.Roll = MathF.Sin(t * 0.7f + b.Ph) * 0.04f;
+			}
+		}
+	}
+}

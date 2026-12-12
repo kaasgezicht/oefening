@@ -100,7 +100,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   grows/shrinks them smoothly) ✔ (`checks/port-clouds.png`); weather (E1, 12 Dec: weather.js states wandering by season, rain/snow particles, mist/rain fog, overcast + storm sky, cloud cover, wind on the waves, lightning bolts + flash, thunder late by distance, wet ground/snow cover/ice values, rainbow timing, saved; Settings → Weather) ✔ (`checks/port-weather.png`); cloud shadows (the clouds drawn into a 512² map along the sun twice a second; ground, trees, houses darken under it) ✔, overcast deck ☐, rainbow (sky shader, 40–42° round the antisolar point) ✔; seasons (E2, 12 Dec): grass colour by season, autumn leaf litter, spring flowers, wet ground, snow cover in patches (terrain), broad-leaved trees golden/red in autumn and bare in winter, snow on roofs, ledges and branches (model, web kit, web obj shaders; globals `season`/`weather` in project.godot) ✔ (`checks/port-seasons.png`); winter light (snow looks lilac under the blue sky) ☐
 - ◐ Vegetation: five kinds of tree/bush + boulders placed from the generator, per-tree leaf colour shift, wind sway ✔; seasons ✔,
   tall grass (E3, 12 Dec: grass.js tiles, density by verges/woodland edges/meadows, near/far tufts, season and snow height, wind bend; Settings → Tall grass) ✔ (`checks/port-grass.png`), pressed by vehicles ☐, spring flowers (terrain) ✔
-- ◐ Wildlife (E3, 12 Dec): deer (stags), wild boar, foxes, rabbits in the woods and at their edges, crow flocks over the woods landing on meadows; graze, wander, flee from trains (wild.js; models exported as wild_*) ✔ (`checks/port-wildlife.png`); seagulls, whales, fish (sea.js, with the sea) ☐, farm animals on pastures (with farms) ☐
+- ◐ Wildlife (E3, 12 Dec): deer (stags), wild boar, foxes, rabbits in the woods and at their edges, crow flocks over the woods landing on meadows; graze, wander, flee from trains (wild.js; models exported as wild_*) ✔ (`checks/port-wildlife.png`); seagulls, whales, dolphins, fish ✔ (coast), farm animals on pastures (with farms) ☐
 ### Railway
 - ◐ Track building: track model (arcs, biarcs, profiles, bridge/tunnel spans) ✔, earthworks (cuttings, embankments, tunnel
   holes) ✔, track meshes (ballast, earth shoulders, rails, sleepers, simple viaduct, tunnel lining, stone portals) ✔, plants
@@ -137,7 +137,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
 - ☐ Roads: country road planner, road building, bridges; buses, lorries, Unimog (rail Unimog, excavator)
 ### Air and sea
 - ☐ Airstrips + airport, Staggerwing, DHC-2 Beaver (amphibian, jetties), helicopter (winch, rescue/supply missions), CL-415 + fires
-- ☐ Harbours (fishing, freight, coal & ore), fishing boats (steerable, AI, nets), shipping, collier, wrecks, lighthouses
+- ◐ Coast (F1, 12 Dec: coast.js + sea.js): lighthouses on the headlands with turning beams at night, fishing harbours (quay, moored boats riding the swell) at coastal villages, seagulls, whales (surface, blow, dive, breach), dolphin pods, fish schools with leaping fish ✔ (`checks/port-coast.png`); fishing boats at work + steerable (F2) ☐, freight harbour + colliers (F3, after goods) ☐, wrecks ☐, bioluminescent algae ☐
 ### Mines
 - ☐ Mine complexes, steam drill, underground mine game (tunnels, carts, cave-ins, water/pumps, finds)
 ### Game shell

@@ -70,6 +70,9 @@ function pack(kind, stride, v, idx) {
       }
       // wildlife (wild.js Wild.build: deer, stag, boar, fox, rabbit, crow, wing), captured instead of uploaded
       { const keepU = R.uploadVeh; R.uploadVeh = m => m; Wild.build(); R.uploadVeh = keepU; for (const [k, M] of Object.entries(Wild.M)) V('wild_' + k, M); }
+      // the coast's seagulls (coast.js Coast.build: gull, wing) and the sea life (sea.js Sea.build: whale, fluke, dolphin, fish, shoal)
+      { const keepU = R.uploadVeh; R.uploadVeh = m => m; Coast.build(); Sea.build(); R.uploadVeh = keepU;
+        for (const [k, M] of Object.entries(Coast.M)) V('coast_' + k, M); for (const [k, M] of Object.entries(Sea.M)) V('sea_' + k, M); }
       return out;
     },
     kit: () => {

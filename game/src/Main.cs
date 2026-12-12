@@ -271,6 +271,7 @@ public partial class Main : Node3D
 	public override void _Process(double delta)
 	{
 		Jobs.Pump();
+		if (InGame) World?.Coast?.Step((float)Math.Min(delta, 0.1));   // the sea life moves in real time (like the web's)
 		if (InGame && World?.T != null)
 		{
 			Clock.Advance(delta);
@@ -748,6 +749,15 @@ public partial class Main : Node3D
 				WL.Threats = keepTh;
 				Check(WL.L.Count > 20 && WL.Flocks.Count > 0 && dry && fled && deer.St != "flee", $"wildlife: {WL.L.Count} animals and {WL.Flocks.Count} crow flocks, none in water; a deer flees from a train and settles ({deer?.St})");
 			}
+			// the coast: lighthouses and fishing harbours placed on this island map, boats floating on the swell, whales surfacing and diving
+			if (World.Coast?.On == true)
+			{
+				var CO = World.Coast; double now = Coast.ShaderTime; CO.Step(0.1f);
+				bool afloat = CO.H.SelectMany(h => h.Boats).All(b => MathF.Abs(b.Y - CO.Height(b.X, b.Z, now)) < 0.2f) && CO.H.SelectMany(h => h.Boats).Any();
+				var states = new HashSet<string>(); for (int i = 0; i < 6000; i++) { CO.Step(0.1f); foreach (var w in CO.Whales) states.Add(w.St); }
+				Check(CO.L.Count + CO.H.Count > 0 && afloat && states.Contains("surface") && states.Contains("dive") && states.Contains("under") && CO.Gulls.Count > 0,
+					$"coast: {CO.L.Count} lighthouses, {CO.H.Count} harbours with {CO.H.Sum(h => h.Boats.Count)} boats afloat, {CO.Gulls.Count} gulls; whales {string.Join("/", states)}");
+			}
 			// FFT wind waves: stepped on a worker into the water's texture arrays (the web's lake waves)
 			{ int w0 = World.Water.WaveSteps; await Frames(20); Check(World.Water.WaveSteps > w0, $"water: FFT waves stepping ({World.Water.WaveSteps - w0} steps in 20 frames)"); }
 			// the developer tools (on the Mac): a problem marked in the middle of the screen makes a report with the game, the spot and a note
@@ -796,6 +806,18 @@ public partial class Main : Node3D
 			if (bd < 0) { Log.Warn($"{kind} scenario: no such water"); return; }
 			Cam.Follow = null; Cam.Target = best; Cam.Dist = 40; Cam.Pitch = 0.15f; Log.Info($"{kind} scenario: {bd:0.0} m deep at {best}");
 			await Frames(30); return;
+		}
+		if (kind == "harbour" || kind == "lighthouse" || kind == "whale")
+		{
+			// the coast: a fishing harbour with its boats and gulls / a lighthouse (at night with --time=21: its beam) / whales and dolphins at sea
+			var CO = World.Coast; Vector3 at; float dist = 60, pitch = 0.28f;
+			if (kind == "harbour" && CO.H.Count > 0) { var h = CO.H[0]; at = new Vector3(h.X + MathF.Cos(h.Rot) * 14, World.T.Sea.Value, h.Z + MathF.Sin(h.Rot) * 14); }
+			else if (kind == "lighthouse" && CO.L.Count > 0) { var l = CO.L[0]; at = new Vector3(l.X, l.Y + 8, l.Z); dist = 140; pitch = 0.18f; Cam.Yaw = -l.Rot + 2.2f; }
+			else if (CO.Whales.Count > 0) { var w = CO.Whales[0]; w.St = "surface"; w.T = 30; w.Y = -0.85f; at = new Vector3(w.X, World.T.Sea.Value, w.Z); dist = 45; pitch = 0.22f; if (CO.Pods.Count > 0) { CO.Pods[0].X = w.X + 25; CO.Pods[0].Z = w.Z + 10; } }
+			else { Log.Warn($"{kind} scenario: nothing on this coast"); return; }
+			Cam.Follow = null; Cam.Target = at; Cam.Dist = dist; Cam.Pitch = pitch;
+			for (int i = 0; i < 6; i++) await Frames(10);
+			Log.Info($"{kind} scenario: {CO.L.Count} lighthouses, {CO.H.Count} harbours ({CO.H.Sum(h => h.Boats.Count)} boats), {CO.Gulls.Count} gulls, {CO.Whales.Count} whales, {World.CoastView.Drawn} drawn"); return;
 		}
 		if (kind == "wild")
 		{
