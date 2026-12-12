@@ -20,7 +20,7 @@ public partial class GameWorld : Node3D
 	readonly Main main;
 	public bool Ready => T != null;
 	public bool UseCache = true, WithVillages = true;
-	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass;   // the world kept on disk (WorldCache); off for the menu's island and the checks
+	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
 	public event Action Loaded;
 
 	public GameWorld(Main m) { main = m; }
@@ -89,6 +89,10 @@ public partial class GameWorld : Node3D
 			WeatherView = new WeatherView(); AddChild(WeatherView); WeatherView.Init(main, Weather);
 			// tall grass round the camera (verges, woodland edges, meadows); made again when the track or the villages change
 			Grass = new GrassView { Level = Settings.D.TallGrass }; AddChild(Grass); Grass.Init(main, T, Villages, P); Net.Changed += Grass.Reset; Villages.Changed += Grass.Reset;
+			// wildlife: deer, boar, foxes, rabbits in the woods, crows over them; they run from trains
+			Wild = new Wildlife { Meadow = (x, z) => Grass.Dens(x, z) > 0.4f,
+				Threats = () => Trains.List.Where(tr => tr.Pose.Length > 0).Select(tr => new Vector2(tr.Pose[0].Origin.X, tr.Pose[0].Origin.Z)).ToList() };
+			Wild.Init(T, Villages, P.seed); WildView = new WildView(); AddChild(WildView); WildView.Init(Wild, T);
 			main.Cam.Ground = (x, z) => T.Surface(x, z);
 			Loaded?.Invoke(); Log.Info("world loaded");
 		});

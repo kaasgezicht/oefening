@@ -68,6 +68,8 @@ function pack(kind, stride, v, idx) {
         const L = fn(), nm = {}; for (const [n, q] of Object.entries(parts)) if (q && q.i !== undefined && !(q.i in nm)) nm[q.i] = n;
         L.forEach((M, i) => V(pre + (nm[i] || i), M));
       }
+      // wildlife (wild.js Wild.build: deer, stag, boar, fox, rabbit, crow, wing), captured instead of uploaded
+      { const keepU = R.uploadVeh; R.uploadVeh = m => m; Wild.build(); R.uploadVeh = keepU; for (const [k, M] of Object.entries(Wild.M)) V('wild_' + k, M); }
       return out;
     },
     kit: () => {

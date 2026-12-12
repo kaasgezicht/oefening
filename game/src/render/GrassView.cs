@@ -45,7 +45,8 @@ public partial class GrassView : Node3D
 	public float Dens(float x, float z)
 	{
 		int N = T.N; float cs = T.cs; int i = Math.Clamp((int)(x / cs), 0, N - 1), j = Math.Clamp((int)(z / cs), 0, N - 1), k = j * N + i;
-		if (T.Sea is float sl && T.H[k] < sl + 0.8f) return 0;
+		if (T.Sea is float sl && T.H[k] < sl + 2.2f) return 0;   // beaches
+		if (T.Data != null && T.Data[k * 4 + 2] > 110) return 0;   // sandy lake shores
 		if (T.Water != null && T.Water[k * 4 + 3] > 0 && T.Water[k * 4] > T.H[k] - 0.4f) return 0;
 		bool Bad(int q) => T.TrackMask != null && T.TrackMask[q] > 0;
 		if (Bad(k) || (V != null && V.List.Count > 0 && V.Blocks(x, z))) return 0;

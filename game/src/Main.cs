@@ -158,6 +158,7 @@ public partial class Main : Node3D
 		Clock.Tick += dt => World.Villages?.Step(dt);
 		Clock.Tick += dt => World.People?.Step((float)dt);
 		Clock.Tick += dt => World.Weather?.Step((float)dt);
+		Clock.Tick += dt => World.Wild?.Step((float)dt, Cam.GlobalPosition);
 		Clock.Tick += _ => { if ((moneyT += 1) % 10 == 0) World.Money.Check(World.Net, World.Trains); };
 		Clock.NewDay += () => World.Money.NewDay(4);
 		World.Trains.MinuteOfDay = () => Clock.TimeOfDay * 60; World.Trains.TimeSpeed = () => Clock.TimeSpeed;
@@ -735,6 +736,16 @@ public partial class Main : Node3D
 				int ti = (int)(bx / 16), tj = (int)(bz / 16); int n1 = GV.TileCount(ti, tj); GV.Reset(); int n2 = GV.TileCount(ti, tj);
 				Check(any > 0.8f && onWater == 0 && onTrack == 0 && n1 > 0 && n1 == n2, $"grass: meadows up to {any:0.00}, none on {nw} water and {ntr} track samples, a tile the same twice ({n1} tufts)");
 			}
+			// wildlife: placed in the woods (none in water), a deer runs from a train coming close and settles again later
+			{
+				var WL = World.Wild; bool dry = WL.L.All(q => { var w = World.T.SampleWater(q.X, q.Z); return !(w.presence > 0 && w.surface > World.T.SampleH(q.X, q.Z) - 0.3f); });
+				var deer = WL.L.FirstOrDefault(q => q.K == "deer"); string st0 = deer?.St; var keepTh = WL.Threats;
+				if (deer != null) { var dp = new Vector2(deer.X + 10, deer.Z); WL.Threats = () => new() { dp }; WL.Step(0.1f, new Vector3(deer.X, 0, deer.Z)); }
+				bool fled = deer?.St == "flee"; WL.Threats = () => new();
+				for (int i = 0; i < 300 && deer != null; i++) WL.Step(0.1f, new Vector3(deer.X, 0, deer.Z));
+				WL.Threats = keepTh;
+				Check(WL.L.Count > 20 && WL.Flocks.Count > 0 && dry && fled && deer.St != "flee", $"wildlife: {WL.L.Count} animals and {WL.Flocks.Count} crow flocks, none in water; a deer flees from a train and settles ({deer?.St})");
+			}
 			// FFT wind waves: stepped on a worker into the water's texture arrays (the web's lake waves)
 			{ int w0 = World.Water.WaveSteps; await Frames(20); Check(World.Water.WaveSteps > w0, $"water: FFT waves stepping ({World.Water.WaveSteps - w0} steps in 20 frames)"); }
 			// the developer tools (on the Mac): a problem marked in the middle of the screen makes a report with the game, the spot and a note
@@ -783,6 +794,15 @@ public partial class Main : Node3D
 			if (bd < 0) { Log.Warn($"{kind} scenario: no such water"); return; }
 			Cam.Follow = null; Cam.Target = best; Cam.Dist = 40; Cam.Pitch = 0.15f; Log.Info($"{kind} scenario: {bd:0.0} m deep at {best}");
 			await Frames(30); return;
+		}
+		if (kind == "wild")
+		{
+			// a herd of deer at the edge of a wood (with a stag when there is one), seen from close by
+			var WL = World.Wild; var a0 = WL.L.Where(q => q.K == "deer").OrderByDescending(q => q.Stag).FirstOrDefault() ?? WL.L.FirstOrDefault();
+			if (a0 == null) { Log.Warn("wild scenario: no animals"); return; }
+			Cam.Follow = null; Cam.Target = new Vector3(a0.Hx, World.T.SampleH(a0.Hx, a0.Hz) + 1, a0.Hz); Cam.Dist = 16; Cam.Pitch = 0.3f;
+			for (int i = 0; i < 6; i++) await Frames(10);
+			Log.Info($"wild scenario: {WL.L.Count} animals, {WL.Flocks.Count} flocks, {World.WildView.Drawn} drawn"); return;
 		}
 		if (kind == "grass")
 		{
