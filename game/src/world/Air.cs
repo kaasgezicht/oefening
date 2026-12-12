@@ -121,6 +121,7 @@ public class Air
 				float km = new Vector2(cg.from.X - J.s.X, cg.from.Z - J.s.Z).Length() / 1000, tv = pl.TouchV, bonus = tv < 1.5f ? 0.25f : tv < 3 ? 0.1f : 0;
 				double pay = MathF.Round(km * Rate * cg.n / Crates * (1 + bonus)); Money?.Earn(pay, $"air cargo {cg.from.N} → {J.s.N}");
 				Say($"Delivered {cg.n} crates from airstrip {cg.from.N}: {km:0.0} km, touchdown {tv:0.0} m/s ({(tv < 1.5f ? "smooth" : tv < 3 ? "firm" : "hard")}) — € {Money.F(pay)}");
+				Ledger.Current?.Add("plane:" + pl.K.Kind, pl.K.Name, "plane", "inc", pay); Ledger.Current?.Add("plane:" + pl.K.Kind, pl.K.Name, "plane", "cargo", cg.n); Ledger.Current?.Add("plane:" + pl.K.Kind, pl.K.Name, "plane", "flights", 1);
 				Cargo = null; Job = ("load", J.s, 0); return;
 			}
 			Cargo = (J.s, Crates); Job = null; Say($"{Crates} crates loaded at airstrip {J.s.N}: fly them to another airstrip"); return;

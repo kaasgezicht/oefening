@@ -99,7 +99,7 @@ public class Rescue
 		Money?.Spend(fee, "mission cancelled"); Lost += lives; M = null; Load = null;
 		Say($"Mission cancelled (−€ {Money.F(fee)}). " + string.Format(Grief[m.Type][rnd.Next(2)], m.Place));
 	}
-	void Complete(string how) { var m = M; Money?.Earn(m.Pay, m.Type == "supply" ? "supplies delivered" : "rescue"); Saved += m.Type == "supply" ? 0 : m.Need; Say($"{how} € {Money.F(m.Pay)} ({Saved} lives saved)"); M = null; Load = null; Offers.Clear(); }
+	void Complete(string how) { var m = M; Money?.Earn(m.Pay, m.Type == "supply" ? "supplies delivered" : "rescue"); var lb = Ledger.Current; lb?.Add("plane:heli", "Rescue helicopter", "plane", "inc", m.Pay); lb?.Add("plane:heli", "Rescue helicopter", "plane", "missions", 1); lb?.Add("plane:heli", "Rescue helicopter", "plane", "lives", m.Type == "supply" ? 0 : m.Need); Saved += m.Type == "supply" ? 0 : m.Need; Say($"{how} € {Money.F(m.Pay)} ({Saved} lives saved)"); M = null; Load = null; Offers.Clear(); }
 
 	Vector3 Anchor() => PL.P + PL.Q * Hoist;
 	public float WaveY(Thing t) => (Coast?.On == true ? Coast.Height(t.X, t.Z, Coast.ShaderTime) : T.Sea ?? t.Y) - 0.25f + MathF.Sin((float)clock * 1.7f + t.X) * 0.08f;

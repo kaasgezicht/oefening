@@ -35,6 +35,8 @@ public class SaveData
 	public List<Villages.Saved> Villages { get; set; }
 	public Weather.Saved Weather { get; set; }
 	public List<Air.Saved> Airstrips { get; set; }
+	public Ledger.Saved Ledger { get; set; }
+	public List<string> Owned { get; set; }
 }
 
 public static class Saves

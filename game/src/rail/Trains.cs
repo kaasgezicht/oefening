@@ -334,6 +334,7 @@ public class Trains
 		LoadGoods(tr, st);
 		double total = Math.Round(pay + gpay);
 		if (total > 0) { tr.Earned += total; Money?.Earn(total, $"{tr.Name} at {st.Name}"); Paid?.Invoke(tr, total, st.Name); }
+		var lb = Ledger.Current; lb?.Add("train:" + tr.Id, tr.Name, "train", "inc", total); lb?.Add("train:" + tr.Id, tr.Name, "train", "pax", off); lb?.Add("train:" + tr.Id, tr.Name, "train", "cargo", tons);
 		Log.Info($"{tr.Name} at {st.Name}: {off} off, {on} on" + (tons > 0 ? $", {tons:0} t of goods delivered" : "") + (total > 0 ? $", € {Money.F(total)}" : ""));
 	}
 

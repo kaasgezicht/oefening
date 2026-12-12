@@ -256,10 +256,11 @@ public partial class Ui : CanvasLayer
 	{
 		var b = Sheet("Menu");
 		b.AddChild(Btn("Resume", CloseSheet, primary: true));
+		if (main.InGame) { b.AddChild(Btn("Statistics", ShowStats)); b.AddChild(Btn("Store", ShowStore)); b.AddChild(Btn("Messages", ShowMessages)); }
 		if (main.InGame) b.AddChild(Btn("Fly the Staggerwing", Fly));
-		if (main.InGame) b.AddChild(Btn("Fly the Beaver (seaplane)", () => Fly(Plane.Beaver)));
-		if (main.InGame) b.AddChild(Btn("Fly the rescue helicopter", () => Fly(Plane.Heli)));
-		if (main.InGame) b.AddChild(Btn("Fly the CL-415 against a forest fire", () => { Fly(Plane.CL415); var W = main.World; if (W.Fires.Nearest(W.Plane.P.X, W.Plane.P.Z) == null) W.Fires.Start(new Vector2(W.Plane.P.X, W.Plane.P.Z)); }));
+		if (main.InGame && main.World.Store.Has("beaver")) b.AddChild(Btn("Fly the Beaver (seaplane)", () => Fly(Plane.Beaver)));
+		if (main.InGame && main.World.Store.Has("heli")) b.AddChild(Btn("Fly the rescue helicopter", () => Fly(Plane.Heli)));
+		if (main.InGame && main.World.Store.Has("cl415")) b.AddChild(Btn("Fly the CL-415 against a forest fire", () => { Fly(Plane.CL415); var W = main.World; if (W.Fires.Nearest(W.Plane.P.X, W.Plane.P.Z) == null) W.Fires.Start(new Vector2(W.Plane.P.X, W.Plane.P.Z)); }));
 		b.AddChild(Btn("Save game", () => { if (main.SaveGame(null)) Toast("Game saved"); CloseSheet(); }));
 		b.AddChild(Btn("Load game", () => ShowLoad(ShowGameMenu)));
 		b.AddChild(Btn("Settings", () => ShowSettings(ShowGameMenu)));
@@ -472,7 +473,7 @@ public partial class Ui : CanvasLayer
 		if (label != null) loading.Text = $"{label}…  {f * 100:0}%";
 	}
 
-	public void Toast(string s) { toast.Text = s; toast.Visible = !string.IsNullOrWhiteSpace(s); toastT = 5; }   // an empty text clears it
+	public void Toast(string s) { toast.Text = s; toast.Visible = !string.IsNullOrWhiteSpace(s); toastT = 5; if (!string.IsNullOrWhiteSpace(s)) { Messages.Add((main.Clock?.Text ?? "", s)); if (Messages.Count > 80) Messages.RemoveAt(0); } }   // an empty text clears it
 
 	public override void _Process(double delta)
 	{

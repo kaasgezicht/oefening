@@ -91,7 +91,7 @@ public class Fires
 	void Finish(Fire f, bool won)
 	{
 		float saved = Math.Clamp(1 - f.L, 0, 1), ha = f.Cells.Values.Count(c => c.St == "burnt") * Cs * Cs / 10000;
-		if (won) { double pay = MathF.Round((40000 + 70000 * saved) / 500) * 500; Money?.Earn(pay, "forest fire put out"); Say($"Fire out above {f.Place}! {f.Hits} drops, {ha:0.0} ha lost, {saved * 100:0} % saved — € {Money.F(pay)}"); }
+		if (won) { double pay = MathF.Round((40000 + 70000 * saved) / 500) * 500; Money?.Earn(pay, "forest fire put out"); Ledger.Current?.Add("plane:cl415", "CL-415 water bomber", "plane", "inc", pay); Ledger.Current?.Add("plane:cl415", "CL-415 water bomber", "plane", "fires", 1); Say($"Fire out above {f.Place}! {f.Hits} drops, {ha:0.0} ha lost, {saved * 100:0} % saved — € {Money.F(pay)}"); }
 		else Say($"Too late: the forest above {f.Place} is lost ({ha:0.0} ha)");
 		Log.Info($"fire: {(won ? "put out" : "forest lost")}, {ha:0.0} ha, {f.Hits} drops");
 	}

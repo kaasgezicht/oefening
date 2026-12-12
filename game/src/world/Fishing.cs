@@ -222,7 +222,7 @@ public class Fishing
 		var b = Drv; if (b == null) return; var s = Of(b); var hh = NearestH(b.X, b.Z);
 		if (hh == null || hh.Value.d > SellR || MathF.Abs(s.V) > 1) { Say("Stop beside a harbour quay to sell"); return; }
 		if (s.Kg <= 0) { Say("Nothing in the hold yet"); return; }
-		double pay = Math.Round(s.Kg * s.Price / 10) * 10; Money?.Earn(pay, $"{s.Kg:0} kg of {s.FishName ?? "fish"}");
+		double pay = Math.Round(s.Kg * s.Price / 10) * 10; Money?.Earn(pay, $"{s.Kg:0} kg of {s.FishName ?? "fish"}"); Ledger.Current?.Add("boat", "Fishing boat", "boat", "inc", pay); Ledger.Current?.Add("boat", "Fishing boat", "boat", "fish", s.Kg);
 		Say($"Sold {s.Kg:0} kg of {s.FishName ?? "fish"} at {hh.Value.h.V?.Name ?? "the harbour"} for € {Trein.Money.F(pay)}"); s.Kg = 0;
 	}
 	/// for the boat card: speed, hold, the nearest ground and harbour

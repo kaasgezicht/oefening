@@ -158,6 +158,7 @@ public partial class Main : Node3D
 		Clock.Tick += dt => World.Villages?.Step(dt);
 		Clock.Tick += dt => World.People?.Step((float)dt);
 		Clock.Tick += dt => World.Weather?.Step((float)dt);
+		Clock.Tick += dt => LedgerTick(dt);
 		Clock.Tick += dt => World.Wild?.Step((float)dt, Cam.GlobalPosition);
 		Clock.Tick += _ => { if ((moneyT += 1) % 10 == 0) World.Money.Check(World.Net, World.Trains); };
 		Clock.NewDay += () => World.Money.NewDay(4);
@@ -200,7 +201,7 @@ public partial class Main : Node3D
 			World = World.P, Preset = Preset, SimTime = Clock.SimTime, Day = Clock.Day, TimeOfDay = Clock.TimeOfDay, TimeSpeed = Clock.TimeSpeed,
 			Season = Clock.Season, Speed = Clock.Speed, Camera = new[] { Cam.Target.X, Cam.Target.Y, Cam.Target.Z, Cam.Dist, Cam.Yaw, Cam.Pitch },
 			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), Stations = N.Stations.ToList(), Signals = N.Signals.ToList(), NextId = N.NextId,
-			Trains = World.Trains?.Save(), Stops = World.Trains?.SaveStops(), Money = World.Money.Save(), Villages = World.Villages?.Save(), Weather = World.Weather?.Save(), Airstrips = World.Air?.Save(),
+			Trains = World.Trains?.Save(), Stops = World.Trains?.SaveStops(), Money = World.Money.Save(), Villages = World.Villages?.Save(), Weather = World.Weather?.Save(), Airstrips = World.Air?.Save(), Ledger = World.Ledger.Save(), Owned = World.Store.Owned.ToList(),
 		};
 	}
 
@@ -211,7 +212,7 @@ public partial class Main : Node3D
 		else StartView();
 		var N = World.Net; N.Nodes = d.Nodes ?? new(); N.Segs = d.Segs ?? new(); N.Stations = d.Stations ?? new(); N.Signals = d.Signals ?? new(); N.NextId = Math.Max(d.NextId, 1);
 		if (N.Segs.Count > 0) N.RaiseChanged();
-		World.Trains?.Load(d.Trains); World.Trains?.LoadStops(d.Stops); World.Money.Load(d.Money); World.Villages?.Load(d.Villages); World.Weather?.Load(d.Weather); World.Air?.Load(d.Airstrips); World.Money.Baseline(N, World.Trains);
+		World.Trains?.Load(d.Trains); World.Trains?.LoadStops(d.Stops); World.Money.Load(d.Money); World.Villages?.Load(d.Villages); World.Weather?.Load(d.Weather); World.Air?.Load(d.Airstrips); World.Ledger.Load(d.Ledger); World.Store.Load(d.Owned); World.Money.Baseline(N, World.Trains);
 		Log.Info($"loaded: day {d.Day + 1}, {N.Segs.Count} track pieces");
 	}
 
@@ -267,6 +268,16 @@ public partial class Main : Node3D
 	// ---- every frame
 
 	static float DistSeg(Vector2 p, Vector4 s) { var a = new Vector2(s.X, s.Y); var ab = new Vector2(s.Z, s.W) - a; float L2 = ab.LengthSquared(); float u = L2 > 0 ? Math.Clamp((p - a).Dot(ab) / L2, 0, 1) : 0; return p.DistanceTo(a + ab * u); }
+
+	// the books: a game step; the km the trains and the plane ran; levels (how full each train is) sampled with the rest
+	readonly Dictionary<int, float> lastDist = new(); Vector3? lastPlane;
+	void LedgerTick(double dt)
+	{
+		var W = World; if (W?.Ledger == null) return; var L = W.Ledger; L.DaysPerYear = 4;   // as Money.NewDay(4): a year of four days
+		if (W.Trains != null) foreach (var tr in W.Trains.List) { float d = tr.Dist; if (lastDist.TryGetValue(tr.Id, out var d0)) L.Add("train:" + tr.Id, tr.Name, "train", "km", Math.Abs(d - d0) / 1000); lastDist[tr.Id] = d; }
+		var pl = W.Plane; if (pl != null && pl.On) { if (lastPlane is Vector3 p0) L.Add("plane:" + pl.K.Kind, pl.K.Name, "plane", "km", p0.DistanceTo(pl.P) / 1000); lastPlane = pl.P; } else lastPlane = null;
+		L.Tick(dt, Clock.Day + Clock.TimeOfDay / 24);
+	}
 
 	public override void _Process(double delta)
 	{
@@ -863,6 +874,15 @@ public partial class Main : Node3D
 			}
 			// FFT wind waves: stepped on a worker into the water's texture arrays (the web's lake waves)
 			{ int w0 = World.Water.WaveSteps; await Frames(20); Check(World.Water.WaveSteps > w0, $"water: FFT waves stepping ({World.Water.WaveSteps - w0} steps in 20 frames)"); }
+			// the books and the store: trains' earnings booked, the company's flows and a sample a minute; buying; saved and loaded
+			{
+				var L = World.Ledger; var tb = L.Books.Values.FirstOrDefault(q => q.Kind == "train" && q.Tot.GetValueOrDefault("inc") > 0); var co = L.Books.GetValueOrDefault("company");
+				int n0 = co?.Ser.Count ?? 0; L.Tick(61, Clock.Day + 0.1); bool sampled = co != null && co.Ser.Count == n0 + 1 && co.Ser[^1].ContainsKey("cash");
+				var st = World.Store; st.Owned.Clear(); World.Money.Cash += 500000; bool bought = st.Buy("beaver") && !st.Buy("beaver") && st.Has("beaver");
+				var d = Saves.FromJson(Saves.ToJson(Capture())); var L2 = new Ledger(); L2.Load(d.Ledger); var st2 = new Store(); st2.Load(d.Owned);
+				Check(tb != null && co != null && co.Tot.GetValueOrDefault("inc") > 0 && co.Tot.GetValueOrDefault("exp") > 0 && sampled && bought && st2.Has("beaver") && L2.Books.Count == L.Books.Count,
+					$"books: {tb?.Name} earned € {Money.F(tb?.Tot.GetValueOrDefault("inc") ?? 0)} carrying {tb?.Tot.GetValueOrDefault("pax"):0} passengers; company € {Money.F(co?.Tot.GetValueOrDefault("inc") ?? 0)} in, € {Money.F(co?.Tot.GetValueOrDefault("exp") ?? 0)} out; {L.Books.Count} books saved; the Beaver bought once");
+			}
 			// the developer tools (on the Mac): a problem marked in the middle of the screen makes a report with the game, the spot and a note
 			if (Dev != null)
 			{
@@ -1186,7 +1206,7 @@ public partial class Main : Node3D
 		var sv = args.FirstOrDefault(x => x.StartsWith("--save="));   // keep this game as a save (for --load checks)
 		if (sv != null) SaveGame(sv[7..]);
 		var sh = args.FirstOrDefault(x => x.StartsWith("--sheet="));   // a menu sheet in the picture
-		if (sh != null) { ui.Visible = true; switch (sh[8..]) { case "menu": ui.ShowGameMenu(); break; case "settings": ui.ShowSettings(null); break; case "load": ui.ShowLoad(null); break; case "new": ui.ShowNewGame(); break; case "main": ui.ShowMainMenu(); break; case "log": ui.ShowLog(null); break; case "crash": ui.ShowCrashNotice(() => { }); break; } }
+		if (sh != null) { ui.Visible = true; switch (sh[8..]) { case "menu": ui.ShowGameMenu(); break; case "settings": ui.ShowSettings(null); break; case "load": ui.ShowLoad(null); break; case "new": ui.ShowNewGame(); break; case "stats": ui.ShowStats(); break; case "store": ui.ShowStore(); break; case "messages": ui.ShowMessages(); break; case "main": ui.ShowMainMenu(); break; case "log": ui.ShowLog(null); break; case "crash": ui.ShowCrashNotice(() => { }); break; } }
 		var mkArg = args.FirstOrDefault(x => x.StartsWith("--mark="));   // --mark=<note>: a dev report of the screen's middle after the scenario
 		if (mkArg != null && Dev != null) { ui.Visible = false; await Frames(30); GD.Print("report: " + Dev.ScriptedMark(GetViewport().GetVisibleRect().Size / 2, mkArg[7..])); Quit(0); return; }
 		var fl = args.FirstOrDefault(x => x.StartsWith("--flicker="));   // flicker check: views round the subject, 3 frames each (tools/flicker.py)
