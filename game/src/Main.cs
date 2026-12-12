@@ -271,6 +271,7 @@ public partial class Main : Node3D
 	public override void _Process(double delta)
 	{
 		Jobs.Pump();
+		if (InGame && Clock.Speed > 0) World?.Plane?.Update((float)Math.Min(delta, 0.05));   // flying: real time, held while paused
 		if (InGame) { World?.Coast?.Step((float)Math.Min(delta, 0.1)); World?.Fishing?.Step((float)delta * Clock.Speed, Cam.GlobalPosition); }   // sea life in real time; the boats at game speed (held when paused)
 		if (InGame && World?.T != null)
 		{
@@ -779,6 +780,17 @@ public partial class Main : Node3D
 					FI.Leave();
 				}
 			}
+			// the plane: from a field at full throttle it lifts off and climbs; started in the air with the assists it keeps flying
+			if (World.Plane != null)
+			{
+				var PL = World.Plane; PL.Spawn(World.T.W / 2, World.T.W / 2, 0); bool onField = PL.OnG > 0 || PL.Speed < 1; float g0 = PL.P.Y;
+				PL.Thr = 1; float maxAlt = 0, vr = 0; for (int i = 0; i < 6000 && !PL.Crashed; i++) { if (PL.Speed > 34) PL.Pitch = 0.35f; else PL.Pitch = 0; PL.Update(0.01f); float alt = PL.P.Y - PL.Ground(PL.P.X, PL.P.Z); maxAlt = Math.Max(maxAlt, alt); if (vr == 0 && PL.OnG == 0 && alt > 3) vr = PL.Speed * 3.6f; }
+				Check(!PL.Crashed && maxAlt > 30, $"plane: {(onField ? "from a field" : "in the air")} at full throttle it lifted off at {vr:0} km/h and climbed to {maxAlt:0} m ({(PL.Crashed ? PL.Why : "no crash")})");
+				PL.Spawn(World.T.W / 2, World.T.W / 2, 0); if (PL.OnG > 0) { PL.P += Vector3.Up * 400; PL.V = PL.Q * new Vector3(60, 0, 0); PL.Gear = 0; PL.GearPos = 0; }
+				PL.Thr = 0.7f; PL.Pitch = 0; PL.Roll = 0; for (int i = 0; i < 6000 && !PL.Crashed; i++) PL.Update(0.01f);
+				Check(!PL.Crashed && PL.P.Y - PL.Ground(PL.P.X, PL.P.Z) > 50 && PL.Speed > 30, $"plane: hands off with the assists it keeps flying ({PL.Speed * 3.6f:0} km/h, {PL.P.Y - PL.Ground(PL.P.X, PL.P.Z):0} m up after a minute)");
+				PL.On = false;
+			}
 			// FFT wind waves: stepped on a worker into the water's texture arrays (the web's lake waves)
 			{ int w0 = World.Water.WaveSteps; await Frames(20); Check(World.Water.WaveSteps > w0, $"water: FFT waves stepping ({World.Water.WaveSteps - w0} steps in 20 frames)"); }
 			// the developer tools (on the Mac): a problem marked in the middle of the screen makes a report with the game, the spot and a note
@@ -827,6 +839,13 @@ public partial class Main : Node3D
 			if (bd < 0) { Log.Warn($"{kind} scenario: no such water"); return; }
 			Cam.Follow = null; Cam.Target = best; Cam.Dist = 40; Cam.Pitch = 0.15f; Log.Info($"{kind} scenario: {bd:0.0} m deep at {best}");
 			await Frames(30); return;
+		}
+		if (kind == "plane")
+		{
+			// the Staggerwing in the air over the land, the chase camera behind it, gear up
+			ui.Visible = true; ui.Fly(); var PL = World.Plane; if (PL.OnG > 0) { PL.P += Vector3.Up * 120; PL.V = PL.Q * new Vector3(55, 0, 0); }
+			PL.Gear = 0; PL.Thr = 0.75f; Clock.Speed = 1; for (int i = 0; i < 10; i++) await Frames(10);
+			Log.Info($"plane scenario: {PL.Speed * 3.6f:0} km/h, {PL.P.Y - PL.Ground(PL.P.X, PL.P.Z):0} m up, crashed {PL.Crashed}"); return;
 		}
 		if (kind == "boat")
 		{

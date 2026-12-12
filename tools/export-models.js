@@ -99,6 +99,8 @@ function pack(kind, stride, v, idx) {
     console.log(`${g}: ${n} models`);
   }
   index.sort((a, b) => a.name.localeCompare(b.name));
+  // the aircraft's moving parts (hinge origin o and axis ax per part, mesh index i): plane, Beaver, helicopter, CL-415
+  if (!STATS) fs.writeFileSync(path.join(OUT, 'parts.json'), await p.evaluate(() => JSON.stringify({ plane: PLANE_PARTS, beaver: typeof BEAVER_PARTS !== 'undefined' ? BEAVER_PARTS : {}, heli: typeof HELI_PARTS !== 'undefined' ? HELI_PARTS : {}, cl415: typeof CL_PARTS !== 'undefined' ? CL_PARTS : {} })));
   if (!STATS) fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify(index, null, 0).replace(/},{/g, '},\n{'));
   console.log(`tris: ${index.reduce((s,e)=>s+e.tris,0)} (lod0 kit ${index.filter(e=>e.name.endsWith("@0")).reduce((s,e)=>s+e.tris,0)})`);
   console.log(`${files} files, ${(total / 1e6).toFixed(1)} MB gzip`);

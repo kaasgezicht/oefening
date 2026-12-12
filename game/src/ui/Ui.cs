@@ -256,6 +256,7 @@ public partial class Ui : CanvasLayer
 	{
 		var b = Sheet("Menu");
 		b.AddChild(Btn("Resume", CloseSheet, primary: true));
+		if (main.InGame) b.AddChild(Btn("Fly the Staggerwing", Fly));
 		b.AddChild(Btn("Save game", () => { if (main.SaveGame(null)) Toast("Game saved"); CloseSheet(); }));
 		b.AddChild(Btn("Load game", () => ShowLoad(ShowGameMenu)));
 		b.AddChild(Btn("Settings", () => ShowSettings(ShowGameMenu)));
@@ -479,6 +480,7 @@ public partial class Ui : CanvasLayer
 		fps.Text = Settings.D.ShowFps ? $"{Engine.GetFramesPerSecond():0} fps" : "";
 		TrainsTick(delta);
 		BoatTick(delta);
+		PlaneTick(delta);
 		if (Settings.D.ShowPerf && (perfT -= delta) < 0) { perfT = 0.5; perf.Text = main.PerfLine(); }
 		if (speedBtns.Count > 0 && speedBtns.FindIndex(x => x.ButtonPressed) != Array.IndexOf(GameClock.Speeds, main.Clock.Speed)) RefreshSpeed();
 	}

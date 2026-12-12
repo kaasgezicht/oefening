@@ -20,7 +20,7 @@ public partial class GameWorld : Node3D
 	readonly Main main;
 	public bool Ready => T != null;
 	public bool UseCache = true, WithVillages = true;
-	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing;   // the world kept on disk (WorldCache); off for the menu's island and the checks
+	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
 	public event Action Loaded;
 
 	public GameWorld(Main m) { main = m; }
@@ -96,6 +96,12 @@ public partial class GameWorld : Node3D
 			// the coast and the sea (island maps): lighthouses, fishing harbours, gulls, whales, dolphins, fish
 			Coast = new Coast(); Coast.Init(T, Villages, P, P.oceanSwell * 0.25f); CoastView = new CoastView(); AddChild(CoastView); CoastView.Init(main, Coast);
 			Fishing = new Fishing { Money = Money, Say = main.Toast, Night = () => main.Sky.Night > 0.35f }; Fishing.Init(Coast, T, P.seed);
+			// the plane: on the ground or the water surface, bridges from the track's bridge spans (every 6 m along the deck)
+			Plane = new Plane { T = T, Money = Money, Say = main.Toast,
+				Ground = (x, z) => { float g = T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)); var w = T.SampleWater(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)); return w.presence > 0 ? Math.Max(g, w.surface) : (T.Sea is float sl && (x < 0 || z < 0 || x > T.W || z > T.W) ? Math.Max(g, sl) : g); },
+				Water = (x, z) => { var w = T.SampleWater(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)); return w.presence > 0 && w.surface > T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)) - 0.2f; },
+				BridgeDecks = () => { var L = new System.Collections.Generic.List<(Vector3, Vector3)>(); foreach (var sg in Net.Segs) { if (sg.Spans == null) continue; foreach (var sp in sg.Spans) { if (sp.Type != 'b') continue; Vector3? prev = null; for (float t = sp.T0; t <= sp.T1 + 0.01f; t += Math.Max(2, Math.Min(6, (sp.T1 - sp.T0) / 2))) { float tt = Math.Min(t, sp.T1); var q = TrackGeo.Point(sg, tt); var cur = new Vector3(q.x, TrackGeo.Y(sg, tt), q.z); if (prev != null) L.Add((prev.Value, cur)); prev = cur; } } } return L; } };
+			PlaneView = new PlaneView(); AddChild(PlaneView); PlaneView.Init(Plane);
 			foreach (var h in Coast.H) main.Props.RemoveWhere(new Rect2(h.X - 20, h.Z - 20, 40, 40), q => true);
 			foreach (var l in Coast.L) main.Props.RemoveWhere(new Rect2(l.X - 12, l.Z - 12, 24, 24), q => true);
 			main.Cam.Ground = (x, z) => T.Surface(x, z);
