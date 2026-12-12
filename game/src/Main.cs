@@ -696,6 +696,8 @@ public partial class Main : Node3D
 					$"web models: case-safe files {WebModels.FileOf("farmHouse@0")}, farmhouse {fa?.Tris} vs farmHouse {fb?.Tris} triangles");
 			}
 
+			// FFT wind waves: stepped on a worker into the water's texture arrays (the web's lake waves)
+			{ int w0 = World.Water.WaveSteps; await Frames(20); Check(World.Water.WaveSteps > w0, $"water: FFT waves stepping ({World.Water.WaveSteps - w0} steps in 20 frames)"); }
 			// the developer tools (on the Mac): a problem marked in the middle of the screen makes a report with the game, the spot and a note
 			if (Dev != null)
 			{
@@ -727,6 +729,20 @@ public partial class Main : Node3D
 			float vx = -48;
 			foreach (var v in veh) { var m = WebModels.Get(v); if (m == null) continue; float w = m.Box.Size.X; Put(WebModels.Place(v, Transform3D.Identity, new Color(0, 0.0f, 0.6f, 0)), vx + w / 2 - m.Box.GetCenter().X, 4); vx += w + 3; tris += m.Tris; }
 			Log.Info($"web models: {placed} placed, {tris} triangles at full detail");
+			await Frames(30); return;
+		}
+		if (kind == "water" || kind == "sea")
+		{
+			// water close up, like the web's reference pictures: low over the deepest lake water (or the sea), looking across it
+			var T = World.T; Vector3 best = default; float bd = -1;
+			for (int j = 8; j < T.N - 8; j += 4) for (int i = 8; i < T.N - 8; i += 4)
+			{
+				float x = (i + 0.5f) * T.cs, z = (j + 0.5f) * T.cs; var w = T.SampleWater(x, z); if (w.presence <= 0) continue;
+				bool sea = T.Sea is float sl && MathF.Abs(w.surface - sl) < 0.5f; if (sea != (kind == "sea")) continue;
+				float dep = w.surface - T.SampleH(x, z); if (dep > bd) { bd = dep; best = new Vector3(x, w.surface, z); }
+			}
+			if (bd < 0) { Log.Warn($"{kind} scenario: no such water"); return; }
+			Cam.Follow = null; Cam.Target = best; Cam.Dist = 40; Cam.Pitch = 0.15f; Log.Info($"{kind} scenario: {bd:0.0} m deep at {best}");
 			await Frames(30); return;
 		}
 		if (kind == "people")

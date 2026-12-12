@@ -94,7 +94,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   fields ☐, painted roads ☐, crag shapes ☐, fine patches (track, culverts) ☐
 - ◐ Water: lakes, rivers, streams, sea with swell ✔ — the web shader ported (wave-sum ripples on a flow map, turquoise → deep body
   lit with shadows, sky reflection by Fresnel, Beckmann glint, shore lace foam by distance to the waterline, rapids, falls,
-  whitecaps, see-through shallows); lake FFT waves ☐, ice in winter ☐, bioluminescent algae ☐, screen-space reflections ☐
+  whitecaps, see-through shallows); FFT wind waves (the web's Tessendorf/JONSWAP, 3 cascades 96/24/6 m at 64², stepped in C# on a worker at 30 Hz into texture arrays; slopes, choppy displacement of the sea near the camera, whitecaps from the foam memory, light through crests) ✔ (`checks/port-water-vs-web.png`); water colour against the web's (sky haze) ☐, ice in winter ☐, bioluminescent algae ☐, screen-space reflections ☐
 - ◐ Sky ✔ (the web FS_SKY: gradient, haze, sun glow + disc, moon with phase and seas, stars), sun/moon path and atmosphere colours
   by season ✔ (`checks/port-sky-times.png`); cumulus clouds (Blender model, stretched copies drifting with the wind, coverage
   grows/shrinks them smoothly) ✔ (`checks/port-clouds.png`); cloud shadows ☐, overcast deck ☐, weather (rain/snow/fog/storm/lightning) ☐, seasons on the land ☐
@@ -379,3 +379,9 @@ before roads (D) as listed; the flicker the user sees (where?).
   on the spot. Flicker check: `--flicker=<dir>` (views round a scenario) + `tools/flicker.py`; found and fixed shimmer of distant
   water (ripples now fade before ~11 px). The station models' `--zfight` overlaps (stationT 260, shelter 46) face into walls.
   Self-test: dev report check — SELFTEST OK. Installed on the Pixel 9a with `tools/mac-run.sh` (runs, no errors in the log).
+- 12 Dec 2026: water (the user: as nice as the web's). `--build=water|sea` close-ups showed bugs beyond style: a grid of dashed
+  foam lines over deep sea (the bottom slope came from screen derivatives of the bilinear height texture and spiked at every
+  texel edge: now from four samples half a cell apart) and a flat mirror beyond the ripples (their lost slope variance now
+  roughens Fresnel and glint). `render/Waves.cs` ports the web's FFT waves (same seed and spectrum; wind 6.5 m/s as the web's
+  fair weather). Self-test: waves stepping — SELFTEST OK. Left: colours (our sky is clearer/bluer than the web's haze), river
+  facets on coarse cells.

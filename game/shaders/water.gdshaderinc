@@ -9,6 +9,11 @@ render_mode blend_mix, cull_disabled, depth_draw_always, specular_disabled;
 uniform sampler2D height_tex : filter_linear, repeat_disable;   // the ground height (m)
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform float world_size = 8192.0;
+// FFT wind waves (render/Waves.cs, the web's Waves): 3 cascades; wave_L = their sizes (m) and N; wave_on 0/1
+uniform sampler2DArray wave_disp : filter_linear_mipmap, repeat_enable;    // dx, h, dz, foam
+uniform sampler2DArray wave_deriv : filter_linear_mipmap, repeat_enable;   // dh/dx, dh/dz, dDx/dx, dDz/dz
+uniform vec4 wave_L = vec4(96.0, 24.0, 6.0, 64.0);
+uniform float wave_on = 0.0;
 uniform float cell = 8.0;
 uniform float swell = 0.0;
 uniform bool is_sea = false;
@@ -46,6 +51,9 @@ varying float fallf;
 varying vec3 sw;         // swell slope x, z and crest 0..1
 varying float glintVar;  // normal variation inside the pixel (fragment → light)
 varying vec3 flatN;      // straight up, in view space (the body is lit as a flat surface)
+varying vec2 wp0;        // the undisplaced position (the FFT waves are sampled there: Lagrangian)
+varying float wH;        // the FFT waves' height here (light through the crests)
+varying float crestK;
 
 vec3 L(vec3 c) { return c * c * (c * 0.31 + 0.69); }   // colours written as on screen → linear (the web version's L())
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -55,13 +63,15 @@ float vnoise(vec2 p) {
 }
 // ripples: five wave trains around the wind (or flow) direction, slope only
 // fp: the pixel's footprint on the water (m); waves shorter than about 11 pixels fade out instead of aliasing into moiré or shimmer
-vec2 rip(vec2 p, float t, vec2 wd, float fp) {
-	vec2 g = vec2(0.0);
+// ripVar: slope variance of the wave trains faded out by the footprint (they still roughen the surface: Fresnel, glint)
+vec2 rip(vec2 p, float t, vec2 wd, float fp, out float ripVar) {
+	vec2 g = vec2(0.0); ripVar = 0.0;
 	for (int i = 0; i < 5; i++) {
 		float fi = float(i), an = atan(wd.y, wd.x) + (fi - 2.0) * 0.55 + sin(fi * 3.7) * 0.3, k = 0.55 * pow(1.62, fi), am = 0.11 / pow(1.75, fi);
 		vec2 d = vec2(cos(an), sin(an));
 		float aa = 1.0 - smoothstep(0.12, 0.55, k * fp);   // gone before a wave is ~11 pixels long (finer ones shimmer in the Fresnel reflection)
 		g += d * k * am * aa * cos(dot(d, p) * k - t * sqrt(9.8 * k) * 0.6 + fi * 1.7);
+		ripVar += 0.5 * (k * am) * (k * am) * (1.0 - aa * aa);
 	}
 	return g;
 }
@@ -88,6 +98,15 @@ void vertex() {
 		sw = vec3(w.y, w.z, clamp(w.x / (swell * 1.55) * 0.5 + 0.5, 0.0, 1.0));
 	}
 	flatN = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	// FFT waves move the vertices: the sea's fine rings near the camera, low-passed to what the mesh spacing can carry (the web's waveD)
+	wp0 = wpos.xz; wH = 0.0;
+	if (wave_on > 0.5) {
+		float dc = length(wpos.xz - CAMERA_POSITION_WORLD.xz), spc = is_sea ? max(0.25, dc * 0.12) : cell;
+		float dep = surf - groundH(wpos.xz), fd = clamp(dep / 2.0, 0.0, 1.0) * (1.0 - smoothstep(500.0, 1100.0, dc)) * (1.0 - fallf);
+		vec3 d = vec3(0.0);
+		for (int c = 0; c < 3; c++) { float lod = log2(max(spc * 2.0 / (wave_L[c] / wave_L.w), 1.0)); d += textureLod(wave_disp, vec3(wpos.xz / wave_L[c], float(c)), lod).xyz; }
+		d *= fd; VERTEX += d; wpos += d; wH = d.y;
+	}
 }
 
 void fragment() {
@@ -115,7 +134,10 @@ void fragment() {
 		float ag = 1.0 - smoothstep(1.0 + depthT * 0.6, 2.0 + depthT * 1.2, abs(db - depthT));
 		depth = mix(depthT, db, nw * ag);
 	}
-	float dsl = length(vec2(dFdx(depthT), dFdy(depthT))) / max(length(vec2(length(dFdx(W.xz)), length(dFdy(W.xz)))), 1e-3);
+	// the bottom's slope from the ground half a cell either way (screen derivatives of the bilinear height spiked at every texel
+	// edge and drew a grid of dashed foam lines on deep water)
+	float eh = cell * 0.5;
+	float dsl = length(vec2(groundH(W.xz + vec2(eh, 0.0)) - groundH(W.xz - vec2(eh, 0.0)), groundH(W.xz + vec2(0.0, eh)) - groundH(W.xz - vec2(0.0, eh)))) / (2.0 * eh);
 	// flow: speed and direction; two phases of the ripple field dragged downstream, cross-faded
 	float sp = length(flowv); vec2 fdir = sp > 1e-5 ? flowv / sp : vec2(0.0);
 	float v = min(sp * 45.0, 3.0);
@@ -126,7 +148,16 @@ void fragment() {
 	vec2 ob2 = fract(sin(vec2(cb * 39.346 + 2.7, cb * 11.135 + 8.3)) * 43758.5453) * vec2(83.0, 59.0);
 	vec2 off = fdir * v * 5.9;
 	vec2 fw2 = fwidth(W.xz); float fp = max(fw2.x, fw2.y);
-	vec2 g = rip(W.xz - off * pa + oa, t, wd, fp) * w1 + rip(W.xz - off * pb + ob2, t, wd, fp) * (1.0 - w1);
+	float lostVar;
+	vec2 g = rip(W.xz - off * pa + oa, t, wd, fp, lostVar) * w1 + rip(W.xz - off * pb + ob2, t, wd, fp, lostVar) * (1.0 - w1);
+	// FFT waves (the web's lakes): slopes over the Jacobian at the undisplaced position; rivers keep their flowing ripples
+	float lkw = wave_on > 0.5 ? (1.0 - smoothstep(0.002, 0.02, sp)) * (1.0 - fallf) : 0.0, wf = 0.0;
+	if (lkw > 0.0) {
+		vec4 dv = vec4(0.0);
+		for (int c = 0; c < 3; c++) { vec3 u = vec3(wp0 / wave_L[c], float(c)); dv += texture(wave_deriv, u); wf += texture(wave_disp, u).w * (c == 2 ? 0.5 : 1.0); }
+		float sf = clamp(depth / 1.5, 0.0, 1.0);
+		g = mix(g, vec2(dv.x / max(1.0 + dv.z, 0.2), dv.y / max(1.0 + dv.w, 0.2)) * sf + g * 0.25, lkw); wf *= sf;
+	}
 	g += sw.xy;
 	vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
 	float th = depth / max(V.y, 0.12);
@@ -135,7 +166,8 @@ void fragment() {
 	vec3 body = mix(shallow, deep, 1.0 - exp(-depth * 0.28));
 	// reflection: the sky gradient (horizon → zenith), by Fresnel
 	vec3 R = reflect(-V, N); R.y = abs(R.y);
-	float F = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+	// Fresnel averaged over the slopes too fine to draw: some face the eye more, so distant water is no mirror
+	float F = 0.02 + 0.98 * pow(1.0 - clamp(dot(N, V) + sqrt(lostVar) * 0.7, 0.0, 1.0), 5.0);
 	vec3 sky = mix(fog_col, mix(sky_horizon, sky_zenith, clamp(R.y * 1.6, 0.0, 1.0)), smoothstep(0.0, 0.25, R.y)) * (0.3 + 0.7 * day);
 #ifdef SSR
 	{
@@ -148,22 +180,28 @@ void fragment() {
 	float n1 = vnoise((W.xz - off * pa + oa) * 0.8) * w1 + vnoise((W.xz - off * pb + ob2) * 0.8) * (1.0 - w1);
 	n1 = 0.5 + (n1 - 0.5) / sqrt(w1 * w1 + (1.0 - w1) * (1.0 - w1));
 	float lace = vnoise(W.xz * 1.9 + vec2(t * 0.23, -t * 0.17)) * 0.6 + vnoise(W.xz * 5.3 - vec2(t * 0.31, t * 0.2)) * 0.4;
-	float dsh = depth / max(dsl, 0.012);
+	// metres to the waterline: the refined depth only right at the shore (its steps drew dashed foam lines out on deep water)
+	float dsh = mix(depth, depthT, smoothstep(1.0, 3.0, depthT)) / max(dsl, 0.012);
 	float fo = smoothstep(1.6, 0.3, dsh + (n1 - 0.5) * 0.8) * smoothstep(0.45, 0.7, lace) * 0.75 + smoothstep(0.35, 0.0, dsh) * 0.45;
 	fo = max(fo, smoothstep(0.6, 0.95, n1 + v * 0.06 - 0.2) * smoothstep(1.2, 3.0, v) * 0.7);
 	fo = max(fo, fallf * smoothstep(0.3, 0.7, n1) * 0.95);
 	fo = max(fo, smoothstep(0.7, 0.95, sw.z) * clamp(swell / 8.0, 0.0, 0.6) * smoothstep(0.45, 0.75, vnoise(W.xz * 0.05 + t * 0.04)) * smoothstep(0.4, 0.75, lace));   // whitecaps
 	fo *= 1.0 - smoothstep(250.0, 900.0, dist);
+	if (lkw > 0.0) {   // whitecaps where the waves fold (the foam memory), broken up
+		float pat = vnoise(wp0 * 0.9 + t * 0.05) * 0.6 + vnoise(wp0 * 2.7 - t * 0.07) * 0.4;
+		fo = max(fo, smoothstep(0.0, 1.0, wf * 1.24 - (1.0 - pat) * 0.7) * lkw);
+	}
 	fo = clamp(fo, 0.0, 1.0);
 	vec3 foamc = L(vec3(0.94, 0.96, 0.97));
 	// out: the body is lit by Godot (sun with shadows + sky ambient) as albedo; the reflection is emitted
 	ALBEDO = mix(body * (1.0 - F), foamc, fo * 0.85);
 	EMISSION = sky * F * (1.0 - fo * 0.85);
+	crestK = clamp(wH * 0.7, 0.0, 1.0) * (1.0 - F) * 0.6 * lkw * (1.0 - fo);   // light through the crests (in light(): toward the sun)
 	ALPHA = max(a, fo * 0.9);
 	ROUGHNESS = 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.0)).xyz);
 	vec3 nx = dFdx(N), ny = dFdy(N);
-	glintVar = 0.0015 + 0.5 * (dot(nx, nx) + dot(ny, ny));
+	glintVar = 0.0015 + 0.5 * (dot(nx, nx) + dot(ny, ny)) + lostVar;
 }
 
 void light() {
@@ -175,5 +213,7 @@ void light() {
 	float NdH = max(dot(NORMAL, H), 1e-3), c2 = NdH * NdH;
 	float D = exp(-(1.0 - c2) / (c2 * m2)) / (3.14159 * m2 * c2 * c2);
 	float Fh = 0.02 + 0.98 * pow(1.0 - max(dot(VIEW, H), 0.0), 5.0);
+	// light through the wave crests when looking toward the sun (the web's lakes)
+	SPECULAR_LIGHT += vec3(0.0036, 0.11, 0.08) * LIGHT_COLOR * crestK * pow(clamp(dot(-VIEW, LIGHT), 0.0, 1.0), 3.0) * ATTENUATION;
 	SPECULAR_LIGHT += LIGHT_COLOR / PI * min(Fh * D / (4.0 * max(dot(NORMAL, VIEW), 0.05)), 60.0) * step(0.0, dot(NORMAL, LIGHT)) * ATTENUATION;
 }

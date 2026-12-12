@@ -120,8 +120,55 @@ public partial class WaterView : Node3D
 		return arr;
 	}
 
+	// ---- FFT wind waves (Waves.cs): stepped on a worker up to 30 times a second, into two texture arrays both materials read
+	Waves waves; Texture2DArray wDisp, wDeriv; bool waveBusy; double waveLast = -1;
+	readonly float[] dispBuf = new float[Waves.NC * Waves.N * Waves.N * 4], derivBuf = new float[Waves.NC * Waves.N * Waves.N * 4];
+	public float WindSpeed = 6.5f, Fetch = 15000f, WindDir = 60f;   // the web's defaults: fair weather 1 + 11·0.55·(0.5 + 0.45) m/s, fetch 15 km, 60°
+	public int WaveSteps { get; private set; }
+	static Godot.Collections.Array<Image> Layers(float[] a)
+	{
+		int n = Waves.N; var o = new Godot.Collections.Array<Image>();
+		for (int c = 0; c < Waves.NC; c++)
+		{
+			var b = new byte[n * n * 8];
+			for (int i = 0; i < n * n * 4; i++) BitConverter.TryWriteBytes(new Span<byte>(b, i * 2, 2), (Half)a[c * n * n * 4 + i]);
+			var im = Image.CreateFromData(n, n, false, Image.Format.Rgbah, b); im.GenerateMipmaps(); o.Add(im);
+		}
+		return o;
+	}
+	void InitWaves()
+	{
+		waves = new Waves(); waves.Init(WindSpeed, Fetch, WindDir * Mathf.Pi / 180);
+		wDisp = new Texture2DArray(); wDisp.CreateFromImages(Layers(dispBuf)); wDeriv = new Texture2DArray(); wDeriv.CreateFromImages(Layers(derivBuf));
+		foreach (var m in new[] { InlandMat, SeaMat })
+		{
+			if (m == null) continue;
+			m.SetShaderParameter("wave_disp", wDisp); m.SetShaderParameter("wave_deriv", wDeriv);
+			m.SetShaderParameter("wave_L", new Vector4(Waves.L[0], Waves.L[1], Waves.L[2], Waves.N)); m.SetShaderParameter("wave_on", 1f);
+		}
+	}
+	void StepWaves()
+	{
+		if (waves == null) InitWaves();
+		double now = Time.GetTicksMsec() / 1000.0; if (waveBusy || now - waveLast < 1.0 / 30) return;
+		float dt = waveLast < 0 ? 0.033f : (float)Math.Min(now - waveLast, 0.2); waveLast = now; waveBusy = true;
+		Jobs.Run(() => { waves.Step(now, dt, dispBuf, derivBuf); return (Layers(dispBuf), Layers(derivBuf)); }, r =>
+		{
+			waveBusy = false; if (wDisp == null) return;
+			for (int c = 0; c < Waves.NC; c++) { RenderingServer.Texture2DUpdate(wDisp.GetRid(), r.Item1[c], c); RenderingServer.Texture2DUpdate(wDeriv.GetRid(), r.Item2[c], c); }
+			WaveSteps++;
+			if (WaveSteps == 5)
+			{
+				var st = new System.Text.StringBuilder("waves:");
+				for (int c = 0; c < Waves.NC; c++) { float mh = 0, ms = 0, mf = 0; int o0 = c * Waves.N * Waves.N * 4; for (int i = 0; i < Waves.N * Waves.N; i++) { mh = MathF.Max(mh, MathF.Abs(dispBuf[o0 + i * 4 + 1])); ms = MathF.Max(ms, MathF.Abs(derivBuf[o0 + i * 4])); mf = MathF.Max(mf, dispBuf[o0 + i * 4 + 3]); } st.Append($" cascade {Waves.L[c]} m: height ±{mh:0.00} m, slope {ms:0.00}, foam {mf:0.00};"); }
+				Log.Info(st.ToString());
+			}
+		});
+	}
+
 	public void Update(Vector3 cam)
 	{
+		if (InlandMat != null) StepWaves();
 		if (sea == null) return;
 		float g = 32f;   // snap so the wave grid does not swim
 		sea.Position = new Vector3(Mathf.Round(cam.X / g) * g, T.Sea.Value, Mathf.Round(cam.Z / g) * g);
