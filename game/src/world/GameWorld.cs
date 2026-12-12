@@ -20,7 +20,7 @@ public partial class GameWorld : Node3D
 	readonly Main main;
 	public bool Ready => T != null;
 	public bool UseCache = true, WithVillages = true;
-	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
+	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass;   // the world kept on disk (WorldCache); off for the menu's island and the checks
 	public event Action Loaded;
 
 	public GameWorld(Main m) { main = m; }
@@ -87,6 +87,8 @@ public partial class GameWorld : Node3D
 			Weather = new Weather { Season = () => main.Clock.Season, Hour = () => main.Clock.ShownTime, SunY = () => main.Sky.SunState().sun.Y };
 			Weather.Strike += (bolt, d) => main.Audio?.Lightning(bolt, d);
 			WeatherView = new WeatherView(); AddChild(WeatherView); WeatherView.Init(main, Weather);
+			// tall grass round the camera (verges, woodland edges, meadows); made again when the track or the villages change
+			Grass = new GrassView { Level = Settings.D.TallGrass }; AddChild(Grass); Grass.Init(main, T, Villages, P); Net.Changed += Grass.Reset; Villages.Changed += Grass.Reset;
 			main.Cam.Ground = (x, z) => T.Surface(x, z);
 			Loaded?.Invoke(); Log.Info("world loaded");
 		});

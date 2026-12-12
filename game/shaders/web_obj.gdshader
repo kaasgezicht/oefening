@@ -3,6 +3,8 @@ shader_type spatial;
 uniform vec3 uL = vec3(0.,1.,0.);   // towards the sun
 uniform vec4 uSeason = vec4(0.,1.,0.,0.); // spring, summer, autumn, winter
 global uniform vec4 weather;   // rain, snow, wet, snow cover (WeatherView)
+uniform vec4 uGrass = vec4(0.0, 100.0, 0.2, 0.0);   // tall grass (kind 23): y radius drawn (m), z share kept at the edge
+uniform vec4 uWindV = vec4(0.8, 0.6, 0.4, 0.0);     // wind: x, z direction, y strength
 uniform vec4 uMisc = vec4(0.);      // x: night lights
 uniform vec4 uLook = vec4(0.);      // x: grass hue
 uniform float uRough = 0.85;
@@ -16,6 +18,13 @@ void vertex(){vec3 p=VERTEX;int m=int(CUSTOM0.w+.5);float hs=INSTANCE_CUSTOM.x;i
   if(m==1&&(uKind==1||uKind==4)){float bare=clamp(uSeason.w*1.3-.15+(hs-.5)*.2,0.,1.);p*=1.-bare*.999;}
   if(m==1&&uKind==2){p*=1.-clamp(uSeason.w*1.2-.3,0.,1.)*.4;}
   if(m==3){p*=smoothstep(.35,.75,uSeason.x)*step(hs,.45);}
+  // tall grass (the web's VS_OBJ kind 23): shorter in winter and under snow, smaller toward the edge of the drawn radius (no ring),
+  // bent by the wind (gusting along the field), the blade tips most
+  if(uKind==23){vec3 io=MODEL_MATRIX[3].xyz;float dc=distance(CAMERA_POSITION_WORLD,io);
+    float hf=(.62*uSeason.x+uSeason.y+.85*uSeason.z+.42*uSeason.w)*(1.-weather.w*.9)*(1.-smoothstep(.7,1.,dc/max(uGrass.y,1.)));p*=hf;
+    vec2 wd=normalize(uWindV.xz+1e-4);vec3 lw=normalize((inverse(mat3(MODEL_MATRIX))*vec3(wd.x,0.,wd.y))*vec3(1.,0.,1.)+1e-5);
+    float a=min((.06+.22*uWindV.y)*(.55+.45*sin(TIME*1.9+dot(io.xz,wd)*.28+hs*3.)),1.45);
+    if(a>.001){vec2 d2=normalize(lw.xz);float aa=a*(.5+.5*p.y),u=dot(p.xz,d2),y=p.y,ca=cos(aa),sa=sin(aa),u2=u*ca+y*sa;p.xz+=d2*(u2-u);p.y=-u*sa+y*ca;}}
   // people (VS_OBJ kind 22): INSTANCE_CUSTOM.y = pose/10 (0 walk/stand 1 kneel 2 hoe 3 water 4 sweep 5 talk 6 sit 7 run 8 hammer
   // 9 flag up), .w = stride speed (0 standing); legs swing at the hip and bend at the knee, arms swing at the shoulder
   if(uKind==22){vec3 n=NORMAL;float t=TIME;int part=m/10;float pose=floor(INSTANCE_CUSTOM.y*10.+.5),ph=t*INSTANCE_CUSTOM.w+hs*40.,sw=sin(ph),mv=step(.01,INSTANCE_CUSTOM.w);

@@ -15,6 +15,7 @@ public class SettingsData
 	public float TreeDistance { get; set; } = 3000f;     // trees and rocks drawn up to
 	public float Detail { get; set; } = 1f;              // detailed models further away (×)
 	public bool Clouds { get; set; } = true;
+	public int TallGrass { get; set; } = 2;              // 0 off, 1 low, 2 medium, 3 high (radius and density)
 	public float TextSize { get; set; } = 1f;
 	public bool ShowPerf { get; set; } = false;          // the performance line under the top bar
 	public bool Music { get; set; } = false;

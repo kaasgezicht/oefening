@@ -722,6 +722,19 @@ public partial class Main : Node3D
 					$"sound: rain {A.Level("rain"):0.000}, storm wind {A.Level("storm_wind"):0.000}, music and the whistle load");
 				WX.Load(saved); WX.SetNow("fair"); WX.Mode = "auto";
 			}
+			// tall grass: none on water or the track, some in the meadows; the same tufts every time a tile is made
+			{
+				var GV = World.Grass; var Tt = World.T; float onWater = 0, onTrack = 0, any = 0, bx = 0, bz = 0; int nw = 0, ntr = 0; var rng = new Random(3);
+				for (int i = 0; i < 6000; i++)
+				{
+					float x = (float)rng.NextDouble() * Tt.W, z = (float)rng.NextDouble() * Tt.W; int k = Math.Clamp((int)(z / Tt.cs), 0, Tt.N - 1) * Tt.N + Math.Clamp((int)(x / Tt.cs), 0, Tt.N - 1);
+					float d = GV.Dens(x, z); if (d > any) { any = d; bx = x; bz = z; }
+					if (Tt.Water[k * 4 + 3] > 0 && Tt.Water[k * 4] > Tt.H[k] + 0.2f) { onWater = Math.Max(onWater, d); nw++; }
+					if (Tt.TrackMask != null && Tt.TrackMask[k] > 0) { onTrack = Math.Max(onTrack, d); ntr++; }
+				}
+				int ti = (int)(bx / 16), tj = (int)(bz / 16); int n1 = GV.TileCount(ti, tj); GV.Reset(); int n2 = GV.TileCount(ti, tj);
+				Check(any > 0.8f && onWater == 0 && onTrack == 0 && n1 > 0 && n1 == n2, $"grass: meadows up to {any:0.00}, none on {nw} water and {ntr} track samples, a tile the same twice ({n1} tufts)");
+			}
 			// FFT wind waves: stepped on a worker into the water's texture arrays (the web's lake waves)
 			{ int w0 = World.Water.WaveSteps; await Frames(20); Check(World.Water.WaveSteps > w0, $"water: FFT waves stepping ({World.Water.WaveSteps - w0} steps in 20 frames)"); }
 			// the developer tools (on the Mac): a problem marked in the middle of the screen makes a report with the game, the spot and a note
@@ -771,6 +784,16 @@ public partial class Main : Node3D
 			Cam.Follow = null; Cam.Target = best; Cam.Dist = 40; Cam.Pitch = 0.15f; Log.Info($"{kind} scenario: {bd:0.0} m deep at {best}");
 			await Frames(30); return;
 		}
+		if (kind == "grass")
+		{
+			// low over the tall grass: the densest spot within 400 m of the biggest village, looking across it
+			var v = World.Villages.List.OrderByDescending(q => q.Houses.Count).FirstOrDefault(); var c = v != null ? new Vector2(v.X, v.Z) : new Vector2(World.T.W / 2, World.T.W / 2);
+			Vector2 best = c; float bd = -1; var rng = new Random(5);
+			for (int i = 0; i < 4000; i++) { var p = c + new Vector2((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f) * 800; float d = World.Grass.Dens(p.X, p.Y); if (d > bd) { bd = d; best = p; } }
+			Cam.Follow = null; Cam.Target = new Vector3(best.X, World.T.SampleH(best.X, best.Y) + 0.5f, best.Y); Cam.Dist = 9; Cam.Pitch = 0.16f;
+			for (int i = 0; i < 6; i++) await Frames(10);
+			Log.Info($"grass scenario: density {bd:0.00} at {best}, {World.Grass.Shown} tufts within {World.Grass.Radius:0} m"); return;
+		}
 		if (kind == "people")
 		{
 			// the biggest village's square close up with its people out (strollers, a few minutes of game time) and its lamps;
@@ -781,7 +804,7 @@ public partial class Main : Node3D
 			World.People.Night = () => 0; for (int i = 0; i < 1500; i++) World.People.Step(0.1f); World.People.Night = () => Sky.Night;
 			Cam.Follow = null; Cam.Target = new Vector3(c.X, World.T.SampleH(c.X, c.Y), c.Y); Cam.Dist = 55; Cam.Pitch = 0.42f;
 			Log.Info($"people scenario: {v.Name}, {World.People.Count(WState.Stroll)} strolling, {World.VillagesView.LampCount} lamps");
-			Clock.Speed = 1; await Frames(40); Log.Info($"people scenario: {World.PeopleView.Drawn} figures drawn"); return;
+			Clock.Speed = 1; await Frames(40); Log.Info($"people scenario: {World.PeopleView.Drawn} figures drawn, {World.Grass?.Shown} grass tufts within {World.Grass?.Radius:0} m"); return;
 		}
 		if (kind == "village")
 		{

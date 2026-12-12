@@ -99,7 +99,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   by season ✔ (`checks/port-sky-times.png`); cumulus clouds (Blender model, stretched copies drifting with the wind, coverage
   grows/shrinks them smoothly) ✔ (`checks/port-clouds.png`); weather (E1, 12 Dec: weather.js states wandering by season, rain/snow particles, mist/rain fog, overcast + storm sky, cloud cover, wind on the waves, lightning bolts + flash, thunder late by distance, wet ground/snow cover/ice values, rainbow timing, saved; Settings → Weather) ✔ (`checks/port-weather.png`); cloud shadows ☐, overcast deck ☐, rainbow drawn ☐; seasons (E2, 12 Dec): grass colour by season, autumn leaf litter, spring flowers, wet ground, snow cover in patches (terrain), broad-leaved trees golden/red in autumn and bare in winter, snow on roofs, ledges and branches (model, web kit, web obj shaders; globals `season`/`weather` in project.godot) ✔ (`checks/port-seasons.png`); lake ice ☐, winter light (snow looks lilac under the blue sky) ☐
 - ◐ Vegetation: five kinds of tree/bush + boulders placed from the generator, per-tree leaf colour shift, wind sway ✔; seasons ✔,
-  tall grass ☐, flowers ☐
+  tall grass (E3, 12 Dec: grass.js tiles, density by verges/woodland edges/meadows, near/far tufts, season and snow height, wind bend; Settings → Tall grass) ✔ (`checks/port-grass.png`), pressed by vehicles ☐, spring flowers (terrain) ✔
 - ☐ Wildlife: deer, crows, foxes, rabbits, boar, seagulls, whales, fish
 ### Railway
 - ◐ Track building: track model (arcs, biarcs, profiles, bridge/tunnel spans) ✔, earthworks (cuttings, embankments, tunnel
