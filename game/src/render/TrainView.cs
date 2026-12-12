@@ -77,6 +77,7 @@ public partial class TrainView : Node3D
 
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("Trains");
 		if (trains == null) return;
 		Sync();
 		float a = Math.Clamp(main.Clock.Alpha, 0, 1), tod = main.Clock.ShownTime; float lamps = tod < 6.5f || tod > 19.5f ? 1 : tod < 7.5f ? 7.5f - tod : tod > 18.5f ? tod - 18.5f : 0;

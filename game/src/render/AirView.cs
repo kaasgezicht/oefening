@@ -13,6 +13,7 @@ public partial class AirView : Node3D
 
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("Air");
 		if (A == null) return;
 		foreach (var s in A.List) if (!nodes.ContainsKey(s)) { var n = Make(s); AddChild(n); nodes[s] = n; }
 		foreach (var s in new List<Air.Strip>(nodes.Keys)) if (!A.List.Contains(s)) { nodes[s].QueueFree(); nodes.Remove(s); }

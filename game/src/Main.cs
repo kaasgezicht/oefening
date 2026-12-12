@@ -282,6 +282,7 @@ public partial class Main : Node3D
 
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("Main");
 		Jobs.Pump();
 		if (InGame && Clock.Speed > 0) { World?.Plane?.Update((float)Math.Min(delta, 0.05)); World?.Air?.Step(World.Plane, (float)Math.Min(delta, 0.05)); World?.Rescue?.Step((float)Math.Min(delta, 0.05)); World?.Fires?.Step((float)delta); }   // flying: real time, held while paused
 		if (InGame) { World?.Coast?.Step((float)Math.Min(delta, 0.1)); World?.Fishing?.Step((float)delta * Clock.Speed, Cam.GlobalPosition); }   // sea life in real time; the boats at game speed (held when paused)
@@ -293,7 +294,7 @@ public partial class Main : Node3D
 		else if (World?.T != null && !InGame) Cam.Yaw += (float)delta * 0.025f;   // the menu: slowly round the island
 		Sky.TimeOfDay = Clock.ShownTime; Sky.Days = Clock.Day;
 		if (Clock.Season != lastSeason) { lastSeason = Clock.Season; Sky.Season = Clock.SeasonWeights(); }
-		Props.Update(Cam.GlobalPosition, delta);
+		using (Prof.S("Props")) Props.Update(Cam.GlobalPosition, delta);
 		Beat(delta);
 		// frame times for the performance line
 		double ms = delta * 1000; frameMs.Enqueue(ms); fpsSum += ms; if (frameMs.Count > 120) fpsSum -= frameMs.Dequeue();
@@ -356,8 +357,9 @@ public partial class Main : Node3D
 			{
 				float t = (Time.GetTicksUsec() - t0) / 1e6f; if (t > secs) break; at(t / secs); await Frames(1);
 				ulong now = Time.GetTicksUsec(); double d = (now - last) / 1000.0; last = now; ms.Add(d);
+				var top = Prof.Take(); string tops = string.Join(" ", top.Take(3).Select(q => $"{q.name}:{q.ms:0.0}"));
 				double pc = Performance.GetMonitor(Performance.Monitor.PipelineCompilationsMesh) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsSurface) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsSpecialization);
-				lines.Add($"{name},{t:0.000},{d:0.00},{Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0.0},{pc:0},{Cam.Target.X:0},{Cam.Target.Z:0},{Cam.Dist:0}");
+				lines.Add($"{name},{t:0.000},{d:0.00},{Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0.0},{pc:0},{Cam.Target.X:0},{Cam.Target.Z:0},{Cam.Dist:0},{tops}");
 			}
 			var so = ms.OrderByDescending(q => q).ToList(); double avg = ms.Average(), p1 = so.Take(Math.Max(1, so.Count / 100)).Average();
 			string r = $"bench {name}: {1000 / avg:0} fps avg, 1 % low {1000 / p1:0} fps, worst {so[0]:0.0} ms, >20 ms {ms.Count(q => q > 20)}, >33 ms {ms.Count(q => q > 33)} of {ms.Count} frames"; rep.Add(r); GD.Print(r);
@@ -834,6 +836,10 @@ public partial class Main : Node3D
 			if (World.Plane != null && World.T.Sea != null)
 			{
 				var PL = World.Plane; PL.Spawn(World.T.W / 2, World.T.W / 2, 0, Plane.Beaver); bool onWater = PL.K == Plane.Beaver && PL.WaterY(PL.P.X, PL.P.Z) != null;
+				{   // face the longest stretch of open water (a take-off run toward the hills was a coin toss)
+					float best = -1, ba = 0; for (int q = 0; q < 24; q++) { float an = q / 24f * MathF.Tau; int run = 0; for (float d = 20; d < 2000; d += 20) { if (PL.WaterY(PL.P.X + MathF.Cos(an) * d, PL.P.Z + MathF.Sin(an) * d) == null) break; run++; } if (run > best) { best = run; ba = an; } }
+					PL.Q = new Quaternion(Vector3.Up, -ba);
+				}
 				float y0 = PL.P.Y; for (int i = 0; i < 1000 && !PL.Crashed; i++) PL.Update(0.01f); bool floats = !PL.Crashed && PL.OnWater && MathF.Abs(PL.P.Y - y0) < 1.0f;
 				PL.Thr = 1; float maxAlt = 0, vr = 0; for (int i = 0; i < 6000 && !PL.Crashed; i++) { PL.Pitch = PL.Speed > 30 ? 0.3f : 0.12f; PL.Update(0.01f); float alt = PL.P.Y - PL.Ground(PL.P.X, PL.P.Z); maxAlt = Math.Max(maxAlt, alt); if (vr == 0 && !PL.OnWater && alt > 5) vr = PL.Speed * 3.6f; }
 				Check(onWater && floats && !PL.Crashed && maxAlt > 25, $"beaver: floats on the water ({(floats ? "steady" : "unsteady")}), took off at {vr:0} km/h and climbed to {maxAlt:0} m ({(PL.Crashed ? PL.Why : "no crash")})");

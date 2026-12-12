@@ -30,6 +30,7 @@ public partial class PeopleView : Node3D
 
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("People");
 		if (P == null) return;
 		float a = Math.Clamp(main.Clock.Alpha, 0, 1); var cam = GetViewport().GetCamera3D()?.GlobalPosition ?? Vector3.Zero;
 		foreach (var b in buf) b.Clear();

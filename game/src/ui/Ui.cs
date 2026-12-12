@@ -477,6 +477,7 @@ public partial class Ui : CanvasLayer
 
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("Ui");
 		if (toastT > 0 && (toastT -= delta) <= 0) toast.Visible = false;
 		if (previewWait >= 0 && (previewWait -= delta) < 0) MakePreview();
 		if (!hud.Visible) return;

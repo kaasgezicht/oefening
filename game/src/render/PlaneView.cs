@@ -73,6 +73,7 @@ public partial class PlaneView : Node3D
 
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("Plane");
 		bool on = PL != null && PL.On; if (on && kind != PL.K.Kind) Build();
 		foreach (var mi in parts.Values) mi.Visible = false; if (!on) return;
 		if (PL.K == Plane.Heli) { Heli(); return; }

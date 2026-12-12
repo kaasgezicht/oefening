@@ -81,6 +81,7 @@ public partial class WeatherView : Node3D
 
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("Weather");
 		if (W == null || main.World?.T == null) return;
 		var e = W.Eff(); var cam = GetViewport().GetCamera3D(); if (cam == null) return;
 		// precipitation: a box round the eye (ahead of it a little), as much as falls; none high above the clouds

@@ -52,6 +52,7 @@ void fragment() {
 
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("Villages");
 		if (V == null) return;
 		// building sites move on to their next stage
 		foreach (var h in V.Building) { int st = Math.Min(2, (int)(h.Prog * 3)); if (!sites.TryGetValue(h, out var s) || s.stage != st) { dirty = true; break; } }

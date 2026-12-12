@@ -31,6 +31,7 @@ public partial class WildView : Node3D
 
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("Wild");
 		if (W == null) return; var cam = GetViewport().GetCamera3D(); if (cam == null) return; var cp = cam.GlobalPosition; float t = (float)Time.GetTicksMsec() / 1000f;
 		foreach (var b in buf.Values) b.Clear();
 		bool Near(float x, float z, float r) => new Vector2(x - cp.X, z - cp.Z).Length() < r;

@@ -186,7 +186,7 @@ Today: one grid in memory (8 km = 1024² at 8 m, 12 km = 2048² at 6 m), everyth
   (their state saved only when changed by the player: stations, growth).
 - **Budgets.** Work per frame capped (tile jobs on workers, at most ~2 ms of main-thread uploads a frame); the `--bench` run
   (zoom 15 m ↔ 6 km, a low fast flight, an orbit, a high pass; avg fps, 1 % low, frames over 20/33 ms) gates every step.
-Steps: W1 benchmark + baseline ✔ · W2 terrain API and edit layer ✔ (world/Grid.cs) · W2b fix today's hitches ☐ · W3 floating origin ☐ · W4 coarse + detail height, tile cache ☐ ·
+Steps: W1 benchmark + baseline ✔ · W2 terrain API and edit layer ✔ (world/Grid.cs) · W2b fix today's hitches ◐ (grass ✔, props ☐) · W3 floating origin ☐ · W4 coarse + detail height, tile cache ☐ ·
 W5 clipmap terrain ☐ · W6 streamed props, grass, water ☐ · W7 streamed villages, fields, coast, wildlife; counts per area ☐ ·
 W8 128 km preset, bench at 128 km on the Mac and the Deck ☐. Then goods: mines (coal, iron), steelworks, freight harbour, wood workshops.
 
@@ -423,3 +423,4 @@ before roads (D) as listed; the flicker the user sees (where?).
   now more important: Steam Input maps the trackpads/touchscreen meanwhile), a Deck quality preset and a measured frame time.
 - 12 Dec 2026: farmland and the first industries (Farms.cs, FarmView.cs): fields from the seed, farm and sawmill upgrades on the village sheet, goods supply and acceptance by place. The 8 km world is wet and hilly: sites need 2000 tries (wet = standing water, presence > 0.5); sand and the coast are refused.
 - 12 Dec 2026: big worlds W1–W2. `--bench` (with `--size=8192 --shot=x.png,keep,keep,keep --bench=<csv>`): 8 km world on the M1, vsync off: zoom 138 fps avg / 1 % low 24 / worst 291 ms; fly 179 / 22 / 172 ms; orbit 120 / 30 / 72 ms; high 161 / 73 / 18 ms. The hitches are our C# per-frame work (100–290 ms when the camera reaches new ground), not shader compiles. W2: the ground with earthworks lives in `Grid` pages (64², made on demand, H0/H/masks); T.H is now only the coarse generated map; carving resets only the pages with earthworks and those under the track.
+- 12 Dec 2026: W2b. Per-frame profiler (core/Prof.cs, a scope in every _Process; the bench CSV names the top three per frame). The hitches were tall grass: up to 40 tiles made per frame on the main thread, and the whole cache cleared at 2600 tiles. Tiles now come from the workers and only far ones are dropped: 1 % low 22–30 → 66–77 fps, worst frame 291 → 22 ms. Left: props 2 ms a frame, peaks of 8 ms. The Beaver self-test faces open water before its take-off run (it was a coin toss).

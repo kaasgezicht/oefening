@@ -14,6 +14,7 @@ public partial class GrassView : Node3D
 	Main main; Terrain T; Villages V; WorldParams P;
 	const float TS = 16f;
 	readonly Dictionary<(int, int), float[]> tiles = new();   // per tuft: x, y, z, height, rot, tint, rank
+	readonly HashSet<(int, int)> making = new(); int gen;     // tiles being made on the workers; Reset bumps gen so old results are dropped
 	MultiMesh near, far; ShaderMaterial mat;
 	string key = "";
 	public Func<float, float, bool> Blocked = (x, z) => false;
@@ -68,7 +69,12 @@ public partial class GrassView : Node3D
 	float[] Tile(int ti, int tj)
 	{
 		if (tiles.TryGetValue((ti, tj), out var t)) return t;
-		uint s = (uint)(ti * 73856093 ^ tj * 19349663 ^ (P.seed * 83492791));
+		t = MakeTile(ti, tj); tiles[(ti, tj)] = t; return t;
+	}
+	/// a tile's tufts, worked out (thread-safe: reads the ground, the maps and the plots only)
+	float[] MakeTile(int ti, int tj)
+	{
+		float[] t; uint s = (uint)(ti * 73856093 ^ tj * 19349663 ^ (P.seed * 83492791));
 		float Rnd() { s = unchecked(s + 0x6D2B79F5); uint q = s; q = unchecked((q ^ (q >> 15)) * (1 | q)); q = unchecked(q + ((q ^ (q >> 7)) * (61 | q)) ^ q); return ((q ^ (q >> 14))) / 4294967296f; }
 		var o = new List<(float r, float x, float y, float z, float h, float rot, float tn)>();
 		int n = (int)MathF.Round(TS * TS * 1.8f);
@@ -81,16 +87,16 @@ public partial class GrassView : Node3D
 		}
 		o.Sort((a, b) => a.r.CompareTo(b.r));
 		t = new float[o.Count * 7]; for (int i = 0; i < o.Count; i++) { var q = o[i]; t[i * 7] = q.x; t[i * 7 + 1] = q.y; t[i * 7 + 2] = q.z; t[i * 7 + 3] = q.h; t[i * 7 + 4] = q.rot; t[i * 7 + 5] = q.tn; t[i * 7 + 6] = q.r; }
-		tiles[(ti, tj)] = t; if (tiles.Count > 2600) tiles.Clear();
 		return t;
 	}
 
 	public int TileCount(int ti, int tj) => Tile(ti, tj).Length / 7;
 	/// the track or the villages changed: tufts are worked out again
-	public void Reset() { tiles.Clear(); key = ""; }
+	public void Reset() { tiles.Clear(); making.Clear(); gen++; key = ""; }
 
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("Grass");
 		if (T == null || near == null || far == null) return;
 		var cam = GetViewport().GetCamera3D(); if (cam == null) return;
 		var w = main.World?.Weather?.Eff(); var cw = main.World?.Clouds?.Wind ?? new Vector2(0.8f, 0.6f);
@@ -108,12 +114,22 @@ public partial class GrassView : Node3D
 			for (int i = i0; i <= i1; i++)
 			{
 				float cx = Math.Clamp(cp.X, i * TS, (i + 1) * TS), cz = Math.Clamp(cp.Z, j * TS, (j + 1) * TS), d = new Vector3(cx - cp.X, hgt, cz - cp.Z).Length(); if (d > R) continue;
-				if (!tiles.ContainsKey((i, j))) { if (made > 40) continue; made++; }
-				var t = Tile(i, j); int n = t.Length / 7; if (n == 0) continue;
+				if (!tiles.TryGetValue((i, j), out var t))
+				{
+					// made on a worker; until then the tile has no grass (they come in at the faded rim first, nearest first)
+					if (making.Count < 64 && making.Add((i, j))) { int ti = i, tj = j, g0 = gen; Jobs.Run(() => { try { return MakeTile(ti, tj); } catch (Exception) { return null; } }, r => { if (g0 != gen) return; making.Remove((ti, tj)); if (r != null) tiles[(ti, tj)] = r; key = ""; }); }   // (null: a plot list changed under it; tried again)
+					made++; continue;
+				}
+				int n = t.Length / 7; if (n == 0) continue;
 				int keep = (int)MathF.Ceiling(n * L.d * (1 - (1 - L.far) * MathF.Pow(Math.Clamp(d / R, 0, 1), 0.6f))); int f = d > R * 0.4f ? 1 : 0;
 				parts[f].Add((t, keep)); tot[f] += keep;
 			}
-		if (made > 40) key = "";   // more tiles to make next frame
+		if (made > 0) key = "";   // tiles still coming
+		if (tiles.Count > 2600)   // forget the far ones
+		{
+			var far = new List<(int, int)>(); foreach (var q in tiles.Keys) if (MathF.Abs((q.Item1 + 0.5f) * TS - cp.X) > R * 2 + 64 || MathF.Abs((q.Item2 + 0.5f) * TS - cp.Z) > R * 2 + 64) far.Add(q);
+			foreach (var q in far) tiles.Remove(q);
+		}
 		for (int f = 0; f < 2; f++)
 		{
 			var mm = f == 0 ? near : far; if (mm.InstanceCount < tot[f]) mm.InstanceCount = (int)(tot[f] * 1.3f) + 64;

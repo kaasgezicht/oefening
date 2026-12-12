@@ -28,6 +28,7 @@ public partial class RescueView : Node3D
 
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("Rescue");
 		if (RS == null) return; var PL = RS.PL; bool flying = PL != null && PL.On && PL.K == Plane.Heli;
 		// the hook and its cable
 		hook.Visible = cable.Visible = flying && RS.WL > 0.05f;

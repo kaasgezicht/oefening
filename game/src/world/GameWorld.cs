@@ -181,8 +181,11 @@ public partial class GameWorld : Node3D
 
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("World");
 		if (T == null) return;
 		var cam = main.Cam.GlobalPosition;
-		Ground.Update(cam); Water.Update(cam); main.Sky.Update(); Water.SetSky(main.Sky);
+		using (Prof.S("Ground")) Ground.Update(cam);
+		using (Prof.S("Water")) Water.Update(cam);
+		using (Prof.S("Sky")) { main.Sky.Update(); Water.SetSky(main.Sky); }
 	}
 }

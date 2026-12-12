@@ -272,6 +272,7 @@ public partial class BuildTool : Node
 
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("BuildTool");
 		if (!Active) return;
 		if (Busy) { var t = $"Looking for a route… {Route.Progress * 100:0} %"; if (t != Info) { Info = t; Changed?.Invoke(); } }
 		// rings scale with the zoom

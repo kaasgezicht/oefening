@@ -82,6 +82,7 @@ public partial class CameraRig : Camera3D
 
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("Camera");
 		Pitch = Mathf.Clamp(Pitch, -0.1f, 1.5f); Dist = Mathf.Clamp(Dist, MinDist, MaxDist);
 		if (Goal != null)
 		{

@@ -79,6 +79,7 @@ public partial class Clouds : Node3D
 	float[] bn = Array.Empty<float>(), bf = Array.Empty<float>();
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("Clouds");
 		if (clouds == null) return;
 		var cam = GetViewport().GetCamera3D(); if (cam == null) return;
 		var cp = cam.GlobalPosition; float dt = (float)delta, span = W + 2 * margin;

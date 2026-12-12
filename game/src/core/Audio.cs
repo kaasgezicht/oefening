@@ -52,6 +52,7 @@ public partial class Audio : Node
 
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("Audio");
 		var D = Settings.D; float master = D.Volume; double now = Time.GetTicksMsec() / 1000.0;
 		var W = main.World; var T = W?.T; var we = W?.Weather; bool inGame = main.InGame && T != null;
 		float hour = main.Clock.ShownTime, night = main.Sky.Night, day = main.Sky.DayF;

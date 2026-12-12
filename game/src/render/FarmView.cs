@@ -89,6 +89,7 @@ void fragment() {
 
 	public override void _Process(double delta)
 	{
+		using var __prof = Prof.S("Farms");
 		if (F == null) return; if (fieldCount != F.Fields.Count) BuildFields();
 		foreach (var s in F.Sites)
 		{
