@@ -419,6 +419,11 @@ public partial class Ui : CanvasLayer
 		b.AddChild(Slider("Trees and rocks drawn up to", 600, 8000, 50, D.TreeDistance, v => $"{v / 1000:0.0} km", v => { D.TreeDistance = v; Changed(true); }));
 		b.AddChild(Slider("Model detail", 0.4f, 2f, 0.05f, D.Detail, v => $"{v:0.00}×", v => { D.Detail = v; Changed(true); }));
 		b.AddChild(Check("Clouds", D.Clouds, v => { D.Clouds = v; Changed(true); }));
+		b.AddChild(Text("Sound", 15, true));
+		b.AddChild(Slider("Volume", 0, 1, 0.01f, D.Volume, v => $"{v * 100:0} %", v => { D.Volume = v; Settings.Save(); }));
+		b.AddChild(Check("Music (Chopin)", D.MusicOn, v => { D.MusicOn = v; Settings.Save(); }));
+		b.AddChild(Slider("Music volume", 0, 1, 0.01f, D.MusicVolume, v => $"{v * 100:0} %", v => { D.MusicVolume = v; Settings.Save(); }));
+		b.AddChild(Slider("Sounds of the world (birds, wind, rain, water)", 0, 1, 0.01f, D.AmbVolume, v => $"{v * 100:0} %", v => { D.AmbVolume = v; Settings.Save(); }));
 		b.AddChild(Text("Screen", 15, true));
 		b.AddChild(Slider("Text size", 0.7f, 1.8f, 0.05f, D.TextSize, v => $"{v * 100:0} %", v => { D.TextSize = v; Settings.Save(); }));
 		b.AddChild(Btn("Apply text size", () => { Rebuild(); ShowSettings(back); }, small: true));
@@ -433,6 +438,9 @@ public partial class Ui : CanvasLayer
 			b.AddChild(Slider("Day clock speed", 0, 600, 1, main.Clock.TimeSpeed, v => v == 0 ? "stopped" : $"{v:0}× (a day in {24 * 60 / Math.Max(v, 1):0} min)", v => main.Clock.TimeSpeed = v));
 			b.AddChild(Slider("Time of day", 0, 23.9f, 0.1f, main.Clock.TimeOfDay, v => $"{(int)v:00}:{(int)(v % 1 * 60):00}", v => main.Clock.TimeOfDay = v));
 			b.AddChild(Choice("Season", new[] { "Spring", "Summer", "Autumn", "Winter" }, Math.Max(0, Array.IndexOf(GameClock.SeasonNames, main.Clock.Season)), i => main.Clock.Season = GameClock.SeasonNames[i]));
+			var WX = main.World?.Weather;
+			if (WX != null) b.AddChild(Choice("Weather", Weather.Names.Select(n => n == "auto" ? "Changing (auto)" : char.ToUpper(n[0]) + n[1..]).ToArray(), Math.Max(0, Array.IndexOf(Weather.Names, WX.Mode)),
+				i => { WX.Mode = Weather.Names[i]; if (WX.Mode != "auto") WX.Name = WX.Mode; }));
 		}
 	}
 

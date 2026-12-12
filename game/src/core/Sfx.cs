@@ -41,7 +41,7 @@ public partial class Sfx : Node3D
 		return new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = Rate, Stereo = false, Data = data };
 	}
 
-	public bool Play(AudioStreamWav s, Vector3 at, float db = 0, float pitch = 1)
+	public bool Play(AudioStream s, Vector3 at, float db = 0, float pitch = 1)
 	{
 		if (!Settings.D.SoundFx || s == null) return false;
 		var cam = GetViewport()?.GetCamera3D(); if (cam != null && cam.GlobalPosition.DistanceTo(at) > 450) return false;

@@ -19,6 +19,9 @@ public class SettingsData
 	public bool ShowPerf { get; set; } = false;          // the performance line under the top bar
 	public bool Music { get; set; } = false;
 	public float Volume { get; set; } = 0.8f;
+	public bool MusicOn { get; set; } = true;          // Chopin (audio/music)
+	public float MusicVolume { get; set; } = 0.55f;
+	public float AmbVolume { get; set; } = 0.8f;       // the sound of the world (birds, wind, rain, water)
 	public bool ShowFps { get; set; } = false;
 	public bool SoundFx { get; set; } = true;            // train sounds
 	public bool TrackWear { get; set; } = false;         // trains wear the track (repair costs money)

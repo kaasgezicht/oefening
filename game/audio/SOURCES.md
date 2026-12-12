@@ -1,0 +1,34 @@
+# Sounds and music: sources and licences
+
+Every file here is **CC0 1.0** (public domain dedication) or **public domain**: free to use, change and ship, no attribution
+required (credited anyway in the game's About). Loops and one-shots are made from the recordings by `tools/audio/process.py`
+(cut, crossfaded into a seamless loop, levelled, Ogg Vorbis). Checked 12 Dec 2026 on the source pages / Wikimedia Commons API.
+
+## Music (`music/`) — Musopen, "The Complete Chopin Collection", CC0 1.0
+https://archive.org/details/musopen-chopin (licence: http://creativecommons.org/publicdomain/zero/1.0/)
+- `day_*`: Waltzes Op. 64 no. 1, Op. 64 no. 3, Op. 69 no. 1, Op. 70 no. 3, Op. 34 no. 3, B. 21; Grande Valse Brillante Op. 18;
+  Mazurkas Op. 50 no. 1, Op. 24 no. 2
+- `night_*`: Nocturnes Op. 9 no. 2, Op. 15 no. 1, Op. 32 no. 1, Op. 55 no. 2; Preludes Op. 28 no. 13 and no. 17
+- `rain_*`: Prelude Op. 28 no. 15 ("Raindrop")
+
+## Ambience (`amb/`)
+| file | source | licence |
+|---|---|---|
+| birds_day, river, wind | OpenGameArt "Park ambiences" (park_ambience_birds/river/wind.wav) https://opengameart.org/content/park-ambiences | CC0 |
+| forest_evening | Commons: File:Waidachswald Oberschefflenz Abend 20250616 2005.ogg | CC0 |
+| storm_wind | Commons: File:Killiney Hill Storm Floris 20250804 1537.ogg | CC0 |
+| rain | Commons: File:Rain (1).ogg | Public domain |
+| rain_light | Commons: File:Light Rain Distant Thunder July 5th 2016.wav | CC0 |
+| sea_shore | Commons: File:On a pebble beach.ogg | Public domain |
+| stream | Commons: File:363120 fractalstudios water-trickle.wav | CC0 |
+
+## One-shots (`sfx/`)
+| file | source | licence |
+|---|---|---|
+| thunder_1…5 | Commons: File:Storm thunderbolts.ogg | Public domain |
+| steam_whistle | Commons: File:Steam Whistle at Georgia Tech.ogg | CC0 |
+| steam_departure | Commons: File:South Australian Railways Garratt 406 starts off.ogg | CC0 |
+| gull_1, gull_2 | Commons: File:Gull 1.ogg | Public domain |
+| gull_3 | Commons: File:XC707075 - European Herring Gull - Larus argentatus.mp3 | CC0 |
+
+Commons files: https://commons.wikimedia.org/wiki/<File:name>.

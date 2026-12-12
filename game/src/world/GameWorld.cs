@@ -20,7 +20,7 @@ public partial class GameWorld : Node3D
 	readonly Main main;
 	public bool Ready => T != null;
 	public bool UseCache = true, WithVillages = true;
-	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
+	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
 	public event Action Loaded;
 
 	public GameWorld(Main m) { main = m; }
@@ -83,6 +83,10 @@ public partial class GameWorld : Node3D
 			Spots(); Net.Changed += Spots; Villages.Changed += Spots;
 			Trains.Stopped += (tr, st, off, on) => People.Stopped(st.Id, tr.Length, off, on);
 			PeopleView = new PeopleView(); AddChild(PeopleView); PeopleView.Init(main, People);
+			// the weather: wanders with the season; rain, snow, mist, storms with lightning and thunder
+			Weather = new Weather { Season = () => main.Clock.Season, Hour = () => main.Clock.ShownTime, SunY = () => main.Sky.SunState().sun.Y };
+			Weather.Strike += (bolt, d) => main.Audio?.Lightning(bolt, d);
+			WeatherView = new WeatherView(); AddChild(WeatherView); WeatherView.Init(main, Weather);
 			main.Cam.Ground = (x, z) => T.Surface(x, z);
 			Loaded?.Invoke(); Log.Info("world loaded");
 		});

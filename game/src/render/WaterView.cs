@@ -121,7 +121,7 @@ public partial class WaterView : Node3D
 	}
 
 	// ---- FFT wind waves (Waves.cs): stepped on a worker up to 30 times a second, into two texture arrays both materials read
-	Waves waves; Texture2DArray wDisp, wDeriv; bool waveBusy; double waveLast = -1;
+	Waves waves; Texture2DArray wDisp, wDeriv; bool waveBusy, waveInit; double waveLast = -1;
 	readonly float[] dispBuf = new float[Waves.NC * Waves.N * Waves.N * 4], derivBuf = new float[Waves.NC * Waves.N * Waves.N * 4];
 	public float WindSpeed = 6.5f, Fetch = 15000f, WindDir = 60f;   // the web's defaults: fair weather 1 + 11·0.55·(0.5 + 0.45) m/s, fetch 15 km, 60°
 	public int WaveSteps { get; private set; }
@@ -135,6 +135,12 @@ public partial class WaterView : Node3D
 			var im = Image.CreateFromData(n, n, false, Image.Format.Rgbah, b); im.GenerateMipmaps(); o.Add(im);
 		}
 		return o;
+	}
+	/// the wind (m/s, the weather's 1 + 11·wind): the wave spectrum is worked out again when it changed by more than 3 %
+	public void SetWind(float u)
+	{
+		u = Math.Clamp(u, 1.5f, 20f); if (MathF.Abs(u - WindSpeed) <= 0.03f * WindSpeed + 0.05f) return;
+		WindSpeed = u; waveInit = true;   // picked up before the next step (never while a step runs)
 	}
 	void InitWaves()
 	{
@@ -151,6 +157,7 @@ public partial class WaterView : Node3D
 	{
 		if (waves == null) InitWaves();
 		double now = Time.GetTicksMsec() / 1000.0; if (waveBusy || now - waveLast < 1.0 / 30) return;
+		if (waveInit) { waveInit = false; waves.Init(WindSpeed, Fetch, WindDir * Mathf.Pi / 180); }
 		float dt = waveLast < 0 ? 0.033f : (float)Math.Min(now - waveLast, 0.2); waveLast = now; waveBusy = true;
 		Jobs.Run(() => { waves.Step(now, dt, dispBuf, derivBuf); return (Layers(dispBuf), Layers(derivBuf)); }, r =>
 		{

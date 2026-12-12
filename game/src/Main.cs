@@ -16,6 +16,7 @@ public partial class Main : Node3D
 	public CameraRig Cam;
 	public Props Props;
 	public Sky3D Sky;
+	public Audio Audio;
 	public GameWorld World;
 	public GameClock Clock = new(); long moneyT;
 	public bool InGame;
@@ -48,6 +49,7 @@ public partial class Main : Node3D
 		Log.Info($"GPU {RenderingServer.GetVideoAdapterName()} ({RenderingServer.GetVideoAdapterVendor()}, {RenderingServer.GetVideoAdapterApiVersion()}), renderer {RenderingServer.GetCurrentRenderingMethod()}, " +
 			$"screen {DisplayServer.ScreenGetSize()}, settings {Settings.Json()}");
 		Sky = new Sky3D(); AddChild(Sky);
+		Audio = new Audio(); AddChild(Audio); Audio.Init(this);   // music and the sound of the world (audio/)
 		Cam = new CameraRig(); AddChild(Cam);
 		Props = new Props(); AddChild(Props);
 		ui = new Ui(this); AddChild(ui);
@@ -95,6 +97,8 @@ public partial class Main : Node3D
 			var sz = args.FirstOrDefault(a => a.StartsWith("--size=")); if (sz != null) p.worldSize = int.Parse(sz[7..]);   // --size=8192: a full-size world
 			await StartGame(p, WorldParams.Presets[0].name, null);
 			Clock.Speed = 0;   // pictures and checks: the clock stands still
+			var wa = args.FirstOrDefault(a => a.StartsWith("--weather="));   // --weather=rain|storm|snow|mist…: that weather at once
+			if (wa != null && World.Weather != null) { World.Weather.Mode = wa[10..]; World.Weather.SetNow(wa[10..]); }
 			var tod = args.FirstOrDefault(a => a.StartsWith("--time="));
 			Clock.TimeOfDay = tod != null ? float.Parse(tod.Substring(7), System.Globalization.CultureInfo.InvariantCulture) : 15.5f;
 			if (shot != null) { await Shot(shot.Substring(7)); return; }
@@ -151,6 +155,7 @@ public partial class Main : Node3D
 		Clock.Tick += dt => World.Trains?.Step(dt);
 		Clock.Tick += dt => World.Villages?.Step(dt);
 		Clock.Tick += dt => World.People?.Step((float)dt);
+		Clock.Tick += dt => World.Weather?.Step((float)dt);
 		Clock.Tick += _ => { if ((moneyT += 1) % 10 == 0) World.Money.Check(World.Net, World.Trains); };
 		Clock.NewDay += () => World.Money.NewDay(4);
 		World.Trains.MinuteOfDay = () => Clock.TimeOfDay * 60; World.Trains.TimeSpeed = () => Clock.TimeSpeed;
@@ -192,7 +197,7 @@ public partial class Main : Node3D
 			World = World.P, Preset = Preset, SimTime = Clock.SimTime, Day = Clock.Day, TimeOfDay = Clock.TimeOfDay, TimeSpeed = Clock.TimeSpeed,
 			Season = Clock.Season, Speed = Clock.Speed, Camera = new[] { Cam.Target.X, Cam.Target.Y, Cam.Target.Z, Cam.Dist, Cam.Yaw, Cam.Pitch },
 			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), Stations = N.Stations.ToList(), Signals = N.Signals.ToList(), NextId = N.NextId,
-			Trains = World.Trains?.Save(), Stops = World.Trains?.SaveStops(), Money = World.Money.Save(), Villages = World.Villages?.Save(),
+			Trains = World.Trains?.Save(), Stops = World.Trains?.SaveStops(), Money = World.Money.Save(), Villages = World.Villages?.Save(), Weather = World.Weather?.Save(),
 		};
 	}
 
@@ -203,7 +208,7 @@ public partial class Main : Node3D
 		else StartView();
 		var N = World.Net; N.Nodes = d.Nodes ?? new(); N.Segs = d.Segs ?? new(); N.Stations = d.Stations ?? new(); N.Signals = d.Signals ?? new(); N.NextId = Math.Max(d.NextId, 1);
 		if (N.Segs.Count > 0) N.RaiseChanged();
-		World.Trains?.Load(d.Trains); World.Trains?.LoadStops(d.Stops); World.Money.Load(d.Money); World.Villages?.Load(d.Villages); World.Money.Baseline(N, World.Trains);
+		World.Trains?.Load(d.Trains); World.Trains?.LoadStops(d.Stops); World.Money.Load(d.Money); World.Villages?.Load(d.Villages); World.Weather?.Load(d.Weather); World.Money.Baseline(N, World.Trains);
 		Log.Info($"loaded: day {d.Day + 1}, {N.Segs.Count} track pieces");
 	}
 
@@ -696,6 +701,20 @@ public partial class Main : Node3D
 					$"web models: case-safe files {WebModels.FileOf("farmHouse@0")}, farmhouse {fa?.Tris} vs farmHouse {fb?.Tris} triangles");
 			}
 
+			// the weather: blends into rain (it falls, the ground gets wet), a storm brings lightning and thunder, saved; the sounds load and follow it
+			{
+				var WX = World.Weather; var A = Audio; var saved = WX.Save();
+				WX.Mode = "rain"; for (int i = 0; i < 1200; i++) WX.Step(0.1f); await Frames(3);
+				Check(WX.Cur.Rain > 0.8f && World.WeatherView.RainShown > 0.5f && WX.Wet > 0.5f && Sky.Overcast > 0.8f, $"weather: rain {WX.Cur.Rain:0.00} falls ({World.WeatherView.RainShown:0.00}), ground wet {WX.Wet:0.00}, overcast {Sky.Overcast:0.00}");
+				int strikes = 0; void S(bool b, float d) => strikes++; WX.Strike += S; WX.Mode = "storm"; for (int i = 0; i < 1200; i++) WX.Step(0.1f); WX.Strike -= S;
+				Check(strikes >= 5 && WX.Cur.Storm > 0.9f, $"weather: a storm strikes lightning ({strikes} in 2 minutes)");
+				var sv = WX.Save(); var w2 = new Weather(); w2.Load(sv);
+				Check(w2.Mode == "storm" && w2.Name == "storm" && MathF.Abs(w2.Wet - WX.Wet) < 1e-4f, "weather: saved and loaded");
+				for (int i = 0; i < 90; i++) await Frames(1);   // the ambience fades in over a second or two
+				Check(A.Level("rain") > 0.01f && A.Level("storm_wind") > 0.01f && ResourceLoader.Exists("res://audio/music/night_nocturne_op9_2.ogg") && Audio.Whistle != null,
+					$"sound: rain {A.Level("rain"):0.000}, storm wind {A.Level("storm_wind"):0.000}, music and the whistle load");
+				WX.Load(saved); WX.SetNow("fair"); WX.Mode = "auto";
+			}
 			// FFT wind waves: stepped on a worker into the water's texture arrays (the web's lake waves)
 			{ int w0 = World.Water.WaveSteps; await Frames(20); Check(World.Water.WaveSteps > w0, $"water: FFT waves stepping ({World.Water.WaveSteps - w0} steps in 20 frames)"); }
 			// the developer tools (on the Mac): a problem marked in the middle of the screen makes a report with the game, the spot and a note

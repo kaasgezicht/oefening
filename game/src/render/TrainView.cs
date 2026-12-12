@@ -25,7 +25,7 @@ public partial class TrainView : Node3D
 		Sfx = new Sfx(); AddChild(Sfx);
 		// sounds: a chuff per exhaust beat (louder when working), the whistle leaving a station, rail joints near the camera
 		trains.Puff += tr => { if (tr.Pose.Length > 0 && MathF.Abs(tr.V) < 25) Sfx.Play(Sfx.Chuff, tr.Pose[0] * Chimney, -14 + 12 * tr.Throttle, 0.9f + (float)GD.RandRange(0, 0.15)); };
-		trains.Toot += tr => { if (tr.Pose.Length > 0) Sfx.Play(Sfx.Whistle, tr.Pose[0] * Chimney, -2); };
+		trains.Toot += tr => { if (tr.Pose.Length > 0) Sfx.Play(Audio.Whistle ?? (AudioStream)Sfx.Whistle, tr.Pose[0] * Chimney, Audio.Whistle != null ? -6 : -2); };
 		trains.JointClick += tr => { if (tr.Pose.Length > 1 && MathF.Abs(tr.V) > 2) Sfx.Play(Sfx.Clack, tr.Pose[1].Origin, -10, 0.8f + MathF.Min(MathF.Abs(tr.V) / 40, 0.5f)); };
 		sparkProc = new ParticleProcessMaterial
 		{

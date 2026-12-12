@@ -33,6 +33,7 @@ public class SaveData
 	public List<Trains.SavedStop> Stops { get; set; }
 	public Money.Saved Money { get; set; }
 	public List<Villages.Saved> Villages { get; set; }
+	public Weather.Saved Weather { get; set; }
 }
 
 public static class Saves

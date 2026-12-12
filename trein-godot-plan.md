@@ -97,7 +97,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
   whitecaps, see-through shallows); FFT wind waves (the web's Tessendorf/JONSWAP, 3 cascades 96/24/6 m at 64², stepped in C# on a worker at 30 Hz into texture arrays; slopes, choppy displacement of the sea near the camera, whitecaps from the foam memory, light through crests) ✔ (`checks/port-water-vs-web.png`); water colour against the web's (sky haze) ☐, ice in winter ☐, bioluminescent algae ☐, screen-space reflections ☐
 - ◐ Sky ✔ (the web FS_SKY: gradient, haze, sun glow + disc, moon with phase and seas, stars), sun/moon path and atmosphere colours
   by season ✔ (`checks/port-sky-times.png`); cumulus clouds (Blender model, stretched copies drifting with the wind, coverage
-  grows/shrinks them smoothly) ✔ (`checks/port-clouds.png`); cloud shadows ☐, overcast deck ☐, weather (rain/snow/fog/storm/lightning) ☐, seasons on the land ☐
+  grows/shrinks them smoothly) ✔ (`checks/port-clouds.png`); weather (E1, 12 Dec: weather.js states wandering by season, rain/snow particles, mist/rain fog, overcast + storm sky, cloud cover, wind on the waves, lightning bolts + flash, thunder late by distance, wet ground/snow cover/ice values, rainbow timing, saved; Settings → Weather) ✔ (`checks/port-weather.png`); cloud shadows ☐, overcast deck ☐, wet/snowy ground in the terrain shader ☐, rainbow drawn ☐, seasons on the land ☐
 - ◐ Vegetation: five kinds of tree/bush + boulders placed from the generator, per-tree leaf colour shift, wind sway ✔; seasons ☐,
   tall grass ☐, flowers ☐
 - ☐ Wildlife: deer, crows, foxes, rabbits, boar, seagulls, whales, fish
@@ -142,7 +142,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
 - ☐ Mine complexes, steam drill, underground mine game (tunnels, carts, cave-ins, water/pumps, finds)
 ### Game shell
 - ☐ Main menu, new game (all world settings), saves, exploration mode, map (3D and painted 2D), store, stats/graphs, fleet,
-  facts, music (classical) + sounds, settings/quality presets, pad controls, UI layout editor, text size
+  facts, music (classical: Chopin, CC0 Musopen ✔) + sounds (CC0/PD recordings: ambience mixed by place and weather, thunder, gulls, steam whistle ✔; `game/audio/SOURCES.md`), settings/quality presets, pad controls, UI layout editor, text size
 - ☐ QA: self-test in CI (generate world, run simulation, save/load, invariants), screenshot sheet of fixed views in CI
 
 ## Phone UI check (5 Dec 2026)
@@ -385,3 +385,9 @@ before roads (D) as listed; the flicker the user sees (where?).
   roughens Fresnel and glint). `render/Waves.cs` ports the web's FFT waves (same seed and spectrum; wind 6.5 m/s as the web's
   fair weather). Self-test: waves stepping — SELFTEST OK. Left: colours (our sky is clearer/bluer than the web's haze), river
   facets on coarse cells.
+- 12 Dec 2026: the user chose the living world next and asked for real royalty-free sounds and music. Sources checked for
+  CC0/public domain only (archive.org metadata, Commons API licence fields): Musopen's Chopin (16 pieces: waltzes/mazurkas by
+  day, nocturnes/preludes at night, "Raindrop" in rain), OpenGameArt park ambiences, Commons rain/thunder/forest/storm/beach/
+  stream/gulls/steam whistle (`game/audio/SOURCES.md`); `tools/audio/process.py` cuts them into seamless loops and one-shots
+  (ffmpeg + oggenc). `core/Audio.cs` mixes them; `world/Weather.cs` + `render/WeatherView.cs` port weather.js (E1).
+  Self-test: rain, storm lightning, weather save, sounds following it — SELFTEST OK. Audio 48 MB in the APK.

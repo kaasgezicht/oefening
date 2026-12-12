@@ -69,7 +69,7 @@ adb logcat -d 'godot:*' '*:S' | tail -40      # phone log (quote it in zsh)
 ~/.local/trein-bpy/bin/python tools/flicker.py <dir>   # after --build=<kind> --flicker=<dir> --shot=x.png: z-fight/speckle map per view
 ~/.local/trein-bpy/bin/python -c "from PIL import Image ..."     # PIL for combined pictures; Mac log: ~/Library/Application Support/Godot/app_userdata/Trein/logs
 ```
-Scenario kinds: pieces, draw, junction, signals, route, bridges, station, grand, webmodels, trains, village, people (`--time=20.6` dusk). Log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.
+Scenario kinds: pieces, draw, junction, signals, route, bridges, station, grand, webmodels, trains, village, people, water, sea (`--time=20.6` dusk, `--weather=rain|snow|storm|mist`). Log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.
 CI (`.github/workflows/game.yml`) builds models → C# → APK → self-test → release `game-latest` on every push.
 
 ## Habits that keep sessions cheap
@@ -83,4 +83,4 @@ CI (`.github/workflows/game.yml`) builds models → C# → APK → self-test →
 `Main.cs` (boot, self-test, scenarios, save/load) · `rail/Track.cs` (TrackGeo, Seg/TNode/Station) · `rail/Network.cs` (TrackNet:
 add/split/remove/undo/carve) · `rail/Stations.cs`, `StationsTown.cs` (frames, checks, levelling, second track) · `rail/Route.cs`, `rail/Planner.cs`
 `rail/Signals.cs` (points, signals, blocks, distance maps) · `rail/Trains.cs` (running, auto driver, orders, passengers, goods, wear) · `render/TrainView.cs` · `core/Money.cs` · `core/Sfx.cs` · `ui/Ui.Trains.cs` (train card, cab, orders, vehicles, money) · `render/TrackView.cs` (track meshes, bridges) · `render/WebModels.cs` (imported web models) · `render/StationView.cs`, `SignalView.cs` · `ui/BuildTool.cs` + `ui/Ui.Build.cs` ·
-`world/GameWorld.cs` · `world/Villages.cs` + `render/VillageView.cs` (village layout, growth, houses, streets, lamps) · `world/People.cs` + `render/PeopleView.cs` (walkers, station crowds). Station frame: x along the track, y up, z away from it (building side +z); Blender (x,y,z) → Godot (x,z,−y).
+`world/GameWorld.cs` · `world/Villages.cs` + `render/VillageView.cs` (village layout, growth, houses, streets, lamps) · `world/People.cs` + `render/PeopleView.cs` (walkers, station crowds) · `world/Weather.cs` + `render/WeatherView.cs` · `core/Audio.cs` (music, ambience; files in `game/audio`, sources in its SOURCES.md, made by `tools/audio/process.py`). Station frame: x along the track, y up, z away from it (building side +z); Blender (x,y,z) → Godot (x,z,−y).
