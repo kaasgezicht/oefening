@@ -71,7 +71,7 @@ adb logcat -d 'godot:*' '*:S' | tail -40      # phone log (quote it in zsh)
 ~/.local/trein-bpy/bin/python tools/flicker.py <dir>   # after --build=<kind> --flicker=<dir> --shot=x.png: z-fight/speckle map per view
 ~/.local/trein-bpy/bin/python -c "from PIL import Image ..."     # PIL for combined pictures; Mac log: ~/Library/Application Support/Godot/app_userdata/Trein/logs
 ```
-Scenario kinds: pieces, draw, junction, signals, route, bridges, station, grand, webmodels, trains, village, people, water, sea, grass, wild, harbour, lighthouse, whale, boat, plane, airstrip, beaver (`--time=20.6` dusk, `--season=autumn|winter`, `--weather=rain|snow|storm|mist`). Log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.
+Scenario kinds: pieces, draw, junction, signals, route, bridges, station, grand, webmodels, trains, village, people, water, sea, grass, wild, harbour, lighthouse, whale, boat, plane, airstrip, beaver, heli (`--time=20.6` dusk, `--season=autumn|winter`, `--weather=rain|snow|storm|mist`). Log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.
 CI (`.github/workflows/game.yml`) builds models → C# → APK → self-test → release `game-latest` on every push.
 
 ## Habits that keep sessions cheap

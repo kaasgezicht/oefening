@@ -111,6 +111,7 @@ public partial class GameWorld : Node3D
 			AirView = new AirView(); AddChild(AirView); AirView.Init(Air);
 			Plane.Strip = c => Air.SpawnSpot(c) is { } q ? (q.x, q.z, q.h) : null;
 			Grass.Blocked = (x, z) => Air.At(x, z) != null;
+			Plane.Pad = c => { if (Air.List.Count == 0) return null; var st = Air.List.OrderBy(q => new Vector2(q.X - c.X, q.Z - c.Z).Length()).First(); float cc = MathF.Cos(st.H), sn = MathF.Sin(st.H); return (st.X + cc * -200 - sn * -40, st.Z + sn * -200 + cc * -40, st.H); };   // on the apron side
 			foreach (var h in Coast.H) main.Props.RemoveWhere(new Rect2(h.X - 20, h.Z - 20, 40, 40), q => true);
 			foreach (var l in Coast.L) main.Props.RemoveWhere(new Rect2(l.X - 12, l.Z - 12, 24, 24), q => true);
 			main.Cam.Ground = (x, z) => T.Surface(x, z);

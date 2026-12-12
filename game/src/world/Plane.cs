@@ -32,9 +32,18 @@ public class Plane
 		Keel = KeelPts(),
 	};
 	static Vector3[] KeelPts() { var o = new List<Vector3>(); foreach (float z in new[] { -1.35f, 1.35f }) foreach (var (x, y) in new[] { (3.55f, -1.98f), (2.6f, -2.2f), (1.5f, -2.25f), (0.4f, -2.26f), (-0.25f, -2.26f), (-1.2f, -2.13f), (-2.3f, -2.02f), (-3.4f, -1.88f) }) o.Add(new Vector3(x, y, z)); return o.ToArray(); }
+	public static readonly Spec Heli = new()
+	{
+		Kind = "heli", Name = "Rescue helicopter", Mass = 4000, I = new(9000, 26000, 22000), Eye = new(2.3f, 0.3f, 0.36f),
+		Wheels = new Vector3[] { new(2.95f, -1.25f, 0), new(-0.95f, -1.25f, -1.08f), new(-0.95f, -1.25f, 1.08f) }, Belly = Array.Empty<Vector3>(),
+	};
+	public static readonly Vector3 Hub = new(0, 2.22f, 0), Fan = new(-6.2f, 0.3f, 0); public const float HeliCg = 1.25f;
+	// the helicopter's rotor speed 0..1, thrust, and what its linkages show (collective, cyclic, pedals, nose wheel, wheels, door)
+	public float RotorUp, Thrust, FanA, AnColl, AnLon, AnLat, AnPed, AnSw, AnWa, AnWn, AnDoor = 1;
 	public Spec K = Stag;
 	public static readonly Vector2 GearHinge = new(1.05f, -0.69f); public const float GearZ = 1.0f;
-	public Func<float, float, float?> WaterY = (x, z) => null;   // the water surface (with the swell on the sea), null on dry land
+	public Func<float, float, float?> WaterY = (x, z) => null;
+	public Func<Vector3, (float x, float z, float h)?> Pad = _ => null;   // the helipad beside the nearest airstrip   // the water surface (with the swell on the sea), null on dry land
 
 	public bool On, Crashed, Easy = true, Coord = true, ParkBrake, Lights;
 	public Vector3 P, V, W;                 // position, velocity (world), angular rate (body)
@@ -49,7 +58,7 @@ public class Plane
 	public Terrain T; Vector3? prevP; (float x, float z, double t)? lastBr; double clock;
 
 	public Vector3 Rot(Vector3 v) => Q * v;
-	public float Rpm => Crashed ? 0 : 900 + Thr * 1300 + V.Length() * 4;
+	public float Rpm => Crashed ? 0 : K == Heli ? 600 + RotorUp * 900 + Thrust / Heli.Mass * 40 : 900 + Thr * 1300 + V.Length() * 4;
 
 	/// put the plane exactly on its wheels where it stands, at rest
 	public void Settle()
@@ -63,6 +72,14 @@ public class Plane
 	public void Spawn(float cx, float cz, float camYaw, Spec kind = null)
 	{
 		K = kind ?? K; OnWater = false;
+		if (K == Heli)
+		{
+			var pad = Pad(new Vector3(cx, 0, cz)); float hx0 = pad?.x ?? cx, hz0 = pad?.z ?? cz, hh0 = pad?.h ?? camYaw;
+			if (pad == null) for (int k = 0; k < 400; k++) { var rr = new Random(k); float px = cx + ((float)rr.NextDouble() - 0.5f) * 1500, pz = cz + ((float)rr.NextDouble() - 0.5f) * 1500; if (Water(px, pz)) continue; float a1 = T.SampleH(px - 6, pz), a2 = T.SampleH(px + 6, pz), a3 = T.SampleH(px, pz - 6), a4 = T.SampleH(px, pz + 6); if (Math.Max(Math.Max(a1, a2), Math.Max(a3, a4)) - Math.Min(Math.Min(a1, a2), Math.Min(a3, a4)) < 0.6f) { hx0 = px; hz0 = pz; break; } }
+			Q = new Quaternion(Vector3.Up, -hh0); P = new Vector3(hx0, 0, hz0); Settle(); Thr = 0; Pitch = Roll = Yaw = 0; Brake = 1; ParkBrake = true; Gear = 1; GearPos = 1; Flaps = 0; FlapPos = 0;
+			Crashed = false; On = true; Prop = 0; FanA = 0; RotorUp = 0; Bridges = 0; prevP = null; AnDoor = 1;
+			Say(pad != null ? "On the helipad: the rotors spin up. Raise the collective above the middle to lift off; the stick tilts it, the pedals turn it" : "On a field: the rotors spin up. Raise the collective above the middle to lift off (build an airstrip for a helipad)"); return;
+		}
 		if (K.Keel != null && SpawnOnWater(cx, cz)) return;
 		if (Strip(new Vector3(cx, 0, cz)) is { } spot)
 		{
@@ -96,7 +113,8 @@ public class Plane
 	{
 		if (!On) return; clock += dt;
 		if (ParkBrake && Thr > 0.08f) { ParkBrake = false; if (Brake >= 1) Brake = 0; }   // the parking brake lets go when the throttle opens
-		int n = Math.Max(1, (int)MathF.Ceiling(dt / 0.008f)); for (int i = 0; i < n; i++) Step(dt / n);
+		int n = Math.Max(1, (int)MathF.Ceiling(dt / 0.008f)); for (int i = 0; i < n; i++) { if (K == Heli) HeliStep(dt / n); else Step(dt / n); }
+		if (K == Heli) { Prop = (Prop + dt * RotorUp * 5.8f * 6.283f) % 6.283f; FanA = (FanA + dt * RotorUp * 3.1f * 6.283f) % 6.283f; return; }
 		GearPos += Math.Clamp(Gear - GearPos, -dt / 4, dt / 4); FlapPos += Math.Clamp(Flaps / 2f - FlapPos, -dt / 2, dt / 2);
 		BridgeCheck(); Prop = (Prop + dt * Rpm / 60 * 6.283f) % 6.283f;
 	}
@@ -202,6 +220,58 @@ public class Plane
 			Say("On the water: full throttle, hold the stick a little back until the floats run on the step, then lift off at about 100 km/h. Wheels stay up on water"); return true;
 		}
 		return false;
+	}
+
+	/// the helicopter (the web's Heli.step): rotor thrust along the mast (the collective; with the assists the middle holds the height),
+	/// drag (large across the disc), the stick setting the tilt (assists: let go and it levels and stops), pedals the turn, banked
+	/// turns and weathercocking in forward flight; three wheels with a castering nose wheel; crash rules for hard or tilted landings
+	void HeliStep(float dt)
+	{
+		var K2 = Heli; float m = K2.Mass, g = 9.81f;
+		if (Crashed) { V *= Math.Max(0, 1 - dt * 2); W *= Math.Max(0, 1 - dt * 3); return; }
+		RotorUp = Math.Min(1, RotorUp + dt / 6); float rho = 1.225f * MathF.Exp(-P.Y / 9000); var qi = Q.Inverse(); var U = Q * Vector3.Up; var Fv = Q * Vector3.Right; var Zv = Q * new Vector3(0, 0, 1);
+		float gy = Ground(P.X, P.Z), agl = P.Y - HeliCg - gy, vh = new Vector2(V.X, V.Z).Length(); var vb = qi * V; float Vv = V.Length();
+		float eff = (1 + 0.1f * Math.Clamp((vh - 4) / 14, 0, 1)) * (1 + 0.12f * Math.Clamp(1 - agl / 10, 0, 1)) * (rho / 1.225f), Tmax = 1.75f * m * g * eff * RotorUp * RotorUp, Tt;
+		if (Easy) { float u = (Thr - 0.5f) * 2; u = MathF.Abs(u) < 0.06f ? 0 : (u - MathF.Sign(u) * 0.06f) / 0.94f; float vt = Math.Max(u * 9, -(0.6f + Math.Max(0, agl) * 0.45f)); Tt = Thr < 0.04f ? 0 : m * (g + 2.4f * (vt - V.Y)) / Math.Max(0.5f, U.Y); }
+		else Tt = m * g * (0.1f + 1.7f * Thr) * eff * RotorUp * RotorUp;
+		Tt = Math.Clamp(Tt, 0, Tmax); Thrust = Tt;
+		float q = 0.5f * rho; var Db = new Vector3(-q * 4.4f * MathF.Abs(vb.X) * vb.X, -q * 24 * MathF.Abs(vb.Y) * vb.Y, -q * 9 * MathF.Abs(vb.Z) * vb.Z); var Dw = Q * Db;
+		var Fw = U * Tt + Dw + new Vector3(0, -m * g, 0);
+		float pitch = MathF.Asin(Math.Clamp(Fv.Y, -1, 1)), bank = MathF.Atan2(-Zv.Y, U.Y); Vector3 wt;
+		if (Easy)
+		{
+			float pt = Pitch * 0.42f, bt = Roll * 0.5f; var hf = new Vector3(Fv.X, 0, Fv.Z); float hl = Math.Max(hf.Length(), 1e-3f), vf = (V.X * hf.X + V.Z * hf.Z) / hl, vr = (-V.X * hf.Z + V.Z * hf.X) / hl;
+			if (MathF.Abs(Pitch) < 0.05f) pt = Math.Clamp(vf * (vh < 22 ? 0.045f : 0.012f), -0.3f, 0.3f); if (MathF.Abs(Roll) < 0.05f) bt = Math.Clamp(-vr * 0.05f, -0.3f, 0.3f);
+			wt = new Vector3(Math.Clamp((bt - bank) * 2.6f, -1.2f, 1.2f), 0, Math.Clamp((pt - pitch) * 2.4f, -1, 1));
+		}
+		else wt = new Vector3(Roll * 1.1f, 0, Pitch * 0.8f);
+		wt.Y = -Yaw * 0.9f + (Vv > 12 && OnG == 0 ? -g * MathF.Tan(Math.Clamp(bank, -1, 1)) / Math.Max(Vv, 12) * 0.95f : 0) + (Vv > 12 ? -Math.Clamp(vb.Z / Vv, -0.5f, 0.5f) * 1.2f : 0);
+		var M = Vector3.Zero; int onG = 0; var Fg = Vector3.Zero;
+		for (int i = 0; i < K2.Wheels.Length; i++)
+		{
+			var cp = K2.Wheels[i]; var wp = Q * cp; var Pp = P + wp; float pen = Ground(Pp.X, Pp.Z) - Pp.Y; if (pen <= 0) continue; onG++;
+			if (Water(Pp.X, Pp.Z)) { Crash("In the water: on wheels it sinks"); return; }
+			var pv = V + (Q * W).Cross(wp);
+			if (-pv.Y > 4.2f) { Crash("Hard landing"); return; } if (MathF.Abs(bank) > 0.45f || MathF.Abs(pitch) > 0.5f) { Crash("Rotor strike: it touched down tilted"); return; }
+			float N = Math.Max(0, 90000 * pen - 11000 * pv.Y); var hx = new Vector3(Fv.X, 0, Fv.Z).Normalized(); var hz = new Vector3(-hx.Z, 0, hx.X);
+			float vr = pv.X * hx.X + pv.Z * hx.Z, vs = pv.X * hz.X + pv.Z * hz.Z, br = Math.Max(Brake, ParkBrake ? 1 : 0), mu = i == 0 ? 0.03f : 0.03f + br * 0.7f;
+			float Fr = -MathF.Sign(vr) * Math.Min(MathF.Abs(vr) * 9000, mu * N), Fs = -Math.Clamp(vs * (i == 0 ? 600 : 9000), -0.8f * N, 0.8f * N);
+			var f = hx * Fr + hz * Fs + new Vector3(0, N, 0); Fg += f; M += cp.Cross(qi * f);
+		}
+		if (Crashed) return;
+		bool air = onG == 0 || Tt > 0.75f * m * g; V += (Fw + Fg) / m * dt; P += V * dt;
+		for (int k = 0; k < 3; k++) { float w = W[k] + M[k] / K2.I[k] * dt; if (air || k == 1) w += (wt[k] - w) * Math.Min(1, dt * (k == 1 ? 2.5f : 3.5f)); W[k] = w; }
+		if (onG > 0) W *= 1 - dt * 2;
+		var dq = Q * new Quaternion(W.X, W.Y, W.Z, 0); Q = new Quaternion(Q.X + 0.5f * dq.X * dt, Q.Y + 0.5f * dq.Y * dt, Q.Z + 0.5f * dq.Z * dt, Q.W + 0.5f * dq.W * dt).Normalized();
+		float gb = Ground(P.X, P.Z); if (P.Y < gb + 0.55f) { if (Vv > 9) Crash("Crashed into the ground"); P.Y = gb + 0.55f; if (V.Y < 0) V.Y = 0; }
+		if (P.X < -2000 || P.Z < -2000 || P.X > T.W + 2000 || P.Z > T.W + 2000) { V = -V; Say("The edge of the world: turned around"); }
+		if (P.Y > gb + 4000) { P.Y = gb + 4000; if (V.Y > 0) V.Y = 0; }
+		if (onG > 0 && OnG == 0) TouchV = Math.Max(0, -V.Y); Speed = Vv; OnG = onG; OnWater = false;
+		// the linkages, eased; the wheels roll and the nose wheel castors; the door slides open when it stands with the collective down
+		float ek = Math.Min(1, dt * 5); float Err(int k) => air ? wt[k] - W[k] : 0;
+		AnColl += (Tt / (m * g) - AnColl) * ek; AnLon += (Math.Clamp(Pitch * 0.7f + Err(2) * 0.6f, -1, 1) - AnLon) * ek; AnLat += (Math.Clamp(Roll * 0.7f + Err(0) * 0.6f, -1, 1) - AnLat) * ek; AnPed += (Math.Clamp(Yaw * 0.8f - Err(1) * 0.6f, -1, 1) - AnPed) * ek;
+		{ var hf = new Vector3(Fv.X, 0, Fv.Z); float hl = Math.Max(hf.Length(), 1e-3f), vf = (V.X * hf.X + V.Z * hf.Z) / hl, vs = (-V.X * hf.Z + V.Z * hf.X) / hl; if (onG > 0) { AnWa += vf * dt / 0.29f; AnWn += vf * dt / 0.22f; if (new Vector2(vf, vs).Length() > 0.3f) AnSw += (Math.Clamp(MathF.Atan2(vs, MathF.Abs(vf)) * MathF.Sign(vf == 0 ? 1 : vf), -1, 1) - AnSw) * Math.Min(1, dt * 4); } }
+		float want = onG > 0 && Vv < 0.6f && Thr < 0.45f ? 1 : 0; AnDoor += Math.Clamp(want - AnDoor, -dt / 2.2f, dt / 2.2f);
 	}
 
 	/// under a bridge: the step from the last position crosses a deck line below the deck (and well above the ground)

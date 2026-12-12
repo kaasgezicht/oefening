@@ -800,6 +800,16 @@ public partial class Main : Node3D
 				Check(onWater && floats && !PL.Crashed && maxAlt > 25, $"beaver: floats on the water ({(floats ? "steady" : "unsteady")}), took off at {vr:0} km/h and climbed to {maxAlt:0} m ({(PL.Crashed ? PL.Why : "no crash")})");
 				PL.On = false; PL.K = Plane.Stag;
 			}
+			// the helicopter: spins up and lifts off on the collective, holds its height at the middle, comes down gently
+			if (World.Plane != null)
+			{
+				var PL = World.Plane; PL.Spawn(World.T.W / 2, World.T.W / 2, 0, Plane.Heli); float Alt() => PL.P.Y - Plane.HeliCg - PL.Ground(PL.P.X, PL.P.Z);
+				PL.Thr = 0.8f; for (int i = 0; i < 1500 && !PL.Crashed; i++) PL.Update(0.01f); float up = Alt();
+				PL.Thr = 0.5f; for (int i = 0; i < 400; i++) PL.Update(0.01f); float h0 = Alt(); for (int i = 0; i < 500 && !PL.Crashed; i++) PL.Update(0.01f); float drift = MathF.Abs(Alt() - h0);
+				PL.Thr = 0.2f; for (int i = 0; i < 6000 && !PL.Crashed && PL.OnG == 0; i++) PL.Update(0.01f); for (int i = 0; i < 200; i++) PL.Update(0.01f);
+				Check(up > 15 && drift < 1.5f && !PL.Crashed && PL.OnG > 0, $"helicopter: lifted to {up:0} m, held its height within {drift:0.0} m, landed gently ({(PL.Crashed ? PL.Why : $"touchdown {PL.TouchV:0.0} m/s")})");
+				PL.On = false; PL.K = Plane.Stag;
+			}
 			// airstrips: two built near villages (ground graded level along the runway), the plane starts on one, cargo loaded there is paid at the other
 			if (World.Air != null && World.Villages.List.Count >= 2)
 			{
@@ -867,6 +877,13 @@ public partial class Main : Node3D
 			if (bd < 0) { Log.Warn($"{kind} scenario: no such water"); return; }
 			Cam.Follow = null; Cam.Target = best; Cam.Dist = 40; Cam.Pitch = 0.15f; Log.Info($"{kind} scenario: {bd:0.0} m deep at {best}");
 			await Frames(30); return;
+		}
+		if (kind == "heli")
+		{
+			// the rescue helicopter hovering 12 m up beside the chase camera
+			ui.Visible = true; ui.Fly(Plane.Heli); var PL = World.Plane; PL.RotorUp = 1; PL.P += Vector3.Up * 12; PL.Thr = 0.5f; Clock.Speed = 1;
+			for (int i = 0; i < 12; i++) await Frames(10);
+			Log.Info($"heli scenario: {PL.P.Y - PL.Ground(PL.P.X, PL.P.Z):0} m up, crashed {PL.Crashed}"); return;
 		}
 		if (kind == "beaver")
 		{

@@ -31,10 +31,9 @@ public partial class Ui
 		planeHud = Text("", 14); col.AddChild(planeHud);
 		var d = Flow(col);
 		HSlider Sl(string label, float min, float v0, Action<float> set) { var h = new HBoxContainer(); h.AddChild(Val(label, 14)); var s = new HSlider { MinValue = min, MaxValue = 1, Step = 0.02, Value = v0, CustomMinimumSize = new Vector2(120 * S, 44 * S), FocusMode = Control.FocusModeEnum.None }; s.ValueChanged += v => set((float)v); h.AddChild(s); d.AddChild(h); return s; }
-		plThr = Sl("Throttle", 0, PL.Thr, v => PL.Thr = v); plPitch = Sl("Climb", -1, 0, v => PL.Pitch = v); plRoll = Sl("Bank", -1, 0, v => PL.Roll = v);
+		plThr = Sl(PL.K == Plane.Heli ? "Collective" : "Throttle", 0, PL.Thr, v => PL.Thr = v); plPitch = Sl("Climb", -1, 0, v => PL.Pitch = v); plRoll = Sl("Bank", -1, 0, v => PL.Roll = v);
 		var r = Flow(col);
-		r.AddChild(Btn("Gear", () => PL.Gear = 1 - PL.Gear, small: true));
-		r.AddChild(Btn("Flaps", () => PL.Flaps = (PL.Flaps + 1) % 3, small: true));
+		if (PL.K != Plane.Heli) { r.AddChild(Btn("Gear", () => PL.Gear = 1 - PL.Gear, small: true)); r.AddChild(Btn("Flaps", () => PL.Flaps = (PL.Flaps + 1) % 3, small: true)); }
 		r.AddChild(Btn("Brakes", () => PL.Brake = PL.Brake > 0.5f ? 0 : 1, small: true));
 		r.AddChild(Btn("Camera", () => { planeCam = planeCam == "chase" ? "cockpit" : planeCam == "cockpit" ? "free" : "chase"; chaseInit = false; if (planeCam == "free") { main.Cam.Cab = null; main.Cam.Dist = 30; } }, small: true));
 		r.AddChild(Btn(PL.Easy ? "Assists: on" : "Assists: off", () => { PL.Easy = !PL.Easy; ShowPlaneCard(); }, small: true));
@@ -61,7 +60,7 @@ public partial class Ui
 		if (planeHud != null)
 		{
 			float alt = PL.P.Y - main.World.Plane.Ground(PL.P.X, PL.P.Z);
-			planeHud.Text = $"{PL.Speed * 3.6f:0} km/h · {alt:0} m {(PL.OnWater ? "on the water" : "above the ground")} · climb {PL.V.Y:+0.0;-0.0} m/s · throttle {PL.Thr * 100:0} % · gear {(PL.Gear == 1 ? "down" : "up")} · flaps {PL.Flaps}" + (PL.Crashed ? $" · {PL.Why}" : "") + (PL.Bridges > 0 ? $" · {PL.Bridges} bridges" : "");
+			planeHud.Text = $"{PL.Speed * 3.6f:0} km/h · {alt:0} m {(PL.OnWater ? "on the water" : "above the ground")} · climb {PL.V.Y:+0.0;-0.0} m/s · {(PL.K == Plane.Heli ? "collective" : "throttle")} {PL.Thr * 100:0} %" + (PL.K == Plane.Heli ? "" : $" · gear {(PL.Gear == 1 ? "down" : "up")} · flaps {PL.Flaps}") + (PL.Crashed ? $" · {PL.Why}" : "") + (PL.Bridges > 0 ? $" · {PL.Bridges} bridges" : "");
 		}
 		// the camera: behind and above, easing after the plane; in the cockpit; or free round it
 		var fwd = PL.Q * Vector3.Right; var up = PL.Q * Vector3.Up;
