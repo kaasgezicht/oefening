@@ -13,6 +13,8 @@ uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
 uniform float world_size = 8192.0;
 uniform float sea_level = -1000.0;
 uniform float snow_height = 900.0;
+global uniform vec4 season;    // spring, summer, autumn, winter weights (WeatherView)
+global uniform vec4 weather;   // rain, snow, wet, snow cover
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -25,6 +27,7 @@ void vertex() {
 vec3 srgb(vec3 c) { return c * c * (c * 0.31 + 0.69); }   // palette written as on screen → linear (as the web version's L())
 
 float dn(vec2 p) { return texture(detail_tex, p).r; }
+float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 
 void fragment() {
 	vec2 uv = wpos.xz / world_size;
@@ -47,8 +50,12 @@ void fragment() {
 	grass = mix(grass, g3, smoothstep(0.55, 0.8, mid) * 0.5);
 	grass = mix(grass, srgb(vec3(0.28, 0.50, 0.20)), wet * 0.45);
 	grass *= 0.9 + 0.2 * fine;
+	// the season (the web's g0: fresh in spring, golden in autumn, dull in winter), relative to the summer green
+	vec3 S0 = vec3(0.56, 0.76, 0.34) * season.x + vec3(0.47, 0.68, 0.30) * season.y + vec3(0.68, 0.64, 0.32) * season.z + vec3(0.56, 0.55, 0.40) * season.w;
+	grass *= srgb(S0) / srgb(vec3(0.47, 0.68, 0.30));
 	// forest floor: darker, browner under the trees
 	vec3 floorc = mix(srgb(vec3(0.30, 0.40, 0.17)), srgb(vec3(0.38, 0.34, 0.20)), mid);
+	floorc = mix(floorc, srgb(vec3(0.50, 0.33, 0.16)) * (0.85 + 0.3 * fine), season.z * 0.55);   // autumn leaf litter
 	vec3 c = mix(grass, floorc, smoothstep(0.15, 0.7, forest) * 0.8);
 	// sediment: pale gravel where erosion laid it down
 	c = mix(c, srgb(vec3(0.64, 0.60, 0.50)) * (0.85 + 0.3 * fine), smoothstep(0.35, 0.9, sed) * smoothstep(0.08, 0.25, slope) * 0.6);
@@ -72,7 +79,16 @@ void fragment() {
 	c = mix(c, srgb(vec3(0.90, 0.82, 0.62)) * (0.92 + 0.16 * fine), sand);
 	// snow: high up, on gentler slopes first, with a ragged line
 	float snow = smoothstep(snow_height - 60.0, snow_height + 60.0, wpos.y + (mid - 0.5) * 140.0) * (1.0 - smoothstep(0.5, 0.75, slope));
-	c = mix(c, vec3(0.92, 0.95, 1.0), snow);
+	// spring flowers: small white and yellow dots in the grass up close
+	{ vec2 fq = wpos.xz / 0.42, fc = floor(fq); float fl = hash12(fc), nearF = 1.0 - smoothstep(0.06, 0.18, length(fwidth(wpos.xz)));
+	  if (season.x > 0.25 && fl < 0.06 * season.x * (1.0 - forest) * (1.0 - rockAmt) * (1.0 - sand) && slope < 0.2 && length(fract(fq) - 0.5 - (hash12(fc + 3.1) - 0.5) * 0.4) < 0.16)
+		c = mix(c, srgb(fl < 0.025 ? vec3(0.98, 0.90, 0.40) : vec3(0.97, 0.97, 0.95)), nearF); }
+	// rain: wet ground is darker (and shinier, below)
+	c *= 1.0 - weather.z * 0.22;
+	// snow cover (the weather's): patches on the flats first, steep ground last; plus the snow line up high
+	float sw = weather.w * 1.45 - slope * 0.95 - mid * 0.45 - fine * 0.3;
+	snow = max(snow, smoothstep(0.0, 0.22, sw));
+	c = mix(c, vec3(0.93, 0.94, 0.96), snow);
 	// under water: river and lake beds darken and tint toward the water
 	float depth = (wt.y > 0.0) ? max(wt.x - wpos.y, 0.0) : 0.0;
 	if (sea > 0.5 && wpos.y < sea_level) depth = max(depth, sea_level - wpos.y);
@@ -80,7 +96,7 @@ void fragment() {
 	c = mix(c, bed * vec3(0.55, 0.75, 0.78), smoothstep(0.0, 2.5, depth));
 	c *= mix(1.0, 0.45, smoothstep(1.0, 12.0, depth));
 	ALBEDO = c;
-	ROUGHNESS = mix(0.92, 0.55, snow);
+	ROUGHNESS = mix(mix(0.92, 0.5, weather.z * (1.0 - snow)), 0.55, snow);
 	SPECULAR = 0.25;
 	// small-scale bumps from the detail noise (strongest on rock)
 	vec3 bump = vec3(dn(wpos.xz / 9.0 + vec2(0.01, 0.0)) - fine0, 0.0, dn(wpos.xz / 9.0 + vec2(0.0, 0.01)) - fine0);

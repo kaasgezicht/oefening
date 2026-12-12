@@ -4,10 +4,15 @@
 // tiling texture array made by art/textures.py (layer k − 1: RG slope of the surface, B brightness × 0.5, A joint mask), laid on
 // by the model-space position, so the meshes stay light and the GPU only does one lookup (mipmaps keep it calm far away).
 // Per instance (MultiMesh INSTANCE_CUSTOM): x = random 0..1, y = wind sway (trees),
-// z = colour shift of the leaves (-0.3..0.3: bluer and darker … yellower and lighter), w = unused.
+// z = colour shift of the leaves (-0.3..0.3: bluer and darker … yellower and lighter), w = 1 for broad-leaved trees and bushes
+// (golden/red in autumn, bare in winter). Globals (project.godot): season = spring, summer, autumn, winter weights; weather = rain,
+// snow, wet, snow cover (WeatherView sets them).
 shader_type spatial;
 render_mode cull_back, diffuse_lambert_wrap, specular_schlick_ggx;
 uniform float rim = 0.18;
+global uniform vec4 season;
+global uniform vec4 weather;
+varying float decid;
 uniform sampler2DArray surf : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 varying float leafy;
 varying float tintk;
@@ -34,6 +39,9 @@ void vertex() {
 	tintk = ic.z; rnd = ic.x;
 	mid = COLOR.a > 0.99 ? 0 : int(COLOR.a * 16.0);
 	leafy = mid == 0 ? step(COLOR.r * 1.25, COLOR.g) * step(COLOR.b * 1.4, COLOR.g) : 0.0;
+	decid = ic.w;
+	// winter: the broad-leaved trees drop their leaves (the leaf vertices shrink into the crown's base, out of sight), each tree a little sooner or later
+	if (leafy > 0.5 && ic.w > 0.5) { float bare = clamp(season.w * 1.3 - 0.15 + (ic.x - 0.5) * 0.2, 0.0, 1.0); VERTEX = mix(VERTEX, vec3(0.0, VERTEX.y * 0.35, 0.0), bare); VERTEX *= 1.0 - bare * 0.999; }
 	op = VERTEX; on = NORMAL;
 	if (ic.y > 0.0) {
 		float h = max(VERTEX.y - 1.2, 0.0);
@@ -45,7 +53,17 @@ void vertex() {
 void fragment() {
 	float k = tintk + (rnd - 0.5) * 0.2;
 	vec3 c = COLOR.rgb * mix(vec3(1.0), vec3(1.0 + 0.45 * k, 1.0 + 0.2 * k, 1.0 - 0.4 * k), leafy) * (1.0 + (rnd - 0.5) * 0.16);
+	// seasons on the leaves: fresh in spring, gold, orange and red in autumn (broad-leaved trees, each its own), dull in winter
+	if (leafy > 0.5) {
+		vec3 au = rnd < 0.33 ? vec3(0.95, 0.62, 0.16) : rnd < 0.66 ? vec3(0.88, 0.38, 0.12) : vec3(0.78, 0.22, 0.10);
+		c = mix(c, c * vec3(1.08, 1.12, 0.92), season.x * 0.6);
+		c = mix(c, au * dot(c, vec3(0.3, 0.6, 0.1)) * 2.2, season.z * decid * 0.85);
+		c = mix(c, c * vec3(0.8, 0.85, 0.9), season.w * (1.0 - decid) * 0.5);
+	}
 	float rough = mix(0.78, 0.9, leafy), spec = 0.35;
+	// snow settles on the tops (roofs, branches, platforms); rain makes everything a little darker and shinier
+	vec3 wn = normalize((MODEL_MATRIX * vec4(on, 0.0)).xyz);
+	float snowOn = smoothstep(0.45, 0.8, wn.y) * clamp(weather.w * 1.6 - 0.2, 0.0, 1.0);
 	if (mid > 0) {
 		int m = min(mid, 9);
 		vec2 q = surfq(m, op, normalize(on));
@@ -65,6 +83,8 @@ void fragment() {
 		else if (m == 8) { rough = 0.12; spec = 0.65; }
 		else if (m == 2) { rough = 0.72; }   // shingles
 	}
+	c *= 1.0 - weather.z * 0.18 * (1.0 - snowOn); rough = mix(rough, rough * 0.6, weather.z * (1.0 - leafy));
+	c = mix(c, vec3(0.93, 0.94, 0.96), snowOn); rough = mix(rough, 0.6, snowOn);
 	ALBEDO = c;
 	ROUGHNESS = rough;
 	SPECULAR = spec;

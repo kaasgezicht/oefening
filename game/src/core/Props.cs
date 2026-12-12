@@ -38,6 +38,8 @@ public partial class Props : Node3D
 
 	static (int, int) Key(Vector3 p) => (Mathf.FloorToInt(p.X / Cell), Mathf.FloorToInt(p.Z / Cell));
 
+	/// trees and bushes marked broad-leaved (w = 1: autumn colours, bare in winter)
+	public int CountDeciduous() { int n = 0; foreach (var cd in cells.Values) foreach (var g in cd.Groups.Values) foreach (var c in g.C) if (c.A > 0.5f) n++; return n; }
 	public void Add(string model, Transform3D t, float random = 0, float sway = 0, float tint = 0)
 	{
 		var k = Key(t.Origin);
@@ -49,7 +51,8 @@ public partial class Props : Node3D
 			c.Reg = r; r.Cells.Add(c);
 		}
 		if (!c.Groups.TryGetValue(model, out var g)) { c.Groups[model] = g = new Group { M = Models.Get(model), Name = model, Cell = c }; if (g.M == null) { c.Groups.Remove(model); return; } }
-		g.T.Add(t); g.C.Add(new Color(random, sway, tint, 0)); g.Dirty = true; Count++;
+		float dec = model is "tree_oak" or "tree_birch" or "bush" ? 1 : 0;   // w: loses its leaves in winter, colours in autumn (model.gdshader)
+		g.T.Add(t); g.C.Add(new Color(random, sway, tint, dec)); g.Dirty = true; Count++;
 	}
 
 	public void RemoveNear(Vector3 centre, float radius, string model = null)

@@ -36,3 +36,14 @@ scene={
 "meshes/generate_lods": false,
 "meshes/light_baking": 0
 }
+
+[shader_globals]
+
+season={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 0)
+}
+weather={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

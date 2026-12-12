@@ -11,6 +11,7 @@ public partial class WeatherView : Node3D
 {
 	Weather W; Main main; GpuParticles3D rain, snow; MeshInstance3D bolt; StandardMaterial3D boltMat; float boltT;
 	public float RainShown, SnowShown;   // the self-test reads what is falling
+	public Vector4 SeasonSent, WeatherSent;   // what the shaders were last given (the headless renderer keeps no globals to read back)
 	const int RainMax = 9000, SnowMax = 16000;
 
 	public void Init(Main m, Weather w)
@@ -107,6 +108,9 @@ public partial class WeatherView : Node3D
 			env.AdjustmentBrightness = 1f + W.Flash * 0.5f;
 			env.AdjustmentEnabled = true;
 		}
+		// the seasons and the weather for every shader (project.godot shader_globals): ground, trees, buildings
+		var sw = W.SeasonW; SeasonSent = new Vector4(sw[0], sw[1], sw[2], sw[3]); WeatherSent = new Vector4(e.rain, e.snow, W.Wet, W.SnowCover);
+		RenderingServer.GlobalShaderParameterSet("season", SeasonSent); RenderingServer.GlobalShaderParameterSet("weather", WeatherSent);
 		// wind on the waves (the FFT spectrum follows within a few percent)
 		main.World.Water?.SetWind(1 + 11 * e.wind);
 		// the bolt fades

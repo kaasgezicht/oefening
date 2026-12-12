@@ -99,6 +99,8 @@ public partial class Main : Node3D
 			Clock.Speed = 0;   // pictures and checks: the clock stands still
 			var wa = args.FirstOrDefault(a => a.StartsWith("--weather="));   // --weather=rain|storm|snow|mist…: that weather at once
 			if (wa != null && World.Weather != null) { World.Weather.Mode = wa[10..]; World.Weather.SetNow(wa[10..]); }
+			var sa = args.FirstOrDefault(a => a.StartsWith("--season="));   // --season=autumn|winter…: that season at once (with snow lying in winter)
+			if (sa != null && World.Weather != null) { Clock.Season = sa[9..]; int si = Array.IndexOf(GameClock.SeasonNames, Clock.Season); for (int i = 0; i < 4; i++) World.Weather.SeasonW[i] = i == si ? 1 : 0; if (Clock.Season == "winter") World.Weather.SnowCover = 0.85f; }
 			var tod = args.FirstOrDefault(a => a.StartsWith("--time="));
 			Clock.TimeOfDay = tod != null ? float.Parse(tod.Substring(7), System.Globalization.CultureInfo.InvariantCulture) : 15.5f;
 			if (shot != null) { await Shot(shot.Substring(7)); return; }
@@ -708,6 +710,11 @@ public partial class Main : Node3D
 				Check(WX.Cur.Rain > 0.8f && World.WeatherView.RainShown > 0.5f && WX.Wet > 0.5f && Sky.Overcast > 0.8f, $"weather: rain {WX.Cur.Rain:0.00} falls ({World.WeatherView.RainShown:0.00}), ground wet {WX.Wet:0.00}, overcast {Sky.Overcast:0.00}");
 				int strikes = 0; void S(bool b, float d) => strikes++; WX.Strike += S; WX.Mode = "storm"; for (int i = 0; i < 1200; i++) WX.Step(0.1f); WX.Strike -= S;
 				Check(strikes >= 5 && WX.Cur.Storm > 0.9f, $"weather: a storm strikes lightning ({strikes} in 2 minutes)");
+				var gw = World.WeatherView.WeatherSent;
+				Check(gw.Z > 0.5f && gw.X > 0.5f, $"weather: the shaders see it (rain {gw.X:0.00}, wet ground {gw.Z:0.00})");
+				{ int si = 3; for (int i = 0; i < 4; i++) WX.SeasonW[i] = i == si ? 1 : 0; WX.SnowCover = 0.9f; await Frames(2);
+				  var gs = World.WeatherView.SeasonSent; var gw2 = World.WeatherView.WeatherSent;
+				  Check(gs.W > 0.9f && gw2.W > 0.8f && Props.CountDeciduous() > 0, $"seasons: winter reaches the shaders (snow cover {gw2.W:0.00}), {Props.CountDeciduous()} broad-leaved trees and bushes lose their leaves"); }
 				var sv = WX.Save(); var w2 = new Weather(); w2.Load(sv);
 				Check(w2.Mode == "storm" && w2.Name == "storm" && MathF.Abs(w2.Wet - WX.Wet) < 1e-4f, "weather: saved and loaded");
 				for (int i = 0; i < 90; i++) await Frames(1);   // the ambience fades in over a second or two

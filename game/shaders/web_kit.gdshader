@@ -2,6 +2,7 @@
 shader_type spatial;
 uniform vec3 uL = vec3(0.,1.,0.);   // towards the sun
 uniform vec4 uSeason = vec4(0.,1.,0.,0.); // spring, summer, autumn, winter
+global uniform vec4 weather;   // rain, snow, wet, snow cover (WeatherView)
 uniform vec4 uMisc = vec4(0.);      // x: night lights
 uniform vec4 uLook = vec4(0.);      // x: grass hue
 uniform float uRough = 0.85;
@@ -82,7 +83,7 @@ vec3 albedo(int m,vec2 q,vec3 c){float sd=vSeed*31.;float e=edgeD(q);
   if(m==26){float sh=floor(q.x/.61),lap=floor(q.y/1.83);vec3 k=c*(.84+.22*h2(vec2(sh,lap+sd)))*(.93+.09*sin(q.x*82.67));float rs=smoothstep(.62,.82,fbm(vec2(q.x*.9,q.y*.35)+sd))*.45;
     k=mix(k,vec3(.4,.2,.1)*(.8+.4*fbm(q*6.)),rs);return fract(q.y/1.83)<.012?k*.7:k;}
   return c;}
-vec3 weather(int m,vec3 c,vec3 N,vec2 q){float y=vY;
+vec3 weatherK(int m,vec3 c,vec3 N,vec2 q){float y=vY;
   if(m==4||m==18||m==20||m==21||m==24||m==8||m==6||m==16||m==12||m==15){float mm=fbm(vW.xz*.9+vW.y*.45+vec2(3.,7.));
     float sunF=clamp(dot(N,uL),0.,1.);float bias=(m==4||m==18)?(m==18?-.05:.04)+.14*smoothstep(-.2,-.9,vUV.y):m==8?(N.y>.6?-.25+.4*smoothstep(.03,0.,edgeD(q)):.0)+.2*smoothstep(.7,0.,y):m==15?.08:.16*smoothstep(.5,0.,y);bias-=.12*sunF;
     float fz=vn(vW.xz*45.+vW.y*35.),moss=smoothstep(.7,.8,mm+bias)*uMoss;vec3 mc=mix(vec3(.17,.3,.09),vec3(.46,.56,.17),fz*.7+.3*vn(vW.xz*6.));
@@ -109,7 +110,7 @@ void fragment(){vec4 uCamPos=vec4(CAMERA_POSITION_WORLD,0.);vec4 gl_FragCoord=FR
   if(m>=4&&m!=13&&fade>0.){vec3 dp1=dFdx(vW),dp2=dFdy(vW);vec2 du1=dFdx(q),du2=dFdy(q);vec3 p2=cross(dp2,Ng),p1=cross(Ng,dp1);vec3 T=p2*du1.x+p1*du2.x,Bv=p2*du1.y+p1*du2.y;
     float iv=inversesqrt(max(max(dot(T,T),dot(Bv,Bv)),1e-12));T*=iv;Bv*=iv;float ep=.0025;hc=hgt(m,q);float hx=(hgt(m,q+vec2(ep,0.))-hc)/ep,hy=(hgt(m,q+vec2(0.,ep))-hc)/ep;
     Nd=normalize(Ng-(T*hx+Bv*hy)*1.2*fade);}
-  vec3 alb=albedo(m,q,vC);alb=weather(m,alb,Nd,q);if(m==5)alb*=mix(vec3(1.),vec3(1.05,.98,.88),fract(vHash*7.3));
+  vec3 alb=albedo(m,q,vC);alb=weatherK(m,alb,Nd,q);if(m==5)alb*=mix(vec3(1.),vec3(1.05,.98,.88),fract(vHash*7.3));
   vec3 A=L(clamp(alb,0.,1.));
   if(m==1&&vAux>.8){float h=fract(vSeed*13.7+vHash*3.1);vec3 au=h<.3?vec3(.95,.55,.15):h<.6?vec3(.85,.3,.12):h<.85?vec3(.95,.78,.25):vec3(.6,.55,.2);A=mix(A,L(au)*.8,uSeason.z*.85);A*=mix(vec3(1.),vec3(1.08,1.12,.82),uSeason.x*.6);}
   if(m==13||(m==1&&vAux>.5&&vAux<.8))A*=mix(vec3(1.),vec3(1.15,.95,.55),clamp(uSeason.z*.5+uSeason.w*.8,0.,1.));
@@ -119,5 +120,6 @@ void fragment(){vec4 uCamPos=vec4(CAMERA_POSITION_WORLD,0.);vec4 gl_FragCoord=FR
   else if(m==3){Em=L(vC)*(.45+3.*uMisc.x);A*=.2;}
   else if(m==22){A=L(stainedC(q));Em=A*2.6*uMisc.x;}
   else if(m==4||m==18||m==20||m==21||m==24||m==8||m==6||m==16||m==19||m==25||m==26)ao=mix(.72,1.,smoothstep(-.002,.01,hc+.002));
+  {float up=smoothstep(.45,.85,Ng.y);A=mix(A,vec3(.93,.94,.96),clamp(weather.w*up*(m==1||m==13?.6:1.),0.,1.));}// snow cover on roofs and ledges (the web's uWx.w)
   ALBEDO=A;EMISSION=Em;AO=ao;AO_LIGHT_AFFECT=.6;ROUGHNESS=uRough;NORMAL=normalize((VIEW_MATRIX*vec4(Nd,0.)).xyz);
   if(m==1||m==13)BACKLIGHT=A*.5;}
