@@ -16,7 +16,7 @@ public class Plane
 	public class Spec
 	{
 		public string Kind, Name; public float Span, S, Mass, Power, PropX, A0 = -0.035f, Cd0 = 0.0205f, Thr0 = 5200, StallA = 0.28f, Float0;
-		public Vector3 I, Eye; public Vector3[] Wheels, Belly, Keel; public Vector3 NoseHinge, MainHinge;
+		public Vector3 I, Eye; public Vector3[] Wheels, Belly, Keel; public Vector3 NoseHinge, MainHinge; public float Hk = 1; public Vector3[] Props; public Vector3 Probe; public float WaterCap;
 	}
 	public static readonly Spec Stag = new()
 	{
@@ -32,6 +32,31 @@ public class Plane
 		Keel = KeelPts(),
 	};
 	static Vector3[] KeelPts() { var o = new List<Vector3>(); foreach (float z in new[] { -1.35f, 1.35f }) foreach (var (x, y) in new[] { (3.55f, -1.98f), (2.6f, -2.2f), (1.5f, -2.25f), (0.4f, -2.26f), (-0.25f, -2.26f), (-1.2f, -2.13f), (-2.3f, -2.02f), (-3.4f, -1.88f) }) o.Add(new Vector3(x, y, z)); return o.ToArray(); }
+	public static readonly Spec CL415 = new()
+	{
+		Kind = "cl415", Name = "CL-415 water bomber", Span = 28.6f, S = 100.3f, Mass = 14000, Power = 3550000, PropX = 4.95f, A0 = -0.07f, Cd0 = 0.034f, Thr0 = 62000, StallA = 0.27f, Hk = 4.6f, Float0 = 1.65f,
+		I = new(130000, 320000, 220000), Eye = new(6.05f, 1.22f, -0.42f), NoseHinge = new(6.6f, -2.45f, 0), MainHinge = new(-0.85f, -2.05f, 1.5f), Probe = new(-0.6f, -2.6f, 0.55f), WaterCap = 6137,
+		Props = new Vector3[] { new(4.95f, 2.3f, -4.6f), new(4.95f, 2.3f, 4.6f) },
+		Wheels = new Vector3[] { new(6.35f, -3.32f, -0.24f), new(6.35f, -3.32f, 0.24f), new(-0.85f, -3.38f, -1.78f), new(-0.85f, -3.38f, 1.78f) },
+		Keel = ClKeel(),
+	};
+	static Vector3[] ClKeel()
+	{
+		var o = new List<Vector3>(); foreach (var (x, y) in new[] { (7.4f, -1.5f), (6.2f, -2.3f), (4.8f, -2.55f), (3.2f, -2.6f), (1.5f, -2.6f), (0.2f, -2.6f), (-1.2f, -2.38f), (-2.8f, -2.1f), (-4.4f, -1.8f), (-6.0f, -1.45f) }) foreach (float z in new[] { -0.85f, 0, 0.85f }) o.Add(new Vector3(x, y + MathF.Abs(z) * 0.42f, z));
+		foreach (float z in new[] { -11.3f, 11.3f }) foreach (float x in new[] { 1.0f, -1.6f }) o.Add(new Vector3(x, -0.72f, z)); return o.ToArray();
+	}
+	// the water bomber: water in the tanks (kg = L), the probes (0..1), dropping (seconds left)
+	public float WaterKg, ProbeOut, DropT; public Action<Vector3, Vector3, float, float> Splash = (p, v, kg, dt) => { }; public bool Slow;
+	public void Drop() { if (K != CL415) return; if (WaterKg < 50) { Say("The tanks are empty: scoop water by skimming a lake or the sea at 100–180 km/h"); return; } if (OnG > 0) { Say("Not on the ground"); return; } DropT = 1.7f; }
+	void Scoop(float dt)
+	{
+		bool skim = OnWater && Speed > 27 && Speed < 50 && GearPos < 0.05f; var K2 = CL415;
+		ProbeOut = Math.Clamp(ProbeOut + (skim && WaterKg < K2.WaterCap ? dt * 2 : -dt * 1.5f), 0, 1);
+		if (skim && WaterKg < K2.WaterCap) { float was = WaterKg; WaterKg = Math.Min(K2.WaterCap, WaterKg + K2.WaterCap / 12 * dt); if (was < K2.WaterCap && WaterKg >= K2.WaterCap) Say("Tanks full: 6 137 L. Lift off and fly to the fire"); }
+		else if (OnWater && Speed > 12 && Speed <= 27 && WaterKg < K2.WaterCap && !Slow) { Slow = true; Say("Scoop at 100–180 km/h with the hull on the water (wheels up)"); }
+		if (Speed > 27) Slow = false;
+		if (DropT > 0) { float o = Math.Min(WaterKg, K2.WaterCap / 1.6f * dt); WaterKg -= o; DropT -= dt; Splash(P, V, o, dt); if (WaterKg <= 0 || DropT <= 0) DropT = 0; }
+	}
 	public static readonly Spec Heli = new()
 	{
 		Kind = "heli", Name = "Rescue helicopter", Mass = 4000, I = new(9000, 26000, 22000), Eye = new(2.3f, 0.3f, 0.36f),
@@ -72,7 +97,7 @@ public class Plane
 	public Func<Vector3, (float x, float z, float h)?> Strip = _ => null;   // the nearest airstrip's end, when there is one
 	public void Spawn(float cx, float cz, float camYaw, Spec kind = null)
 	{
-		K = kind ?? K; OnWater = false;
+		K = kind ?? K; OnWater = false; WaterKg = 0; DropT = 0; ProbeOut = 0;
 		if (K == Heli)
 		{
 			var pad = Pad(new Vector3(cx, 0, cz)); float hx0 = pad?.x ?? cx, hz0 = pad?.z ?? cz, hh0 = pad?.h ?? camYaw;
@@ -116,6 +141,7 @@ public class Plane
 		if (ParkBrake && Thr > 0.08f) { ParkBrake = false; if (Brake >= 1) Brake = 0; }   // the parking brake lets go when the throttle opens
 		int n = Math.Max(1, (int)MathF.Ceiling(dt / 0.008f)); for (int i = 0; i < n; i++) { if (K == Heli) HeliStep(dt / n); else Step(dt / n); }
 		if (K == Heli) { Prop = (Prop + dt * RotorUp * 5.8f * 6.283f) % 6.283f; FanA = (FanA + dt * RotorUp * 3.1f * 6.283f) % 6.283f; return; }
+		if (K == CL415) Scoop(dt);
 		GearPos += Math.Clamp(Gear - GearPos, -dt / 4, dt / 4); FlapPos += Math.Clamp(Flaps / 2f - FlapPos, -dt / 2, dt / 2);
 		BridgeCheck(); Prop = (Prop + dt * Rpm / 60 * 6.283f) % 6.283f;
 	}
@@ -160,7 +186,7 @@ public class Plane
 			var f = hxv * Fr + hz * Fs + new Vector3(0, N, 0); Fw += f; var fb = qi * f; M += cp.Cross(fb);
 		}
 		if (Crashed) return;
-		var Fwld = Q * F; var acc = (Fwld + Fw) / K.Mass + new Vector3(0, -9.81f, 0); V += acc * dt; P += V * dt;
+		var Fwld = Q * F; var acc = (Fwld + Fw) / (K.Mass + WaterKg) + new Vector3(0, -9.81f, 0); V += acc * dt; P += V * dt;
 		W += new Vector3(M.X / K.I.X, M.Y / K.I.Y, M.Z / K.I.Z) * dt; if (onG > 0) W *= 1 - dt * 1.5f;
 		var dq = Q * new Quaternion(W.X, W.Y, W.Z, 0); Q = new Quaternion(Q.X + 0.5f * dq.X * dt, Q.Y + 0.5f * dq.Y * dt, Q.Z + 0.5f * dq.Z * dt, Q.W + 0.5f * dq.W * dt).Normalized();
 		float gy2 = Ground(P.X, P.Z); if (P.Y < gy2 + 0.5f) { if (V.Length() > 12) Crash("Crashed into the ground"); P.Y = gy2 + 0.5f; }
@@ -184,14 +210,14 @@ public class Plane
 			{
 				float d = wly - Pp.Y; if (d <= 0) continue; onW++; float dd = Math.Min(d, 0.75f), fwd = Math.Max(0, vr);
 				if (wheelsOut && vr > 7 && cp.X > 2) { Crash("Nosed over: the wheels were down on the water"); return false; }
-				float N = Math.Max(0, 7270 * dd + 38 * dd * fwd * fwd - 2600 * pv.Y * Math.Min(1, dd / 0.1f)), av = MathF.Abs(vr);
-				float Fr = -MathF.Sign(vr) * dd * (6 * av * av + 160 * av * MathF.Exp(-(av / 11) * (av / 11))), Fs = -(1400 * dd * vs * MathF.Abs(vs) + 2500 * dd * vs);
-				if (cp.X < -3 && GearPos < 0.5f) Fs += -rud * 5000 * dd * Math.Clamp(vr, -6, 6);   // water rudders
+				float hk = K.Hk, N = hk * Math.Max(0, 7270 * dd + 38 * dd * fwd * fwd - 2600 * pv.Y * Math.Min(1, dd / 0.1f)), av = MathF.Abs(vr);
+				float Fr = -hk * MathF.Sign(vr) * dd * (6 * av * av + 160 * av * MathF.Exp(-(av / 11) * (av / 11))), Fs = -hk * (1400 * dd * vs * MathF.Abs(vs) + 2500 * dd * vs);
+				if (cp.X < -3 && GearPos < 0.5f) Fs += -hk * rud * 5000 * dd * Math.Clamp(vr, -6, 6);   // water rudders
 				AddF(cp, hx * Fr + hz * Fs + new Vector3(0, N, 0)); continue;
 			}
 			float pen = Ground(Pp.X, Pp.Z) - Pp.Y; if (pen <= 0) continue; onG++;
 			if (-pv.Y > 3.5f) { Crash("Landed hard on the floats"); return false; }
-			float N2 = Math.Max(0, 120000 * pen - 9000 * pv.Y), Fr2 = -MathF.Sign(vr) * Math.Min(MathF.Abs(vr) * 9000, 0.45f * N2), Fs2 = -Math.Clamp(vs * 9000, -0.7f * N2, 0.7f * N2);
+			float N2 = K.Hk * Math.Max(0, 120000 * pen - 9000 * pv.Y), Fr2 = -MathF.Sign(vr) * Math.Min(MathF.Abs(vr) * 9000, 0.45f * N2), Fs2 = -Math.Clamp(vs * 9000, -0.7f * N2, 0.7f * N2);
 			AddF(cp, hx * Fr2 + hz * Fs2 + new Vector3(0, N2, 0));
 		}
 		if (gearDown)
@@ -199,7 +225,7 @@ public class Plane
 			{
 				var cp = K.Wheels[i]; var wp = Q * cp; var Pp = P + wp; if (WaterY(Pp.X, Pp.Z) != null) continue; float pen = Ground(Pp.X, Pp.Z) - Pp.Y; if (pen <= 0) continue; onG++;
 				var pv = V + wv.Cross(wp); if (-pv.Y > 5.5f) { Crash("Hard landing"); return false; }
-				float k = i < 2 ? 90000 : 150000, dmp = i < 2 ? 8000 : 13000, N = Math.Max(0, k * pen - dmp * pv.Y); var ax = hx; var az = hz;
+				float k = K.Hk * (i < 2 ? 90000 : 150000), dmp = K.Hk * (i < 2 ? 8000 : 13000), N = Math.Max(0, k * pen - dmp * pv.Y); var ax = hx; var az = hz;
 				if (i < 2) { float st = -rud * 0.45f * (Vv < 20 ? 1 : 0.3f), c2 = MathF.Cos(st), s2 = MathF.Sin(st); ax = new Vector3(hx.X * c2 - hz.X * s2, 0, hx.Z * c2 - hz.Z * s2); az = new Vector3(-ax.Z, 0, ax.X); }
 				float vr = pv.X * ax.X + pv.Z * ax.Z, vs = pv.X * az.X + pv.Z * az.Z, mu = 0.02f + (i >= 2 ? Brake * 0.6f : 0), Fr = -MathF.Sign(vr) * Math.Min(MathF.Abs(vr) * 8000, mu * N), Fs = -Math.Clamp(vs * 9000, -0.8f * N, 0.8f * N);
 				AddF(cp, ax * Fr + az * Fs + new Vector3(0, N, 0));

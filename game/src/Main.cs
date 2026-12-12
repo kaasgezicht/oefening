@@ -271,7 +271,7 @@ public partial class Main : Node3D
 	public override void _Process(double delta)
 	{
 		Jobs.Pump();
-		if (InGame && Clock.Speed > 0) { World?.Plane?.Update((float)Math.Min(delta, 0.05)); World?.Air?.Step(World.Plane, (float)Math.Min(delta, 0.05)); World?.Rescue?.Step((float)Math.Min(delta, 0.05)); }   // flying: real time, held while paused
+		if (InGame && Clock.Speed > 0) { World?.Plane?.Update((float)Math.Min(delta, 0.05)); World?.Air?.Step(World.Plane, (float)Math.Min(delta, 0.05)); World?.Rescue?.Step((float)Math.Min(delta, 0.05)); World?.Fires?.Step((float)delta); }   // flying: real time, held while paused
 		if (InGame) { World?.Coast?.Step((float)Math.Min(delta, 0.1)); World?.Fishing?.Step((float)delta * Clock.Speed, Cam.GlobalPosition); }   // sea life in real time; the boats at game speed (held when paused)
 		if (InGame && World?.T != null)
 		{
@@ -800,6 +800,24 @@ public partial class Main : Node3D
 				Check(onWater && floats && !PL.Crashed && maxAlt > 25, $"beaver: floats on the water ({(floats ? "steady" : "unsteady")}), took off at {vr:0} km/h and climbed to {maxAlt:0} m ({(PL.Crashed ? PL.Why : "no crash")})");
 				PL.On = false; PL.K = Plane.Stag;
 			}
+			// the CL-415: scoops water skimming the sea; a forest fire grows when left alone and goes out under three full loads (paid)
+			if (World.Plane != null && World.T.Sea != null)
+			{
+				var PL = World.Plane; var FI = World.Fires; PL.Spawn(World.T.W / 2, World.T.W / 2, 0, Plane.CL415); bool water0 = PL.WaterY(PL.P.X, PL.P.Z) != null;
+				PL.Thr = 1; float maxKg = 0; for (int i = 0; i < 4000 && !PL.Crashed && PL.WaterKg < 1000; i++) { PL.Pitch = 0; PL.Update(0.01f); maxKg = Math.Max(maxKg, PL.WaterKg); }
+				bool scooped = !PL.Crashed && PL.WaterKg > 500;
+				var f = FI.Start(null); float h0 = f?.H ?? 0; int fc0 = f?.Cells.Count ?? 0; for (int i = 0; i < 60; i++) FI.Step(1); bool grew = f != null && f.H > h0 && f.Cells.Count > fc0;
+				double fcash0 = World.Money.Cash; int drops = 0;
+				if (f != null) for (int k = 0; k < 4 && !f.Done; k++)
+					{
+						var hot = f.Cells.Values.Where(c => c.St == "burn").OrderByDescending(c => c.Int).FirstOrDefault(); if (hot == null) break;
+						float hx = (hot.I + 0.5f) * Fires.Cs, hz = (hot.J + 0.5f) * Fires.Cs, g = PL.Ground(hx, hz); PL.WaterKg = Plane.CL415.WaterCap; PL.OnG = 0;
+						var vv = new Vector3(40, 0, 0); float tf = MathF.Sqrt(2 * 40 / 9.81f); PL.P = new Vector3(hx - vv.X * tf * 0.6f, g + 40, hz); PL.V = vv;
+						FI.Splash(PL.P, PL.V, Plane.CL415.WaterCap, 1); drops++; FI.Step(0.1f);
+					}
+				Check(water0 && scooped && grew && f != null && f.Done && World.Money.Cash > fcash0, $"fires: the CL-415 scooped {maxKg:0} L skimming the sea; a fire above {f?.Place} grew ({h0:0.00} → strength, {fc0} → {f?.Cells.Count} cells) and went out after {drops} drops, paid € {Money.F(World.Money.Cash - fcash0)}");
+				PL.On = false; PL.K = Plane.Stag; PL.WaterKg = 0;
+			}
 			// the helicopter: spins up and lifts off on the collective, holds its height at the middle, comes down gently
 			if (World.Plane != null)
 			{
@@ -891,6 +909,16 @@ public partial class Main : Node3D
 			if (bd < 0) { Log.Warn($"{kind} scenario: no such water"); return; }
 			Cam.Follow = null; Cam.Target = best; Cam.Dist = 40; Cam.Pitch = 0.15f; Log.Info($"{kind} scenario: {bd:0.0} m deep at {best}");
 			await Frames(30); return;
+		}
+		if (kind == "fire")
+		{
+			// a forest fire burning for a while, the CL-415 flying toward it, seen from beside it
+			ui.Visible = true; ui.Fly(Plane.CL415); var PL = World.Plane; var f = World.Fires.Start(null); if (f == null) { Log.Warn("fire scenario: no wood"); return; }
+			for (int i = 0; i < 120; i++) World.Fires.Step(1);
+			var dir = new Vector3(1, 0, 0.3f).Normalized(); PL.P = new Vector3(f.X, PL.Ground(f.X, f.Z) + 70, f.Z) - dir * 300; PL.Q = new Quaternion(Vector3.Up, -MathF.Atan2(dir.Z, dir.X)); PL.V = dir * 55; PL.Gear = 0; PL.GearPos = 0; PL.Thr = 0.7f; PL.WaterKg = 6137;
+			ui.PlaneCamera("free"); Clock.Speed = 1; for (int i = 0; i < 3; i++) await Frames(10); Cam.Dist = 90; Cam.Pitch = 0.2f; Cam.Yaw = MathF.Atan2(dir.X, dir.Z) + 2.4f;
+			for (int i = 0; i < 6; i++) await Frames(10);
+			Log.Info($"fire scenario: fire above {f.Place}, {f.Cells.Count} cells, strength {f.H:0.00}"); return;
 		}
 		if (kind == "rescue")
 		{

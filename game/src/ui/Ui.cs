@@ -259,6 +259,7 @@ public partial class Ui : CanvasLayer
 		if (main.InGame) b.AddChild(Btn("Fly the Staggerwing", Fly));
 		if (main.InGame) b.AddChild(Btn("Fly the Beaver (seaplane)", () => Fly(Plane.Beaver)));
 		if (main.InGame) b.AddChild(Btn("Fly the rescue helicopter", () => Fly(Plane.Heli)));
+		if (main.InGame) b.AddChild(Btn("Fly the CL-415 against a forest fire", () => { Fly(Plane.CL415); var W = main.World; if (W.Fires.Nearest(W.Plane.P.X, W.Plane.P.Z) == null) W.Fires.Start(new Vector2(W.Plane.P.X, W.Plane.P.Z)); }));
 		b.AddChild(Btn("Save game", () => { if (main.SaveGame(null)) Toast("Game saved"); CloseSheet(); }));
 		b.AddChild(Btn("Load game", () => ShowLoad(ShowGameMenu)));
 		b.AddChild(Btn("Settings", () => ShowSettings(ShowGameMenu)));

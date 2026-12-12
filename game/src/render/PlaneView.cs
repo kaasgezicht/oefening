@@ -19,7 +19,7 @@ public partial class PlaneView : Node3D
 	void Build()
 	{
 		foreach (var mi in parts.Values) mi.QueueFree(); parts.Clear(); hinge.Clear(); kind = PL.K.Kind;
-		string pre = kind == "beaver" ? "beaver_" : "plane_", key = kind == "beaver" ? "beaver" : "plane";
+		string pre = kind == "beaver" ? "beaver_" : kind == "cl415" ? "cl415_" : "plane_", key = kind == "beaver" ? "beaver" : kind == "cl415" ? "cl415" : "plane";
 		if (kind == "heli")
 		{
 			void Add(string key2, string model) { var mi = WebModels.Place("heli_" + model, Transform3D.Identity, new Color(0, 0, 0.6f, 0)); if (mi == null) return; mi.Visible = false; AddChild(mi); parts[key2] = mi; }
@@ -31,6 +31,8 @@ public partial class PlaneView : Node3D
 		{
 			if (!WebModels.Has(pre + n)) continue; var mi = WebModels.Place(pre + n, Transform3D.Identity, new Color(0, 0, 0.6f, 0)); if (mi == null) continue; mi.Visible = false; AddChild(mi); parts[n] = mi;
 		}
+		if (kind == "cl415") foreach (var (key2, model) in new[] { ("prop1", "prop"), ("probe1", "probe"), ("noseG", "noseG"), ("probe", "probe"), ("glass", "glass") })
+			{ if (parts.ContainsKey(key2)) continue; var mi = WebModels.Place("cl415_" + model, Transform3D.Identity, new Color(0, 0, 0.6f, 0)); if (mi == null) continue; mi.Visible = false; AddChild(mi); parts[key2] = mi; }
 		try
 		{
 			var js = Godot.FileAccess.GetFileAsString(WebModels.Dir + "parts.json");
@@ -74,6 +76,17 @@ public partial class PlaneView : Node3D
 		bool on = PL != null && PL.On; if (on && kind != PL.K.Kind) Build();
 		foreach (var mi in parts.Values) mi.Visible = false; if (!on) return;
 		if (PL.K == Plane.Heli) { Heli(); return; }
+		if (PL.K == Plane.CL415)
+		{
+			var C = Plane.CL415; Put("body", Vector3.Zero, Quaternion.Identity); if (!Cockpit) { Put("pilot", Vector3.Zero, Quaternion.Identity); Put("glass", Vector3.Zero, Quaternion.Identity); }
+			Put("prop", C.Props[0], new Quaternion(Vector3.Right, -PL.Prop)); Put("prop1", C.Props[1], new Quaternion(Vector3.Right, PL.Prop));
+			float gg = 1 - PL.GearPos; Put("noseG", C.NoseHinge, new Quaternion(Vector3.Back, gg * 1.9f));
+			Put("mainL", new Vector3(C.MainHinge.X, C.MainHinge.Y, -C.MainHinge.Z), new Quaternion(Vector3.Right, -gg * 1.6f)); Put("mainR", new Vector3(C.MainHinge.X, C.MainHinge.Y, C.MainHinge.Z), new Quaternion(Vector3.Right, gg * 1.6f));
+			if (PL.ProbeOut > 0.02f) { Put("probe", new Vector3(C.Probe.X, C.Probe.Y + 0.3f * (1 - PL.ProbeOut), -C.Probe.Z), Quaternion.Identity); Put("probe1", new Vector3(C.Probe.X, C.Probe.Y + 0.3f * (1 - PL.ProbeOut), C.Probe.Z), Quaternion.Identity); }
+			void H2(string n, float a) { if (hinge.TryGetValue(n, out var h)) Put(n, h.o, new Quaternion(h.ax.Normalized(), a)); }
+			H2("elev", -PL.Pitch * 0.3f); H2("rud", PL.Yaw * 0.35f); H2("ailL", -PL.Roll * 0.35f); H2("ailR", PL.Roll * 0.35f); H2("flapL", PL.FlapPos * 0.6f); H2("flapR", PL.FlapPos * 0.6f);
+			return;
+		}
 		var K = PL.K; Put("body", Vector3.Zero, Quaternion.Identity);
 		Put("prop", new Vector3(K.PropX, K.Kind == "beaver" ? 0.02f : 0, 0), new Quaternion(Vector3.Right, PL.Prop));
 		if (!Cockpit) Put("pilot", Vector3.Zero, Quaternion.Identity); Put("pax", Vector3.Zero, Quaternion.Identity);

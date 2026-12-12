@@ -20,7 +20,7 @@ public partial class GameWorld : Node3D
 	readonly Main main;
 	public bool Ready => T != null;
 	public bool UseCache = true, WithVillages = true;
-	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView; public Rescue Rescue; public RescueView RescueView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
+	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView; public Rescue Rescue; public RescueView RescueView; public Fires Fires; public FireView FireView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
 	public event Action Loaded;
 
 	public GameWorld(Main m) { main = m; }
@@ -114,6 +114,10 @@ public partial class GameWorld : Node3D
 			Rescue = new Rescue { PL = Plane, T = T, Coast = Coast, Vil = Villages, Money = Money, Say = main.Toast }; RescueView = new RescueView(); AddChild(RescueView); RescueView.Init(Rescue);
 			Plane.Pad = c => { if (Air.List.Count == 0) return null; var st = Air.List.OrderBy(q => new Vector2(q.X - c.X, q.Z - c.Z).Length()).First(); float cc = MathF.Cos(st.H), sn = MathF.Sin(st.H); return (st.X + cc * -200 - sn * -40, st.Z + sn * -200 + cc * -40, st.H); };   // on the apron side
 			Rescue.Pad = Plane.Pad;
+			// forest fires for the CL-415: water from its tanks knocks them back; burnt forest loses its trees
+			Fires = new Fires { T = T, Vil = Villages, Air = Air, Money = Money, Say = main.Toast, Water = Plane.Water, Ground = Plane.Ground, Rain = () => Weather.Eff().rain,
+				KillTrees = r => main.Props.RemoveWhere(r, q => true) };
+			Plane.Splash = Fires.Splash; FireView = new FireView(); AddChild(FireView); FireView.Init(Fires, Plane, T);
 			foreach (var h in Coast.H) main.Props.RemoveWhere(new Rect2(h.X - 20, h.Z - 20, 40, 40), q => true);
 			foreach (var l in Coast.L) main.Props.RemoveWhere(new Rect2(l.X - 12, l.Z - 12, 24, 24), q => true);
 			main.Cam.Ground = (x, z) => T.Surface(x, z);

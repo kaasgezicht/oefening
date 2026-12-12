@@ -10,7 +10,7 @@ namespace Trein;
 public partial class Ui
 {
 	PanelContainer planeCard; Label planeHud; HSlider plThr, plPitch, plRoll; string planeCam = "chase"; Vector3 chaseEye; bool chaseInit;
-	bool padA, padY, padB, keyG, keyF, winchKey;
+	bool padA, padY, padB, padX, keyG, keyF, winchKey;
 
 	public void PlaneCamera(string c) { planeCam = c; chaseInit = false; }
 	public void Fly() => Fly(Plane.Stag);
@@ -35,6 +35,7 @@ public partial class Ui
 		var r = Flow(col);
 		if (PL.K != Plane.Heli) { r.AddChild(Btn("Gear", () => PL.Gear = 1 - PL.Gear, small: true)); r.AddChild(Btn("Flaps", () => PL.Flaps = (PL.Flaps + 1) % 3, small: true)); }
 		r.AddChild(Btn("Brakes", () => PL.Brake = PL.Brake > 0.5f ? 0 : 1, small: true));
+		if (PL.K == Plane.CL415) r.AddChild(Btn("Drop water", () => PL.Drop(), small: true));
 		if (PL.K == Plane.Heli)
 		{
 			var RS = main.World.Rescue;
@@ -74,11 +75,12 @@ public partial class Ui
 		bool a = Input.IsJoyButtonPressed(0, JoyButton.A) || K(Key.G); if (a && !padA) PL.Gear = 1 - PL.Gear; padA = a;
 		bool y = Input.IsJoyButtonPressed(0, JoyButton.Y) || K(Key.F); if (y && !padY) PL.Flaps = (PL.Flaps + 1) % 3; padY = y;
 		if (PL.K == Plane.Heli) { var RS = main.World.Rescue; int wd = (K(Key.X) || Input.IsJoyButtonPressed(0, JoyButton.DpadUp) ? 1 : 0) - (K(Key.Z) || Input.IsJoyButtonPressed(0, JoyButton.DpadDown) ? 1 : 0); if (wd != 0 || winchKey) { RS.WinchDir = wd; winchKey = wd != 0; } }
+		bool xd = Input.IsJoyButtonPressed(0, JoyButton.X) || K(Key.Space); if (xd && !padX) PL.Drop(); padX = xd;
 		bool b = Input.IsJoyButtonPressed(0, JoyButton.B) || K(Key.B); if (b) PL.Brake = 1; else if (padB) PL.Brake = 0; padB = b;
 		if (planeHud != null)
 		{
 			float alt = PL.P.Y - main.World.Plane.Ground(PL.P.X, PL.P.Z);
-			planeHud.Text = $"{PL.Speed * 3.6f:0} km/h · {alt:0} m {(PL.OnWater ? "on the water" : "above the ground")} · climb {PL.V.Y:+0.0;-0.0} m/s · {(PL.K == Plane.Heli ? "collective" : "throttle")} {PL.Thr * 100:0} %" + (PL.K == Plane.Heli ? "" : $" · gear {(PL.Gear == 1 ? "down" : "up")} · flaps {PL.Flaps}") + (PL.Crashed ? $" · {PL.Why}" : "") + (PL.Bridges > 0 ? $" · {PL.Bridges} bridges" : "") + (PL.K == Plane.Heli ? main.World.Rescue.Hud() : "");
+			planeHud.Text = $"{PL.Speed * 3.6f:0} km/h · {alt:0} m {(PL.OnWater ? "on the water" : "above the ground")} · climb {PL.V.Y:+0.0;-0.0} m/s · {(PL.K == Plane.Heli ? "collective" : "throttle")} {PL.Thr * 100:0} %" + (PL.K == Plane.Heli ? "" : $" · gear {(PL.Gear == 1 ? "down" : "up")} · flaps {PL.Flaps}") + (PL.Crashed ? $" · {PL.Why}" : "") + (PL.Bridges > 0 ? $" · {PL.Bridges} bridges" : "") + (PL.K == Plane.Heli ? main.World.Rescue.Hud() : "") + (PL.K == Plane.CL415 ? $" · water {PL.WaterKg:0} L" + main.World.Fires.Hud(PL.P) : "");
 		}
 		// the camera: behind and above, easing after the plane; in the cockpit; or free round it
 		var fwd = PL.Q * Vector3.Right; var up = PL.Q * Vector3.Up;
