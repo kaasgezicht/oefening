@@ -15,6 +15,19 @@ void vertex(){vec3 p=VERTEX;int m=int(CUSTOM0.w+.5);float hs=INSTANCE_CUSTOM.x;i
   if(m==1&&(uKind==1||uKind==4)){float bare=clamp(uSeason.w*1.3-.15+(hs-.5)*.2,0.,1.);p*=1.-bare*.999;}
   if(m==1&&uKind==2){p*=1.-clamp(uSeason.w*1.2-.3,0.,1.)*.4;}
   if(m==3){p*=smoothstep(.35,.75,uSeason.x)*step(hs,.45);}
+  // people (VS_OBJ kind 22): INSTANCE_CUSTOM.y = pose/10 (0 walk/stand 1 kneel 2 hoe 3 water 4 sweep 5 talk 6 sit 7 run 8 hammer
+  // 9 flag up), .w = stride speed (0 standing); legs swing at the hip and bend at the knee, arms swing at the shoulder
+  if(uKind==22){vec3 n=NORMAL;float t=TIME;int part=m/10;float pose=floor(INSTANCE_CUSTOM.y*10.+.5),ph=t*INSTANCE_CUSTOM.w+hs*40.,sw=sin(ph),mv=step(.01,INSTANCE_CUSTOM.w);
+    if(part==3||part==4){float sd=part==3?1.:-1.,ka=pose==1.?-1.5:pose==6.?-1.45:-.7*max(0.,-sw*sd)*mv,ha=pose==1.?.12:pose==6.?1.45:sw*.48*sd*mv;
+      if(p.y<.53){vec2 q=p.xy-vec2(0.,.52);float c=cos(ka),s=sin(ka);p.xy=vec2(0.,.52)+vec2(c*q.x-s*q.y,s*q.x+c*q.y);n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y);}
+      vec2 q=p.xy-vec2(0.,.92);float c=cos(ha),s=sin(ha);p.xy=vec2(0.,.92)+vec2(c*q.x-s*q.y,s*q.x+c*q.y);n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y);}
+    if(part==5||part==6){float sd=part==5?1.:-1.,a=-sw*.42*sd*mv;
+      if(pose==1.)a=.85+sin(t*3.1+hs*9.+sd)*.25;else if(pose==2.)a=.75+sin(t*2.2+hs*7.)*.45;else if(pose==3.)a=part==6?1.0+sin(t*.8+hs)*.08:.15;
+      else if(pose==4.)a=.5+sin(t*3.+hs*5.)*.3*sd;else if(pose==5.)a=part==6?.2+.55*max(0.,sin(t*1.5+hs*11.)):.06;else if(pose==6.)a=.35;else if(pose==8.)a=part==6?.8+.8*abs(sin(t*4.4+hs*9.)):.5;else if(pose==9.)a=part==6?2.7+sin(t*5.+hs)*.12:.12;else if(pose==7.)a=-sw*.9*sd*mv;
+      vec2 q=p.xy-vec2(0.,1.4);float c=cos(a),s=sin(a);p.xy=vec2(0.,1.4)+vec2(c*q.x-s*q.y,s*q.x+c*q.y);n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y);}
+    float lean=pose==1.?-.42:pose==2.?-.28:pose==3.?-.12:pose==4.?-.22:pose==7.?-.15:0.;if(lean!=0.&&part!=3&&part!=4&&p.y>.86){vec2 q=p.xy-vec2(0.,.92);float c=cos(lean),s=sin(lean);p.xy=vec2(0.,.92)+vec2(c*q.x-s*q.y,s*q.x+c*q.y);n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y);}
+    if(pose==1.)p.y-=.4;else if(pose==6.)p.y-=.44;else if(pose==7.)p.y+=abs(sin(ph))*.16*mv;else p.y+=abs(sw)*.025*mv;
+    NORMAL=n;}
   
   VERTEX=p;vW=(MODEL_MATRIX*vec4(p,1.)).xyz;vC=CUSTOM0.rgb;vMat=CUSTOM0.w;vHash=hs;vTint=INSTANCE_CUSTOM.y;vKind=uKind;}
 void fragment(){int uKind=vKind;int m=int(vMat+.5);vec4 S=uSeason;float h=vHash;vec3 c=L(vC);vec3 em=vec3(0);float snowy=1.;

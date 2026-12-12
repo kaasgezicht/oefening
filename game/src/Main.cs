@@ -129,6 +129,7 @@ public partial class Main : Node3D
 		if (save != null) ApplySave(save); else { StartView(); Clock = new GameClock(); }
 		Clock.Tick += dt => World.Trains?.Step(dt);
 		Clock.Tick += dt => World.Villages?.Step(dt);
+		Clock.Tick += dt => World.People?.Step((float)dt);
 		Clock.Tick += _ => { if ((moneyT += 1) % 10 == 0) World.Money.Check(World.Net, World.Trains); };
 		Clock.NewDay += () => World.Money.NewDay(4);
 		World.Trains.MinuteOfDay = () => Clock.TimeOfDay * 60; World.Trains.TimeSpeed = () => Clock.TimeSpeed;
@@ -235,6 +236,8 @@ public partial class Main : Node3D
 	}
 
 	// ---- every frame
+
+	static float DistSeg(Vector2 p, Vector4 s) { var a = new Vector2(s.X, s.Y); var ab = new Vector2(s.Z, s.W) - a; float L2 = ab.LengthSquared(); float u = L2 > 0 ? Math.Clamp((p - a).Dot(ab) / L2, 0, 1) : 0; return p.DistanceTo(a + ab * u); }
 
 	public override void _Process(double delta)
 	{
@@ -494,8 +497,31 @@ public partial class Main : Node3D
 				var sup = TR.Supply(A);
 				Check(tv != null && tv.Houses.Count >= 3 && MathF.Abs(sup.rate - 0.05f * World.P.people) < 1e-4f && sup.cap == 16, $"villages: {tv?.Name} by the line ({tv?.Houses.Count} houses), its station gets {sup.rate * 60:0.0} passengers a minute, up to {sup.cap:0}");
 				TR.Waiting[A.Id] = 40; TR.Waiting[B.Id] = 40; float gp0 = av?.Gp ?? 0; int tr0 = av?.Trans ?? 0;
+				// village life: lamps along the streets, people on the street graph, a crowd on the platform that boards the train
+				var PP = World.People; var night0 = PP.Night; PP.Night = () => 0; PP.List.Clear();
+				await Frames(2);   // the view draws the new village's lamps
+				{
+					var lp = VL.List.SelectMany(v => VL.Lamps(v).Select(q => (v, q))).ToList();
+					bool offPlots = lp.All(l => !l.v.Houses.Any(h => !h.Gone && h.Rect.In(l.q.X, l.q.Z, 1.0f)));
+					Check(World.VillagesView.LampCount > 0 && World.VillagesView.LampCount == lp.Count && offPlots, $"people: {World.VillagesView.LampCount} street lamps, none on a plot");
+					var hs = tv?.Houses.Where(h => !h.Gone && h.Done).ToList() ?? new();
+					var path = hs.Count >= 2 ? PP.Path(tv, hs[0].Front, hs[^1].Front) : null;
+					bool onStreet = path != null && path.Skip(1).SkipLast(1).All(p => tv.Ways.Any(W => W.P.Zip(W.P.Skip(1), (a, b) => DistSeg(p, new Vector4(a.X, a.Y, b.X, b.Y))).Min() < 1.5f) || tv.Houses.Any(h => h.Front.DistanceTo(p) < 0.5f) || (tv.Plaza is Vector3 pz && new Vector2(pz.X, pz.Y).DistanceTo(p) < 0.5f));
+					Check(path != null && path.Count >= 3 && onStreet, $"people: a way along {tv?.Name}'s streets and paths from gate to gate ({path?.Count} points)");
+					var ss = PP.Stations.Find(q => q.Id == A.Id);
+					for (int i = 0; i < 1800; i++) PP.Step(0.1f);
+					int strollers = PP.Count(WState.Stroll); bool inVil = PP.List.Where(w => w.S == WState.Stroll).All(w => new Vector2(w.X - w.V.X, w.Z - w.V.Z).Length() < w.V.R + 60);
+					var waiting = PP.List.Where(w => w.St == A.Id && w.S == WState.Wait).ToList();
+					bool onPlat = ss != null && waiting.All(w => { var l = ss.F.AffineInverse() * new Vector3(w.X, w.Y ?? -9, w.Z); return MathF.Abs(l.Y - TrackNet.PlatY) < 0.05f && l.Z > 1.9f && l.Z < 5.6f && MathF.Abs(l.X) <= ss.Half; });
+					Check(strollers > 0 && inVil && waiting.Count >= 5 && onPlat && PP.AtStation(A.Id) <= People.CrowdMax,
+						$"people: {strollers} strolling in their villages, {waiting.Count} waiting on {A.Name}'s platform ({PP.AtStation(A.Id)} with those on the way)");
+				}
 				var q0 = TrackGeo.Point(net.Segs[0], 2); var tr = TR.Add(new Vector3(q0.x, 0, q0.z), 2);
-				for (int i = 0; i < 20000 && tr != null && (av?.Gp ?? 0) <= gp0 + 5; i++) TR.Step(0.1);
+				for (int i = 0; i < 20000 && tr != null && (av?.Gp ?? 0) <= gp0 + 5; i++) { TR.Step(0.1); PP.Step(0.1f); }
+				for (int i = 0; i < 300; i++) PP.Step(0.1f);
+				Check(PP.NBoarded > 0 && PP.NAlighted > 0 && !PP.List.Any(w => w.S == WState.Board && w.Bp == null), $"people: {PP.NBoarded} stepped onto the train, {PP.NAlighted} got off and walk home");
+				{ int day = PP.Count(WState.Stroll); PP.Night = () => 1; for (int i = 0; i < 1200; i++) PP.Step(0.1f); int nt = PP.Count(WState.Stroll); PP.Night = night0;
+				  Check(nt < day * 0.5f, $"people: at night most go home ({day} → {nt} strolling)"); }
 				Check(av != null && av.Gp > gp0 + 5 && av.Trans > tr0, $"villages: the trains carry {av?.Trans - tr0} people of {av?.Name}, growth {gp0:0} → {av?.Gp:0}");
 				TR.List.Clear(); net.Stations.Remove(A); net.Stations.Remove(B); net.RaiseChanged();
 				// growth: more points, building sites, houses, a level
@@ -672,6 +698,18 @@ public partial class Main : Node3D
 			foreach (var v in veh) { var m = WebModels.Get(v); if (m == null) continue; float w = m.Box.Size.X; Put(WebModels.Place(v, Transform3D.Identity, new Color(0, 0.0f, 0.6f, 0)), vx + w / 2 - m.Box.GetCenter().X, 4); vx += w + 3; tris += m.Tris; }
 			Log.Info($"web models: {placed} placed, {tris} triangles at full detail");
 			await Frames(30); return;
+		}
+		if (kind == "people")
+		{
+			// the biggest village's square close up with its people out (strollers, a few minutes of game time) and its lamps;
+			// with --time=20.6 at dusk: lamps and windows lit
+			var VL = World.Villages; var v = VL.List.OrderByDescending(q => q.Houses.Count).FirstOrDefault();
+			if (v == null) { Log.Warn("people scenario: no villages"); return; }
+			var c = v.Plaza is Vector3 pz ? new Vector2(pz.X, pz.Y) : new Vector2(v.X, v.Z);
+			World.People.Night = () => 0; for (int i = 0; i < 1500; i++) World.People.Step(0.1f); World.People.Night = () => Sky.Night;
+			Cam.Follow = null; Cam.Target = new Vector3(c.X, World.T.SampleH(c.X, c.Y), c.Y); Cam.Dist = 55; Cam.Pitch = 0.42f;
+			Log.Info($"people scenario: {v.Name}, {World.People.Count(WState.Stroll)} strolling, {World.VillagesView.LampCount} lamps");
+			Clock.Speed = 1; await Frames(40); Log.Info($"people scenario: {World.PeopleView.Drawn} figures drawn"); return;
 		}
 		if (kind == "village")
 		{

@@ -104,6 +104,7 @@ public partial class Sky3D : Node3D
 		float sy = sunD.Y, oc = Math.Clamp(Overcast, 0, 1);
 		float day = Smooth(-0.06f, 0.22f, sy), gold = Smooth(-0.08f, 0.04f, sy) * (1 - Smooth(0.08f, 0.4f, sy)), night = 1 - Smooth(-0.14f, 0.02f, sy);
 		DayF = day; Night = night;
+		WebModels.Sync(sy > -0.05f ? sunD : moonD, Season, night);   // the web shaders: light direction, season, night lights
 		float dim = 1 - oc * 0.62f - Storm * 0.15f;
 		var sunC = Mix(new Vector3(1.0f, 0.95f, 0.86f), new Vector3(1.0f, 0.62f, 0.36f), gold) * Smooth(-0.04f, 0.1f, sy) * dim;
 		float moonUp = Smooth(-0.05f, 0.15f, moonD.Y) * night, ph = MoonPhase, illum = (1 - Mathf.Cos(ph * Mathf.Tau)) / 2;

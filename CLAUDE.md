@@ -64,8 +64,9 @@ tools/mac-run.sh [--selftest] [--no-install]   # C# build, import, (self-test), 
 G=/Applications/Godot_mono.app/Contents/MacOS/Godot; export DOTNET_ROOT=~/.dotnet PATH=~/.dotnet:$PATH   # then the commands above (gtimeout)
 $G --rendering-method mobile --resolution 1100x700 -- --build=<kind> --shot=<png>,<yaw|keep>,<pitch>,<dist>  # real GPU: fast pictures
 adb logcat -s godot:* | grep -vE "^\s*$"                                                                     # phone log
+~/.local/trein-bpy/bin/python -c "from PIL import Image ..."     # PIL for combined pictures; Mac log: ~/Library/Application Support/Godot/app_userdata/Trein/logs
 ```
-Scenario kinds: pieces, draw, junction, signals, route, bridges, station, grand, webmodels, trains, village. Log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.
+Scenario kinds: pieces, draw, junction, signals, route, bridges, station, grand, webmodels, trains, village, people (`--time=20.6` dusk). Log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.
 CI (`.github/workflows/game.yml`) builds models → C# → APK → self-test → release `game-latest` on every push.
 
 ## Habits that keep sessions cheap
@@ -79,4 +80,4 @@ CI (`.github/workflows/game.yml`) builds models → C# → APK → self-test →
 `Main.cs` (boot, self-test, scenarios, save/load) · `rail/Track.cs` (TrackGeo, Seg/TNode/Station) · `rail/Network.cs` (TrackNet:
 add/split/remove/undo/carve) · `rail/Stations.cs`, `StationsTown.cs` (frames, checks, levelling, second track) · `rail/Route.cs`, `rail/Planner.cs`
 `rail/Signals.cs` (points, signals, blocks, distance maps) · `rail/Trains.cs` (running, auto driver, orders, passengers, goods, wear) · `render/TrainView.cs` · `core/Money.cs` · `core/Sfx.cs` · `ui/Ui.Trains.cs` (train card, cab, orders, vehicles, money) · `render/TrackView.cs` (track meshes, bridges) · `render/WebModels.cs` (imported web models) · `render/StationView.cs`, `SignalView.cs` · `ui/BuildTool.cs` + `ui/Ui.Build.cs` ·
-`world/GameWorld.cs` · `world/Villages.cs` + `render/VillageView.cs` (village layout, growth, houses, streets). Station frame: x along the track, y up, z away from it (building side +z); Blender (x,y,z) → Godot (x,z,−y).
+`world/GameWorld.cs` · `world/Villages.cs` + `render/VillageView.cs` (village layout, growth, houses, streets, lamps) · `world/People.cs` + `render/PeopleView.cs` (walkers, station crowds). Station frame: x along the track, y up, z away from it (building side +z); Blender (x,y,z) → Godot (x,z,−y).

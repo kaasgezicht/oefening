@@ -15,6 +15,8 @@ public partial class VillageView : Node3D
 	readonly Dictionary<House, (int stage, MultiMeshInstance3D mi)> sites = new();
 	readonly Dictionary<Village, MeshInstance3D> streets = new();
 	readonly Dictionary<Village, Label3D> labels = new();
+	readonly Dictionary<Village, MultiMeshInstance3D> lamps = new();
+	public int LampCount { get; private set; }
 	ShaderMaterial streetMat;
 	bool dirty = true;
 	public int HouseCount => houses.Count;
@@ -75,6 +77,16 @@ void fragment() {
 		{
 			if (streets.TryGetValue(v, out var old)) old.QueueFree();
 			var m = StreetMesh(v); var mi = new MeshInstance3D { Mesh = m, MaterialOverride = streetMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(mi); streets[v] = mi;
+			// street lamps (the web's lamp: kind 10, its glass lit at night by uMisc.x)
+			if (lamps.TryGetValue(v, out var ol)) ol.QueueFree();
+			var lp = V.Lamps(v); var lm = WebModels.Get("lamp");
+			if (lm != null && lp.Count > 0)
+			{
+				var mm = WebModels.Multi(lm.Mesh, lp.Select(q => new Transform3D(new Basis(Vector3.Up, q.Y * 6.28f), new Vector3(q.X, T.SampleH(q.X, q.Z) - 0.05f, q.Z))).ToList(),
+					lp.Select(q => new Color(q.Y, 0.5f, 10, 0)).ToList());
+				var li = new MultiMeshInstance3D { Multimesh = mm, VisibilityRangeEnd = 1200 }; AddChild(li); lamps[v] = li;
+			}
+			LampCount = lamps.Values.Sum(l => l.Multimesh.InstanceCount);
 			if (!labels.TryGetValue(v, out var lb))
 			{
 				lb = new Label3D { Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FixedSize = true, PixelSize = 0.0012f, FontSize = 40, OutlineSize = 12, NoDepthTest = true,

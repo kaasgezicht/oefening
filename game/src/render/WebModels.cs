@@ -25,6 +25,14 @@ public static class WebModels
 	static ShaderMaterial M(string s) => new() { Shader = GD.Load<Shader>($"res://shaders/{s}.gdshader") };
 	public static string Dir = "res://webmodels/";
 
+	/// the web shaders' shared inputs (the web set them per frame): uL towards the sun (or the moon at night), uSeason weights,
+	/// uMisc.x night lights (windows, lamps); called by Sky3D.Apply about once a game minute
+	public static void Sync(Vector3 toLight, float[] season, float night)
+	{
+		var sv = new Vector4(season[0], season[1], season[2], season[3]); var L = toLight.Normalized();
+		foreach (var m in new[] { ObjMat, KitMat }) { m.SetShaderParameter("uL", L); m.SetShaderParameter("uSeason", sv); m.SetShaderParameter("uMisc", new Vector4(night, 0, 0, 0)); }
+	}
+
 	public static bool Has(string name) => Godot.FileAccess.FileExists(Dir + FileOf(name));
 	// same rule as tools/export-models.js: other characters → '_', an uppercase letter → '+' + lowercase (case-safe on macOS disks)
 	public static string FileOf(string name) {

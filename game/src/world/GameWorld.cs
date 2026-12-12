@@ -20,7 +20,7 @@ public partial class GameWorld : Node3D
 	readonly Main main;
 	public bool Ready => T != null;
 	public bool UseCache = true, WithVillages = true;
-	public Villages Villages = new(); public VillageView VillagesView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
+	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
 	public event Action Loaded;
 
 	public GameWorld(Main m) { main = m; }
@@ -73,6 +73,16 @@ public partial class GameWorld : Node3D
 			Village VillageOf(Station st) { var s = Net.SegById(st.Seg); if (s == null) return null; var q = TrackGeo.Point(s, st.T); return Villages.Nearest(q.x, q.z); }
 			Trains.Supply = st => { var v = VillageOf(st); float pp = P.people; return v == null ? (0.01f, 16) : (0.05f * pp * (1 + v.Level * 0.9f), 16 + v.Level * 12); };
 			Trains.Moved += (st, n) => { var v = VillageOf(st); if (v == null) return; v.Trans += n; Villages.AddGrowth(v, n * 0.5f); };
+			// people: strollers in the streets, passengers walking to the station, waiting on the platform, boarding, getting off
+			People = new People(Villages) { Ground = (x, z) => T.SampleH(x, z), Night = () => main.Sky.Night, Waiting = id => Trains.Waiting.TryGetValue(id, out var w) ? w : 0, PeopleF = P.people };
+			void Spots()
+			{
+				People.Stations = Net.Stations.Select(st => { var f = Net.StationFrame(st); return f == null ? null : new StationSpot { Id = st.Id, F = f.Value, Half = TrackNet.PlatformHalf(st), V = VillageOf(st), Building = st.TwinOf == 0 }; }).Where(q => q != null).ToList();
+				People.StationsChanged();
+			}
+			Spots(); Net.Changed += Spots; Villages.Changed += Spots;
+			Trains.Stopped += (tr, st, off, on) => People.Stopped(st.Id, tr.Length, off, on);
+			PeopleView = new PeopleView(); AddChild(PeopleView); PeopleView.Init(main, People);
 			main.Cam.Ground = (x, z) => T.Surface(x, z);
 			Loaded?.Invoke(); Log.Info("world loaded");
 		});

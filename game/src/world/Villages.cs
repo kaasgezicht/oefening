@@ -311,6 +311,27 @@ public class Villages
 	}
 
 	static int ZoneType(float c, float r) => c < 0.55f ? (r < 0.5f ? 1 : r < 0.85f ? 0 : 5) : c < 1.15f ? (r < 0.45f ? 0 : r < 0.62f ? 1 : 5) : (r < 0.45f ? 2 : r < 0.72f ? 0 : 5);
+	/// street lamps (the web's addWay and the square): every 20 m along a way, side to side, w + 2.2 m from its middle, and four round
+	/// the square; none in water, on the track or on a plot. Worked out again from the ways, so nothing to save.
+	public List<Vector3> Lamps(Village v)
+	{
+		var o = new List<Vector3>(); var rng = new Random(v.Id * 7919 + 13);
+		bool Free(float x, float z) => !Wet(x, z) && !Track(x, z) && !v.Houses.Any(h => !h.Gone && MathF.Abs(h.X - x) < 32 && MathF.Abs(h.Z - z) < 32 && h.Rect.In(x, z, 1.2f));
+		if (v.Plaza is Vector3 pl)
+			for (int k = 0; k < 4; k++) { float a = k * 1.5708f + 0.785f, x = pl.X + MathF.Cos(a) * (pl.Z + 1.2f), z = pl.Y + MathF.Sin(a) * (pl.Z + 1.2f); if (Free(x, z)) o.Add(new Vector3(x, (float)rng.NextDouble(), z)); }
+		foreach (var W in v.Ways)
+		{
+			float acc = 8; int side = 1;
+			for (int i = 1; i < W.P.Count; i++)
+			{
+				var d = W.P[i] - W.P[i - 1]; float L = Math.Max(d.Length(), 1e-3f); acc += L; if (acc < 20) continue; acc = 0;
+				float x = W.P[i].X - d.Y / L * (W.W + 2.2f) * side, z = W.P[i].Y + d.X / L * (W.W + 2.2f) * side; side = -side;
+				if (Free(x, z)) o.Add(new Vector3(x, (float)rng.NextDouble(), z));
+			}
+		}
+		return o;
+	}
+
 	public int WantHouses(Village v) => Math.Min(v.N0 + (int)MathF.Round(30 * MathF.Pow(Size, 1.3f)), v.N0 + (int)(v.Gp / 8));
 
 	/// the best free plot: close to the square, near what pulls the village, next to neighbours, along streets

@@ -127,7 +127,12 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
 - ◐ Villages (9 Dec, C1): sites, plans (cluster/street/green/hill), streets, church + inn on the square, houses (web kit:
   cottage, shop, farmhouse, church, inn) on levelled plots, names, passengers from the village to its station, growth from
   people carried (building sites → houses, hamlet → village → town), tap a name for the village, saved ✔ (`checks/port-village.png`);
-  gardens, fences, people walking, station crowds, lamps, roads between villages ☐
+  (12 Dec, C2) people: strollers on the street graph (home at night), passengers walking to the station, in through the building,
+  waiting on the platform (up to 30, as many as wait), stepping onto the train, those who get off walking home; the web's toy
+  figures with arm/leg swing (kind 22 in web_obj), far figure beyond 80 m; street lamps (every 20 m, round the square) lit at night;
+  the web shaders now get sun direction, season and night lights (uL/uSeason/uMisc were never set) ✔ (`checks/port-people.png`);
+  gardens and fences come with the kit plots ✔; lamp light pools on the ground (LampMap) ☐, daily-life scenes (gardeners, sweepers,
+  postman, children, inn crowd) ☐, roads between villages ☐
 - ☐ Goods: farms, sawmill, mines, factories, harbour freight; money, loans, upgrades, notifications
 - ☐ Roads: country road planner, road building, bridges; buses, lorries, Unimog (rail Unimog, excavator)
 ### Air and sea
@@ -360,3 +365,10 @@ before roads (D) as listed; the flicker the user sees (where?).
   phone's version code) and installs it. Fix: web model files are case-safe (`farmHouse` and `farmhouse` collided on the
   case-insensitive Mac disk; an uppercase letter is now `+` + lowercase in both the exporter and `WebModels.FileOf`), with a
   self-test check. The user: make everything work on the Mac first, the Pixel later; next is C2, village life.
+- 12 Dec 2026: C2, village life (the user chose it). `world/People.cs` ports updateWalkers/newWalker/pickStrollTarget/vgraph/vpath:
+  the street graph joins way ends to the nearest segment, the square to its middle and leftover pieces closest-first (Beekhuizen
+  had 7 pieces, one 84 m off); Dijkstra paths. Station crowds follow `Trains.Waiting` (new event `Trains.Stopped`: off/on);
+  `render/PeopleView.cs` (one MultiMesh per figure, interpolated between steps). Lamps: `Villages.Lamps` (worked out from the
+  ways, not saved), drawn in VillageView. Fix: WebModels.Sync sets uL/uSeason/uMisc from the sky (windows/lamps never lit, always
+  summer before). Scenario `--build=people` (`--time=` for dusk/night). Self-test: 5 people checks (lamps off plots, path
+  along ways, strollers + platform crowd, boarding/getting off, home at night) — SELFTEST OK (7.6 s on the M1).

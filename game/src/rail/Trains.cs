@@ -79,6 +79,7 @@ public class Trains
 	/// passengers a station gets (a second) and how many wait at most: from the village it serves (the web: 0.05 × people × (1 + 0.9 level), up to 16 + 12 level; no village 0.01)
 	public Func<Station, (float rate, float cap)> Supply = _ => (PaxRate, PaxMax);
 	public event Action<Station, int> Moved;   // people got off and on at a station (the village grows)
+	public event Action<Train, Station, int, int> Stopped;   // a train at a station: how many got off, how many on (people walk)
 	public readonly List<Train> List = new();
 	public int NextId = 1;
 	public double Now;                          // seconds simulated (for fares)
@@ -323,7 +324,7 @@ public class Trains
 			pay += p.N * 350 * (d / 1000) * f;
 		}
 		tr.Pax.RemoveAll(p => p.Dest == st.Id || !net.Stations.Any(s => s.Id == p.Dest));
-		int on = Board(tr, st); if (off + on > 0) Moved?.Invoke(st, off + on);
+		int on = Board(tr, st); if (off + on > 0) Moved?.Invoke(st, off + on); Stopped?.Invoke(tr, st, off, on);
 		// goods: wagons loaded elsewhere are paid and emptied, then empty wagons load what waits here
 		double gpay = 0; float tons = 0;
 		foreach (var v in tr.Veh.Where(v => v.Kind == "wagon"))
