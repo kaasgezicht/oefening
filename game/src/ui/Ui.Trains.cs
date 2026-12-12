@@ -161,6 +161,7 @@ public partial class Ui
 		else b.AddChild(Text($"Growth {v.Gp:0}: a town", 14));
 		b.AddChild(Text($"It wants {Math.Max(0, VL.WantHouses(v) - v.Houses.Count(h => !h.Gone && !h.Fixed))} more houses now. Build a station near it and run trains: every passenger to or from it makes it grow.", 14));
 		b.AddChild(Btn("Look at it", () => { CloseSheet(); main.Cam.Follow = null; main.Cam.Target = new Vector3(v.X, main.World.T.SampleH(v.X, v.Z), v.Z); main.Cam.Dist = 180; }, small: true));
+		if (HarbourOf(v) is Coast.Harbour hb) { var F = main.World.Fishing; int moored = hb.Boats.Count(q => F?.Of(q)?.St == "moor"); b.AddChild(Text($"Fishing harbour: {hb.Boats.Count} boats, {moored} in", 14)); b.AddChild(Btn("Take a fishing boat out", () => TakeBoat(hb), small: true)); }
 	}
 
 	// ---- the train card

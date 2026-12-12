@@ -165,16 +165,6 @@ public class Coast
 			if (s.Next < 0 && s.Jumps.Count < 4) { s.Next = 0.3f + R() * 2.5f; float a = R() * 6.28f, r = R() * 9; s.Jumps.Add(new Jump { X = s.X + MathF.Cos(a) * r, Z = s.Z + MathF.Sin(a) * r, H = R() * 6.28f, D = 0.7f + R() * 0.5f, Hgt = 0.6f + R() * 0.9f }); }
 			foreach (var j in s.Jumps) j.T += dt; s.Jumps.RemoveAll(j => j.T > j.D);
 		}
-		// moored boats ride the swell at the quay
-		foreach (var h in H)
-		{
-			float c = MathF.Cos(h.Rot), sn = MathF.Sin(h.Rot);
-			foreach (var b in h.Boats)
-			{
-				float lz = b.Side * 4.2f; b.X = h.X + c * b.At - sn * lz; b.Z = h.Z + sn * b.At + c * lz; b.Hd = h.Rot;
-				b.Y = Height(b.X, b.Z, now) + MathF.Sin(t * 0.9f + b.Ph) * 0.06f; float f = Height(b.X + c * 3, b.Z + sn * 3, now), bk = Height(b.X - c * 3, b.Z - sn * 3, now);
-				b.Pitch = MathF.Atan2(f - bk, 6); b.Roll = MathF.Sin(t * 0.7f + b.Ph) * 0.04f;
-			}
-		}
+		// (the boats: Fishing.Step)
 	}
 }

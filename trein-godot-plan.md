@@ -137,7 +137,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
 - ☐ Roads: country road planner, road building, bridges; buses, lorries, Unimog (rail Unimog, excavator)
 ### Air and sea
 - ☐ Airstrips + airport, Staggerwing, DHC-2 Beaver (amphibian, jetties), helicopter (winch, rescue/supply missions), CL-415 + fires
-- ◐ Coast (F1, 12 Dec: coast.js + sea.js): lighthouses on the headlands with turning beams at night, fishing harbours (quay, moored boats riding the swell) at coastal villages, seagulls, whales (surface, blow, dive, breach), dolphin pods, fish schools with leaping fish ✔ (`checks/port-coast.png`); fishing boats at work + steerable (F2) ☐, freight harbour + colliers (F3, after goods) ☐, wrecks ☐, bioluminescent algae ☐
+- ◐ Coast (F1, 12 Dec: coast.js + sea.js): lighthouses on the headlands with turning beams at night, fishing harbours (quay, moored boats riding the swell) at coastal villages, seagulls, whales (surface, blow, dive, breach), dolphin pods, fish schools with leaping fish ✔ (`checks/port-coast.png`); fishing boats at work (F2, 12 Dec: fishing.js — grounds with gulls, moor → out → fish → haul → back along A* sea routes, buoyancy at ten hull points) and your own boat (village sheet → Take a fishing boat out; throttle/helm sliders, keys, gamepad stick; nets fill over a shoal, 600 kg hold, sell at any quay; chase/bridge/free camera) ✔ (`checks/port-boat.png`); hanging gear pendulums, deck lights on the water, fishermen on the quay ☐, freight harbour + colliers (F3, after goods) ☐, wrecks ☐, bioluminescent algae ☐
 ### Mines
 - ☐ Mine complexes, steam drill, underground mine game (tunnels, carts, cave-ins, water/pumps, finds)
 ### Game shell

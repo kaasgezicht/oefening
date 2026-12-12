@@ -271,7 +271,7 @@ public partial class Main : Node3D
 	public override void _Process(double delta)
 	{
 		Jobs.Pump();
-		if (InGame) World?.Coast?.Step((float)Math.Min(delta, 0.1));   // the sea life moves in real time (like the web's)
+		if (InGame) { World?.Coast?.Step((float)Math.Min(delta, 0.1)); World?.Fishing?.Step((float)delta * Clock.Speed, Cam.GlobalPosition); }   // sea life in real time; the boats at game speed (held when paused)
 		if (InGame && World?.T != null)
 		{
 			Clock.Advance(delta);
@@ -752,11 +752,32 @@ public partial class Main : Node3D
 			// the coast: lighthouses and fishing harbours placed on this island map, boats floating on the swell, whales surfacing and diving
 			if (World.Coast?.On == true)
 			{
-				var CO = World.Coast; double now = Coast.ShaderTime; CO.Step(0.1f);
-				bool afloat = CO.H.SelectMany(h => h.Boats).All(b => MathF.Abs(b.Y - CO.Height(b.X, b.Z, now)) < 0.2f) && CO.H.SelectMany(h => h.Boats).Any();
+				var CO = World.Coast; CO.Step(0.1f); var b0 = CO.H.SelectMany(h => h.Boats).FirstOrDefault();
+				for (int i = 0; i < 100 && b0 != null; i++) World.Fishing?.Step(0.05f, new Vector3(b0.X, 0, b0.Z));   // the boats settle on the swell
+				double now = Coast.ShaderTime; bool afloat = CO.H.SelectMany(h => h.Boats).All(b => MathF.Abs(b.Y - CO.Height(b.X, b.Z, now)) < 0.8f) && b0 != null;
 				var states = new HashSet<string>(); for (int i = 0; i < 6000; i++) { CO.Step(0.1f); foreach (var w in CO.Whales) states.Add(w.St); }
 				Check(CO.L.Count + CO.H.Count > 0 && afloat && states.Contains("surface") && states.Contains("dive") && states.Contains("under") && CO.Gulls.Count > 0,
 					$"coast: {CO.L.Count} lighthouses, {CO.H.Count} harbours with {CO.H.Sum(h => h.Boats.Count)} boats afloat, {CO.Gulls.Count} gulls; whales {string.Join("/", states)}");
+			}
+			// fishing: a boat goes out to a ground, fishes, hauls and comes home over the water only; your boat nets fish there and sells them
+			if (World.Fishing != null && World.Coast?.H.Count > 0 && World.Fishing.G.Count > 0)
+			{
+				var FI = World.Fishing; var hb = World.Coast.H.First(h => FI.G.Any(g => g.H == h)); var bt = hb.Boats[0]; var st = FI.Of(bt); st.Wait = 0;
+				var seen = new HashSet<string>(); bool dry = true; float sl = World.T.Sea.Value;
+				for (int i = 0; i < 40000 && !(seen.Contains("haul") && st.St == "moor"); i++)
+				{
+					FI.Step(0.1f, new Vector3(bt.X, 0, bt.Z)); seen.Add(st.St);
+					if (st.St != "moor" && World.T.SampleH(bt.X, bt.Z) > sl + 0.3f) dry = false;
+				}
+				Check(seen.Contains("out") && seen.Contains("fish") && seen.Contains("haul") && st.St == "moor" && dry, $"fishing: a boat of {hb.V?.Name} went {string.Join(" → ", seen)} and back over the water ({(dry ? "never on land" : "ran over land")})");
+				var gr = FI.G.First(g => g.H == hb); st.Wait = 1e9f; FI.Take(hb); var me = FI.Drv; var ms = FI.Of(me);
+				if (me != null)
+				{
+					me.X = gr.X; me.Z = gr.Z; ms.V = 0; FI.NetButton(); for (int i = 0; i < 1200; i++) FI.Step(0.1f, new Vector3(me.X, 0, me.Z)); FI.NetButton(); for (int i = 0; i < 300; i++) FI.Step(0.1f, new Vector3(me.X, 0, me.Z));
+					float kg = ms.Kg; double cash0 = World.Money.Cash; me.X = hb.X + MathF.Cos(hb.Rot) * 20; me.Z = hb.Z + MathF.Sin(hb.Rot) * 20; ms.V = 0; FI.Sell();
+					Check(kg > 50 && World.Money.Cash > cash0 && ms.Kg == 0, $"fishing: your boat netted {kg:0} kg of {ms.FishName} and sold it for € {Money.F(World.Money.Cash - cash0)}");
+					FI.Leave();
+				}
 			}
 			// FFT wind waves: stepped on a worker into the water's texture arrays (the web's lake waves)
 			{ int w0 = World.Water.WaveSteps; await Frames(20); Check(World.Water.WaveSteps > w0, $"water: FFT waves stepping ({World.Water.WaveSteps - w0} steps in 20 frames)"); }
@@ -806,6 +827,15 @@ public partial class Main : Node3D
 			if (bd < 0) { Log.Warn($"{kind} scenario: no such water"); return; }
 			Cam.Follow = null; Cam.Target = best; Cam.Dist = 40; Cam.Pitch = 0.15f; Log.Info($"{kind} scenario: {bd:0.0} m deep at {best}");
 			await Frames(30); return;
+		}
+		if (kind == "boat")
+		{
+			// at the helm of a fishing boat 150 m off its harbour, under way, the chase camera behind it
+			var FI = World.Fishing; var hb = World.Coast.H.FirstOrDefault(); if (hb == null || FI == null) { Log.Warn("boat scenario: no harbour"); return; }
+			ui.Visible = true; ui.TakeBoat(hb); var bt = FI.Drv; if (bt == null) return;
+			var gr = FI.G.OrderBy(g => new Vector2(g.X - hb.X, g.Z - hb.Z).Length()).FirstOrDefault(); if (gr != null) { bt.X = gr.X; bt.Z = gr.Z; } bt.Hd = 0.5f;   // out on the fishing ground (open water) FI.Of(bt).V = 6; FI.InThr = 0.7f; Clock.Speed = 1;
+			for (int i = 0; i < 12; i++) await Frames(10);
+			Log.Info($"boat scenario: {FI.Hud()}"); return;
 		}
 		if (kind == "harbour" || kind == "lighthouse" || kind == "whale")
 		{
