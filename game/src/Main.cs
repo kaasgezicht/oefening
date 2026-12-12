@@ -100,7 +100,7 @@ public partial class Main : Node3D
 			var wa = args.FirstOrDefault(a => a.StartsWith("--weather="));   // --weather=rain|storm|snow|mist…: that weather at once
 			if (wa != null && World.Weather != null) { World.Weather.Mode = wa[10..]; World.Weather.SetNow(wa[10..]); }
 			var sa = args.FirstOrDefault(a => a.StartsWith("--season="));   // --season=autumn|winter…: that season at once (with snow lying in winter)
-			if (sa != null && World.Weather != null) { Clock.Season = sa[9..]; int si = Array.IndexOf(GameClock.SeasonNames, Clock.Season); for (int i = 0; i < 4; i++) World.Weather.SeasonW[i] = i == si ? 1 : 0; if (Clock.Season == "winter") World.Weather.SnowCover = 0.85f; }
+			if (sa != null && World.Weather != null) { Clock.Season = sa[9..]; int si = Array.IndexOf(GameClock.SeasonNames, Clock.Season); for (int i = 0; i < 4; i++) World.Weather.SeasonW[i] = i == si ? 1 : 0; if (Clock.Season == "winter") { World.Weather.SnowCover = 0.85f; World.Weather.Ice = 1; } }
 			var tod = args.FirstOrDefault(a => a.StartsWith("--time="));
 			Clock.TimeOfDay = tod != null ? float.Parse(tod.Substring(7), System.Globalization.CultureInfo.InvariantCulture) : 15.5f;
 			if (shot != null) { await Shot(shot.Substring(7)); return; }
@@ -721,6 +721,8 @@ public partial class Main : Node3D
 				for (int i = 0; i < 90; i++) await Frames(1);   // the ambience fades in over a second or two
 				Check(A.Level("rain") > 0.01f && A.Level("storm_wind") > 0.01f && ResourceLoader.Exists("res://audio/music/night_nocturne_op9_2.ogg") && Audio.Whistle != null,
 					$"sound: rain {A.Level("rain"):0.000}, storm wind {A.Level("storm_wind"):0.000}, music and the whistle load");
+				{ var keepSun = WX.SunY; WX.SunY = () => 0.3f; WX.Mode = "rain"; for (int i = 0; i < 600; i++) WX.Step(0.1f); WX.Mode = "clear"; for (int i = 0; i < 1500 && WX.Rainbow < 0.5f; i++) WX.Step(0.1f);
+				  await Frames(2); Check(WX.Rainbow > 0.5f && Sky.Rainbow > 0.5f, $"weather: a rainbow after the shower with the sun low ({WX.Rainbow:0.00})"); WX.SunY = keepSun; }
 				WX.Load(saved); WX.SetNow("fair"); WX.Mode = "auto";
 			}
 			// tall grass: none on water or the track, some in the meadows; the same tufts every time a tile is made

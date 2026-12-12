@@ -55,3 +55,7 @@ cloud_map={
 "type": "vec4",
 "value": Vector4(0, 0, 1, 0)
 }
+weather2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

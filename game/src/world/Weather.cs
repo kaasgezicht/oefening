@@ -80,7 +80,7 @@ public class Weather
 			if (nextFlash <= 0) { bool bolt = R() < 0.55f; float d = bolt ? 150 + R() * 900 : 200 + R() * 1400; Flash = bolt ? 1 : 0.5f; Strike?.Invoke(bolt, d); nextFlash = 2 + R() * 8; }
 		}
 		// a rainbow after a shower when the sun comes out low
-		if (c.Rain > 0.35f) rainMemo = 40; else rainMemo = Math.Max(0, rainMemo - dt);
+		if (c.Rain > 0.35f) rainMemo = 120; else rainMemo = Math.Max(0, rainMemo - dt);   // (40 s in the web: the rain took longer than that to blend away)
 		float sy = SunY(); bool sunUp = sy > 0.05f && sy < 0.6f;
 		if (rainMemo > 0 && c.Rain < 0.08f && sunUp && rainbowT <= 0 && c.Overcast < 0.75f) { rainbowT = 55; rainMemo = 0; Log.Info("rainbow"); }
 		rainbowT -= dt; Rainbow += ((rainbowT > 0 && sunUp ? 0.85f : 0) - Rainbow) * Math.Min(1, dt / 4);

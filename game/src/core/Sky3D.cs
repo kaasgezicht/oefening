@@ -16,7 +16,7 @@ public partial class Sky3D : Node3D
 	public float Days = 0;                   // whole days played (the moon's phase)
 	public float[] Season = { 0, 1, 0, 0 };  // spring, summer, autumn, winter weights
 	public float SunElevMax = 52f, SunRotate = 30f;
-	public float Overcast = 0, Storm = 0;
+	public float Overcast = 0, Storm = 0, Rainbow = 0;
 	public Color Zenith, Horizon, FogColour;   // as on screen (sRGB): the water reflects them
 	public float DayF = 1, Night = 0;
 	float lastKey = -1;
@@ -125,6 +125,7 @@ public partial class Sky3D : Node3D
 		Sun.Visible = Sun.LightEnergy > 0.003f;
 		if (key.Y > -0.99f) Sun.LookAtFromPosition(Vector3.Zero, -key, Mathf.Abs(key.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
 		// sky
+		SkyMat.SetShaderParameter("rainbow", Rainbow);
 		SkyMat.SetShaderParameter("zenith", Zenith); SkyMat.SetShaderParameter("horizon", Horizon); SkyMat.SetShaderParameter("fog", FogColour);
 		SkyMat.SetShaderParameter("glow", C(glow)); SkyMat.SetShaderParameter("sun_dir", sunD); SkyMat.SetShaderParameter("sun_up", Smooth(-0.02f, 0.03f, sy));
 		SkyMat.SetShaderParameter("moon_dir", moonD); SkyMat.SetShaderParameter("moon_w", moonUp); SkyMat.SetShaderParameter("moon_phase", ph * Mathf.Tau);
@@ -138,7 +139,7 @@ public partial class Sky3D : Node3D
 	/// call every frame: re-applies when the clock moved on by a game minute (or the weather changed)
 	public void Update()
 	{
-		float key = MathF.Round(TimeOfDay * 60f) + Overcast * 1000f + Storm * 7000f;
+		float key = MathF.Round(TimeOfDay * 60f) + Overcast * 1000f + Storm * 7000f + MathF.Round(Rainbow * 20f) * 13f;
 		if (key != lastKey) { lastKey = key; Apply(); }
 	}
 }

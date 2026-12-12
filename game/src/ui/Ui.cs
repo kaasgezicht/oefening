@@ -468,7 +468,7 @@ public partial class Ui : CanvasLayer
 		if (label != null) loading.Text = $"{label}…  {f * 100:0}%";
 	}
 
-	public void Toast(string s) { toast.Text = s; toast.Visible = true; toastT = 5; }
+	public void Toast(string s) { toast.Text = s; toast.Visible = !string.IsNullOrWhiteSpace(s); toastT = 5; }   // an empty text clears it
 
 	public override void _Process(double delta)
 	{

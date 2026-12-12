@@ -14,6 +14,7 @@ uniform float moon_phase = 3.14159;                         // 0 new, pi full
 uniform float moon_illum = 1.0;
 uniform float stars = 0.0;
 uniform float overcast = 0.0;
+uniform float rainbow = 0.0;                                // after a shower with the sun low (Weather.Rainbow)
 
 vec3 L(vec3 c) { return c * c * (c * 0.31 + 0.69); }
 float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -54,6 +55,14 @@ void sky() {
 			vec3 q = floor(d * 260.0); float s = h12(q.xy * 0.71 + q.z * 3.17);
 			float st = step(0.9972, s) * (0.6 + 0.4 * sin(TIME * 3.0 + s * 400.0));
 			c += vec3(0.9, 0.92, 1.0) * st * stars * smoothstep(0.0, 0.15, h) * 1.5;
+		}
+	}
+	// the rainbow: a band 40–42° round the point opposite the sun, red outside, violet inside, fading into the ground haze
+	if (rainbow > 0.001) {
+		float ang = degrees(acos(clamp(dot(d, -normalize(sun_dir)), -1.0, 1.0))), x = (ang - 40.3) / 2.4;
+		if (abs(x) < 1.2) {
+			vec3 bow = clamp(vec3(1.5 - abs(x - 0.7) * 3.0, 1.5 - abs(x) * 3.0, 1.5 - abs(x + 0.7) * 3.0), 0.0, 1.0);
+			c += bow * rainbow * 0.22 * smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(0.8, 1.2, abs(x)));
 		}
 	}
 	COLOR = c;

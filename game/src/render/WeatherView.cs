@@ -98,7 +98,7 @@ public partial class WeatherView : Node3D
 			var dir = new Vector3(wv.X * e.wind * 0.12f, -1, wv.Y * e.wind * 0.12f).Normalized(); pm.Direction = dir;
 		}
 		// sky, clouds, fog: overcast and storm darken, mist and rain close the view in
-		var sky = main.Sky; sky.Overcast = e.overcast; sky.Storm = e.storm;
+		var sky = main.Sky; sky.Overcast = e.overcast; sky.Storm = e.storm; sky.Rainbow = W.Rainbow;
 		if (main.World.Clouds != null) main.World.Clouds.Coverage = Math.Clamp(e.cover, 0.05f, 1f);
 		var env = sky.Env?.Environment;
 		if (env != null)
@@ -110,7 +110,7 @@ public partial class WeatherView : Node3D
 		}
 		// the seasons and the weather for every shader (project.godot shader_globals): ground, trees, buildings
 		var sw = W.SeasonW; SeasonSent = new Vector4(sw[0], sw[1], sw[2], sw[3]); WeatherSent = new Vector4(e.rain, e.snow, W.Wet, W.SnowCover);
-		RenderingServer.GlobalShaderParameterSet("season", SeasonSent); RenderingServer.GlobalShaderParameterSet("weather", WeatherSent);
+		RenderingServer.GlobalShaderParameterSet("season", SeasonSent); RenderingServer.GlobalShaderParameterSet("weather", WeatherSent); RenderingServer.GlobalShaderParameterSet("weather2", new Vector4(W.Ice, e.mist, W.Flash, W.Rainbow));
 		// wind on the waves (the FFT spectrum follows within a few percent)
 		main.World.Water?.SetWind(1 + 11 * e.wind);
 		// the bolt fades

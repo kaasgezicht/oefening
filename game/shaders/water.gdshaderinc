@@ -14,6 +14,7 @@ uniform sampler2DArray wave_disp : filter_linear_mipmap, repeat_enable;    // dx
 uniform sampler2DArray wave_deriv : filter_linear_mipmap, repeat_enable;   // dh/dx, dh/dz, dDx/dx, dDz/dz
 uniform vec4 wave_L = vec4(96.0, 24.0, 6.0, 64.0);
 uniform float wave_on = 0.0;
+global uniform vec4 weather2;   // ice, mist, lightning flash, rainbow (WeatherView)
 uniform float cell = 8.0;
 uniform float swell = 0.0;
 uniform bool is_sea = false;
@@ -80,6 +81,11 @@ vec3 wave(vec2 p, vec2 dir, float len, float amp, float t) {
 	float k = 6.2831 / len, c = sqrt(9.8 / k), f = k * (dot(dir, p) - c * t);
 	return vec3(amp * sin(f), amp * k * dir.x * cos(f), amp * k * dir.y * cos(f));
 }
+// ice cracks: the edges of a jittered cell pattern (the web's crack())
+float crack(vec2 p) { vec2 i = floor(p), f = fract(p); float d1 = 9.0, d2 = 9.0;
+	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)); vec2 h = fract(sin(vec2(dot(i + o, vec2(127.1, 311.7)), dot(i + o, vec2(269.5, 183.3)))) * 43758.5453);
+		float d = length(o + h - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+	return 1.0 - smoothstep(0.0, 0.05, d2 - d1); }
 float groundH(vec2 xz) { return texture(height_tex, xz / world_size).r; }
 
 void vertex() {
@@ -141,6 +147,7 @@ void fragment() {
 	// flow: speed and direction; two phases of the ripple field dragged downstream, cross-faded
 	float sp = length(flowv); vec2 fdir = sp > 1e-5 ? flowv / sp : vec2(0.0);
 	float v = min(sp * 45.0, 3.0);
+	float iceF = (is_sea ? 0.0 : weather2.x) * (1.0 - smoothstep(1.5, 3.0, v) * 0.8);   // winter: lakes freeze (fast water stays open)
 	vec2 wd = sp > 0.002 ? fdir : normalize(wind);
 	float tp = t * 0.17 + vnoise(W.xz * 0.021) * 1.3, pa = fract(tp), pb = fract(tp + 0.5), w1 = sin(pa * 3.14159); w1 *= w1;
 	float ca = floor(tp), cb = floor(tp + 0.5);
@@ -151,7 +158,7 @@ void fragment() {
 	float lostVar;
 	vec2 g = rip(W.xz - off * pa + oa, t, wd, fp, lostVar) * w1 + rip(W.xz - off * pb + ob2, t, wd, fp, lostVar) * (1.0 - w1);
 	// FFT waves (the web's lakes): slopes over the Jacobian at the undisplaced position; rivers keep their flowing ripples
-	float lkw = wave_on > 0.5 ? (1.0 - smoothstep(0.002, 0.02, sp)) * (1.0 - fallf) : 0.0, wf = 0.0;
+	float lkw = wave_on > 0.5 ? (1.0 - smoothstep(0.002, 0.02, sp)) * (1.0 - fallf) * (1.0 - iceF) : 0.0, wf = 0.0;
 	if (lkw > 0.0) {
 		vec4 dv = vec4(0.0);
 		for (int c = 0; c < 3; c++) { vec3 u = vec3(wp0 / wave_L[c], float(c)); dv += texture(wave_deriv, u); wf += texture(wave_disp, u).w * (c == 2 ? 0.5 : 1.0); }
@@ -159,15 +166,18 @@ void fragment() {
 		g = mix(g, vec2(dv.x / max(1.0 + dv.z, 0.2), dv.y / max(1.0 + dv.w, 0.2)) * sf + g * 0.25, lkw); wf *= sf;
 	}
 	g += sw.xy;
+	g *= 1.0 - iceF * 0.97;
 	vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
 	float th = depth / max(V.y, 0.12);
 	// the water body: turquoise shallows to deep blue
 	vec3 shallow = L(vec3(0.30, 0.66, 0.66)), deep = L(vec3(0.04, 0.18, 0.30));
 	vec3 body = mix(shallow, deep, 1.0 - exp(-depth * 0.28));
+	body = mix(body, mix(L(vec3(0.62, 0.82, 0.92)), L(vec3(0.32, 0.55, 0.70)), 1.0 - exp(-depth * 0.12)) * (1.0 - crack(W.xz * 0.35) * 0.3), iceF);
 	// reflection: the sky gradient (horizon → zenith), by Fresnel
 	vec3 R = reflect(-V, N); R.y = abs(R.y);
 	// Fresnel averaged over the slopes too fine to draw: some face the eye more, so distant water is no mirror
 	float F = 0.02 + 0.98 * pow(1.0 - clamp(dot(N, V) + sqrt(lostVar) * 0.7, 0.0, 1.0), 5.0);
+	F = mix(F, 0.25 + 0.75 * pow(1.0 - max(dot(N, V), 0.0), 4.0), iceF);   // ice reads as a mirror
 	vec3 sky = mix(fog_col, mix(sky_horizon, sky_zenith, clamp(R.y * 1.6, 0.0, 1.0)), smoothstep(0.0, 0.25, R.y)) * (0.3 + 0.7 * day);
 #ifdef SSR
 	{
@@ -191,7 +201,7 @@ void fragment() {
 		float pat = vnoise(wp0 * 0.9 + t * 0.05) * 0.6 + vnoise(wp0 * 2.7 - t * 0.07) * 0.4;
 		fo = max(fo, smoothstep(0.0, 1.0, wf * 1.24 - (1.0 - pat) * 0.7) * lkw);
 	}
-	fo = clamp(fo, 0.0, 1.0);
+	fo = clamp(fo, 0.0, 1.0) * (1.0 - iceF);
 	vec3 foamc = L(vec3(0.94, 0.96, 0.97));
 	// out: the body is lit by Godot (sun with shadows + sky ambient) as albedo; the reflection is emitted
 	ALBEDO = mix(body * (1.0 - F), foamc, fo * 0.85);
