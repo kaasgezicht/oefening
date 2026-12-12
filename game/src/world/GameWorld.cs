@@ -52,7 +52,7 @@ public partial class GameWorld : Node3D
 			TrackGeo.T = T;
 			Net.Changed += () =>
 			{
-				var r = Net.Carve(T); Ground.Refresh(r);
+				var r = Net.Carve(T); Ground.Refresh(r); lastCarve = new Rect2(r.Position.X * T.G.cs, r.Position.Y * T.G.cs, (r.Size.X + 1) * T.G.cs, (r.Size.Y + 1) * T.G.cs);
 				// clear trees, bushes and rocks off the bed and its slopes (and out of tunnel mouths)
 				var GG = T.G;
 				main.Props.RemoveWhere(new Rect2(r.Position.X * GG.cs, r.Position.Y * GG.cs, (r.Size.X + 1) * GG.cs, (r.Size.Y + 1) * GG.cs), p => GG.MaskAt(p.X, p.Z) > 20 || GG.HoleAt(p.X, p.Z) > 0);
@@ -65,7 +65,7 @@ public partial class GameWorld : Node3D
 			Villages.Levelled += r => Ground.Refresh(r);
 			Villages.HouseAdded += h => main.Props.RemoveWhere(new Rect2(h.X - h.R - 3, h.Z - h.R - 3, 2 * h.R + 6, 2 * h.R + 6), q => h.Rect.In(q.X, q.Z, 2));
 			Villages.LevelUp += (v, lv) => main.Toast($"{v.Name} is a {Villages.Levels[lv].name.ToLower()} now");
-			Net.Changed += () => Villages.TrackChanged();
+			Net.Changed += () => Villages.TrackChanged(lastCarve);
 			Villages.Attractors = v => Net.Stations.Select(st => { var s = Net.SegById(st.Seg); if (s == null) return (0f, 0f, 0f); var q = TrackGeo.Point(s, st.T); return (q.x, q.z, new Vector2(q.x - v.X, q.z - v.Z).Length() < v.R0 * 3 + 300 ? 0.9f : 0f); }).Where(a => a.Item3 > 0).ToList();
 			Village VillageOf(Station st) { var s = Net.SegById(st.Seg); if (s == null) return null; var q = TrackGeo.Point(s, st.T); return Villages.Nearest(q.x, q.z); }
 			Trains.Supply = st => { var v = VillageOf(st); float pp = P.people; return v == null ? (0.01f, 16) : (0.05f * pp * (1 + v.Level * 0.9f), 16 + v.Level * 12); };
@@ -144,6 +144,7 @@ public partial class GameWorld : Node3D
 		{ ("tree_spruce", 10.2f, 0.6f), ("tree_oak", 7.5f, 1f), ("bush", 1.4f, 0.5f), ("tree_pine", 9.7f, 0.8f), ("tree_birch", 9.0f, 1.2f) };
 
 	public Vegetation Veg;
+	Rect2? lastCarve;   // the ground the last track change touched
 	/// a tile's plants as props (worker thread): the generator gives each plant a height, so the model is scaled to it
 	List<(string m, Transform3D t, float rnd, float sway, float tint)> PlantsOf(int ti, int tj)
 	{

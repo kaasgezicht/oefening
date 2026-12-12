@@ -65,6 +65,7 @@ public class Village
 	public readonly List<Way> Ways = new(); public readonly List<House> Houses = new();
 	public List<Vector4> Streets = new();   // every street segment x0, z0, x1, z1
 	public float Gp; public int Level, N0, Trans, IdleLanes, GenHouses, GenWays; public double NextTry;
+	public float ClearR;       // no trees within this of the middle (the square and the houses round it)
 	public readonly List<float[]> Log = new();   // what grew after the village was laid out (ways and houses), replayed on load
 }
 
@@ -95,6 +96,34 @@ public class Villages
 	public event Action Changed;                   // streets or houses changed: redraw
 	public Func<float, float, bool> OnTrack = (x, z) => false;
 	Terrain T; WorldParams P; double now, growT;
+
+	// ---- where things are: villages by 512 m cells (over their reach), houses by 64 m cells; the world-wide scans (every house for
+	// every plot, every village for every tree and tuft of grass) were far too slow for big worlds
+	const float VC = 512, HC = 64;
+	readonly Dictionary<(int, int), List<Village>> vcells = new(); readonly Dictionary<Village, (int, int, int, int)> vreg = new();
+	readonly Dictionary<(int, int), List<House>> hcells = new();
+	void Reg(Village v)
+	{
+		float r = v.R + 130; var b = ((int)MathF.Floor((v.X - r) / VC), (int)MathF.Floor((v.Z - r) / VC), (int)MathF.Floor((v.X + r) / VC), (int)MathF.Floor((v.Z + r) / VC));
+		if (vreg.TryGetValue(v, out var o)) { if (o == b) return; Unreg(v); }
+		vreg[v] = b; for (int j = b.Item2; j <= b.Item4; j++) for (int i = b.Item1; i <= b.Item3; i++) { if (!vcells.TryGetValue((i, j), out var l)) vcells[(i, j)] = l = new(); l.Add(v); }
+	}
+	void Unreg(Village v) { if (!vreg.Remove(v, out var b)) return; for (int j = b.Item2; j <= b.Item4; j++) for (int i = b.Item1; i <= b.Item3; i++) if (vcells.TryGetValue((i, j), out var l)) l.Remove(v); }
+	/// the villages whose reach (R + 130 m) may come within r of (x, z)
+	public List<Village> VillagesNear(float x, float z, float r)
+	{
+		var o = new List<Village>();
+		for (int j = (int)MathF.Floor((z - r) / VC); j <= (int)MathF.Floor((z + r) / VC); j++) for (int i = (int)MathF.Floor((x - r) / VC); i <= (int)MathF.Floor((x + r) / VC); i++)
+				if (vcells.TryGetValue((i, j), out var l)) foreach (var v in l) if (!o.Contains(v)) o.Add(v);
+		return o;
+	}
+	void AddH(House h) { var k = ((int)MathF.Floor(h.X / HC), (int)MathF.Floor(h.Z / HC)); if (!hcells.TryGetValue(k, out var l)) hcells[k] = l = new(); l.Add(h); }
+	/// the houses standing within about r of (x, z) (by cells: callers test the exact distance)
+	public IEnumerable<House> HousesNear(float x, float z, float r)
+	{
+		for (int j = (int)MathF.Floor((z - r) / HC); j <= (int)MathF.Floor((z + r) / HC); j++) for (int i = (int)MathF.Floor((x - r) / HC); i <= (int)MathF.Floor((x + r) / HC); i++)
+				if (hcells.TryGetValue((i, j), out var l)) foreach (var h in l) yield return h;
+	}
 	int growI;
 
 	// ---- the ground
@@ -115,7 +144,7 @@ public class Villages
 	// ---- laying out
 	public void Generate(Terrain t, WorldParams p)
 	{
-		T = t; P = p; List.Clear(); Houses.Clear(); Clear.Clear(); Building.Clear();
+		T = t; P = p; List.Clear(); Houses.Clear(); Clear.Clear(); Building.Clear(); vcells.Clear(); vreg.Clear(); hcells.Clear();
 		var rng = new Random(p.seed * 31 + 77); float Rnd() => (float)rng.NextDouble();
 		float W = T.W; int want = (int)MathF.Round(p.villages * MathF.Max(1, W / 4096)); Size = p.villageSize;
 		if (want <= 0) return;
@@ -144,7 +173,7 @@ public class Villages
 			for (int b = cj - 1; b <= cj + 1 && !close; b++) for (int a = ci - 1; a <= ci + 1 && !close; a++) if (near.TryGetValue((a, b), out var lv)) close = lv.Any(v => new Vector2(v.X - c.x, v.Z - c.z).Length() < spacing);
 			if (close) continue;
 			if (!near.TryGetValue((ci, cj), out var cell)) near[(ci, cj)] = cell = new();
-			List.Add(new Village { Id = List.Count + 1, X = c.x, Z = c.z, Dir = Rnd() * MathF.PI, Name = NameOf(List.Count, p.seed), R = (42 + Rnd() * 30) * Size }); cell.Add(List[^1]);
+			List.Add(new Village { Id = List.Count + 1, X = c.x, Z = c.z, Dir = Rnd() * MathF.PI, Name = NameOf(List.Count, p.seed), R = (42 + Rnd() * 30) * Size }); cell.Add(List[^1]); Reg(List[^1]);
 		}
 		var swl = System.Diagnostics.Stopwatch.StartNew(); foreach (var v in List) LayOut(v, rng); Log.Info($"villages: {List.Count} sites from {cand.Count} candidates; layouts {swl.ElapsedMilliseconds} ms");
 		Log.Info($"villages: {List.Count} laid out ({Houses.Count} houses: {string.Join(", ", List.Select(v => $"{v.Name} {v.Plan} {v.Houses.Count}"))})");
@@ -157,13 +186,13 @@ public class Villages
 	}
 
 	/// takes a village off the map (checks)
-	public void Remove(Village v) { foreach (var h in v.Houses) Houses.Remove(h); List.Remove(v); Changed?.Invoke(); }
+	public void Remove(Village v) { foreach (var h in v.Houses) { Houses.Remove(h); foreach (var l in hcells.Values) l.Remove(h); } List.Remove(v); Unreg(v); Changed?.Invoke(); }
 
 	/// a site found by hand (checks): lays a village out there
 	public Village Found(Terrain t, WorldParams p, float x, float z, int seed = 1)
 	{
 		T = t; P = p; Size = p.villageSize;
-		var v = new Village { Id = List.Count + 1, X = x, Z = z, Dir = 0.4f, Name = NameOf(List.Count, p.seed), R = 55 * Size }; List.Add(v);
+		var v = new Village { Id = List.Count + 1, X = x, Z = z, Dir = 0.4f, Name = NameOf(List.Count, p.seed), R = 55 * Size }; List.Add(v); Reg(v);
 		LayOut(v, new Random(seed)); return v;
 	}
 
@@ -232,9 +261,9 @@ public class Villages
 		int n0 = (int)MathF.Round((3 + Rnd() * 2) * MathF.Pow(Size, 1.2f)), got = 0, lanes = 0;
 		for (int k = 0; k < n0 * 2 && got < n0; k++) { if (GrowHouse(v, rng, gen: true) != null) got++; else if (lanes++ < 2) NewLane(v, rng, true); else break; }
 		v.N0 = got;
-		Clear.Add((v.X, v.Z, v.R * 0.55f));
+		Clear.Add((v.X, v.Z, v.R * 0.55f)); v.ClearR = v.R * 0.55f;
 		v.R = MathF.Max(v.R, v.Houses.Count == 0 ? 0 : v.Houses.Max(h => new Vector2(h.X - v.X, h.Z - v.Z).Length() + h.R));
-		v.GenHouses = v.Houses.Count; v.GenWays = v.Ways.Count;
+		v.GenHouses = v.Houses.Count; v.GenWays = v.Ways.Count; Reg(v);
 	}
 
 	/// a street from p0 in steps of 10 m, turning a little toward the flattest way (and toward `toward`); stops at water, track,
@@ -256,7 +285,7 @@ public class Villages
 				{
 					float qx = x + (nx - x) * q / 4, qz = z + (nz - z) * q / 4;
 					if (Wet(qx, qz) || Track(qx, qz)) { bad = true; break; }
-					foreach (var hh in Houses) if (!hh.Gone && MathF.Abs(hh.X - qx) < 32 && MathF.Abs(hh.Z - qz) < 32 && hh.Rect.In(qx, qz, 1.2f)) { bad = true; break; }
+					foreach (var hh in HousesNear(qx, qz, 32)) if (!hh.Gone && MathF.Abs(hh.X - qx) < 32 && MathF.Abs(hh.Z - qz) < 32 && hh.Rect.In(qx, qz, 1.2f)) { bad = true; break; }
 				}
 				if (!bad && k >= 1) foreach (var sg in oth) if (SegDist(sg.s, nx, nz) < (k == 1 ? 8 : 20)) { bad = true; break; }
 				if (!bad && v.Plaza != null && k >= 1 && new Vector2(nx - v.Plaza.Value.X, nz - v.Plaza.Value.Y).Length() < v.Plaza.Value.Z + 2) bad = true;
@@ -283,7 +312,7 @@ public class Villages
 	List<(Vector4 s, Village v)> NearSegs(float x, float z, float r)
 	{
 		var o = new List<(Vector4, Village)>();
-		foreach (var v in List) { if (new Vector2(v.X - x, v.Z - z).Length() > v.R + r + 200) continue; foreach (var sg in v.Streets) if (SegDist(sg, x, z) <= r) o.Add((sg, v)); }
+		foreach (var v in VillagesNear(x, z, r + 70)) { if (new Vector2(v.X - x, v.Z - z).Length() > v.R + r + 200) continue; foreach (var sg in v.Streets) if (SegDist(sg, x, z) <= r) o.Add((sg, v)); }
 		return o;
 	}
 
@@ -345,7 +374,7 @@ public class Villages
 		float Rnd() => (float)rng.NextDouble();
 		float R0 = v.R0 > 0 ? v.R0 : v.R; int nH = v.Houses.Count(h => !h.Gone); float maxD = R0 * (1.1f + 0.06f * nH) + 50;
 		var segs = NearSegs(v.X, v.Z, maxD + 60); var att = Attractors(v);
-		var near = Houses.Where(h => !h.Gone && new Vector2(h.X - v.X, h.Z - v.Z).Length() < maxD + 80).ToList();
+		var near = HousesNear(v.X, v.Z, maxD + 80).Where(h => !h.Gone && new Vector2(h.X - v.X, h.Z - v.Z).Length() < maxD + 80).ToList();
 		var C = new List<(float x, float z, Vector2 sn, int side, float d, float sc)>();
 		foreach (var (sg, sv) in segs)
 		{
@@ -381,7 +410,7 @@ public class Villages
 	float? FitsRect(VRect Q, List<Vector4> streets, Village v)
 	{
 		var cq = Q.Corners(); foreach (var p in cq) if (p.X < 25 || p.Y < 25 || p.X > T.W - 25 || p.Y > T.W - 25) return null;
-		foreach (var h in Houses) if (!h.Gone && MathF.Abs(h.X - Q.X) < 45 && MathF.Abs(h.Z - Q.Z) < 45 && VRect.Hit(Q, h.Rect)) return null;
+		foreach (var h in HousesNear(Q.X, Q.Z, 45)) if (!h.Gone && MathF.Abs(h.X - Q.X) < 45 && MathF.Abs(h.Z - Q.Z) < 45 && VRect.Hit(Q, h.Rect)) return null;
 		float mn = 1e9f, mx = -1e9f;
 		for (int i = 0; i <= 5; i++) for (int j = 0; j <= 5; j++)
 			{
@@ -406,7 +435,7 @@ public class Villages
 		var def = Defs[vt]; var Q = VRect.Of(x, z, a, def);
 		var h = new House { X = x, Z = z, Y = baseY, Rot = a, V = vt, R = def.R, Hash = hash, Vil = v, Rect = Q, Front = Q.W(def.Gx, def.Z0), Fixed = fix };
 		if (!gen) h.Prog = prog >= 0 ? prog : 0;
-		Houses.Add(h); v.Houses.Add(h); v.R = MathF.Max(v.R, new Vector2(h.X - v.X, h.Z - v.Z).Length() + def.R * 0.5f);
+		Houses.Add(h); AddH(h); v.Houses.Add(h); v.R = MathF.Max(v.R, new Vector2(h.X - v.X, h.Z - v.Z).Length() + def.R * 0.5f); Reg(v);
 		// a path from the gate to the nearest street
 		float bd = 1e9f; Vector2? to = null;
 		foreach (var (sg, _) in NearSegs(h.Front.X, h.Front.Y, 60)) { float dd = SegDist(sg, h.Front.X, h.Front.Y, out float px, out float pz); if (dd < bd) { bd = dd; to = new Vector2(px, pz); } }
@@ -434,7 +463,7 @@ public class Villages
 				// inside (with 1.5 m) level; a soft 4 m skirt round it eases into the land
 				float m = Q.In(px, pz, inner) ? 1 : Q.In(px, pz, inner + 4) ? 0.5f : 0; if (m == 0) continue;
 				// a neighbour's plot keeps its own level
-				bool other = false; foreach (var o in Houses) if (o != hs && !o.Gone && MathF.Abs(o.X - px) < 30 && MathF.Abs(o.Z - pz) < 30 && o.Rect.In(px, pz, m < 1 ? inner : 1)) { other = true; break; }
+				bool other = false; foreach (var o in HousesNear(px, pz, 30)) if (o != hs && !o.Gone && MathF.Abs(o.X - px) < 30 && MathF.Abs(o.Z - pz) < 30 && o.Rect.In(px, pz, m < 1 ? inner : 1)) { other = true; break; }
 				if (other) continue;
 				if (m < 1) { float e = inner; while (e < inner + 4 && !Q.In(px, pz, e)) e += 0.5f; m = 1 - (e - inner) / 4; m = Math.Clamp(m, 0, 1); m = m * m * (3 - 2 * m); }
 				T.G.Blend(i, j, y, m);
@@ -445,9 +474,9 @@ public class Villages
 	/// is a point on a plot, a square or a street (trees and rocks do not stand there)
 	public bool Blocks(float x, float z)
 	{
-		foreach (var c in Clear) if (MathF.Abs(c.x - x) < c.r && MathF.Abs(c.z - z) < c.r && new Vector2(c.x - x, c.z - z).Length() < c.r) return true;
-		foreach (var v in List)
+		foreach (var v in VillagesNear(x, z, 0))
 		{
+			if (v.ClearR > 0 && MathF.Abs(v.X - x) < v.ClearR && MathF.Abs(v.Z - z) < v.ClearR && new Vector2(v.X - x, v.Z - z).Length() < v.ClearR) return true;
 			if (MathF.Abs(v.X - x) > v.R + 120 || MathF.Abs(v.Z - z) > v.R + 120) continue;
 			foreach (var h in v.Houses) if (!h.Gone && MathF.Abs(h.X - x) < 30 && MathF.Abs(h.Z - z) < 30 && h.Rect.In(x, z, 2)) return true;
 			foreach (var w in v.Ways) for (int i = 0; i + 1 < w.P.Count; i++) if (SegDist(new Vector4(w.P[i].X, w.P[i].Y, w.P[i + 1].X, w.P[i + 1].Y), x, z) < w.W + 1.6f) return true;
@@ -465,7 +494,7 @@ public class Villages
 	public Village Nearest(float x, float z, float maxD = 420)
 	{
 		Village best = null; float bd = maxD;
-		foreach (var v in List) { float d = new Vector2(v.X - x, v.Z - z).Length(); if (d < bd) { bd = d; best = v; } }
+		foreach (var v in maxD <= 4000 ? VillagesNear(x, z, maxD) : List) { float d = new Vector2(v.X - x, v.Z - z).Length(); if (d < bd) { bd = d; best = v; } }
 		return best;
 	}
 
@@ -490,10 +519,11 @@ public class Villages
 	}
 
 	/// track built over houses: they are taken down
-	public int TrackChanged()
+	public int TrackChanged(Rect2? area = null)
 	{
 		if (T?.G == null) return 0; int n = 0;
-		foreach (var h in Houses)
+		var hs = area is Rect2 a ? HousesNear(a.Position.X + a.Size.X / 2, a.Position.Y + a.Size.Y / 2, Math.Max(a.Size.X, a.Size.Y) / 2 + 40).Distinct().ToList() : Houses;   // only where the ground changed
+		foreach (var h in hs)
 		{
 			if (h.Gone) continue; bool hit = false;
 			for (int i = 0; i <= 4 && !hit; i++) for (int j = 0; j <= 4 && !hit; j++)

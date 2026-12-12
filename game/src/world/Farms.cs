@@ -46,8 +46,8 @@ public class Farms
 				}
 			if (mx - mn > 9) { Why("steep"); return false; } float rad = MathF.Sqrt(f.HX * f.HX + f.HZ * f.HZ);
 			foreach (var o in Fields) if (new Vector2(o.X - f.X, o.Z - f.Z).Length() < (rad + MathF.Sqrt(o.HX * o.HX + o.HZ * o.HZ)) * 0.72f) { Why("field"); return false; }
-			foreach (var h in Vil.Houses) if (!h.Gone && new Vector2(h.X - f.X, h.Z - f.Z).Length() < rad + h.R + 3) { Why("house"); return false; }
-			foreach (var v in Vil.List) if (new Vector2(v.X - f.X, v.Z - f.Z).Length() < v.R * 0.8f + rad * 0.6f) { Why("village"); return false; }
+			foreach (var h in Vil.HousesNear(f.X, f.Z, rad + 40)) if (!h.Gone && new Vector2(h.X - f.X, h.Z - f.Z).Length() < rad + h.R + 3) { Why("house"); return false; }
+			foreach (var v in Vil.VillagesNear(f.X, f.Z, rad)) if (new Vector2(v.X - f.X, v.Z - f.Z).Length() < v.R * 0.8f + rad * 0.6f) { Why("village"); return false; }
 			return true;
 		}
 		float kp = (1 - pastures) / 0.8f; (int c, float w)[] CROPS = { (0, 0.25f * kp), (1, 0.14f * kp), (2, pastures), (3, 0.15f * kp), (4, 0.12f * kp), (5, 0.14f * kp) };
@@ -138,7 +138,7 @@ public class Farms
 	public Dictionary<string, float> Supply(Vector2 st)
 	{
 		var r = new Dictionary<string, float>();
-		foreach (var v in Vil.List) if (new Vector2(v.X - st.X, v.Z - st.Y).Length() < 500) r["mail"] = r.GetValueOrDefault("mail") + 0.02f * (v.Level + 1);
+		foreach (var v in Vil.VillagesNear(st.X, st.Y, 500)) if (new Vector2(v.X - st.X, v.Z - st.Y).Length() < 500) r["mail"] = r.GetValueOrDefault("mail") + 0.02f * (v.Level + 1);
 		foreach (var s in Sites)
 		{
 			float d = new Vector2(s.X - st.X, s.Z - st.Y).Length();
