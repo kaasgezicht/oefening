@@ -20,7 +20,7 @@ public partial class GameWorld : Node3D
 	readonly Main main;
 	public bool Ready => T != null;
 	public bool UseCache = true, WithVillages = true;
-	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView; public Rescue Rescue; public RescueView RescueView; public Fires Fires; public FireView FireView; public Ledger Ledger = new(); public Store Store = new();   // the world kept on disk (WorldCache); off for the menu's island and the checks
+	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView; public Rescue Rescue; public RescueView RescueView; public Fires Fires; public FireView FireView; public Ledger Ledger = new(); public Store Store = new(); public Farms Farms; public FarmView FarmView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
 	public event Action Loaded;
 
 	public GameWorld(Main m) { main = m; }
@@ -119,6 +119,15 @@ public partial class GameWorld : Node3D
 				KillTrees = r => main.Props.RemoveWhere(r, q => true) };
 			// the books: the company's money flows, cash and loan sampled every minute of play
 			Store.Money = Money; Store.Say = main.Toast;
+			// farmland: fields round the villages (trees and tall grass off them), farms and sawmills as village upgrades, goods by their rules
+			Farms = new Farms { T = T, Vil = Villages, Money = Money, Say = main.Toast, OnTrack = Air.OnTrack };
+			Farms.Levelled += r => Ground.Refresh(r); Farms.Cleared += r => main.Props.RemoveWhere(r, q => true);
+			Farms.TreesNear = main.Props.CountNear; Farms.Generate(P.seed);
+			foreach (var f in Farms.Fields) { float rr = f.HX + f.HZ + 4; main.Props.RemoveWhere(new Rect2(f.X - rr, f.Z - rr, 2 * rr, 2 * rr), q => Farms.FieldAt(q.X, q.Z) == f); }
+			var gb = Grass.Blocked; Grass.Blocked = (x, z) => gb(x, z) || Farms.FieldAt(x, z) is { Crop: not 2 }; Grass.Reset();
+			FarmView = new FarmView(); AddChild(FarmView); FarmView.Init(Farms, T);
+			Vector2 StPos(Station st) { var sg = Net.SegById(st.Seg); if (sg == null) return Vector2.Zero; var q = TrackGeo.Point(sg, st.T); return new Vector2(q.x, q.z); }
+			Trains.GoodsSupply = st => Farms.Supply(StPos(st)); Trains.GoodsAccepts = (st, c) => Farms.Accepts(StPos(st), c);
 			Ledger.Current = Ledger; Money.Changed += (v, why) => { if (v > 0) Ledger.Add("company", "Company", "company", "inc", v); else if (v < 0) Ledger.Add("company", "Company", "company", "exp", -v); };
 			Ledger.LevelsNow = () => new() { ["company"] = new() { ["cash"] = Money.Cash, ["loan"] = Money.Loan } };
 			Plane.Splash = Fires.Splash; FireView = new FireView(); AddChild(FireView); FireView.Init(Fires, Plane, T);

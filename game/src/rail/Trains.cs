@@ -76,6 +76,10 @@ public class Trains
 	public static float TE = 180, Power = 1100, Adhesion = 1, BrakeStrength = 1, RollingRes = 0.002f, Gravity = 0.5f, DwellTime = 30, TePull = 1.35f;
 	public static bool WearOn = false;
 	public const float PaxRate = 0.12f, PaxMax = 150, GoodsRate = 0.025f, GoodsMax = 60;
+	/// what gathers at a station (per second, by cargo) and whether it takes a cargo (null / unset: the old trickle of produce and mail, taken anywhere)
+	public Func<Station, Dictionary<string, float>> GoodsSupply = _ => null;
+	public Func<Station, string, bool> GoodsAccepts = (s, c) => true;
+	public static readonly Dictionary<string, float> GoodsPay = new() { ["grain"] = 60, ["produce"] = 80, ["mail"] = 120, ["wood"] = 50 };   // € per ton and km (the web's Goods.T rates)
 	/// passengers a station gets (a second) and how many wait at most: from the village it serves (the web: 0.05 × people × (1 + 0.9 level), up to 16 + 12 level; no village 0.01)
 	public Func<Station, (float rate, float cap)> Supply = _ => (PaxRate, PaxMax);
 	public event Action<Station, int> Moved;   // people got off and on at a station (the village grows)
@@ -329,7 +333,7 @@ public class Trains
 		double gpay = 0; float tons = 0;
 		foreach (var v in tr.Veh.Where(v => v.Kind == "wagon"))
 		{
-			if (v.Load > 0 && v.FromId != st.Id) { float d = MathF.Abs(here.X - v.FromX) + MathF.Abs(here.Z - v.FromZ); gpay += v.Load * 120 * (d / 1000); tons += v.Load; v.Load = 0; }
+			if (v.Load > 0 && v.FromId != st.Id && GoodsAccepts(st, v.Cargo)) { float d = MathF.Abs(here.X - v.FromX) + MathF.Abs(here.Z - v.FromZ); gpay += v.Load * GoodsPay.GetValueOrDefault(v.Cargo, 120) * (d / 1000); tons += v.Load; v.Load = 0; }
 		}
 		LoadGoods(tr, st);
 		double total = Math.Round(pay + gpay);
@@ -373,7 +377,9 @@ public class Trains
 			var (rate, cap) = Supply(st); float w0 = Waiting.GetValueOrDefault(st.Id);
 			Waiting[st.Id] = w0 >= cap * m ? w0 : MathF.Min(cap * m, w0 + rate * m * dt);
 			if (!Stock.TryGetValue(st.Id, out var sk)) Stock[st.Id] = sk = new();
-			foreach (var c in new[] { "produce", "mail" }) sk[c] = MathF.Min(GoodsMax, sk.GetValueOrDefault(c) + GoodsRate * (c == "mail" ? 0.6f : 1) * m * dt);
+			var sup = GoodsSupply(st);
+			if (sup == null) foreach (var c in new[] { "produce", "mail" }) sk[c] = MathF.Min(GoodsMax, sk.GetValueOrDefault(c) + GoodsRate * (c == "mail" ? 0.6f : 1) * m * dt);
+			else foreach (var (c, r) in sup) sk[c] = MathF.Min(GoodsMax, sk.GetValueOrDefault(c) + r * dt);
 		}
 		UpdateOcc();
 		foreach (var tr in List) StepOne(tr, dt);

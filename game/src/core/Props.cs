@@ -67,6 +67,13 @@ public partial class Props : Node3D
 	}
 
 	/// removes the copies inside a world rectangle (x, z) for which pred(position) is true (e.g. trees where track was laid)
+	/// the props standing within r of (x, z) (trees, bushes, rocks)
+	public int CountNear(float x, float z, float r)
+	{
+		int n = 0; for (int j = Mathf.FloorToInt((z - r) / Cell); j <= Mathf.FloorToInt((z + r) / Cell); j++) for (int i = Mathf.FloorToInt((x - r) / Cell); i <= Mathf.FloorToInt((x + r) / Cell); i++)
+			{ if (!cells.TryGetValue((i, j), out var c)) continue; foreach (var g in c.Groups.Values) foreach (var t in g.T) { float dx = t.Origin.X - x, dz = t.Origin.Z - z; if (dx * dx + dz * dz < r * r) n++; } }
+		return n;
+	}
 	public int RemoveWhere(Rect2 area, Func<Vector3, bool> pred)
 	{
 		int n = 0;

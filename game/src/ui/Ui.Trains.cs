@@ -161,6 +161,11 @@ public partial class Ui
 		else b.AddChild(Text($"Growth {v.Gp:0}: a town", 14));
 		b.AddChild(Text($"It wants {Math.Max(0, VL.WantHouses(v) - v.Houses.Count(h => !h.Gone && !h.Fixed))} more houses now. Build a station near it and run trains: every passenger to or from it makes it grow.", 14));
 		b.AddChild(Btn("Look at it", () => { CloseSheet(); main.Cam.Follow = null; main.Cam.Target = new Vector3(v.X, main.World.T.SampleH(v.X, v.Z), v.Z); main.Cam.Dist = 180; }, small: true));
+		{ var FA = main.World.Farms;
+		  if (FA != null) foreach (var (kind, label) in new[] { ("farm", "Farming: a farmstead and a grain tower"), ("sawmill", "A sawmill in the woods") })
+			{ var why = FA.Offer(v, kind); if (why == null) b.AddChild(Text(kind == "farm" ? "It farms: produce at stations near the farm, grain at the station by its grain tower" : "Its sawmill sends timber from the station beside it", 13));
+			  else if (why == "") b.AddChild(Btn($"{label} (€ 1)", () => { var err = FA.Build(v, kind); Toast(err ?? (kind == "farm" ? $"{v.Name} farms now: build a station by the grain tower" : $"{v.Name} has a sawmill: build a station beside it")); ShowVillage(v); }, small: true));
+			  else b.AddChild(Text($"{label}: {why}", 13)); } }
 		{ var AI = main.World.Air; var mine = AI?.List.Find(q => q.V == v);
 		  if (mine != null) b.AddChild(Text($"Airstrip {mine.N}: fly cargo to the other strips (Menu → Fly)", 14));
 		  else if (AI != null && v.Level >= 1) b.AddChild(Btn("Build an airstrip (€ 60.000)", () => { var err = AI.Build(v); Toast(err ?? $"Airstrip built at {v.Name}"); ShowVillage(v); }, small: true));

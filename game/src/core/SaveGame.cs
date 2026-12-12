@@ -36,6 +36,7 @@ public class SaveData
 	public Weather.Saved Weather { get; set; }
 	public List<Air.Saved> Airstrips { get; set; }
 	public Ledger.Saved Ledger { get; set; }
+	public List<Farms.Saved> Farms { get; set; }
 	public List<string> Owned { get; set; }
 }
 

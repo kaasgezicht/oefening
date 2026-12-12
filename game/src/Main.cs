@@ -159,6 +159,7 @@ public partial class Main : Node3D
 		Clock.Tick += dt => World.People?.Step((float)dt);
 		Clock.Tick += dt => World.Weather?.Step((float)dt);
 		Clock.Tick += dt => LedgerTick(dt);
+		Clock.Tick += dt => World.Farms?.Step((float)dt);
 		Clock.Tick += dt => World.Wild?.Step((float)dt, Cam.GlobalPosition);
 		Clock.Tick += _ => { if ((moneyT += 1) % 10 == 0) World.Money.Check(World.Net, World.Trains); };
 		Clock.NewDay += () => World.Money.NewDay(4);
@@ -201,7 +202,7 @@ public partial class Main : Node3D
 			World = World.P, Preset = Preset, SimTime = Clock.SimTime, Day = Clock.Day, TimeOfDay = Clock.TimeOfDay, TimeSpeed = Clock.TimeSpeed,
 			Season = Clock.Season, Speed = Clock.Speed, Camera = new[] { Cam.Target.X, Cam.Target.Y, Cam.Target.Z, Cam.Dist, Cam.Yaw, Cam.Pitch },
 			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), Stations = N.Stations.ToList(), Signals = N.Signals.ToList(), NextId = N.NextId,
-			Trains = World.Trains?.Save(), Stops = World.Trains?.SaveStops(), Money = World.Money.Save(), Villages = World.Villages?.Save(), Weather = World.Weather?.Save(), Airstrips = World.Air?.Save(), Ledger = World.Ledger.Save(), Owned = World.Store.Owned.ToList(),
+			Trains = World.Trains?.Save(), Stops = World.Trains?.SaveStops(), Money = World.Money.Save(), Villages = World.Villages?.Save(), Weather = World.Weather?.Save(), Airstrips = World.Air?.Save(), Ledger = World.Ledger.Save(), Farms = World.Farms?.Save(), Owned = World.Store.Owned.ToList(),
 		};
 	}
 
@@ -212,7 +213,7 @@ public partial class Main : Node3D
 		else StartView();
 		var N = World.Net; N.Nodes = d.Nodes ?? new(); N.Segs = d.Segs ?? new(); N.Stations = d.Stations ?? new(); N.Signals = d.Signals ?? new(); N.NextId = Math.Max(d.NextId, 1);
 		if (N.Segs.Count > 0) N.RaiseChanged();
-		World.Trains?.Load(d.Trains); World.Trains?.LoadStops(d.Stops); World.Money.Load(d.Money); World.Villages?.Load(d.Villages); World.Weather?.Load(d.Weather); World.Air?.Load(d.Airstrips); World.Ledger.Load(d.Ledger); World.Store.Load(d.Owned); World.Money.Baseline(N, World.Trains);
+		World.Trains?.Load(d.Trains); World.Trains?.LoadStops(d.Stops); World.Money.Load(d.Money); World.Villages?.Load(d.Villages); World.Weather?.Load(d.Weather); World.Air?.Load(d.Airstrips); World.Ledger.Load(d.Ledger); World.Farms?.Load(d.Farms); World.Store.Load(d.Owned); World.Money.Baseline(N, World.Trains);
 		Log.Info($"loaded: day {d.Day + 1}, {N.Segs.Count} track pieces");
 	}
 
@@ -883,6 +884,16 @@ public partial class Main : Node3D
 				Check(tb != null && co != null && co.Tot.GetValueOrDefault("inc") > 0 && co.Tot.GetValueOrDefault("exp") > 0 && sampled && bought && st2.Has("beaver") && L2.Books.Count == L.Books.Count,
 					$"books: {tb?.Name} earned € {Money.F(tb?.Tot.GetValueOrDefault("inc") ?? 0)} carrying {tb?.Tot.GetValueOrDefault("pax"):0} passengers; company € {Money.F(co?.Tot.GetValueOrDefault("inc") ?? 0)} in, € {Money.F(co?.Tot.GetValueOrDefault("exp") ?? 0)} out; {L.Books.Count} books saved; the Beaver bought once");
 			}
+			// farmland: fields round the villages; a farm and a sawmill bought; what the stations beside them gather and take; saved and loaded
+			{
+				var FA = World.Farms; string e1 = "no village", e2 = e1; Village v = null;
+				foreach (var q in World.Villages.List.OrderByDescending(q => q.Houses.Count)) { q.Level = Math.Max(q.Level, 1); q.Trans = Math.Max(q.Trans, 100); e1 = FA.FarmOf(q) == null ? FA.Build(q, "farm") : null; if (e1 == null) { v = q; break; } }
+				v ??= World.Villages.List[0]; e2 = FA.SawmillOf(v) == null ? FA.Build(v, "sawmill") : null; var fm = FA.FarmOf(v); var sm = FA.SawmillOf(v);
+				var gs = fm != null ? FA.Supply(new Vector2(fm.X + 30, fm.Z)) : new(); var ws = sm != null ? FA.Supply(new Vector2(sm.X + 30, sm.Z)) : new();
+				var d = Saves.FromJson(Saves.ToJson(Capture())); bool again = FA.Build(v, "farm") != null;
+				Check(FA.Fields.Count > 0 && fm != null && sm != null && gs.GetValueOrDefault("grain") > 0 && ws.GetValueOrDefault("wood") > 0 && again && d.Farms?.Count == FA.Sites.Count && FA.Accepts(new Vector2(v.X, v.Z), "produce"),
+					$"farms: {FA.Fields.Count} fields, {FA.Animals.Count} animals; farm for {v.Name} ({e1 ?? "built"}), sawmill ({e2 ?? "built"}); grain {gs.GetValueOrDefault("grain"):0.00}/s, timber {ws.GetValueOrDefault("wood"):0.00}/s at their stations; {d.Farms?.Count} sites saved");
+			}
 			// the developer tools (on the Mac): a problem marked in the middle of the screen makes a report with the game, the spot and a note
 			if (Dev != null)
 			{
@@ -1033,6 +1044,16 @@ public partial class Main : Node3D
 			Cam.Follow = null; Cam.Target = new Vector3(c.X, World.T.SampleH(c.X, c.Y), c.Y); Cam.Dist = 55; Cam.Pitch = 0.42f;
 			Log.Info($"people scenario: {v.Name}, {World.People.Count(WState.Stroll)} strolling, {World.VillagesView.LampCount} lamps");
 			Clock.Speed = 1; await Frames(40); Log.Info($"people scenario: {World.PeopleView.Drawn} figures drawn, {World.Grass?.Shown} grass tufts within {World.Grass?.Radius:0} m"); return;
+		}
+		if (kind == "farm")
+		{
+			// the farm (or with --site=sawmill the sawmill) bought for the biggest village, seen at an angle from above
+			bool saw = OS.GetCmdlineUserArgs().Contains("--site=sawmill"); var FA = World.Farms; string err = "no village"; Farms.Site s1 = null;
+			foreach (var v in World.Villages.List.OrderByDescending(q => q.Houses.Count)) { v.Level = Math.Max(v.Level, 1); v.Trans = Math.Max(v.Trans, 100); err = FA.Build(v, saw ? "sawmill" : "farm"); if (err == null) { s1 = FA.Sites[^1]; break; } }
+			if (s1 == null) { Log.Warn("farm scenario: " + err); return; }
+			Cam.Follow = null; Cam.Target = new Vector3(s1.X, s1.Y, s1.Z); Cam.Dist = 75; Cam.Pitch = 0.5f; Cam.Yaw = s1.Rot + 0.8f; Clock.Speed = 0;
+			for (int i = 0; i < 4; i++) await Frames(10);
+			Log.Info($"farm scenario: {s1.Kind} for {s1.V.Name} at {s1.X:0},{s1.Z:0}; {FA.Fields.Count} fields, {FA.Animals.Count} animals"); return;
 		}
 		if (kind == "village")
 		{
