@@ -15,6 +15,36 @@ public partial class Clouds : Node3D
 	public float Coverage = 0.35f;
 	public Vector2 Wind = new(5.2f, 1.8f);   // m/s
 	public float Base = 700f;
+	public Func<Vector3> SunDir = () => new Vector3(0.4f, 0.8f, 0.3f);   // towards the sun (for the shadows)
+	public float ShadowStrength = 0.32f;
+	// ---- cloud shadows: twice a second the clouds are drawn as soft ellipses into a map of the world (512², shifted along the sun by
+	// their height) that the ground, tree and building shaders darken by (globals cloud_shadow, cloud_map: x0, z0, size, strength)
+	Image shImg; ImageTexture shTex; double shT; float[] shBuf;
+	const int ShN = 512;
+	void ShadowMap()
+	{
+		float span = W + 2 * margin, x0 = -margin, z0 = -margin, px = span / ShN; var sd = SunDir().Normalized();
+		if (shImg == null) { shImg = Image.CreateEmpty(ShN, ShN, false, Image.Format.L8); shTex = ImageTexture.CreateFromImage(shImg); shBuf = new float[ShN * ShN]; }
+		Array.Clear(shBuf);
+		float up = Math.Max(sd.Y, 0.08f);
+		foreach (var c in clouds)
+		{
+			if (c.Order > Coverage) continue;
+			float g = Mathf.Clamp((Coverage - c.Order) * 12f, 0.05f, 1f), h = c.P.Y;   // ground is far below the clouds: height ≈ altitude
+			float cx = c.P.X - sd.X / up * h, cz = c.P.Z - sd.Z / up * h, rx = c.Len * 0.5f * g, rz = c.Wide * 0.5f * g, ca = MathF.Cos(c.Yaw), sa = MathF.Sin(c.Yaw);
+			float rr = Math.Max(rx, rz) * 1.2f; int i0 = (int)((cx - rr - x0) / px), i1 = (int)((cx + rr - x0) / px), j0 = (int)((cz - rr - z0) / px), j1 = (int)((cz + rr - z0) / px);
+			for (int j = Math.Max(0, j0); j <= Math.Min(ShN - 1, j1); j++)
+				for (int i = Math.Max(0, i0); i <= Math.Min(ShN - 1, i1); i++)
+				{
+					float dx = x0 + (i + 0.5f) * px - cx, dz = z0 + (j + 0.5f) * px - cz, u = (dx * ca - dz * sa) / rx, v = (dx * sa + dz * ca) / rz, r2 = u * u + v * v;
+					if (r2 < 1.4f) { float a = Mathf.SmoothStep(1.4f, 0.5f, r2); int k = j * ShN + i; shBuf[k] = Math.Max(shBuf[k], a); }
+				}
+		}
+		var bytes = new byte[ShN * ShN]; for (int k = 0; k < bytes.Length; k++) bytes[k] = (byte)(shBuf[k] * 255);
+		shImg.SetData(ShN, ShN, false, Image.Format.L8, bytes); shTex.Update(shImg);
+		RenderingServer.GlobalShaderParameterSet("cloud_shadow", shTex);
+		RenderingServer.GlobalShaderParameterSet("cloud_map", new Vector4(x0, z0, span, ShadowStrength * Mathf.SmoothStep(0.02f, 0.25f, sd.Y)));
+	}
 
 	public void Build(float worldSize, float baseHeight, int seed)
 	{
@@ -73,6 +103,7 @@ public partial class Clouds : Node3D
 			arr[k + 12] = 1; arr[k + 13] = 1; arr[k + 14] = 1; arr[k + 15] = 1;
 			arr[k + 16] = c.Order; arr[k + 17] = 0; arr[k + 18] = 0; arr[k + 19] = 0;
 		}
+		if ((shT -= delta) <= 0) { shT = 0.5; ShadowMap(); }
 		near.Multimesh.Buffer = bn; near.Multimesh.VisibleInstanceCount = kn;
 		far.Multimesh.Buffer = bf; far.Multimesh.VisibleInstanceCount = kf;
 	}

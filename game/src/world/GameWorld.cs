@@ -46,7 +46,7 @@ public partial class GameWorld : Node3D
 			Log.Info("world: " + string.Join(", ", T.Stats.Select(kv => $"{kv.Key} {kv.Value:0}")));
 			Ground = new TerrainView(); AddChild(Ground); Ground.Build(T, P); Log.Info($"ground built ({T.N}² cells)");
 			Water = new WaterView(); AddChild(Water); Water.Build(T, P); Log.Info("water built");
-			Clouds = new Clouds(); AddChild(Clouds); Clouds.Build(T.W, 650f + 0.25f * (P.mapStyle == "peaks" ? P.bigMtnHeight : P.maxHeight), P.seed); Log.Info("clouds built");
+			Clouds = new Clouds { SunDir = () => main.Sky.SunState().sun }; AddChild(Clouds); Clouds.Build(T.W, 650f + 0.25f * (P.mapStyle == "peaks" ? P.bigMtnHeight : P.maxHeight), P.seed); Log.Info("clouds built");
 			PlantVegetation(); Log.Info($"plants placed ({main.Props.Count} props)");
 			TrackGeo.T = T;
 			Net.Changed += () =>

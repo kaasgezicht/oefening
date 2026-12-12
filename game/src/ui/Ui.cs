@@ -76,7 +76,7 @@ public partial class Ui : CanvasLayer
 		RefreshSpeed();
 
 		toast = Lbl("", 14); toast.SetAnchorsPreset(Control.LayoutPreset.CenterTop); toast.HorizontalAlignment = HorizontalAlignment.Center;   // at the top: sheets and cards open from the bottom
-		toast.OffsetTop = 74 * S; toast.OffsetBottom = 120 * S; toast.OffsetLeft = -Math.Min(280 * S, GetViewport().GetVisibleRect().Size.X / 2 - 16 * S); toast.OffsetRight = -toast.OffsetLeft; toast.Visible = false;
+		toast.OffsetTop = 74 * S; toast.OffsetBottom = 120 * S; toast.OffsetLeft = -Math.Min(280 * S, GetViewport().GetVisibleRect().Size.X / 2 - 150 * S);   // clear of the money pill on the left toast.OffsetRight = -toast.OffsetLeft; toast.Visible = false;
 		toast.AddThemeStyleboxOverride("normal", Box(new Color(0.08f, 0.1f, 0.09f, 0.88f), 12));
 		root.AddChild(toast);
 	}

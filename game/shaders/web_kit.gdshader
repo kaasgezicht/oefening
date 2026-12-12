@@ -3,6 +3,8 @@ shader_type spatial;
 uniform vec3 uL = vec3(0.,1.,0.);   // towards the sun
 uniform vec4 uSeason = vec4(0.,1.,0.,0.); // spring, summer, autumn, winter
 global uniform vec4 weather;   // rain, snow, wet, snow cover (WeatherView)
+global uniform sampler2D cloud_shadow : filter_linear;
+global uniform vec4 cloud_map;   // the clouds' shadow map: x0, z0, size, strength (Clouds.cs)
 uniform vec4 uMisc = vec4(0.);      // x: night lights
 uniform vec4 uLook = vec4(0.);      // x: grass hue
 uniform float uRough = 0.85;
@@ -121,5 +123,6 @@ void fragment(){vec4 uCamPos=vec4(CAMERA_POSITION_WORLD,0.);vec4 gl_FragCoord=FR
   else if(m==22){A=L(stainedC(q));Em=A*2.6*uMisc.x;}
   else if(m==4||m==18||m==20||m==21||m==24||m==8||m==6||m==16||m==19||m==25||m==26)ao=mix(.72,1.,smoothstep(-.002,.01,hc+.002));
   {float up=smoothstep(.45,.85,Ng.y);A=mix(A,vec3(.93,.94,.96),clamp(weather.w*up*(m==1||m==13?.6:1.),0.,1.));}// snow cover on roofs and ledges (the web's uWx.w)
+  A*=1.-texture(cloud_shadow,(vW.xz-cloud_map.xy)/cloud_map.z).r*cloud_map.w;
   ALBEDO=A;EMISSION=Em;AO=ao;AO_LIGHT_AFFECT=.6;ROUGHNESS=uRough;NORMAL=normalize((VIEW_MATRIX*vec4(Nd,0.)).xyz);
   if(m==1||m==13)BACKLIGHT=A*.5;}

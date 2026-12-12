@@ -15,6 +15,8 @@ uniform float sea_level = -1000.0;
 uniform float snow_height = 900.0;
 global uniform vec4 season;    // spring, summer, autumn, winter weights (WeatherView)
 global uniform vec4 weather;   // rain, snow, wet, snow cover
+global uniform sampler2D cloud_shadow : filter_linear;
+global uniform vec4 cloud_map;   // the clouds' shadow map: x0, z0, size, strength (Clouds.cs)
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -95,6 +97,7 @@ void fragment() {
 	vec3 bed = mix(c, srgb(vec3(0.55, 0.50, 0.38)), 0.5);
 	c = mix(c, bed * vec3(0.55, 0.75, 0.78), smoothstep(0.0, 2.5, depth));
 	c *= mix(1.0, 0.45, smoothstep(1.0, 12.0, depth));
+	c *= 1.0 - texture(cloud_shadow, (wpos.xz - cloud_map.xy) / cloud_map.z).r * cloud_map.w;   // cloud shadows drifting over the land
 	ALBEDO = c;
 	ROUGHNESS = mix(mix(0.92, 0.5, weather.z * (1.0 - snow)), 0.55, snow);
 	SPECULAR = 0.25;

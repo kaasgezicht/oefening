@@ -47,3 +47,11 @@ weather={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+cloud_shadow={
+"type": "sampler2D",
+"value": ""
+}
+cloud_map={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 0)
+}

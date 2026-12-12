@@ -3,6 +3,8 @@ shader_type spatial;
 uniform vec3 uL = vec3(0.,1.,0.);   // towards the sun
 uniform vec4 uSeason = vec4(0.,1.,0.,0.); // spring, summer, autumn, winter
 global uniform vec4 weather;   // rain, snow, wet, snow cover (WeatherView)
+global uniform sampler2D cloud_shadow : filter_linear;
+global uniform vec4 cloud_map;   // the clouds' shadow map: x0, z0, size, strength (Clouds.cs)
 uniform vec4 uGrass = vec4(0.0, 100.0, 0.2, 0.0);   // tall grass (kind 23): y radius drawn (m), z share kept at the edge
 uniform vec4 uWindV = vec4(0.8, 0.6, 0.4, 0.0);     // wind: x, z direction, y strength
 uniform vec4 uMisc = vec4(0.);      // x: night lights
@@ -75,4 +77,5 @@ void fragment(){int uKind=vKind;int m=int(vMat+.5);vec4 S=uSeason;float h=vHash;
   if(uKind==23){vec3 g=vec3(.56,.78,.33)*S.x+vec3(.53,.71,.30)*S.y+vec3(.76,.68,.37)*S.z+vec3(.62,.56,.40)*S.w;g=mix(g,g*vec3(1.12,1.,.78),clamp(uLook.x,0.,1.));c=L(g)*vC*(.86+vTint*.26);snowy=0.;}
   
   if(uKind<=5||uKind==10||uKind==11){vec3 Nw=normalize((INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz);float up=smoothstep(.45,.8,Nw.y);c=mix(c,vec3(.93,.94,.96),clamp(weather.w*snowy*up*(uKind==5?1.2:1.),0.,1.));}
+  c*=1.-texture(cloud_shadow,(vW.xz-cloud_map.xy)/cloud_map.z).r*cloud_map.w;
   ALBEDO=c;EMISSION=em;ROUGHNESS=uRough;if(m==1)BACKLIGHT=c*.5;}
