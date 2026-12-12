@@ -35,6 +35,8 @@ public partial class Ui : CanvasLayer
 		// across; whatever the dpi or text size, the short side of the screen stays at least 340 dp wide.
 		var vsz = GetViewport().GetVisibleRect().Size; float shortSide = Math.Min(vsz.X, vsz.Y);
 		if (forced == null && OS.HasFeature("mobile") && (dens > shortSide / 300f || dens < shortSide / 600f)) dens = shortSide / 410f;
+		// the Steam Deck (7", 1280×800, ~216 ppi; SteamOS sets SteamDeck=1): a little larger than a desktop, for thumbs and the small screen
+		if (forced == null && OS.GetName() == "Linux" && (OS.GetEnvironment("SteamDeck") == "1" || (shortSide <= 820 && Math.Max(vsz.X, vsz.Y) <= 1290))) dens = 1.25f;
 		float want = Math.Max(1f, dens) * Math.Clamp(Settings.D.TextSize, 0.7f, 1.8f);
 		S = Math.Max(1f, Math.Min(want, shortSide / 340f));
 		Log.Info($"ui scale {S:0.00} (dpi {DisplayServer.ScreenGetDpi()}, density {dens:0.00}, text size {Settings.D.TextSize:0.00}, screen {vsz.X:0}×{vsz.Y:0})");
@@ -73,8 +75,8 @@ public partial class Ui : CanvasLayer
 		card = null; cardTrain = null;
 		RefreshSpeed();
 
-		toast = Lbl("", 14); toast.SetAnchorsPreset(Control.LayoutPreset.CenterBottom); toast.HorizontalAlignment = HorizontalAlignment.Center;
-		toast.OffsetTop = -110 * S; toast.OffsetBottom = -40 * S; toast.OffsetLeft = -Math.Min(280 * S, GetViewport().GetVisibleRect().Size.X / 2 - 16 * S); toast.OffsetRight = -toast.OffsetLeft; toast.Visible = false;
+		toast = Lbl("", 14); toast.SetAnchorsPreset(Control.LayoutPreset.CenterTop); toast.HorizontalAlignment = HorizontalAlignment.Center;   // at the top: sheets and cards open from the bottom
+		toast.OffsetTop = 74 * S; toast.OffsetBottom = 120 * S; toast.OffsetLeft = -Math.Min(280 * S, GetViewport().GetVisibleRect().Size.X / 2 - 16 * S); toast.OffsetRight = -toast.OffsetLeft; toast.Visible = false;
 		toast.AddThemeStyleboxOverride("normal", Box(new Color(0.08f, 0.1f, 0.09f, 0.88f), 12));
 		root.AddChild(toast);
 	}

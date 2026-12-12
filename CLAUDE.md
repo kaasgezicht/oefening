@@ -1,7 +1,9 @@
 # Trein — working notes for Claude (read every session; keep this file short)
 
 ## What we are doing
-Porting the web train game (`trein.html`, `js/`, `buildings/`; frozen, bug fixes only) to Godot 4.7.2 .NET/C# for the Pixel 9a.
+Porting the web train game (`trein.html`, `js/`, `buildings/`; frozen, bug fixes only) to Godot 4.7.2 .NET/C#. **Target: Steam Deck**
+(Linux x86_64, 1280×800, `tools/deck-build.sh [deck@ip]`); development on the user's MacBook M1 (`tools/mac-play.sh`). The Pixel/Android
+is on hold (since 12 Dec 2026; CI still builds the APK).
 Style: cute, cartoon, soft — not low poly. **`trein-godot-plan.md` is the source of truth**: read its Steps and Checklist
 before starting; update the checklist and add a short log entry with every commit.
 - The web code is the behaviour reference: `grep -n` for the function you are porting (e.g. `addTwin` in js/build.js) and
@@ -25,7 +27,7 @@ Before writing anything new, check what can be extended:
 ## Models: read `art/ART.md` first
 Shape in the mesh, surface detail in `model.gdshader` (material number in the vertex alpha). Budgets are a **density per m² of
 footprint** (one-off ≤ 350, repeated ≤ 300, line pieces ≤ 200), not a fixed count; hard limit ≤ 1.2 M triangles in view on the
-phone. Always `python3 art/build.py <model> --count` before baking. Why, numbers and helper defaults: `art/ART.md`.
+phone (the Deck has more headroom; keep the budgets). Always `python3 art/build.py <model> --count` before baking. Why, numbers and helper defaults: `art/ART.md`.
 
 ## Lessons (cost real tokens and bake time — don't repeat)
 - The first station was 1.35 M triangles, then 270k raw: all the detail was geometry. The causes were in shared helpers, not the
@@ -62,6 +64,7 @@ are case-safe (`farmHouse` → `farm+house.wm`, `WebModels.FileOf`).
 ```
 tools/mac-play.sh [--report=reports/<dir>] [--load=<slot>]   # play in a window with dev tools: F1 bar, F2 mark a problem → reports/<dir>
                                                 # (note.md, shot.png with a red ring, save.json, mark.json); --mark=<note> after --build makes one
+tools/deck-build.sh [deck@<ip>]                 # Steam Deck build (game/build/linux, trein-deck.tar.gz); with an address: rsync + start
 tools/mac-run.sh [--selftest] [--no-install]   # C# build, import, (self-test), signed APK with the phone's version code, install + start
 G=/Applications/Godot_mono.app/Contents/MacOS/Godot; export DOTNET_ROOT=~/.dotnet PATH=~/.dotnet:$PATH   # then the commands above (gtimeout)
 $G --rendering-method mobile --resolution 1100x700 -- --build=<kind> --shot=<png>,<yaw|keep>,<pitch>,<dist>  # real GPU: fast pictures

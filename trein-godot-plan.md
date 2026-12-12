@@ -391,3 +391,8 @@ before roads (D) as listed; the flicker the user sees (where?).
   stream/gulls/steam whistle (`game/audio/SOURCES.md`); `tools/audio/process.py` cuts them into seamless loops and one-shots
   (ffmpeg + oggenc). `core/Audio.cs` mixes them; `world/Weather.cs` + `render/WeatherView.cs` port weather.js (E1).
   Self-test: rain, storm lightning, weather save, sounds following it — SELFTEST OK. Audio 48 MB in the APK.
+- 12 Dec 2026: **the target is now the Steam Deck** (the user: forget the Pixel for now; MacBook M1 for development).
+  `tools/deck-build.sh` exports the Linux x86_64 build from the Mac (11 s; 168 MB with .NET bundled) and, given `deck@<ip>`,
+  rsyncs it to ~/trein and starts it (add it to Steam as a non-Steam game for Game mode). UI scale on the Deck 1.25 (SteamDeck=1
+  or a 1280×800 screen); toasts moved to the top (they covered the cards). Still to do for the Deck: gamepad controls (plan H,
+  now more important: Steam Input maps the trackpads/touchscreen meanwhile), a Deck quality preset and a measured frame time.
