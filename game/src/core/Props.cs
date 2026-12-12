@@ -109,9 +109,11 @@ public partial class Props : Node3D
 		if (Source == null) return; var c2 = new Vector2(cam.X, cam.Z);
 		if (c2.DistanceTo(lastStream) < 24 && pending.Count == 0) return; lastStream = c2;
 		float R = ViewDistance + TileSize;
+		int cap = 12;   // tiles made at once; more while tiles close by are missing (the camera jumped)
 		foreach (var k in InView(cam, R))
 		{
-			if (pending.Count >= 12) break; if (loaded.Contains(k) || pending.Contains(k)) continue;
+			if (!loaded.Contains(k) && !pending.Contains(k) && MathF.Abs((k.Item1 + 0.5f) * TileSize - cam.X) < 700 && MathF.Abs((k.Item2 + 0.5f) * TileSize - cam.Z) < 700) cap = 48;
+			if (pending.Count >= cap) break; if (loaded.Contains(k) || pending.Contains(k)) continue;
 			pending.Add(k); int ver = rulesVer;
 			Jobs.Run(() => { try { return Source(k.Item1, k.Item2); } catch (Exception) { return null; } }, list =>
 			{

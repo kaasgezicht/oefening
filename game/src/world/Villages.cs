@@ -123,24 +123,30 @@ public class Villages
 		var cand = new List<(float x, float z, float s)>();
 		int tries = (int)MathF.Round(2600 * MathF.Max(1, W * W / (4096f * 4096f)));
 		float top = p.maxHeight;
+		float H(float x, float z) => T.SampleH(x, z, T.H);
+		bool WetC(float x, float z) { var w = T.SampleWater(x, z); return w.presence > 0 && w.surface > H(x, z) - 0.6f; }   // the coarse map: a site is chosen at its scale (the fine ground is made only where needed)
 		for (int k = 0; k < tries; k++)
 		{
 			float x = 170 + Rnd() * (W - 340), z = 170 + Rnd() * (W - 340), h = H(x, z);
-			if (h > top * 0.5f || Wet(x, z) || (T.Sea != null && h < T.Sea + 1.5f)) continue;
+			if (h > top * 0.5f || WetC(x, z) || (T.Sea != null && h < T.Sea + 1.5f)) continue;
 			float mn = h, mx = h; bool ok = true;
-			for (int a = 0; a < 8; a++) { float xx = x + MathF.Cos(a * 0.785f) * 48, zz = z + MathF.Sin(a * 0.785f) * 48, hh = H(xx, zz); mn = MathF.Min(mn, hh); mx = MathF.Max(mx, hh); if (Wet(xx, zz)) ok = false; }
+			for (int a = 0; a < 8; a++) { float xx = x + MathF.Cos(a * 0.785f) * 48, zz = z + MathF.Sin(a * 0.785f) * 48, hh = H(xx, zz); mn = MathF.Min(mn, hh); mx = MathF.Max(mx, hh); if (WetC(xx, zz)) ok = false; }
 			if (!ok || mx - mn > 16) continue;
-			int nearW = 0; for (int a = 0; a < 12; a++) if (Wet(x + MathF.Cos(a * 0.52f) * 120, z + MathF.Sin(a * 0.52f) * 120)) { nearW = 1; break; }
+			int nearW = 0; for (int a = 0; a < 12; a++) if (WetC(x + MathF.Cos(a * 0.52f) * 120, z + MathF.Sin(a * 0.52f) * 120)) { nearW = 1; break; }
 			cand.Add((x, z, (11 - (mx - mn)) / 11 + nearW * 0.7f + (1 - h / MathF.Max(top, 1)) * 0.6f + Rnd() * 0.7f));
 		}
 		cand.Sort((a, b) => b.s.CompareTo(a.s)); float spacing = 320 * MathF.Sqrt(Size);
+		var near = new Dictionary<(int, int), List<Village>>();   // the villages by spacing-sized cells (the test was every village against every site)
 		foreach (var c in cand)
 		{
 			if (List.Count >= want) break;
-			if (List.Any(v => new Vector2(v.X - c.x, v.Z - c.z).Length() < spacing)) continue;
-			List.Add(new Village { Id = List.Count + 1, X = c.x, Z = c.z, Dir = Rnd() * MathF.PI, Name = NameOf(List.Count, p.seed), R = (42 + Rnd() * 30) * Size });
+			int ci = (int)(c.x / spacing), cj = (int)(c.z / spacing); bool close = false;
+			for (int b = cj - 1; b <= cj + 1 && !close; b++) for (int a = ci - 1; a <= ci + 1 && !close; a++) if (near.TryGetValue((a, b), out var lv)) close = lv.Any(v => new Vector2(v.X - c.x, v.Z - c.z).Length() < spacing);
+			if (close) continue;
+			if (!near.TryGetValue((ci, cj), out var cell)) near[(ci, cj)] = cell = new();
+			List.Add(new Village { Id = List.Count + 1, X = c.x, Z = c.z, Dir = Rnd() * MathF.PI, Name = NameOf(List.Count, p.seed), R = (42 + Rnd() * 30) * Size }); cell.Add(List[^1]);
 		}
-		foreach (var v in List) LayOut(v, rng);
+		var swl = System.Diagnostics.Stopwatch.StartNew(); foreach (var v in List) LayOut(v, rng); Log.Info($"villages: {List.Count} sites from {cand.Count} candidates; layouts {swl.ElapsedMilliseconds} ms");
 		Log.Info($"villages: {List.Count} laid out ({Houses.Count} houses: {string.Join(", ", List.Select(v => $"{v.Name} {v.Plan} {v.Houses.Count}"))})");
 	}
 

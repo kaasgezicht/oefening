@@ -132,7 +132,7 @@ public partial class GameWorld : Node3D
 			foreach (var l in Coast.L) main.Props.RemoveWhere(new Rect2(l.X - 12, l.Z - 12, 24, 24), q => true);
 			// plants: what the track, plots, fields, runways, sites, harbours and fires cleared stays clear when a tile is made again;
 			// the tiles in view are made now (on all workers), the rest as the camera comes near
-			Veg.Keep = KeepPlant; main.Props.Prefill(main.Cam.World);
+			Veg.Keep = KeepPlant; var swp = System.Diagnostics.Stopwatch.StartNew(); main.Props.Prefill(main.Cam.World); Log.Info($"plants placed ({main.Props.Count} props in {main.Props.Tiles} tiles, {swp.ElapsedMilliseconds} ms)");
 			main.Cam.Ground = (x, z) => T.Surface(x, z);
 			Loaded?.Invoke(); Log.Info("world loaded");
 		});

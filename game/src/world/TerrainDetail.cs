@@ -28,26 +28,50 @@ public partial class Terrain
 		return a[k * stride + ofs] * (1 - u) * (1 - v) + a[(k + 1) * stride + ofs] * u * (1 - v) + a[(k + N) * stride + ofs] * (1 - u) * v + a[(k + N + 1) * stride + ofs] * u * v;
 	}
 
+	/// how rough the ground is at (x, z) (0 on water and shores): the coarse slope and the mountains
+	float Rough(float x, float z, float h)
+	{
+		float e = cs, gx = (Coarse(x + e, z) - Coarse(x - e, z)) / (2 * e), gz = (Coarse(x, z + e) - Coarse(x, z - e)) / (2 * e), slope = MathF.Sqrt(gx * gx + gz * gz);
+		float mm = Mm != null ? Bil(Mm, 1, 0, x, z) : 0, dry = 1;
+		if (Water != null) dry = 1 - Math.Min(1, Bil(Water, 4, 3, x, z));
+		if (Shore != null) dry *= 1 - Math.Min(1, Bil(Shore, 1, 0, x, z) * 1.5f);
+		if (Sea is float sl) dry *= Math.Clamp((h - sl - 1) / 6, 0, 1);
+		dry = dry * dry * (3 - 2 * dry); return dry <= 0.001f ? 0 : (0.04f + Math.Min(slope, 1.2f) * 0.5f + mm * 0.25f) * dry;
+	}
+	/// the detail noise (before scaling by Rough): octaves from 2 coarse cells down to `band` (at least 8 m), amplitude growing with
+	/// the wavelength (a natural ground spectrum), smooth and ridged in turn
+	float Detail(float x, float z, float band)
+	{
+		double sum = 0; float lam = 2 * cs; int o = 0; float minL = Math.Max(8, band);
+		while (lam >= minL && o < 8)
+		{
+			double nx = x / lam, nz = z / lam, n = o % 2 == 0 ? dn1.At(nx + o * 17.3, nz - o * 9.1) : 1 - 2 * Math.Abs(dn2.At(nx - o * 5.7, nz + o * 13.9)) - 0.36;
+			sum += n * lam * 0.11; lam *= 0.5f; o++;
+		}
+		return (float)sum;
+	}
 	/// the generated height at (x, z), detail down to wavelength `band` metres
 	public float Height(float x, float z, float band = 8)
 	{
 		float h = Coarse(x, z); if (cs <= 8.01f || dn1 == null) return h;   // a coarse map of 8 m or less is eroded detail itself: only smoothed
-		// how rough: the coarse slope, the mountains; none where water or sandy shores are near
-		float e = cs, gx = (Coarse(x + e, z) - Coarse(x - e, z)) / (2 * e), gz = (Coarse(x, z + e) - Coarse(x, z - e)) / (2 * e), slope = MathF.Sqrt(gx * gx + gz * gz);
-		float mm = Mm != null ? Bil(Mm, 1, 0, x, z) : 0, dry = 1;
-		if (Water != null) { float pr = Math.Min(1, Bil(Water, 4, 3, x, z)); dry = 1 - pr; }
-		if (Shore != null) dry *= 1 - Math.Min(1, Bil(Shore, 1, 0, x, z) * 1.5f);
-		if (Sea is float sl) dry *= Math.Clamp((h - sl - 1) / 6, 0, 1);
-		dry = dry * dry * (3 - 2 * dry); if (dry <= 0.001f) return h;
-		float rough = (0.04f + Math.Min(slope, 1.2f) * 0.5f + mm * 0.25f) * dry;
-		// octaves from 2 coarse cells down to `band` (at least 8 m): amplitude grows with the wavelength (a natural ground spectrum)
-		double sum = 0; float lam = 2 * cs; int o = 0; float minL = Math.Max(8, band);
-		while (lam >= minL && o < 8)
-		{
-			double nx = x / lam, nz = z / lam, n = o % 2 == 0 ? dn1.At(nx + o * 17.3, nz - o * 9.1) : 1 - 2 * Math.Abs(dn2.At(nx - o * 5.7, nz + o * 13.9)) - 0.36;   // smooth and ridged in turn
-			sum += n * lam * 0.11; lam *= 0.5f; o++;
-		}
-		return h + (float)sum * rough;
+		float r = Rough(x, z, h); return r <= 0 ? h : h + Detail(x, z, band) * r;
+	}
+	/// a fine page (64 × 64 cells of 4 m): as Height, with the roughness worked out on the coarse cells and interpolated (it changes
+	/// only at that scale; per fine cell it made a page take ~10 ms)
+	float[] Page(int pi, int pj)
+	{
+		const int P = Grid.P; float x0 = pi * P * FineCs, z0 = pj * P * FineCs, span = P * FineCs; int n = (int)MathF.Ceiling(span / cs) + 1; float st = span / (n - 1);
+		var rg = new float[n * n]; for (int b = 0; b < n; b++) for (int a = 0; a < n; a++) { float x = x0 + a * st, z = z0 + b * st; rg[b * n + a] = Rough(x, z, Coarse(x, z)); }
+		var o = new float[P * P];
+		for (int j = 0; j < P; j++)
+			for (int i = 0; i < P; i++)
+			{
+				float x = x0 + (i + 0.5f) * FineCs, z = z0 + (j + 0.5f) * FineCs, h = Coarse(x, z);
+				float fa = Math.Min((x - x0) / st, n - 1.001f), fb = Math.Min((z - z0) / st, n - 1.001f); int a = (int)fa, b = (int)fb; float u = fa - a, v = fb - b;
+				float r = rg[b * n + a] * (1 - u) * (1 - v) + rg[b * n + a + 1] * u * (1 - v) + rg[(b + 1) * n + a] * (1 - u) * v + rg[(b + 1) * n + a + 1] * u * v;
+				o[j * P + i] = r <= 0 ? h : h + Detail(x, z, 8) * r;
+			}
+		return o;
 	}
 
 	/// the fine grid over the coarse map: 4 m cells, each page made from Height
@@ -61,11 +85,6 @@ public partial class Terrain
 			return;
 		}
 		int nf = (int)MathF.Ceiling(W / FineCs);
-		G = new Grid(nf, FineCs, (pi, pj) =>
-		{
-			var a = new float[Grid.P * Grid.P];
-			for (int j = 0; j < Grid.P; j++) for (int i = 0; i < Grid.P; i++) a[j * Grid.P + i] = Height((pi * Grid.P + i + 0.5f) * FineCs, (pj * Grid.P + j + 0.5f) * FineCs);
-			return a;
-		});
+		G = new Grid(nf, FineCs, Page);
 	}
 }
