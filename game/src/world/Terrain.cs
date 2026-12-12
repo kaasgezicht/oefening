@@ -23,7 +23,6 @@ public partial class Terrain
 	public List<PeakIsland> Islands;
 	public List<BigMountain> BigMtns;
 	public List<Bay> Bays;
-	public Veg Veg;
 	public Dictionary<string, double> Stats = new();
 
 	/// the ground (with earthworks) at x, z; with `arr` the bilinear sample of a coarse array (the generator's)

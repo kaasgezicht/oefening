@@ -31,14 +31,14 @@ public class Wildlife
 	public void Init(Terrain t, Villages vil, int seed)
 	{
 		T = t; L.Clear(); Flocks.Clear(); var rng = new Random(seed * 9301 + 71); float Rn() => (float)rng.NextDouble();
-		float A = (T.W / 4096f) * (T.W / 4096f); var trees = T.Veg?.Trees?.Where(a => a.Count >= 8).ToList() ?? new();
+		float A = (T.W / 4096f) * (T.W / 4096f); float Forest(float x, float z) { int i = Math.Clamp((int)(x / T.cs), 0, T.N - 1), j = Math.Clamp((int)(z / T.cs), 0, T.N - 1); return T.Data[(j * T.N + i) * 4 + 3] / 255f; }
 		bool OkAt(float x, float z) => x >= 40 && z >= 40 && x <= T.W - 40 && z <= T.W - 40 && !Wet(x, z) && !(vil?.List.Any(v => new Vector2(v.X - x, v.Z - z).Length() < v.R + 70) ?? false);
 		Vector2? InWood()
 		{
-			for (int k = 0; k < 40 && trees.Count > 0; k++)
+			for (int k = 0; k < 200; k++)   // a random spot in a wood (the forest map)
 			{
-				var a = trees[rng.Next(trees.Count)]; int i = rng.Next(a.Count / 8); float x = a[i * 8] + (Rn() - 0.5f) * 30, z = a[i * 8 + 2] + (Rn() - 0.5f) * 30;
-				if (OkAt(x, z)) return new Vector2(x, z);
+				float x = 40 + Rn() * (T.W - 80), z = 40 + Rn() * (T.W - 80);
+				if (Forest(x, z) > 0.4f && OkAt(x, z)) return new Vector2(x, z);
 			}
 			return null;
 		}
@@ -52,7 +52,7 @@ public class Wildlife
 				int n = W.S0 + rng.Next(W.S1 - W.S0 + 1);
 				for (int i = 0; i < n; i++)
 				{
-					float x = c.X + (Rn() - 0.5f) * 14, z = c.Y + (Rn() - 0.5f) * 14;
+					float x = c.X + (Rn() - 0.5f) * 14, z = c.Y + (Rn() - 0.5f) * 14; if (Wet(x, z)) { x = c.X; z = c.Y; }   // never in a pond or a brook by the spot
 					L.Add(new Animal { K = k, X = x, Z = z, Hx = c.X, Hz = c.Y, H = Rn() * 6.28f, T = Rn() * 8, Tx = x, Tz = z, Ph = Rn() * 6.28f, Sc = 0.9f + Rn() * 0.2f, Stag = k == "deer" && i == 0 && Rn() < 0.7f });
 				}
 			}

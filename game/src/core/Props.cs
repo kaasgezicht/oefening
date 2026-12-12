@@ -74,8 +74,71 @@ public partial class Props : Node3D
 			{ if (!cells.TryGetValue((i, j), out var c)) continue; foreach (var g in c.Groups.Values) foreach (var t in g.T) { float dx = t.Origin.X - x, dz = t.Origin.Z - z; if (dx * dx + dz * dz < r * r) n++; } }
 		return n;
 	}
+	// ---- streaming: the plants come per 256 m tile from Source (made on the job workers) as the camera comes near, and far tiles are
+	// dropped again, so only the land in view is held. Cleared tells the source that a rectangle was cleared (it forgets those tiles).
+	public const float TileSize = 256;
+	public Func<int, int, List<(string m, Transform3D t, float rnd, float sway, float tint)>> Source;
+	public event Action<Rect2> Cleared;
+	readonly HashSet<(int, int)> loaded = new(), pending = new(); int rulesVer; Vector2 lastStream = new(1e9f, 0);
+	public int Tiles => loaded.Count;
+	public int Pending => pending.Count;
+	void Fill((int, int) k, List<(string m, Transform3D t, float rnd, float sway, float tint)> list) { loaded.Add(k); foreach (var q in list) Add(q.m, q.t, q.rnd, q.sway, q.tint); }
+	IEnumerable<(int, int)> InView(Vector3 cam, float R)
+	{
+		var l = new List<((int, int) k, float d)>();
+		for (int tj = (int)MathF.Floor((cam.Z - R) / TileSize); tj <= (int)MathF.Floor((cam.Z + R) / TileSize); tj++)
+			for (int ti = (int)MathF.Floor((cam.X - R) / TileSize); ti <= (int)MathF.Floor((cam.X + R) / TileSize); ti++)
+			{
+				float dx = Math.Max(0, Math.Max(ti * TileSize - cam.X, cam.X - (ti + 1) * TileSize)), dz = Math.Max(0, Math.Max(tj * TileSize - cam.Z, cam.Z - (tj + 1) * TileSize));
+				float d = MathF.Sqrt(dx * dx + dz * dz); if (d < R) l.Add(((ti, tj), d));
+			}
+		l.Sort((a, b) => a.d.CompareTo(b.d)); foreach (var q in l) yield return q.k;
+	}
+	/// the tiles in view at once (while the world is made: all workers, waits)
+	public void Prefill(Vector3 cam)
+	{
+		if (Source == null) return; var want = InView(cam, ViewDistance + TileSize).Where(k => !loaded.Contains(k)).ToList();
+		var res = new List<(string m, Transform3D t, float rnd, float sway, float tint)>[want.Count];
+		string err = null; Jobs.For(want.Count, i => { try { res[i] = Source(want[i].Item1, want[i].Item2); } catch (Exception e) { res[i] = null; err ??= e.GetType().Name + ": " + e.Message + " " + e.StackTrace?.Split('\n').FirstOrDefault(); } });
+		if (err != null) Log.Warn($"props: {res.Count(r => r == null)} of {want.Count} tiles failed: {err}");
+		for (int i = 0; i < want.Count; i++) if (res[i] != null) Fill(want[i], res[i]);
+		lastStream = new Vector2(cam.X, cam.Z);
+	}
+	void Stream(Vector3 cam)
+	{
+		if (Source == null) return; var c2 = new Vector2(cam.X, cam.Z);
+		if (c2.DistanceTo(lastStream) < 24 && pending.Count == 0) return; lastStream = c2;
+		float R = ViewDistance + TileSize;
+		foreach (var k in InView(cam, R))
+		{
+			if (pending.Count >= 12) break; if (loaded.Contains(k) || pending.Contains(k)) continue;
+			pending.Add(k); int ver = rulesVer;
+			Jobs.Run(() => { try { return Source(k.Item1, k.Item2); } catch (Exception) { return null; } }, list =>
+			{
+				pending.Remove(k); if (list == null || ver != rulesVer) { lastStream = new(1e9f, 0); return; }   // failed or the rules changed meanwhile: again
+				if (loaded.Contains(k)) return; Fill(k, list);
+			});
+		}
+		// drop tiles well out of view
+		var drop = new List<(int, int)>(); float R2 = R + 2 * TileSize;
+		foreach (var k in loaded) { float cx = (k.Item1 + 0.5f) * TileSize, cz = (k.Item2 + 0.5f) * TileSize; if (MathF.Abs(cx - cam.X) > R2 || MathF.Abs(cz - cam.Z) > R2) drop.Add(k); }
+		foreach (var k in drop) Unload(k);
+	}
+	void Unload((int, int) k)
+	{
+		loaded.Remove(k); int n = (int)(TileSize / Cell);
+		for (int j = 0; j < n; j++) for (int i = 0; i < n; i++)
+			{
+				var ck = (k.Item1 * n + i, k.Item2 * n + j); if (!cells.TryGetValue(ck, out var c)) continue;
+				foreach (var g in c.Groups.Values) { Count -= g.T.Count; if (g.Nodes != null) foreach (var nd in g.Nodes) nd?.QueueFree(); c.Reg.Dirty.Add(g.Name); }
+				c.Reg.Cells.Remove(c); cells.Remove(ck);
+				if (c.Reg.Cells.Count == 0) { foreach (var nd in c.Reg.Nodes.Values) nd.QueueFree(); var rk = regions.FirstOrDefault(q => q.Value == c.Reg).Key; regions.Remove(rk); }
+			}
+	}
+
 	public int RemoveWhere(Rect2 area, Func<Vector3, bool> pred)
 	{
+		rulesVer++; Cleared?.Invoke(area);
 		int n = 0;
 		int i0 = Mathf.FloorToInt(area.Position.X / Cell), i1 = Mathf.FloorToInt(area.End.X / Cell), j0 = Mathf.FloorToInt(area.Position.Y / Cell), j1 = Mathf.FloorToInt(area.End.Y / Cell);
 		for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
@@ -93,6 +156,7 @@ public partial class Props : Node3D
 
 	public void Update(Vector3 cam, double dt, bool force = false)
 	{
+		Stream(cam);
 		since += dt;
 		if (!force && since < 0.2 && cam.DistanceTo(lastCam) < 4f) return;
 		since = 0; lastCam = cam;

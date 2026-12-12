@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace Trein;
@@ -47,7 +48,7 @@ public partial class GameWorld : Node3D
 			Ground = new TerrainView(); AddChild(Ground); Ground.Build(T, P); Log.Info($"ground built ({T.N}² cells)");
 			Water = new WaterView(); AddChild(Water); Water.Build(T, P); Log.Info("water built");
 			Clouds = new Clouds { SunDir = () => main.Sky.SunState().sun }; AddChild(Clouds); Clouds.Build(T.W, 650f + 0.25f * (P.mapStyle == "peaks" ? P.bigMtnHeight : P.maxHeight), P.seed); Log.Info("clouds built");
-			PlantVegetation(); Log.Info($"plants placed ({main.Props.Count} props)");
+			Veg = new Vegetation(T, P); main.Props.Source = PlantsOf; main.Props.Cleared += r => Veg.ForgetIn(r);   // plants per tile, made as the camera comes near
 			TrackGeo.T = T;
 			Net.Changed += () =>
 			{
@@ -103,7 +104,7 @@ public partial class GameWorld : Node3D
 				return T.Sea is float sl && (outside || MathF.Abs(w.surface - sl) < 0.6f) && Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : w.surface; };
 			// airstrips: a village upgrade; cargo flights between them
 			Air = new Air { T = T, Vil = Villages, Money = Money, Say = main.Toast, OnTrack = (x, z) => T.G.MaskAt(x, z) > 0 };
-			Air.Levelled += r => { Ground.Refresh(r); main.Props.RemoveWhere(new Rect2(r.Position.X * T.cs, r.Position.Y * T.cs, r.Size.X * T.cs, r.Size.Y * T.cs), q => Air.At(q.X, q.Z) != null || Air.List.Exists(s => new Vector2(q.X - s.X, q.Z - s.Z).Length() < 340 && MathF.Abs(-(q.X - s.X) * MathF.Sin(s.H) + (q.Z - s.Z) * MathF.Cos(s.H)) < 60)); Grass?.Reset(); };
+			Air.Levelled += r => { Ground.Refresh(r); main.Props.RemoveWhere(new Rect2(r.Position.X * T.G.cs, r.Position.Y * T.G.cs, r.Size.X * T.G.cs, r.Size.Y * T.G.cs), q => Air.At(q.X, q.Z) != null || Air.List.Exists(s => new Vector2(q.X - s.X, q.Z - s.Z).Length() < 340 && MathF.Abs(-(q.X - s.X) * MathF.Sin(s.H) + (q.Z - s.Z) * MathF.Cos(s.H)) < 60)); Grass?.Reset(); };
 			AirView = new AirView(); AddChild(AirView); AirView.Init(Air);
 			Plane.Strip = c => Air.SpawnSpot(c) is { } q ? (q.x, q.z, q.h) : null;
 			Grass.Blocked = (x, z) => Air.At(x, z) != null;
@@ -111,7 +112,7 @@ public partial class GameWorld : Node3D
 			Plane.Pad = c => { if (Air.List.Count == 0) return null; var st = Air.List.OrderBy(q => new Vector2(q.X - c.X, q.Z - c.Z).Length()).First(); float cc = MathF.Cos(st.H), sn = MathF.Sin(st.H); return (st.X + cc * -200 - sn * -40, st.Z + sn * -200 + cc * -40, st.H); };   // on the apron side
 			Rescue.Pad = Plane.Pad;
 			// forest fires for the CL-415: water from its tanks knocks them back; burnt forest loses its trees
-			Fires = new Fires { T = T, Vil = Villages, Air = Air, Money = Money, Say = main.Toast, Water = Plane.Water, Ground = Plane.Ground, Rain = () => Weather.Eff().rain,
+			Fires = new Fires { T = T, Veg = Veg, Vil = Villages, Air = Air, Money = Money, Say = main.Toast, Water = Plane.Water, Ground = Plane.Ground, Rain = () => Weather.Eff().rain,
 				KillTrees = r => main.Props.RemoveWhere(r, q => true) };
 			// the books: the company's money flows, cash and loan sampled every minute of play
 			Store.Money = Money; Store.Say = main.Toast;
@@ -129,6 +130,9 @@ public partial class GameWorld : Node3D
 			Plane.Splash = Fires.Splash; FireView = new FireView(); AddChild(FireView); FireView.Init(Fires, Plane, T);
 			foreach (var h in Coast.H) main.Props.RemoveWhere(new Rect2(h.X - 20, h.Z - 20, 40, 40), q => true);
 			foreach (var l in Coast.L) main.Props.RemoveWhere(new Rect2(l.X - 12, l.Z - 12, 24, 24), q => true);
+			// plants: what the track, plots, fields, runways, sites, harbours and fires cleared stays clear when a tile is made again;
+			// the tiles in view are made now (on all workers), the rest as the camera comes near
+			Veg.Keep = KeepPlant; main.Props.Prefill(main.Cam.World);
 			main.Cam.Ground = (x, z) => T.Surface(x, z);
 			Loaded?.Invoke(); Log.Info("world loaded");
 		});
@@ -139,29 +143,38 @@ public partial class GameWorld : Node3D
 	static readonly (string model, float height, float sway)[] Kinds =
 		{ ("tree_spruce", 10.2f, 0.6f), ("tree_oak", 7.5f, 1f), ("bush", 1.4f, 0.5f), ("tree_pine", 9.7f, 0.8f), ("tree_birch", 9.0f, 1.2f) };
 
-	void PlantVegetation()
+	public Vegetation Veg;
+	/// a tile's plants as props (worker thread): the generator gives each plant a height, so the model is scaled to it
+	List<(string m, Transform3D t, float rnd, float sway, float tint)> PlantsOf(int ti, int tj)
 	{
-		var V = T.Veg; int n = 0;
+		var V = Veg.Make(ti, tj); var o = new List<(string, Transform3D, float, float, float)>();
 		for (int type = 0; type < 5; type++)
 		{
 			var (model, height, sway) = Kinds[type]; var a = V.Trees[type];
 			for (int k = 0; k + 7 < a.Count; k += 8)
 			{
-				if (Villages.List.Count > 0 && Villages.Blocks(a[k], a[k + 2])) continue;
 				float s = a[k + 3] / height, tint = a[k + 5] - 1f;
-				var t = new Transform3D(new Basis(Vector3.Up, a[k + 4]).Scaled(new Vector3(s, s, s)), new Vector3(a[k], a[k + 1], a[k + 2]));
-				main.Props.Add(model, t, a[k + 6], sway, tint); n++;
+				o.Add((model, new Transform3D(new Basis(Vector3.Up, a[k + 4]).Scaled(new Vector3(s, s, s)), new Vector3(a[k], a[k + 1], a[k + 2])), a[k + 6], sway, tint));
 			}
 		}
 		var r = V.Rocks;   // rocks: size is about the boulder's height; squashed and turned by their own random number
 		for (int k = 0; k + 7 < r.Count; k += 8)
 		{
-			if (Villages.List.Count > 0 && Villages.Blocks(r[k], r[k + 2])) continue;
 			float s = r[k + 3] / 0.9f, q = r[k + 6];
-			var t = new Transform3D(new Basis(Vector3.Up, r[k + 4]).Scaled(new Vector3(s * (0.8f + 0.4f * q), s * r[k + 5], s)), new Vector3(r[k], r[k + 1], r[k + 2]));
-			main.Props.Add("rock", t, q, 0f, 0f); n++;
+			o.Add(("rock", new Transform3D(new Basis(Vector3.Up, r[k + 4]).Scaled(new Vector3(s * (0.8f + 0.4f * q), s * r[k + 5], s)), new Vector3(r[k], r[k + 1], r[k + 2])), q, 0f, 0f));
 		}
-		Log.Info($"vegetation: {n} plants and rocks placed");
+		return o;
+	}
+	/// whether a plant may stand here (worker thread; the lists it reads may change meanwhile: a failed tile is made again)
+	bool KeepPlant(float x, float z, int kind)
+	{
+		var GG = T.G; if (GG.MaskAt(x, z) > 20 || GG.HoleAt(x, z) > 0) return false;
+		if (Villages.List.Count > 0 && Villages.Blocks(x, z)) return false;
+		if (Air != null && (Air.At(x, z) != null || Air.List.Exists(s => new Vector2(x - s.X, z - s.Z).Length() < 340 && MathF.Abs(-(x - s.X) * MathF.Sin(s.H) + (z - s.Z) * MathF.Cos(s.H)) < 60))) return false;
+		if (Farms != null && (Farms.FieldAt(x, z) != null || Farms.Sites.Exists(s => { float r = (s.Kind == "farm" ? 24 : 18) + 4; return MathF.Abs(s.X - x) < r && MathF.Abs(s.Z - z) < r; }))) return false;
+		if (Fires != null && Fires.BurntAt(x, z)) return false;
+		if (Coast != null && (Coast.H.Exists(h => MathF.Abs(h.X - x) < 20 && MathF.Abs(h.Z - z) < 20) || Coast.L.Exists(l => MathF.Abs(l.X - x) < 12 && MathF.Abs(l.Z - z) < 12))) return false;
+		return true;
 	}
 
 	/// lays a demo line (checks and screenshots): from near (x, z) towards (tx, tz), a curve then a straight, following the ground

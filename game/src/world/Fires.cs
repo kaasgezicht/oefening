@@ -17,7 +17,7 @@ public class Fires
 	public class Cell { public int I, J; public float Int, T; public string St = "burn"; public int Trees; public int Steam; }
 	public class Fire { public float X, Z, H = H0, L, El, Budget, Water; public int Hits; public string Place; public bool Done; public Dictionary<long, Cell> Cells = new(); public Vector2? LastDrop; public double LastHit = -99; }
 	public readonly List<Fire> List = new(); public readonly HashSet<long> Burnt = new();
-	public Terrain T; public Villages Vil; public Air Air; public Money Money; public Action<string> Say = _ => { };
+	public Terrain T; public Vegetation Veg; public Villages Vil; public Air Air; public Money Money; public Action<string> Say = _ => { };
 	public Func<float, float, bool> Water = (x, z) => false; public Func<float, float, float> Ground = (x, z) => 0;
 	public Func<float> Rain = () => 0; public Vector2 Wind = new(0.5f, 0.87f); public float WindStrength = 0.55f;
 	public Action<Rect2> KillTrees = _ => { };
@@ -29,19 +29,22 @@ public class Fires
 	{
 		long k = Key(i, j); if (Burnt.Contains(k)) return 0; if (treeCount.TryGetValue(k, out int n)) return n;
 		n = 0; float x0 = i * Cs, z0 = j * Cs;
-		if (T.Veg?.Trees != null) foreach (var a in T.Veg.Trees) for (int q = 0; q + 7 < a.Count; q += 8) if (a[q] >= x0 && a[q] < x0 + Cs && a[q + 2] >= z0 && a[q + 2] < z0 + Cs) n++;
+		if (Veg != null) n = Veg.TreesIn(x0, z0, x0 + Cs, z0 + Cs);
 		treeCount[k] = n; return n;
 	}
+	public bool BurntAt(float x, float z) => Burnt.Contains(Key((int)(x / Cs), (int)(z / Cs)));
 	void Kill(int i, int j) { long k = Key(i, j); Burnt.Add(k); treeCount[k] = 0; KillTrees(new Rect2(i * Cs, j * Cs, Cs, Cs)); }
 
 	/// a new fire in a dense wood 2–7 km from `near` (else anywhere), away from villages and airstrips, with water within ~2 km
 	public Fire Start(Vector2? near)
 	{
 		bool WetNear(float x, float z) { for (int a = 0; a < 12; a++) { float r = 300 + a * 190; for (int b = 0; b < 8; b++) { float t = b / 8f * MathF.Tau; if (Water(x + MathF.Cos(t) * r, z + MathF.Sin(t) * r)) return true; } } return false; }
-		var sets = T.Veg?.Trees?.Where(s => s.Count >= 8).ToList(); if (sets == null || sets.Count == 0) return null;
+		float Forest(float x, float z) { int i = Math.Clamp((int)(x / T.cs), 0, T.N - 1), j = Math.Clamp((int)(z / T.cs), 0, T.N - 1); return T.Data[(j * T.N + i) * 4 + 3] / 255f; }
 		for (int k = 0; k < 900; k++)
 		{
-			var set = sets[rnd.Next(sets.Count)]; int t = rnd.Next(set.Count / 8) * 8; if (!(set[t + 3] > 0)) continue; float x = set[t], z = set[t + 2];
+			float x, z;   // a random spot in a wood: 2–7 km from `near` while it tries that, else anywhere
+			if (near is Vector2 c0 && k < 800) { float a = R() * MathF.Tau, d = 2000 + R() * 5000; x = c0.X + MathF.Cos(a) * d; z = c0.Y + MathF.Sin(a) * d; } else { x = R() * T.W; z = R() * T.W; }
+			if (x < 50 || z < 50 || x > T.W - 50 || z > T.W - 50 || Forest(x, z) < 0.45f) continue;
 			if (Vil != null && Vil.List.Any(v => new Vector2(v.X - x, v.Z - z).Length() < v.R + 300)) continue;
 			if (Air != null && Air.List.Any(s => new Vector2(s.X - x, s.Z - z).Length() < 500)) continue; if (Water(x, z)) continue;
 			if (near is Vector2 nr && k < 800) { float d = new Vector2(nr.X - x, nr.Y - z).Length(); if (d < 2000 || d > 7000 || (k < 500 && !WetNear(x, z))) continue; }

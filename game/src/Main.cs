@@ -722,7 +722,7 @@ public partial class Main : Node3D
 			var tw = Time.GetTicksMsec(); WorldCache.Write(World.P, T, T.H); var wms = Time.GetTicksMsec() - tw;
 			var cT = WorldCache.Read(World.P);
 			bool same = cT != null && cT.N == T.N && cT.H.SequenceEqual(T.H) && cT.Water.SequenceEqual(T.Water) && cT.Data.SequenceEqual(T.Data) && cT.Mm.SequenceEqual(T.Mm)
-				&& cT.Sea == T.Sea && cT.Islands?.Count == T.Islands?.Count && cT.Streams.Count == T.Streams.Count && Enumerable.Range(0, 5).All(k => cT.Veg.Trees[k].Count == T.Veg.Trees[k].Count) && cT.Veg.Rocks.Count == T.Veg.Rocks.Count;
+				&& cT.Sea == T.Sea && cT.Islands?.Count == T.Islands?.Count && cT.Streams.Count == T.Streams.Count ;
 			Check(same, $"world cache: written in {wms} ms, read back in {cT?.Stats.GetValueOrDefault("cache read ms"):0} ms, the same world (generating took {T.Stats.GetValueOrDefault("total ms"):0} ms)");
 			WorldCache.Delete(World.P);
 
@@ -797,7 +797,7 @@ public partial class Main : Node3D
 				bool fled = deer?.St == "flee"; WL.Threats = () => new();
 				for (int i = 0; i < 300 && deer != null; i++) WL.Step(0.1f, new Vector3(deer.X, 0, deer.Z));
 				WL.Threats = keepTh;
-				Check(WL.L.Count > 20 && WL.Flocks.Count > 0 && dry && fled && deer.St != "flee", $"wildlife: {WL.L.Count} animals and {WL.Flocks.Count} crow flocks, none in water; a deer flees from a train and settles ({deer?.St})");
+				Check(WL.L.Count > 20 && WL.Flocks.Count > 0 && dry && fled && deer.St != "flee", $"wildlife: {WL.L.Count} animals and {WL.Flocks.Count} crow flocks, none in water ({dry}); a deer ({st0}) flees from a train ({fled}) and settles ({deer?.St})");
 			}
 			// the coast: lighthouses and fishing harbours placed on this island map, boats floating on the swell, whales surfacing and diving
 			if (World.Coast?.On == true)
@@ -1255,7 +1255,8 @@ public partial class Main : Node3D
 		}
 		else if (a.Length >= 5)
 		{
-			var list = a[4] == "rock" ? World.T.Veg.Rocks : World.T.Veg.Trees[int.Parse(a[4])];
+			var vt = World.Veg.Tile((int)MathF.Floor(Cam.Target.X / Vegetation.TS), (int)MathF.Floor(Cam.Target.Z / Vegetation.TS));   // the nearest plant of that kind in the tile under the view
+			var list = a[4] == "rock" ? vt.Rocks : vt.Trees[int.Parse(a[4])];
 			float best = float.MaxValue;
 			for (int k = 0; k + 7 < list.Count; k += 8)
 			{
