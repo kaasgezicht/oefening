@@ -52,6 +52,19 @@ VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json timeout 500 xvfb-run -a -s
 # ultra lighting: --rendering-method forward_plus ... -- --quality=ultra (slow on the software GPU: run it in the background)
 python3 art/build.py <model ...> --samples 16      # from the repo root; build only the models you changed
 ```
+**Mac (M1, the user's machine; Pixel 9a on USB)** — installed: .NET 9 (`~/.dotnet`), Godot 4.7.2 .NET (`/Applications/Godot_mono.app`),
+export templates (`~/Library/Application Support/Godot/export_templates/4.7.2.stable.mono`), JDK 17 (`brew openjdk@17`), Android SDK
+(`/opt/homebrew/share/android-commandlinetools`: platform-tools, build-tools 35/36, android-35/36; set in the editor settings),
+bpy 5.2.5 in `~/.local/trein-bpy` (Python 3.13), `gtimeout` (coreutils). Models are not committed: bake `game/models` with
+`~/.local/trein-bpy/bin/python art/build.py --nopreview`; `game/webmodels` needs node + playwright (`node tools/export-models.js`) or
+comes from the CI APK (`gh release download game-latest`, unzip `assets/webmodels/*`). macOS disks ignore case: web model files
+are case-safe (`farmHouse` → `farm+house.wm`, `WebModels.FileOf`).
+```
+tools/mac-run.sh [--selftest] [--no-install]   # C# build, import, (self-test), signed APK with the phone's version code, install + start
+G=/Applications/Godot_mono.app/Contents/MacOS/Godot; export DOTNET_ROOT=~/.dotnet PATH=~/.dotnet:$PATH   # then the commands above (gtimeout)
+$G --rendering-method mobile --resolution 1100x700 -- --build=<kind> --shot=<png>,<yaw|keep>,<pitch>,<dist>  # real GPU: fast pictures
+adb logcat -s godot:* | grep -vE "^\s*$"                                                                     # phone log
+```
 Scenario kinds: pieces, draw, junction, signals, route, bridges, station, grand, webmodels, trains, village. Log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.
 CI (`.github/workflows/game.yml`) builds models → C# → APK → self-test → release `game-latest` on every push.
 

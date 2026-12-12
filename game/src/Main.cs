@@ -643,6 +643,10 @@ public partial class Main : Node3D
 				var lv = Enumerable.Range(0, 4).Select(l => WebModels.Get("cottage@" + l)).ToArray(); var lo = WebModels.Get("loco01"); var tr = WebModels.Get("t0n");
 				Check(lv.All(m => m != null) && lv[0].Tris > lv[1].Tris && lv[1].Tris >= lv[2].Tris && lv[2].Tris > lv[3].Tris && lo != null && lo.Mesh.GetSurfaceCount() >= 1 && tr != null,
 					$"web models: cottage {string.Join("/", lv.Select(m => m?.Tris ?? 0))} triangles, loco01 {lo?.Tris} ({lo?.Mesh.GetSurfaceCount()} surfaces), tree {tr?.Tris}");
+				// names that differ only in case get different files (macOS disks ignore case): the village farmhouse and the farm's house
+				var fa = WebModels.Get("farmhouse@0"); var fb = WebModels.Get("farmHouse@0");
+				Check(WebModels.FileOf("farmHouse@0") != WebModels.FileOf("farmhouse@0").ToLowerInvariant() && fa != null && fb != null && fa.Tris != fb.Tris,
+					$"web models: case-safe files {WebModels.FileOf("farmHouse@0")}, farmhouse {fa?.Tris} vs farmHouse {fb?.Tris} triangles");
 			}
 
 			await Frames(5);

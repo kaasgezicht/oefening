@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 // tools/export-models.js — export the web version's models for the Godot port (game/webmodels/<name>.wm).
+// File names are case-safe (macOS disks ignore case: farmhouse and farmHouse are different models): an uppercase letter becomes
+// '+' and the lowercase letter (farmHouse@1 → farm+house@1.wm); WebModels.FileOf in the game uses the same rule.
 // The web version builds every model in code; this loads trein.html in a headless browser and calls the same builders:
 //   obj — the low-poly object list of R.buildObjMeshes (trees, houses, people, boats, ...): pos3 nrm3 col3 mat (10 floats)
 //   veh — rolling stock, planes, road vehicles (vmesh, indexed): pos3 nrm3 col3 anim4 mat (14 floats)
@@ -87,7 +89,7 @@ function pack(kind, stride, v, idx) {
       const tris = (ix ? ix.length : v.length / stride) / 3; if (!tris) continue;
       const data = pack(kind, stride, new Float32Array(v), ix); total += data.length; files++;
       index.push({ name, kind: ['obj', 'veh', 'kit'][kind], tris, kb: Math.round(data.length / 1024) });
-      if (!STATS) fs.writeFileSync(path.join(OUT, name.replace(/[^A-Za-z0-9_@.-]/g, '_') + '.wm'), data);
+      if (!STATS) fs.writeFileSync(path.join(OUT, name.replace(/[^A-Za-z0-9_@.-]/g, '_').replace(/[A-Z]/g, c => '+' + c.toLowerCase()) + '.wm'), data);
     }
     console.log(`${g}: ${n} models`);
   }

@@ -354,3 +354,9 @@ before roads (D) as listed; the flicker the user sees (where?).
   level); every passenger on or off gives 0.5 growth. Saved as a log of what grew, replayed on the laid-out village.
   Self-test: 9 village checks (count, level/dry/apart plots, names, drawn, tap, station rate, growth from trains, building
   sites → houses → level, save/replay) — SELFTEST OK. Note: the 4 km check world has 8 m cells, so plots are coarse there.
+- 12 Dec 2026: the user's Mac (M1) set up for the port: .NET 9, Godot 4.7.2 .NET, export templates, JDK 17, Android SDK
+  (platform-tools, build-tools 35/36, android-35/36), bpy 5.2.5 (Python 3.13); all 22 Blender models bake in 5 min on the M1;
+  self-test 7.6 s (SELFTEST OK); scenario pictures on Metal; `tools/mac-run.sh` builds the signed APK (same key as CI, the
+  phone's version code) and installs it. Fix: web model files are case-safe (`farmHouse` and `farmhouse` collided on the
+  case-insensitive Mac disk; an uppercase letter is now `+` + lowercase in both the exporter and `WebModels.FileOf`), with a
+  self-test check. The user: make everything work on the Mac first, the Pixel later; next is C2, village life.

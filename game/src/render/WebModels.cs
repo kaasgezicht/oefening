@@ -26,7 +26,15 @@ public static class WebModels
 	public static string Dir = "res://webmodels/";
 
 	public static bool Has(string name) => Godot.FileAccess.FileExists(Dir + FileOf(name));
-	static string FileOf(string name) { var c = name.ToCharArray(); for (int i = 0; i < c.Length; i++) if (!(char.IsLetterOrDigit(c[i]) || c[i] == '_' || c[i] == '@' || c[i] == '.' || c[i] == '-')) c[i] = '_'; return new string(c) + ".wm"; }
+	// same rule as tools/export-models.js: other characters → '_', an uppercase letter → '+' + lowercase (case-safe on macOS disks)
+	public static string FileOf(string name) {
+		var sb = new System.Text.StringBuilder(name.Length + 8);
+		foreach (char ch in name) {
+			if (ch >= 'A' && ch <= 'Z') sb.Append('+').Append(char.ToLowerInvariant(ch));
+			else sb.Append(char.IsAsciiLetterOrDigit(ch) || ch == '_' || ch == '@' || ch == '.' || ch == '-' ? ch : '_');
+		}
+		return sb.Append(".wm").ToString();
+	}
 
 	/// the model, or null when it was not exported (run tools/export-models.js)
 	public static Model Get(string name)
