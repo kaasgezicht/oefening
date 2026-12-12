@@ -161,6 +161,10 @@ public partial class Ui
 		else b.AddChild(Text($"Growth {v.Gp:0}: a town", 14));
 		b.AddChild(Text($"It wants {Math.Max(0, VL.WantHouses(v) - v.Houses.Count(h => !h.Gone && !h.Fixed))} more houses now. Build a station near it and run trains: every passenger to or from it makes it grow.", 14));
 		b.AddChild(Btn("Look at it", () => { CloseSheet(); main.Cam.Follow = null; main.Cam.Target = new Vector3(v.X, main.World.T.SampleH(v.X, v.Z), v.Z); main.Cam.Dist = 180; }, small: true));
+		{ var AI = main.World.Air; var mine = AI?.List.Find(q => q.V == v);
+		  if (mine != null) b.AddChild(Text($"Airstrip {mine.N}: fly cargo to the other strips (Menu → Fly)", 14));
+		  else if (AI != null && v.Level >= 1) b.AddChild(Btn("Build an airstrip (€ 60.000)", () => { var err = AI.Build(v); Toast(err ?? $"Airstrip built at {v.Name}"); ShowVillage(v); }, small: true));
+		  else if (AI != null) b.AddChild(Text("An airstrip can be built once it is a village", 13)); }
 		if (HarbourOf(v) is Coast.Harbour hb) { var F = main.World.Fishing; int moored = hb.Boats.Count(q => F?.Of(q)?.St == "moor"); b.AddChild(Text($"Fishing harbour: {hb.Boats.Count} boats, {moored} in", 14)); b.AddChild(Btn("Take a fishing boat out", () => TakeBoat(hb), small: true)); }
 	}
 

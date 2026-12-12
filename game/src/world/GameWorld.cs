@@ -20,7 +20,7 @@ public partial class GameWorld : Node3D
 	readonly Main main;
 	public bool Ready => T != null;
 	public bool UseCache = true, WithVillages = true;
-	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
+	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
 	public event Action Loaded;
 
 	public GameWorld(Main m) { main = m; }
@@ -102,6 +102,12 @@ public partial class GameWorld : Node3D
 				Water = (x, z) => { var w = T.SampleWater(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)); return w.presence > 0 && w.surface > T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)) - 0.2f; },
 				BridgeDecks = () => { var L = new System.Collections.Generic.List<(Vector3, Vector3)>(); foreach (var sg in Net.Segs) { if (sg.Spans == null) continue; foreach (var sp in sg.Spans) { if (sp.Type != 'b') continue; Vector3? prev = null; for (float t = sp.T0; t <= sp.T1 + 0.01f; t += Math.Max(2, Math.Min(6, (sp.T1 - sp.T0) / 2))) { float tt = Math.Min(t, sp.T1); var q = TrackGeo.Point(sg, tt); var cur = new Vector3(q.x, TrackGeo.Y(sg, tt), q.z); if (prev != null) L.Add((prev.Value, cur)); prev = cur; } } } return L; } };
 			PlaneView = new PlaneView(); AddChild(PlaneView); PlaneView.Init(Plane);
+			// airstrips: a village upgrade; cargo flights between them
+			Air = new Air { T = T, Vil = Villages, Money = Money, Say = main.Toast, OnTrack = (x, z) => { int i = Math.Clamp((int)(x / T.cs), 0, T.N - 1), j = Math.Clamp((int)(z / T.cs), 0, T.N - 1); return T.TrackMask != null && T.TrackMask[j * T.N + i] > 0; } };
+			Air.Levelled += r => { Ground.Refresh(r); main.Props.RemoveWhere(new Rect2(r.Position.X * T.cs, r.Position.Y * T.cs, r.Size.X * T.cs, r.Size.Y * T.cs), q => Air.At(q.X, q.Z) != null || Air.List.Exists(s => new Vector2(q.X - s.X, q.Z - s.Z).Length() < 340 && MathF.Abs(-(q.X - s.X) * MathF.Sin(s.H) + (q.Z - s.Z) * MathF.Cos(s.H)) < 60)); Grass?.Reset(); };
+			AirView = new AirView(); AddChild(AirView); AirView.Init(Air);
+			Plane.Strip = c => Air.SpawnSpot(c) is { } q ? (q.x, q.z, q.h) : null;
+			Grass.Blocked = (x, z) => Air.At(x, z) != null;
 			foreach (var h in Coast.H) main.Props.RemoveWhere(new Rect2(h.X - 20, h.Z - 20, 40, 40), q => true);
 			foreach (var l in Coast.L) main.Props.RemoveWhere(new Rect2(l.X - 12, l.Z - 12, 24, 24), q => true);
 			main.Cam.Ground = (x, z) => T.Surface(x, z);

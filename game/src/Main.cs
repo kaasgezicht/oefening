@@ -200,7 +200,7 @@ public partial class Main : Node3D
 			World = World.P, Preset = Preset, SimTime = Clock.SimTime, Day = Clock.Day, TimeOfDay = Clock.TimeOfDay, TimeSpeed = Clock.TimeSpeed,
 			Season = Clock.Season, Speed = Clock.Speed, Camera = new[] { Cam.Target.X, Cam.Target.Y, Cam.Target.Z, Cam.Dist, Cam.Yaw, Cam.Pitch },
 			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), Stations = N.Stations.ToList(), Signals = N.Signals.ToList(), NextId = N.NextId,
-			Trains = World.Trains?.Save(), Stops = World.Trains?.SaveStops(), Money = World.Money.Save(), Villages = World.Villages?.Save(), Weather = World.Weather?.Save(),
+			Trains = World.Trains?.Save(), Stops = World.Trains?.SaveStops(), Money = World.Money.Save(), Villages = World.Villages?.Save(), Weather = World.Weather?.Save(), Airstrips = World.Air?.Save(),
 		};
 	}
 
@@ -211,7 +211,7 @@ public partial class Main : Node3D
 		else StartView();
 		var N = World.Net; N.Nodes = d.Nodes ?? new(); N.Segs = d.Segs ?? new(); N.Stations = d.Stations ?? new(); N.Signals = d.Signals ?? new(); N.NextId = Math.Max(d.NextId, 1);
 		if (N.Segs.Count > 0) N.RaiseChanged();
-		World.Trains?.Load(d.Trains); World.Trains?.LoadStops(d.Stops); World.Money.Load(d.Money); World.Villages?.Load(d.Villages); World.Weather?.Load(d.Weather); World.Money.Baseline(N, World.Trains);
+		World.Trains?.Load(d.Trains); World.Trains?.LoadStops(d.Stops); World.Money.Load(d.Money); World.Villages?.Load(d.Villages); World.Weather?.Load(d.Weather); World.Air?.Load(d.Airstrips); World.Money.Baseline(N, World.Trains);
 		Log.Info($"loaded: day {d.Day + 1}, {N.Segs.Count} track pieces");
 	}
 
@@ -271,7 +271,7 @@ public partial class Main : Node3D
 	public override void _Process(double delta)
 	{
 		Jobs.Pump();
-		if (InGame && Clock.Speed > 0) World?.Plane?.Update((float)Math.Min(delta, 0.05));   // flying: real time, held while paused
+		if (InGame && Clock.Speed > 0) { World?.Plane?.Update((float)Math.Min(delta, 0.05)); World?.Air?.Step(World.Plane, (float)Math.Min(delta, 0.05)); }   // flying: real time, held while paused
 		if (InGame) { World?.Coast?.Step((float)Math.Min(delta, 0.1)); World?.Fishing?.Step((float)delta * Clock.Speed, Cam.GlobalPosition); }   // sea life in real time; the boats at game speed (held when paused)
 		if (InGame && World?.T != null)
 		{
@@ -791,6 +791,25 @@ public partial class Main : Node3D
 				Check(!PL.Crashed && PL.P.Y - PL.Ground(PL.P.X, PL.P.Z) > 50 && PL.Speed > 30, $"plane: hands off with the assists it keeps flying ({PL.Speed * 3.6f:0} km/h, {PL.P.Y - PL.Ground(PL.P.X, PL.P.Z):0} m up after a minute)");
 				PL.On = false;
 			}
+			// airstrips: two built near villages (ground graded level along the runway), the plane starts on one, cargo loaded there is paid at the other
+			if (World.Air != null && World.Villages.List.Count >= 2)
+			{
+				var AI = World.Air; World.Money.Cash += 200000; var built = new List<string>();
+				foreach (var v in World.Villages.List.OrderByDescending(q => q.Houses.Count)) { if (AI.List.Count >= 2) break; var err = AI.Build(v); if (err == null) built.Add(v.Name); }
+				if (AI.List.Count >= 2)
+				{
+					var s1 = AI.List[0]; var s2 = AI.List[1]; float dev = 0;
+					for (float u = -280; u <= 280; u += 20) { float x = s1.X + MathF.Cos(s1.H) * u, z = s1.Z + MathF.Sin(s1.H) * u; dev = Math.Max(dev, MathF.Abs(World.T.SampleH(x, z) - (s1.C + s1.M * u))); }
+					var PL = World.Plane; PL.Spawn(s1.X, s1.Z, 0); bool onStrip = AI.At(PL.P.X, PL.P.Z) == s1;
+					PL.Thr = 0; for (int i = 0; i < 700; i++) { PL.Update(0.01f); AI.Step(PL, 0.01f); }
+					bool loaded = AI.Cargo?.from == s1;
+					PL.P = new Vector3(s2.X, 0, s2.Z); PL.Q = new Quaternion(Vector3.Up, -s2.H) * new Quaternion(Vector3.Back, 0.19f); PL.Settle(); double cash0 = World.Money.Cash;
+					for (int i = 0; i < 700; i++) { PL.Update(0.01f); AI.Step(PL, 0.01f); }
+					Check(dev < 0.6f && onStrip && loaded && World.Money.Cash > cash0, $"airstrips: built at {string.Join(", ", built)} (runway within {dev:0.00} m of its line), the plane starts on strip 1, cargo loaded there paid € {Money.F(World.Money.Cash - cash0)} at strip 2");
+					PL.On = false;
+				}
+				else Check(false, $"airstrips: room for only {AI.List.Count} on this world ({string.Join(", ", built)})");
+			}
 			// FFT wind waves: stepped on a worker into the water's texture arrays (the web's lake waves)
 			{ int w0 = World.Water.WaveSteps; await Frames(20); Check(World.Water.WaveSteps > w0, $"water: FFT waves stepping ({World.Water.WaveSteps - w0} steps in 20 frames)"); }
 			// the developer tools (on the Mac): a problem marked in the middle of the screen makes a report with the game, the spot and a note
@@ -839,6 +858,16 @@ public partial class Main : Node3D
 			if (bd < 0) { Log.Warn($"{kind} scenario: no such water"); return; }
 			Cam.Follow = null; Cam.Target = best; Cam.Dist = 40; Cam.Pitch = 0.15f; Log.Info($"{kind} scenario: {bd:0.0} m deep at {best}");
 			await Frames(30); return;
+		}
+		if (kind == "airstrip")
+		{
+			// an airstrip built at a village, the Staggerwing on its runway, seen from the side
+			World.Money.Cash += 200000; string err = "no village"; foreach (var v in World.Villages.List.OrderByDescending(q => q.Houses.Count)) { err = World.Air.Build(v); if (err == null) break; }
+			if (World.Air.List.Count == 0) { Log.Warn("airstrip scenario: " + err); return; }
+			var s1 = World.Air.List[0]; ui.Visible = true; ui.Fly(); ui.PlaneCamera("free"); if (OS.GetCmdlineUserArgs().Contains("--top")) ui.Visible = false;
+			Cam.Dist = 70; Cam.Pitch = 0.32f; Cam.Yaw = -s1.H + 2.2f; if (OS.GetCmdlineUserArgs().Contains("--top")) { Cam.Target = new Vector3(s1.X, s1.C, s1.Z); Cam.Dist = 700; Cam.Pitch = 1.3f; }
+			for (int i = 0; i < 6; i++) await Frames(10);
+			Log.Info($"airstrip scenario: strip {s1.N} at {s1.V?.Name}; view nodes {World.AirView.GetChildCount()}; ground at centre {World.T.SampleH(s1.X, s1.Z):0.00} vs line {s1.C:0.00}; ends {World.T.SampleH(s1.X + MathF.Cos(s1.H) * 280, s1.Z + MathF.Sin(s1.H) * 280):0.00}/{s1.C + s1.M * 280:0.00}"); return;
 		}
 		if (kind == "plane")
 		{

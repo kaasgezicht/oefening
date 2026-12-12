@@ -16,6 +16,7 @@ public partial class GrassView : Node3D
 	readonly Dictionary<(int, int), float[]> tiles = new();   // per tuft: x, y, z, height, rot, tint, rank
 	MultiMesh near, far; ShaderMaterial mat;
 	string key = "";
+	public Func<float, float, bool> Blocked = (x, z) => false;
 	public int Level = 2;                                     // 0 off, 1 low, 2 medium, 3 high
 	static readonly (float R, float d, float far)[] LV = { (0, 0, 0), (48, 0.4f, 0.25f), (80, 0.65f, 0.22f), (125, 1f, 0.2f) };
 	public int Shown { get; private set; }
@@ -50,6 +51,7 @@ public partial class GrassView : Node3D
 		if (T.Water != null && T.Water[k * 4 + 3] > 0 && T.Water[k * 4] > T.H[k] - 0.4f) return 0;
 		bool Bad(int q) => T.TrackMask != null && T.TrackMask[q] > 0;
 		if (Bad(k) || (V != null && V.List.Count > 0 && V.Blocks(x, z))) return 0;
+		if (Blocked(x, z)) return 0;   // runways and the like
 		int i0 = Math.Max(0, i - 1), i1 = Math.Min(N - 1, i + 1), j0 = Math.Max(0, j - 1), j1 = Math.Min(N - 1, j + 1);
 		float sl2 = (MathF.Abs(T.H[j * N + i1] - T.H[j * N + i0]) + MathF.Abs(T.H[j1 * N + i] - T.H[j0 * N + i])) / (2 * cs);
 		if (sl2 > 0.85f) return 0; float steep = 1 - Math.Clamp((sl2 - 0.45f) / 0.4f, 0, 1);

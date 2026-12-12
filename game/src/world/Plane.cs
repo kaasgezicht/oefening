@@ -42,8 +42,15 @@ public class Plane
 	}
 
 	/// on the flattest dry stretch near (cx, cz), nose up on the ground (a taildragger, about 11°); else in the air
+	public Func<Vector3, (float x, float z, float h)?> Strip = _ => null;   // the nearest airstrip's end, when there is one
 	public void Spawn(float cx, float cz, float camYaw)
 	{
+		if (Strip(new Vector3(cx, 0, cz)) is { } spot)
+		{
+			Q = (new Quaternion(Vector3.Up, -spot.h) * new Quaternion(Vector3.Back, 0.19f)).Normalized(); P = new Vector3(spot.x, 0, spot.z); Settle();
+			Thr = 0; Pitch = Roll = Yaw = 0; Brake = 1; ParkBrake = true; Gear = 1; GearPos = 1; Flaps = 0; FlapPos = 0; Crashed = false; On = true; Prop = 0; Bridges = 0; prevP = null;
+			Say("On the airstrip: stop on another strip to deliver cargo (the crates load when you stop here with the throttle back)"); return;
+		}
 		var rnd = new Random(); float R() => (float)rnd.NextDouble();
 		float Flat(float x0, float z0, float hd, float L)
 		{

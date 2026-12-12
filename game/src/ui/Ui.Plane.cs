@@ -12,6 +12,7 @@ public partial class Ui
 	PanelContainer planeCard; Label planeHud; HSlider plThr, plPitch, plRoll; string planeCam = "chase"; Vector3 chaseEye; bool chaseInit;
 	bool padA, padY, padB, keyG, keyF;
 
+	public void PlaneCamera(string c) { planeCam = c; chaseInit = false; }
 	public void Fly()
 	{
 		var W = main.World; if (W?.Plane == null) return; CloseSheet(); CloseCard(); LeaveCab();
