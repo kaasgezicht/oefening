@@ -12,12 +12,29 @@ namespace Trein;
 // earns €1,000. Steps of 8 ms. Plain C#; PlaneView draws it, Ui.Plane flies it.
 public class Plane
 {
-	// the Staggerwing (PL in plane.js)
-	public const float Span = 9.75f, S = 27.5f, Mass = 1900, Power = 336000, PropX = 3.07f;
-	public static readonly Vector3[] Wheels = { new(1.15f, -1.81f, -1.0f), new(1.15f, -1.81f, 1.0f), new(-4.45f, -0.75f, 0) };
-	public static readonly Vector3[] Belly = { new(1.1f, -0.95f, -0.7f), new(1.1f, -0.95f, 0.7f), new(-4.4f, -0.2f, 0), new(2.4f, -0.8f, 0) };
+	// the aircraft: the Staggerwing (PL in plane.js) and the DHC-2 Beaver on amphibious floats (PLB in beaver.js)
+	public class Spec
+	{
+		public string Kind, Name; public float Span, S, Mass, Power, PropX, A0 = -0.035f, Cd0 = 0.0205f, Thr0 = 5200, StallA = 0.28f, Float0;
+		public Vector3 I, Eye; public Vector3[] Wheels, Belly, Keel; public Vector3 NoseHinge, MainHinge;
+	}
+	public static readonly Spec Stag = new()
+	{
+		Kind = "stag", Name = "Staggerwing", Span = 9.75f, S = 27.5f, Mass = 1900, Power = 336000, PropX = 3.07f, I = new(1700, 4300, 2900), Eye = new(0.8f, 0.7f, -0.22f),
+		Wheels = new Vector3[] { new(1.15f, -1.81f, -1.0f), new(1.15f, -1.81f, 1.0f), new(-4.45f, -0.75f, 0) },
+		Belly = new Vector3[] { new(1.1f, -0.95f, -0.7f), new(1.1f, -0.95f, 0.7f), new(-4.4f, -0.2f, 0), new(2.4f, -0.8f, 0) },
+	};
+	public static readonly Spec Beaver = new()
+	{
+		Kind = "beaver", Name = "Beaver", Span = 14.64f, S = 23.2f, Mass = 2300, Power = 336000, PropX = 3.27f, A0 = -0.07f, Cd0 = 0.034f, Thr0 = 6400, StallA = 0.27f, Float0 = 2.06f,
+		I = new(6500, 11000, 8200), Eye = new(0.95f, 0.8f, -0.33f), NoseHinge = new(3.3f, -1.58f, 1.35f), MainHinge = new(-0.1f, -1.62f, 1.78f),
+		Wheels = new Vector3[] { new(3.52f, -2.45f, -1.35f), new(3.52f, -2.45f, 1.35f), new(-0.05f, -2.61f, -1.78f), new(-0.05f, -2.61f, 1.78f) },
+		Keel = KeelPts(),
+	};
+	static Vector3[] KeelPts() { var o = new List<Vector3>(); foreach (float z in new[] { -1.35f, 1.35f }) foreach (var (x, y) in new[] { (3.55f, -1.98f), (2.6f, -2.2f), (1.5f, -2.25f), (0.4f, -2.26f), (-0.25f, -2.26f), (-1.2f, -2.13f), (-2.3f, -2.02f), (-3.4f, -1.88f) }) o.Add(new Vector3(x, y, z)); return o.ToArray(); }
+	public Spec K = Stag;
 	public static readonly Vector2 GearHinge = new(1.05f, -0.69f); public const float GearZ = 1.0f;
-	static readonly Vector3 I = new(1700, 4300, 2900);
+	public Func<float, float, float?> WaterY = (x, z) => null;   // the water surface (with the swell on the sea), null on dry land
 
 	public bool On, Crashed, Easy = true, Coord = true, ParkBrake, Lights;
 	public Vector3 P, V, W;                 // position, velocity (world), angular rate (body)
@@ -37,14 +54,16 @@ public class Plane
 	/// put the plane exactly on its wheels where it stands, at rest
 	public void Settle()
 	{
-		float y = -1e9f; foreach (var cp in Wheels) { var wp = Q * cp; y = Math.Max(y, Ground(P.X + wp.X, P.Z + wp.Z) - wp.Y); }
+		float y = -1e9f; foreach (var cp in K.Wheels) { var wp = Q * cp; y = Math.Max(y, Ground(P.X + wp.X, P.Z + wp.Z) - wp.Y); }
 		P.Y = y + 0.01f; V = Vector3.Zero; W = Vector3.Zero;
 	}
 
 	/// on the flattest dry stretch near (cx, cz), nose up on the ground (a taildragger, about 11°); else in the air
 	public Func<Vector3, (float x, float z, float h)?> Strip = _ => null;   // the nearest airstrip's end, when there is one
-	public void Spawn(float cx, float cz, float camYaw)
+	public void Spawn(float cx, float cz, float camYaw, Spec kind = null)
 	{
+		K = kind ?? K; OnWater = false;
+		if (K.Keel != null && SpawnOnWater(cx, cz)) return;
 		if (Strip(new Vector3(cx, 0, cz)) is { } spot)
 		{
 			Q = (new Quaternion(Vector3.Up, -spot.h) * new Quaternion(Vector3.Back, 0.19f)).Normalized(); P = new Vector3(spot.x, 0, spot.z); Settle();
@@ -87,15 +106,15 @@ public class Plane
 		if (Crashed) { V *= Math.Max(0, 1 - dt * 2); W *= Math.Max(0, 1 - dt * 3); return; }
 		float rho = 1.225f * MathF.Exp(-P.Y / 9000); var qi = Q.Inverse(); var vb = qi * V; float Vv = vb.Length(), qd = 0.5f * rho * Vv * Vv;
 		float alpha = MathF.Atan2(-vb.Y, Math.Max(vb.X, 0.1f)), beta = Vv > 1 ? MathF.Asin(Math.Clamp(vb.Z / Vv, -1, 1)) : 0;
-		float fl = FlapPos, a0 = -0.035f - fl * 0.07f, aS = 0.28f - fl * 0.03f, ae = alpha - a0, CL = 5.2f * ae;
+		float fl = FlapPos, a0 = K.A0 - fl * 0.07f, aS = K.StallA - fl * 0.03f, ae = alpha - a0, CL = 5.2f * ae;
 		if (MathF.Abs(ae) > aS && !Easy) { float ex = MathF.Abs(ae) - aS; CL = MathF.Sign(ae) * (5.2f * aS - ex * 4.2f); CL = MathF.Sign(ae) * Math.Max(MathF.Abs(CL), 0.6f * MathF.Abs(MathF.Sin(2 * ae))); }
 		if (Easy) CL = Math.Clamp(CL, -1.4f, 1.55f + fl * 0.4f);
-		float CD = 0.0205f + 0.06f * CL * CL / (MathF.PI * 6.0f * 0.8f) + GearPos * 0.016f + fl * 0.045f + (MathF.Abs(ae) > aS ? 0.25f * MathF.Sin(MathF.Abs(ae)) : 0), CY = -0.9f * beta;
-		float ux = Vv > 0.1f ? vb.X / Vv : 1, uy = Vv > 0.1f ? vb.Y / Vv : 0, uz = Vv > 0.1f ? vb.Z / Vv : 0, L = qd * S * CL, D = qd * S * CD, Y = qd * S * CY;
+		float CD = K.Cd0 + 0.06f * CL * CL / (MathF.PI * 6.0f * 0.8f) + GearPos * 0.016f + fl * 0.045f + (MathF.Abs(ae) > aS ? 0.25f * MathF.Sin(MathF.Abs(ae)) : 0), CY = -0.9f * beta;
+		float ux = Vv > 0.1f ? vb.X / Vv : 1, uy = Vv > 0.1f ? vb.Y / Vv : 0, uz = Vv > 0.1f ? vb.Z / Vv : 0, L = qd * K.S * CL, D = qd * K.S * CD, Y = qd * K.S * CY;
 		float hx = MathF.Sqrt(ux * ux + uy * uy); var lift = new Vector3(-uy * L / Math.Max(hx, 1e-3f) * hx, ux * L, 0);
-		float thr = Thr * Math.Min(5200, Power * 0.82f / Math.Max(Vv, 8)) * (rho / 1.225f);
+		float thr = Thr * Math.Min(K.Thr0, K.Power * 0.82f / Math.Max(Vv, 8)) * (rho / 1.225f);
 		var F = new Vector3(thr + lift.X - ux * D, lift.Y - uy * D, Y - uz * D);
-		float qw = qd + 0.5f * rho * MathF.Pow(Thr * 28, 2) * 0.6f, b = Span, ch = 1.5f;
+		float qw = qd + 0.5f * rho * MathF.Pow(Thr * 28, 2) * 0.6f, b = K.Span, ch = 1.5f;
 		float ail = Roll, ele = Pitch, rud = Yaw; if (Coord && Vv > 15) rud += Math.Clamp(beta * 2.5f, -0.6f, 0.6f) + ail * 0.15f;
 		if (Easy)
 		{
@@ -104,29 +123,85 @@ public class Plane
 			if (pit > 0.45f && ele > 0) ele *= 0.3f; if (pit < -0.6f && ele < 0) ele *= 0.3f; if (MathF.Abs(Pitch) < 0.05f && OnG == 0 && Vv > 20) ele += Math.Clamp(-V.Y * 0.07f - W.Z * 0.5f, -0.5f, 0.5f);
 		}
 		float Cl = -0.09f * beta + 0.17f * ail - 0.45f * W.X * b / (2 * Math.Max(Vv, 10)), Cm = 0.015f - 1.0f * ae + 0.42f * ele - fl * 0.05f - 20 * W.Z * ch / (2 * Math.Max(Vv, 10)), Cn = -0.11f * beta - 0.11f * rud - 0.18f * W.Y * b / (2 * Math.Max(Vv, 10));
-		var M = new Vector3(qw * S * b * Cl, qw * S * b * Cn, qw * S * ch * Cm);
+		var M = new Vector3(qw * K.S * b * Cl, qw * K.S * b * Cn, qw * K.S * ch * Cm);
 		// the ground: the wheels (or the belly), springs and dampers, friction, brakes, tailwheel steering
-		int onG = 0; var Fw = Vector3.Zero; var G = GearPos > 0.95f ? Wheels : Belly;
+		int onG = 0; var Fw = Vector3.Zero; var G = GearPos > 0.95f ? K.Wheels : K.Belly;
+		if (K.Keel != null) { if (!FloatContact(qi, Vv, rud, ref Fw, ref M, ref onG)) return; G = Array.Empty<Vector3>(); }
 		for (int i = 0; i < G.Length; i++)
 		{
 			var cp = G[i]; var wp = Q * cp; var Pp = P + wp; float gy = Ground(Pp.X, Pp.Z), pen = gy - Pp.Y; if (pen <= 0) continue; onG++;
 			if (Water(Pp.X, Pp.Z) && Vv > 3) { Crash("In the water"); return; }
 			var wv = Q * W; var rv = wv.Cross(wp); var pv = V + rv;
-			if (G != Wheels && -pv.Y > 2.5f) Crash("Belly landing"); if (-pv.Y > 5.5f) { Crash("Hard landing"); return; }
+			if (G != K.Wheels && -pv.Y > 2.5f) Crash("Belly landing"); if (-pv.Y > 5.5f) { Crash("Hard landing"); return; }
 			float k = i < 2 ? 160000 : 60000, dmp = i < 2 ? 14000 : 6000, N = Math.Max(0, k * pen - dmp * pv.Y);
 			var fx = Q * Vector3.Right; var hxv = new Vector3(fx.X, 0, fx.Z).Normalized(); var hz = new Vector3(-hxv.Z, 0, hxv.X);
-			if (i == 2 && G == Wheels) { float st = -rud * 0.5f * (Vv < 25 ? 1 : 0.3f), c2 = MathF.Cos(st), s2 = MathF.Sin(st); var nx = new Vector3(hxv.X * c2 - hz.X * s2, 0, hxv.Z * c2 - hz.Z * s2); hz = new Vector3(-nx.Z, 0, nx.X); hxv = nx; }
-			float vr = pv.X * hxv.X + pv.Z * hxv.Z, vs = pv.X * hz.X + pv.Z * hz.Z, mu = G == Wheels ? 0.02f + (i < 2 ? Brake * 0.6f : 0) : 0.5f;
+			if (i == 2 && G == K.Wheels) { float st = -rud * 0.5f * (Vv < 25 ? 1 : 0.3f), c2 = MathF.Cos(st), s2 = MathF.Sin(st); var nx = new Vector3(hxv.X * c2 - hz.X * s2, 0, hxv.Z * c2 - hz.Z * s2); hz = new Vector3(-nx.Z, 0, nx.X); hxv = nx; }
+			float vr = pv.X * hxv.X + pv.Z * hxv.Z, vs = pv.X * hz.X + pv.Z * hz.Z, mu = G == K.Wheels ? 0.02f + (i < 2 ? Brake * 0.6f : 0) : 0.5f;
 			float Fr = -MathF.Sign(vr) * Math.Min(MathF.Abs(vr) * 8000, mu * N), Fs = -Math.Clamp(vs * 9000, -0.8f * N, 0.8f * N);
 			var f = hxv * Fr + hz * Fs + new Vector3(0, N, 0); Fw += f; var fb = qi * f; M += cp.Cross(fb);
 		}
 		if (Crashed) return;
-		var Fwld = Q * F; var acc = (Fwld + Fw) / Mass + new Vector3(0, -9.81f, 0); V += acc * dt; P += V * dt;
-		W += new Vector3(M.X / I.X, M.Y / I.Y, M.Z / I.Z) * dt; if (onG > 0) W *= 1 - dt * 1.5f;
+		var Fwld = Q * F; var acc = (Fwld + Fw) / K.Mass + new Vector3(0, -9.81f, 0); V += acc * dt; P += V * dt;
+		W += new Vector3(M.X / K.I.X, M.Y / K.I.Y, M.Z / K.I.Z) * dt; if (onG > 0) W *= 1 - dt * 1.5f;
 		var dq = Q * new Quaternion(W.X, W.Y, W.Z, 0); Q = new Quaternion(Q.X + 0.5f * dq.X * dt, Q.Y + 0.5f * dq.Y * dt, Q.Z + 0.5f * dq.Z * dt, Q.W + 0.5f * dq.W * dt).Normalized();
 		float gy2 = Ground(P.X, P.Z); if (P.Y < gy2 + 0.5f) { if (V.Length() > 12) Crash("Crashed into the ground"); P.Y = gy2 + 0.5f; }
 		if (P.X < -2000 || P.Z < -2000 || P.X > T.W + 2000 || P.Z > T.W + 2000) { V = -V; Say("The edge of the world: turned around"); }
 		if (onG > 0 && OnG == 0) TouchV = Math.Max(0, -V.Y); Alpha = ae; Speed = Vv; OnG = onG;
+	}
+
+	/// the Beaver's floats (the web's Beaver.contact): the keels in the water (buoyancy, planing lift, drag rising to a hump and falling
+	/// once on the step, side force, water rudders), the keels on hard ground (a slide), the wheels on land only. false: crashed
+	public bool OnWater;
+	bool FloatContact(Quaternion qi, float Vv, float rud, ref Vector3 Fw, ref Vector3 M, ref int onG)
+	{
+		var wv = Q * W; var fx = Q * Vector3.Right; var hx = new Vector3(fx.X, 0, fx.Z).Normalized(); var hz = new Vector3(-hx.Z, 0, hx.X);
+		int onW = 0; bool gearDown = GearPos > 0.95f, wheelsOut = GearPos > 0.3f; var Fw2 = Fw; var M2 = M;
+		void AddF(Vector3 cp, Vector3 f) { Fw2 += f; var fb = qi * f; M2 += cp.Cross(fb); }
+		foreach (var cp in K.Keel)
+		{
+			var wp = Q * cp; var Pp = P + wp; var pv = V + wv.Cross(wp); float vr = pv.X * hx.X + pv.Z * hx.Z, vs = pv.X * hz.X + pv.Z * hz.Z;
+			var wl = WaterY(Pp.X, Pp.Z);
+			if (wl is float wly)
+			{
+				float d = wly - Pp.Y; if (d <= 0) continue; onW++; float dd = Math.Min(d, 0.75f), fwd = Math.Max(0, vr);
+				if (wheelsOut && vr > 7 && cp.X > 2) { Crash("Nosed over: the wheels were down on the water"); return false; }
+				float N = Math.Max(0, 7270 * dd + 38 * dd * fwd * fwd - 2600 * pv.Y * Math.Min(1, dd / 0.1f)), av = MathF.Abs(vr);
+				float Fr = -MathF.Sign(vr) * dd * (6 * av * av + 160 * av * MathF.Exp(-(av / 11) * (av / 11))), Fs = -(1400 * dd * vs * MathF.Abs(vs) + 2500 * dd * vs);
+				if (cp.X < -3 && GearPos < 0.5f) Fs += -rud * 5000 * dd * Math.Clamp(vr, -6, 6);   // water rudders
+				AddF(cp, hx * Fr + hz * Fs + new Vector3(0, N, 0)); continue;
+			}
+			float pen = Ground(Pp.X, Pp.Z) - Pp.Y; if (pen <= 0) continue; onG++;
+			if (-pv.Y > 3.5f) { Crash("Landed hard on the floats"); return false; }
+			float N2 = Math.Max(0, 120000 * pen - 9000 * pv.Y), Fr2 = -MathF.Sign(vr) * Math.Min(MathF.Abs(vr) * 9000, 0.45f * N2), Fs2 = -Math.Clamp(vs * 9000, -0.7f * N2, 0.7f * N2);
+			AddF(cp, hx * Fr2 + hz * Fs2 + new Vector3(0, N2, 0));
+		}
+		if (gearDown)
+			for (int i = 0; i < K.Wheels.Length; i++)
+			{
+				var cp = K.Wheels[i]; var wp = Q * cp; var Pp = P + wp; if (WaterY(Pp.X, Pp.Z) != null) continue; float pen = Ground(Pp.X, Pp.Z) - Pp.Y; if (pen <= 0) continue; onG++;
+				var pv = V + wv.Cross(wp); if (-pv.Y > 5.5f) { Crash("Hard landing"); return false; }
+				float k = i < 2 ? 90000 : 150000, dmp = i < 2 ? 8000 : 13000, N = Math.Max(0, k * pen - dmp * pv.Y); var ax = hx; var az = hz;
+				if (i < 2) { float st = -rud * 0.45f * (Vv < 20 ? 1 : 0.3f), c2 = MathF.Cos(st), s2 = MathF.Sin(st); ax = new Vector3(hx.X * c2 - hz.X * s2, 0, hx.Z * c2 - hz.Z * s2); az = new Vector3(-ax.Z, 0, ax.X); }
+				float vr = pv.X * ax.X + pv.Z * ax.Z, vs = pv.X * az.X + pv.Z * az.Z, mu = 0.02f + (i >= 2 ? Brake * 0.6f : 0), Fr = -MathF.Sign(vr) * Math.Min(MathF.Abs(vr) * 8000, mu * N), Fs = -Math.Clamp(vs * 9000, -0.8f * N, 0.8f * N);
+				AddF(cp, ax * Fr + az * Fs + new Vector3(0, N, 0));
+			}
+		Fw = Fw2; M = M2; onG += onW; OnWater = onW > 0; return true;
+	}
+
+	/// the Beaver: on open water near the view (a straight 600 m of water at least 1.2 m deep), floats in, wheels up
+	bool SpawnOnWater(float cx, float cz)
+	{
+		var rnd = new Random(); float R() => (float)rnd.NextDouble();
+		for (int k = 0; k < 900; k++)
+		{
+			float r = k < 400 ? 2500 : T.W, x = cx + (R() - 0.5f) * r, z = cz + (R() - 0.5f) * r, h = R() * 6.283f; if (WaterY(x, z) == null) continue;
+			bool ok = true; for (float t = -40; t <= 600 && ok; t += 20) { float px = x + MathF.Cos(h) * t, pz = z + MathF.Sin(h) * t; var wl = WaterY(px, pz); if (wl == null || T.SampleH(px, pz) > wl.Value - 1.2f) ok = false; }
+			if (!ok) continue;
+			Q = new Quaternion(Vector3.Up, -h); P = new Vector3(x, WaterY(x, z).Value + K.Float0, z); V = Vector3.Zero; W = Vector3.Zero;
+			Thr = 0; Pitch = Roll = Yaw = 0; Brake = 0; ParkBrake = false; Gear = 0; GearPos = 0; Flaps = 0; FlapPos = 0; Crashed = false; On = true; Prop = 0; Bridges = 0; prevP = null;
+			Say("On the water: full throttle, hold the stick a little back until the floats run on the step, then lift off at about 100 km/h. Wheels stay up on water"); return true;
+		}
+		return false;
 	}
 
 	/// under a bridge: the step from the last position crosses a deck line below the deck (and well above the ground)

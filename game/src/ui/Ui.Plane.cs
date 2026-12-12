@@ -13,10 +13,11 @@ public partial class Ui
 	bool padA, padY, padB, keyG, keyF;
 
 	public void PlaneCamera(string c) { planeCam = c; chaseInit = false; }
-	public void Fly()
+	public void Fly() => Fly(Plane.Stag);
+	public void Fly(Plane.Spec kind)
 	{
 		var W = main.World; if (W?.Plane == null) return; CloseSheet(); CloseCard(); LeaveCab();
-		var c = main.Cam.Target; W.Plane.Spawn(c.X, c.Z, main.Cam.Yaw + MathF.PI); planeCam = "chase"; chaseInit = false; ShowPlaneCard();
+		var c = main.Cam.Target; W.Plane.Spawn(c.X, c.Z, main.Cam.Yaw + MathF.PI, kind); planeCam = "chase"; chaseInit = false; ShowPlaneCard();
 	}
 
 	void ShowPlaneCard()
@@ -25,7 +26,7 @@ public partial class Ui
 		var panel = new PanelContainer(); planeCard = panel; panel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom); float w = Math.Min(720 * S, vp.X - 20 * S);
 		panel.CustomMinimumSize = new Vector2(w, 0); panel.OffsetLeft = -w / 2; panel.OffsetRight = w / 2; panel.OffsetBottom = -8 * S - safe.Size.Y; panel.GrowVertical = Control.GrowDirection.Begin;
 		hud.AddChild(panel); var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", (int)(4 * S)); panel.AddChild(col);
-		var head = new HBoxContainer(); col.AddChild(head); var name = Text("Staggerwing", 16, true); name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; head.AddChild(name);
+		var head = new HBoxContainer(); col.AddChild(head); var name = Text(PL.K.Name, 16, true); name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; head.AddChild(name);
 		head.AddChild(Btn("Land / leave", () => { PL.On = false; ClosePlaneCard(); main.Cam.Cab = null; main.Cam.Target = PL.P; main.Cam.Dist = 60; }, small: true));
 		planeHud = Text("", 14); col.AddChild(planeHud);
 		var d = Flow(col);
@@ -37,7 +38,7 @@ public partial class Ui
 		r.AddChild(Btn("Brakes", () => PL.Brake = PL.Brake > 0.5f ? 0 : 1, small: true));
 		r.AddChild(Btn("Camera", () => { planeCam = planeCam == "chase" ? "cockpit" : planeCam == "cockpit" ? "free" : "chase"; chaseInit = false; if (planeCam == "free") { main.Cam.Cab = null; main.Cam.Dist = 30; } }, small: true));
 		r.AddChild(Btn(PL.Easy ? "Assists: on" : "Assists: off", () => { PL.Easy = !PL.Easy; ShowPlaneCard(); }, small: true));
-		r.AddChild(Btn("Reset", () => { PL.Spawn(PL.P.X, PL.P.Z, 0); chaseInit = false; ShowPlaneCard(); }, small: true));
+		r.AddChild(Btn("Reset", () => { PL.Spawn(PL.P.X, PL.P.Z, 0, PL.K); chaseInit = false; ShowPlaneCard(); }, small: true));
 	}
 	void ClosePlaneCard() { if (planeCard != null && IsInstanceValid(planeCard)) planeCard.QueueFree(); planeCard = null; }
 
@@ -60,12 +61,12 @@ public partial class Ui
 		if (planeHud != null)
 		{
 			float alt = PL.P.Y - main.World.Plane.Ground(PL.P.X, PL.P.Z);
-			planeHud.Text = $"{PL.Speed * 3.6f:0} km/h · {alt:0} m above the ground · climb {PL.V.Y:+0.0;-0.0} m/s · throttle {PL.Thr * 100:0} % · gear {(PL.Gear == 1 ? "down" : "up")} · flaps {PL.Flaps}" + (PL.Crashed ? $" · {PL.Why}" : "") + (PL.Bridges > 0 ? $" · {PL.Bridges} bridges" : "");
+			planeHud.Text = $"{PL.Speed * 3.6f:0} km/h · {alt:0} m {(PL.OnWater ? "on the water" : "above the ground")} · climb {PL.V.Y:+0.0;-0.0} m/s · throttle {PL.Thr * 100:0} % · gear {(PL.Gear == 1 ? "down" : "up")} · flaps {PL.Flaps}" + (PL.Crashed ? $" · {PL.Why}" : "") + (PL.Bridges > 0 ? $" · {PL.Bridges} bridges" : "");
 		}
 		// the camera: behind and above, easing after the plane; in the cockpit; or free round it
 		var fwd = PL.Q * Vector3.Right; var up = PL.Q * Vector3.Up;
 		main.World.PlaneView.Cockpit = planeCam == "cockpit";
-		if (planeCam == "cockpit") main.Cam.Cab = () => new Transform3D(new Basis(PL.Q), PL.P + PL.Q * new Vector3(0.8f, 0.7f, -0.22f));
+		if (planeCam == "cockpit") main.Cam.Cab = () => new Transform3D(new Basis(PL.Q), PL.P + PL.Q * PL.K.Eye);
 		else if (planeCam == "chase")
 		{
 			var flat = new Vector3(fwd.X, 0, fwd.Z).Normalized(); var want = PL.P - flat * 16 + Vector3.Up * 4.5f;

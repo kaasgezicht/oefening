@@ -257,6 +257,7 @@ public partial class Ui : CanvasLayer
 		var b = Sheet("Menu");
 		b.AddChild(Btn("Resume", CloseSheet, primary: true));
 		if (main.InGame) b.AddChild(Btn("Fly the Staggerwing", Fly));
+		if (main.InGame) b.AddChild(Btn("Fly the Beaver (seaplane)", () => Fly(Plane.Beaver)));
 		b.AddChild(Btn("Save game", () => { if (main.SaveGame(null)) Toast("Game saved"); CloseSheet(); }));
 		b.AddChild(Btn("Load game", () => ShowLoad(ShowGameMenu)));
 		b.AddChild(Btn("Settings", () => ShowSettings(ShowGameMenu)));

@@ -791,6 +791,15 @@ public partial class Main : Node3D
 				Check(!PL.Crashed && PL.P.Y - PL.Ground(PL.P.X, PL.P.Z) > 50 && PL.Speed > 30, $"plane: hands off with the assists it keeps flying ({PL.Speed * 3.6f:0} km/h, {PL.P.Y - PL.Ground(PL.P.X, PL.P.Z):0} m up after a minute)");
 				PL.On = false;
 			}
+			// the Beaver: floats at rest on open water, then takes off from it
+			if (World.Plane != null && World.T.Sea != null)
+			{
+				var PL = World.Plane; PL.Spawn(World.T.W / 2, World.T.W / 2, 0, Plane.Beaver); bool onWater = PL.K == Plane.Beaver && PL.WaterY(PL.P.X, PL.P.Z) != null;
+				float y0 = PL.P.Y; for (int i = 0; i < 1000 && !PL.Crashed; i++) PL.Update(0.01f); bool floats = !PL.Crashed && PL.OnWater && MathF.Abs(PL.P.Y - y0) < 1.0f;
+				PL.Thr = 1; float maxAlt = 0, vr = 0; for (int i = 0; i < 6000 && !PL.Crashed; i++) { PL.Pitch = PL.Speed > 30 ? 0.3f : 0.12f; PL.Update(0.01f); float alt = PL.P.Y - PL.Ground(PL.P.X, PL.P.Z); maxAlt = Math.Max(maxAlt, alt); if (vr == 0 && !PL.OnWater && alt > 5) vr = PL.Speed * 3.6f; }
+				Check(onWater && floats && !PL.Crashed && maxAlt > 25, $"beaver: floats on the water ({(floats ? "steady" : "unsteady")}), took off at {vr:0} km/h and climbed to {maxAlt:0} m ({(PL.Crashed ? PL.Why : "no crash")})");
+				PL.On = false; PL.K = Plane.Stag;
+			}
 			// airstrips: two built near villages (ground graded level along the runway), the plane starts on one, cargo loaded there is paid at the other
 			if (World.Air != null && World.Villages.List.Count >= 2)
 			{
@@ -858,6 +867,13 @@ public partial class Main : Node3D
 			if (bd < 0) { Log.Warn($"{kind} scenario: no such water"); return; }
 			Cam.Follow = null; Cam.Target = best; Cam.Dist = 40; Cam.Pitch = 0.15f; Log.Info($"{kind} scenario: {bd:0.0} m deep at {best}");
 			await Frames(30); return;
+		}
+		if (kind == "beaver")
+		{
+			// the Beaver on the water, taxiing, seen from the chase camera
+			ui.Visible = true; ui.Fly(Plane.Beaver); var PL = World.Plane; PL.Thr = 0.3f; Clock.Speed = 1;
+			for (int i = 0; i < 12; i++) await Frames(10);
+			Log.Info($"beaver scenario: on the water {PL.OnWater}, {PL.Speed * 3.6f:0} km/h"); return;
 		}
 		if (kind == "airstrip")
 		{

@@ -102,6 +102,9 @@ public partial class GameWorld : Node3D
 				Water = (x, z) => { var w = T.SampleWater(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)); return w.presence > 0 && w.surface > T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)) - 0.2f; },
 				BridgeDecks = () => { var L = new System.Collections.Generic.List<(Vector3, Vector3)>(); foreach (var sg in Net.Segs) { if (sg.Spans == null) continue; foreach (var sp in sg.Spans) { if (sp.Type != 'b') continue; Vector3? prev = null; for (float t = sp.T0; t <= sp.T1 + 0.01f; t += Math.Max(2, Math.Min(6, (sp.T1 - sp.T0) / 2))) { float tt = Math.Min(t, sp.T1); var q = TrackGeo.Point(sg, tt); var cur = new Vector3(q.x, TrackGeo.Y(sg, tt), q.z); if (prev != null) L.Add((prev.Value, cur)); prev = cur; } } } return L; } };
 			PlaneView = new PlaneView(); AddChild(PlaneView); PlaneView.Init(Plane);
+			Plane.WaterY = (x, z) => { float cx = Math.Clamp(x, 0, T.W), cz = Math.Clamp(z, 0, T.W); var w = T.SampleWater(cx, cz); bool outside = x < 0 || z < 0 || x > T.W || z > T.W;
+				if (!(w.presence > 0 && w.surface > T.SampleH(cx, cz) + 0.05f) && !(outside && T.Sea != null)) return null;
+				return T.Sea is float sl && (outside || MathF.Abs(w.surface - sl) < 0.6f) && Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : w.surface; };
 			// airstrips: a village upgrade; cargo flights between them
 			Air = new Air { T = T, Vil = Villages, Money = Money, Say = main.Toast, OnTrack = (x, z) => { int i = Math.Clamp((int)(x / T.cs), 0, T.N - 1), j = Math.Clamp((int)(z / T.cs), 0, T.N - 1); return T.TrackMask != null && T.TrackMask[j * T.N + i] > 0; } };
 			Air.Levelled += r => { Ground.Refresh(r); main.Props.RemoveWhere(new Rect2(r.Position.X * T.cs, r.Position.Y * T.cs, r.Size.X * T.cs, r.Size.Y * T.cs), q => Air.At(q.X, q.Z) != null || Air.List.Exists(s => new Vector2(q.X - s.X, q.Z - s.Z).Length() < 340 && MathF.Abs(-(q.X - s.X) * MathF.Sin(s.H) + (q.Z - s.Z) * MathF.Cos(s.H)) < 60)); Grass?.Reset(); };
