@@ -8,7 +8,12 @@ uniform sampler2D map_tex : filter_linear, repeat_disable;     // wetness, sedim
 uniform sampler2D water_tex : filter_linear, repeat_disable;   // water surface, presence
 uniform sampler2D mtn_tex : filter_linear, repeat_disable;     // mountain mask
 uniform sampler2D nrm_tex : filter_linear_mipmap, repeat_disable; // ground normal x, z
-uniform sampler2D track_tex : filter_linear, repeat_disable; // track bed and its cut/fill slopes
+uniform sampler2DArray hts : filter_linear, repeat_disable;  // per terrain node: heights (35 × 35, a border of one all round)
+uniform sampler2DArray msk : filter_linear, repeat_disable;  // per terrain node: track bed and its cut/fill slopes
+uniform float coarse_cs = 8.0;                                // the coarse map's cell (its normals are used where nodes are coarser)
+instance uniform vec4 node;    // x0, z0, size, texture layer
+instance uniform vec2 morph;   // distance where the node starts and ends turning into its parent's grid
+global uniform vec3 world_origin;
 uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
 uniform float world_size = 8192.0;
 uniform float sea_level = -1000.0;
@@ -19,11 +24,21 @@ global uniform sampler2D cloud_shadow : filter_linear;
 global uniform vec4 cloud_map;   // the clouds' shadow map: x0, z0, size, strength (Clouds.cs)
 
 varying vec3 wpos;
-varying vec3 wnrm;
+
+// the node's height at grid point g (0..32; fractions read between texels)
+float hgt(vec2 g) { return texture(hts, vec3((g + 1.5) / 35.0, node.w)).r; }
 
 void vertex() {
-	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// the node's grid (x, z in 0..32; y = 1 on the skirts), turned into its parent's grid toward the end of its range (CDLOD morph)
+	vec2 g = VERTEX.xz; float sp = node.z / 32.0;
+	vec2 wp = node.xy + g * sp; float h = hgt(g);
+	float d = distance(CAMERA_POSITION_WORLD + world_origin, vec3(wp.x, h, wp.y));
+	float m = clamp((d - morph.x) / max(morph.y - morph.x, 1.0), 0.0, 1.0);
+	g -= fract(g * 0.5) * 2.0 * m;
+	wp = node.xy + g * sp; h = hgt(g) - VERTEX.y * sp * 2.0;
+	wpos = vec3(wp.x, h, wp.y);
+	VERTEX = wpos - world_origin;
+	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 
 vec3 srgb(vec3 c) { return c * c * (c * 0.31 + 0.69); }   // palette written as on screen → linear (as the web version's L())
@@ -37,10 +52,14 @@ void fragment() {
 	float wet = m.r, sed = m.g, shore = m.b, forest = m.a;
 	float mtn = texture(mtn_tex, uv).r;
 	vec2 wt = texture(water_tex, uv).rg;
+	// the normal: from the node's own heights where they are finer than the coarse map, else from the coarse map's normals
+	float sp = node.z / 32.0; vec2 gg = (wpos.xz - node.xy) / sp;
+	vec3 nn0 = normalize(vec3(hgt(gg - vec2(1.0, 0.0)) - hgt(gg + vec2(1.0, 0.0)), 2.0 * sp, hgt(gg - vec2(0.0, 1.0)) - hgt(gg + vec2(0.0, 1.0))));
 	vec2 nxz = texture(nrm_tex, uv).rg * 2.0 - 1.0;
-	vec3 n = normalize(vec3(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.0)), nxz.y));
+	vec3 nc = normalize(vec3(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.0)), nxz.y));
+	vec3 n = normalize(mix(nn0, nc, smoothstep(coarse_cs, coarse_cs * 2.0, sp)));
 	float slope = 1.0 - n.y;
-	float dist = length(CAMERA_POSITION_WORLD - wpos);
+	float dist = length(CAMERA_POSITION_WORLD + world_origin - wpos);
 	// detail noise at three scales, faded with distance so far ground stays calm
 	float fine0 = dn(wpos.xz / 9.0);
 	float fine = mix(fine0, 0.5, smoothstep(60.0, 220.0, dist));
@@ -70,7 +89,7 @@ void fragment() {
 	rock = mix(rock, srgb(vec3(0.46, 0.44, 0.42)), smoothstep(0.6, 0.9, mtn) * 0.5);
 	c = mix(c, rock, rockAmt);
 	// the railway's earthworks: bare earth on fresh cuttings and embankments (grass creeps back at the edge)
-	float tm = texture(track_tex, uv).r;
+	float tm = texture(msk, vec3((gg + 1.5) / 35.0, node.w)).r;
 	vec3 earth = srgb(vec3(0.58, 0.47, 0.34)) * (0.85 + 0.3 * fine);
 	c = mix(c, earth, smoothstep(0.05, 0.6, tm) * (1.0 - smoothstep(0.85, 1.0, tm)) * smoothstep(0.08, 0.3, slope) * 0.85);
 	c = mix(c, earth, smoothstep(0.9, 1.0, tm) * 0.7);   // under the bed itself (only seen where the coarse ground peeps out)

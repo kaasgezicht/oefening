@@ -4,90 +4,72 @@ using System.Collections.Generic;
 
 namespace Trein;
 
-// Draws the ground: the height grid cut into chunks of 64×64 cells, each with 4 detail levels (every 1, 2, 4, 8 cells) chosen by
-// distance with a margin; skirts hang from each chunk's edges so neighbours at different levels never show a crack. The meshes are
-// made on worker threads. The look (grass, rock, sand, snow, wet ground, forest floor) is painted per pixel in terrain.gdshader
-// from the generator's maps, so it does not depend on the mesh detail.
+// Draws the ground for a world of any size (CDLOD: chunked quadtree level of detail). The world is a quadtree of square nodes; every
+// node is the same grid of 32 × 32 quads, so a node twice as big has cells twice as big. Each frame the nodes are chosen by distance:
+// a node is split into its four children while the camera is within the children's range (and their heights are ready), so the cells
+// near the camera are 4 m and they double with every range further out. Toward the end of its range a node's grid turns smoothly into
+// its parent's (the vertex shader's morph), so there are no cracks and nothing pops; skirts hide any rest. Each node's heights (35 × 35
+// with a border, so normals are right at its edges) and track mask are a layer of two texture arrays, made on the job workers: near
+// nodes read the fine grid with its earthworks, far nodes the band-limited height function. The look is painted per pixel in
+// terrain.gdshader from the coarse world maps, so it does not depend on the mesh. Main-thread work is bounded per frame.
 public partial class TerrainView : Node3D
 {
-	public const int CH = 64;
-	Terrain T;
-	ShaderMaterial mat;
-	class Chunk { public int ci, cj; public MeshInstance3D Node; public Mesh[] Lods = new Mesh[4]; public bool[] Pending = new bool[4]; public int Shown = -1; public int Ver; public Vector3 Centre; }
-	readonly List<Chunk> chunks = new();
+	public const int Q = 32, TN = Q + 3, Layers = 1024;
+	Terrain T; ShaderMaterial mat; ArrayMesh grid;
 	public float DetailScale = 1f;
-	public ImageTexture MapTex, WaterTex, MtnTex, NrmTex, TrackTex;
-	byte[] nb; Image trackImg;
+	public ImageTexture MapTex, WaterTex, MtnTex, NrmTex;
+	Texture2DArray hts, msk; Rid htsRid, mskRid;
+	float leaf; int levels; float[] range;
+	class Node { public int L, X, Z, Layer = -1, Ver, Want; public bool Pending; public float Min, Max; public long Used; public MeshInstance3D Mi; }
+	readonly Dictionary<(int, int, int), Node> nodes = new();
+	readonly Stack<int> freeLayers = new(); readonly List<MeshInstance3D> pool = new(); int poolUsed;
+	long frame; int editVer;
+	public int Drawn { get; private set; }
+	public int Made { get; private set; }
 
 	public void Build(Terrain t, WorldParams p)
 	{
-		T = t;
-		foreach (var c in chunks) c.Node.QueueFree();
-		chunks.Clear();
+		T = t; foreach (var c in GetChildren()) c.QueueFree(); nodes.Clear(); pool.Clear(); freeLayers.Clear();
 		int N = T.N;
-		// maps for the shader: wetness, sediment, shore, forest (RGBA8); water surface and presence (RG half float); mountain mask (R8)
+		// the coarse world maps for the shader: wetness, sediment, shore, forest (RGBA8); water surface and presence (RG half float);
+		// mountain mask (R8); normals (RG8, with mipmaps, so far slopes are smooth instead of shimmering)
 		MapTex = ImageTexture.CreateFromImage(Image.CreateFromData(N, N, false, Image.Format.Rgba8, T.Data));
 		var wb = new byte[N * N * 8];
 		for (int k = 0; k < N * N; k++) { BitConverter.TryWriteBytes(new Span<byte>(wb, k * 8, 4), T.Water[k * 4]); BitConverter.TryWriteBytes(new Span<byte>(wb, k * 8 + 4, 4), T.Water[k * 4 + 3]); }
-		// as half floats: phone GPUs (Mali) cannot filter 32-bit float textures, which can bring the whole app down
-		var wimg = Image.CreateFromData(N, N, false, Image.Format.Rgf, wb); wimg.Convert(Image.Format.Rgh);
-		WaterTex = ImageTexture.CreateFromImage(wimg);
+		var wimg = Image.CreateFromData(N, N, false, Image.Format.Rgf, wb); wimg.Convert(Image.Format.Rgh); WaterTex = ImageTexture.CreateFromImage(wimg);
 		var mb = new byte[N * N]; for (int k = 0; k < N * N; k++) mb[k] = (byte)Math.Clamp(T.Mm[k] * 255, 0, 255);
 		MtnTex = ImageTexture.CreateFromImage(Image.CreateFromData(N, N, false, Image.Format.R8, mb));
-		// ground normals at the full grid resolution (x and z in RG, y rebuilt in the shader), with mipmaps: the shading is the same
-		// at every detail level of the mesh, and far slopes are smoothed instead of shimmering
-		nb = new byte[N * N * 2]; Normals(0, N - 1);
-		var ni = Image.CreateFromData(N, N, false, Image.Format.Rg8, nb); ni.GenerateMipmaps(); NrmTex = ImageTexture.CreateFromImage(ni);
-		trackImg = Image.CreateEmpty(N, N, false, Image.Format.R8); TrackTex = ImageTexture.CreateFromImage(trackImg);
-		mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain.gdshader") };
-		mat.SetShaderParameter("map_tex", MapTex); mat.SetShaderParameter("water_tex", WaterTex); mat.SetShaderParameter("mtn_tex", MtnTex); mat.SetShaderParameter("nrm_tex", NrmTex); mat.SetShaderParameter("track_tex", TrackTex);
-		mat.SetShaderParameter("world_size", T.W); mat.SetShaderParameter("sea_level", T.Sea ?? -1000f);
-		mat.SetShaderParameter("snow_height", p.snowLine * Math.Max(p.maxHeight, p.mapStyle == "peaks" ? p.bigMtnHeight * 0.8f : p.maxHeight));
-		mat.SetShaderParameter("detail_tex", DetailNoise());
-		int nc = N / CH;
-		for (int cj = 0; cj < nc; cj++) for (int ci = 0; ci < nc; ci++)
-			{
-				var c = new Chunk { ci = ci, cj = cj, Node = new MeshInstance3D { MaterialOverride = mat } };
-				float x0 = ci * CH * T.cs, z0 = cj * CH * T.cs, s = CH * T.cs;
-				c.Centre = new Vector3(x0 + s / 2, T.SampleH(x0 + s / 2, z0 + s / 2), z0 + s / 2);
-				AddChild(c.Node); chunks.Add(c);
-			}
-	}
-
-	/// the track mask over the whole grid (the shader's gravel and bare earth), from the pages that have one
-	byte[] maskBuf;
-	byte[] MaskBytes()
-	{
-		int N = T.N; maskBuf ??= new byte[N * N]; Array.Clear(maskBuf);
-		foreach (var p in T.G.Edited()) if (p.Mask != null)
-				for (int j = 0; j < Grid.P; j++) { int gj = p.Pj * Grid.P + j; if (gj >= N) break; int n = Math.Min(Grid.P, N - p.Pi * Grid.P); Array.Copy(p.Mask, j * Grid.P, maskBuf, gj * N + p.Pi * Grid.P, n); }
-		return maskBuf;
-	}
-
-	void Normals(int j0, int j1)
-	{
-		int N = T.N; var G = T.G;
-		Jobs.For(j1 - j0 + 1, jj =>
+		var nb = new byte[N * N * 2];
+		Jobs.For(N, j =>
 		{
-			int j = j0 + jj;
 			for (int i = 0; i < N; i++)
 			{
-				float l = G.H(i - 1, j), r = G.H(i + 1, j), u = G.H(i, j - 1), d = G.H(i, j + 1);
+				float l = T.H[j * N + Math.Max(i - 1, 0)], r = T.H[j * N + Math.Min(i + 1, N - 1)], u = T.H[Math.Max(j - 1, 0) * N + i], d = T.H[Math.Min(j + 1, N - 1) * N + i];
 				var nv = new Vector3((l - r) / (2 * T.cs), 1, (u - d) / (2 * T.cs)).Normalized();
 				nb[(j * N + i) * 2] = (byte)Math.Clamp(nv.X * 127.5f + 127.5f, 0, 255); nb[(j * N + i) * 2 + 1] = (byte)Math.Clamp(nv.Z * 127.5f + 127.5f, 0, 255);
 			}
 		});
-	}
-
-	/// the ground changed in these cells (earthworks): new normals, the track mask, and the chunk meshes there are rebuilt
-	public void Refresh(Rect2I cells)
-	{
-		if (cells.Size.X <= 0 && cells.Size.Y <= 0) return;
-		int N = T.N, j0 = Math.Max(0, cells.Position.Y - 1), j1 = Math.Min(N - 1, cells.End.Y + 1);
-		Normals(j0, j1);
-		var ni = Image.CreateFromData(N, N, false, Image.Format.Rg8, nb); ni.GenerateMipmaps(); NrmTex.Update(ni);
-		trackImg.SetData(N, N, false, Image.Format.R8, MaskBytes()); TrackTex.Update(trackImg);
-		Rebuild(new Rect2((cells.Position.X - 2) * T.cs, (cells.Position.Y - 2) * T.cs, (cells.Size.X + 4) * T.cs, (cells.Size.Y + 4) * T.cs));
+		var ni = Image.CreateFromData(N, N, false, Image.Format.Rg8, nb); ni.GenerateMipmaps(); NrmTex = ImageTexture.CreateFromImage(ni);
+		// the node textures: one layer per node with data
+		var hl = new Godot.Collections.Array<Image>(); var ml = new Godot.Collections.Array<Image>();
+		var h0 = Image.CreateEmpty(TN, TN, false, Image.Format.Rf); var m0 = Image.CreateEmpty(TN, TN, false, Image.Format.R8);
+		for (int i = 0; i < Layers; i++) { hl.Add(h0); ml.Add(m0); }
+		hts = new Texture2DArray(); hts.CreateFromImages(hl); msk = new Texture2DArray(); msk.CreateFromImages(ml); htsRid = hts.GetRid(); mskRid = msk.GetRid();
+		for (int i = Layers - 1; i >= 0; i--) freeLayers.Push(i);
+		mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain.gdshader") };
+		mat.SetShaderParameter("map_tex", MapTex); mat.SetShaderParameter("water_tex", WaterTex); mat.SetShaderParameter("mtn_tex", MtnTex); mat.SetShaderParameter("nrm_tex", NrmTex);
+		mat.SetShaderParameter("hts", hts); mat.SetShaderParameter("msk", msk); mat.SetShaderParameter("coarse_cs", T.cs);
+		mat.SetShaderParameter("world_size", T.W); mat.SetShaderParameter("sea_level", T.Sea ?? -1000f);
+		mat.SetShaderParameter("snow_height", p.snowLine * Math.Max(p.maxHeight, p.mapStyle == "peaks" ? p.bigMtnHeight * 0.8f : p.maxHeight));
+		mat.SetShaderParameter("detail_tex", DetailNoise());
+		grid = GridMesh();
+		// the quadtree: leaves of 32 fine cells; levels until one node covers the world
+		leaf = Q * T.G.cs; levels = 1; while (leaf * (1 << (levels - 1)) < T.W) levels++;
+		range = new float[levels]; for (int l = 0; l < levels; l++) range[l] = 2.4f * leaf * (1 << l) * DetailScale;
+		// the top levels at once (the whole world is drawn from the first frame), the rest come as the camera needs them
+		int top = levels - 1, n = (int)MathF.Ceiling(T.W / (leaf * (1 << top)));
+		for (int z = 0; z < n; z++) for (int x = 0; x < n; x++) { var nd = Get(top, x, z); Fill(nd, Make(nd.L, nd.X, nd.Z)); for (int c = 0; c < 4; c++) { var ch = Get(top - 1, x * 2 + (c & 1), z * 2 + (c >> 1)); if (Inside(ch)) Fill(ch, Make(ch.L, ch.X, ch.Z)); } }
+		Log.Info($"ground: {levels} levels, leaves {leaf:0} m, ranges {range[0]:0}–{range[levels - 1]:0} m");
 	}
 
 	static NoiseTexture2D DetailNoise() => new NoiseTexture2D
@@ -96,91 +78,126 @@ public partial class TerrainView : Node3D
 		Noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Simplex, Frequency = 0.035f, FractalOctaves = 4, Seed = 7 },
 	};
 
-	/// the level for a chunk at distance d (metres)
-	int Want(float d) => d < 700 * DetailScale ? 0 : d < 1500 * DetailScale ? 1 : d < 3200 * DetailScale ? 2 : 3;
-
-	public void Update(Vector3 cam)
+	/// the node grid: (Q + 1)² points at whole x, z; a skirt (y = 1) round the edge
+	static ArrayMesh GridMesh()
 	{
-		if (T == null) return;
-		float half = CH * T.cs * 0.5f;
-		foreach (var c in chunks)
-		{
-			float d = Mathf.Max(0, new Vector2(c.Centre.X - cam.X, c.Centre.Z - cam.Z).Length() - half * 1.2f);
-			int w = Want(d);
-			if (c.Shown >= 0 && w > c.Shown && Want(d * 0.9f) <= c.Shown) w = c.Shown;   // a margin before going coarser
-			if (c.Lods[w] == null) { Request(c, w); if (c.Shown < 0) { for (int l = 3; l >= 0; l--) if (c.Lods[l] != null) { Show(c, l); break; } } continue; }
-			if (w != c.Shown) Show(c, w);
-		}
-	}
-
-	void Show(Chunk c, int l) { c.Node.Mesh = c.Lods[l]; c.Shown = l; }
-
-	void Request(Chunk c, int l)
-	{
-		if (c.Pending[l]) return;
-		c.Pending[l] = true; int ver = c.Ver;
-		Jobs.Run(() => MakeArrays(c.ci, c.cj, 1 << l), arr =>
-		{
-			if (ver != c.Ver) return;   // (Rebuild already cleared the flag for the new round)
-			c.Pending[l] = false;   // the ground changed again while this was made: Update asks for a new one
-			var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
-			c.Lods[l] = m;
-		});
-	}
-
-	public void Rebuild(Rect2 area)
-	{
-		foreach (var c in chunks)
-		{
-			float s = CH * T.cs; var r = new Rect2(c.ci * s, c.cj * s, s, s);
-			if (!r.Intersects(area)) continue;
-			for (int l = 0; l < 4; l++) { c.Lods[l] = null; c.Pending[l] = false; }
-			c.Ver++;
-			int shown = c.Shown; c.Shown = -1; Request(c, Math.Max(0, shown));
-		}
-	}
-
-	Godot.Collections.Array MakeArrays(int ci, int cj, int step)
-	{
-		int N = T.N, n = CH / step + 1; float cs = T.cs; var G = T.G;
-		int verts = n * n + 4 * n, idx = 0;
-		var pos = new Vector3[verts]; var nrm = new Vector3[verts];
-		float Hat(int i, int j) => G.H(i, j);
-		Vector3 Nat(int i, int j)
-		{
-			float l = Hat(i - step, j), r = Hat(i + step, j), d = Hat(i, j - step), u = Hat(i, j + step);
-			return new Vector3((l - r) / (2 * cs * step), 1, (d - u) / (2 * cs * step)).Normalized();
-		}
-		for (int b = 0; b < n; b++) for (int a = 0; a < n; a++)
+		int n = Q + 1; var pos = new List<Vector3>(); var idx = new List<int>();
+		for (int b = 0; b < n; b++) for (int a = 0; a < n; a++) pos.Add(new Vector3(a, 0, b));
+		for (int b = 0; b < Q; b++) for (int a = 0; a < Q; a++)
 			{
-				int i = ci * CH + a * step, j = cj * CH + b * step;
-				pos[idx] = new Vector3((i + 0.5f) * cs, Hat(i, j), (j + 0.5f) * cs); nrm[idx] = Nat(i, j); idx++;
+				int v = b * n + a; bool flip = ((a + b) & 1) == 0;   // alternate the diagonals (no bias in one direction)
+				if (flip) { idx.Add(v); idx.Add(v + 1); idx.Add(v + n + 1); idx.Add(v); idx.Add(v + n + 1); idx.Add(v + n); }
+				else { idx.Add(v); idx.Add(v + 1); idx.Add(v + n); idx.Add(v + 1); idx.Add(v + n + 1); idx.Add(v + n); }
 			}
-		var tris = new List<int>(n * n * 6 + n * 24);
-		for (int b = 0; b < n - 1; b++) for (int a = 0; a < n - 1; a++)
-			{
-				int v = b * n + a;
-				// split each quad along the shorter diagonal for a smoother surface
-				float d1 = Math.Abs(pos[v].Y - pos[v + n + 1].Y), d2 = Math.Abs(pos[v + 1].Y - pos[v + n].Y);
-				if (d1 < d2) { tris.Add(v); tris.Add(v + 1); tris.Add(v + n + 1); tris.Add(v); tris.Add(v + n + 1); tris.Add(v + n); }
-				else { tris.Add(v); tris.Add(v + 1); tris.Add(v + n); tris.Add(v + 1); tris.Add(v + n + 1); tris.Add(v + n); }
-			}
-		// skirts: each edge copied a little lower, joined to the edge
-		float drop = cs * step * 1.5f + 2f;
 		void Skirt(Func<int, int> edge, bool flip)
 		{
-			int s0 = idx;
-			for (int q = 0; q < n; q++) { int v = edge(q); pos[idx] = pos[v] - new Vector3(0, drop, 0); nrm[idx] = nrm[v]; idx++; }
-			for (int q = 0; q < n - 1; q++)
-			{
-				int a = edge(q), b = edge(q + 1), c = s0 + q, d = s0 + q + 1;
-				if (!flip) { tris.Add(a); tris.Add(c); tris.Add(b); tris.Add(b); tris.Add(c); tris.Add(d); }
-				else { tris.Add(a); tris.Add(b); tris.Add(c); tris.Add(b); tris.Add(d); tris.Add(c); }
-			}
+			int s0 = pos.Count; for (int q = 0; q < n; q++) { var p = pos[edge(q)]; pos.Add(new Vector3(p.X, 1, p.Z)); }
+			for (int q = 0; q < n - 1; q++) { int a = edge(q), b = edge(q + 1), c = s0 + q, d = s0 + q + 1; if (!flip) { idx.Add(a); idx.Add(c); idx.Add(b); idx.Add(b); idx.Add(c); idx.Add(d); } else { idx.Add(a); idx.Add(b); idx.Add(c); idx.Add(b); idx.Add(d); idx.Add(c); } }
 		}
 		Skirt(q => q, false); Skirt(q => (n - 1) * n + q, true); Skirt(q => q * n, true); Skirt(q => q * n + n - 1, false);
 		var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
-		arr[(int)Mesh.ArrayType.Vertex] = pos; arr[(int)Mesh.ArrayType.Normal] = nrm; arr[(int)Mesh.ArrayType.Index] = tris.ToArray();
-		return arr;
+		arr[(int)Mesh.ArrayType.Vertex] = pos.ToArray(); arr[(int)Mesh.ArrayType.Index] = idx.ToArray();
+		var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); return m;
 	}
+
+	float Size(int l) => leaf * (1 << l);
+	bool Inside(Node n) { float s = Size(n.L); return n.X * s < T.W && n.Z * s < T.W; }
+	Node Get(int l, int x, int z)
+	{
+		if (!nodes.TryGetValue((l, x, z), out var n))
+		{
+			n = new Node { L = l, X = x, Z = z }; float s = Size(l), mn = 1e9f, mx = -1e9f;
+			for (int b = 0; b <= 4; b++) for (int a = 0; a <= 4; a++) { float h = T.Coarse(Math.Min((x + a / 4f) * s, T.W), Math.Min((z + b / 4f) * s, T.W)); mn = Math.Min(mn, h); mx = Math.Max(mx, h); }
+			n.Min = mn - 30; n.Max = mx + 30; nodes[(l, x, z)] = n;   // a guess until its heights are made
+		}
+		n.Used = frame; return n;
+	}
+
+	/// a node's heights and track mask (worker thread): near nodes from the fine grid (earthworks and all), far ones from the height function
+	(float[] h, byte[] m, float mn, float mx) Make(int l, int x, int z)
+	{
+		float s = Size(l), sp = s / Q, x0 = x * s, z0 = z * s; var h = new float[TN * TN]; byte[] m = null; float mn = 1e9f, mx = -1e9f;
+		bool fine = sp <= 4 * T.G.cs + 0.01f; var G = T.G;
+		for (int b = 0; b < TN; b++) for (int a = 0; a < TN; a++)
+			{
+				float px = Math.Clamp(x0 + (a - 1) * sp, 0, T.W), pz = Math.Clamp(z0 + (b - 1) * sp, 0, T.W);
+				float v = fine ? G.Sample(px, pz) : T.Height(px, pz, 2 * sp); h[b * TN + a] = v;
+				if (a >= 1 && b >= 1 && a <= Q + 1 && b <= Q + 1) { mn = Math.Min(mn, v); mx = Math.Max(mx, v); }
+				if (fine) { byte k = G.MaskAt(px, pz); if (k > 0) (m ??= new byte[TN * TN])[b * TN + a] = k; }
+			}
+		return (h, m, mn, mx);
+	}
+	void Fill(Node n, (float[] h, byte[] m, float mn, float mx) d)
+	{
+		if (n.Layer < 0) { if (freeLayers.Count == 0) Evict(); if (freeLayers.Count == 0) return; n.Layer = freeLayers.Pop(); }
+		var hb = new byte[TN * TN * 4]; Buffer.BlockCopy(d.h, 0, hb, 0, hb.Length);
+		RenderingServer.Texture2DUpdate(htsRid, Image.CreateFromData(TN, TN, false, Image.Format.Rf, hb), n.Layer);
+		RenderingServer.Texture2DUpdate(mskRid, Image.CreateFromData(TN, TN, false, Image.Format.R8, d.m ?? new byte[TN * TN]), n.Layer);
+		n.Min = d.mn; n.Max = d.mx; Made++;
+	}
+	/// free the layers of nodes not used for a while (never the top two levels)
+	void Evict()
+	{
+		var old = new List<Node>(); foreach (var n in nodes.Values) if (n.Layer >= 0 && n.L < levels - 2 && frame - n.Used > 30) old.Add(n);
+		old.Sort((a, b) => a.Used.CompareTo(b.Used));
+		for (int i = 0; i < old.Count && i < 256; i++) { freeLayers.Push(old[i].Layer); old[i].Layer = -1; nodes.Remove((old[i].L, old[i].X, old[i].Z)); }
+	}
+	void Request(Node n)
+	{
+		if (n.Pending || (n.Layer >= 0 && n.Ver == editVer && n.Want == 0)) return;
+		n.Pending = true; int ver = editVer; int l = n.L, x = n.X, z = n.Z;
+		Jobs.Run(() => Make(l, x, z), d => { n.Pending = false; if (!nodes.ContainsKey((l, x, z))) return; Fill(n, d); n.Ver = ver; n.Want = 0; });
+	}
+
+	// ---- choosing the nodes (each frame)
+	Vector3 cam; readonly List<Node> draw = new();
+	bool Near(Node n, float r)
+	{
+		float s = Size(n.L), x0 = n.X * s, z0 = n.Z * s;
+		float dx = Math.Max(0, Math.Max(x0 - cam.X, cam.X - (x0 + s))), dz = Math.Max(0, Math.Max(z0 - cam.Z, cam.Z - (z0 + s))), dy = Math.Max(0, Math.Max(n.Min - cam.Y, cam.Y - n.Max));
+		return dx * dx + dy * dy + dz * dz < r * r;
+	}
+	void Select(Node n)
+	{
+		if (n.L > 0 && Near(n, range[n.L - 1]))
+		{
+			bool ready = true; var ch = new Node[4];
+			for (int c = 0; c < 4; c++) { ch[c] = Get(n.L - 1, n.X * 2 + (c & 1), n.Z * 2 + (c >> 1)); if (Inside(ch[c]) && ch[c].Layer < 0) { ready = false; Request(ch[c]); } }
+			if (ready) { foreach (var c in ch) if (Inside(c)) Select(c); return; }
+		}
+		if (n.Layer >= 0) { draw.Add(n); if (n.Ver != editVer && n.L <= 3) Request(n); }
+	}
+
+	public void Update(Vector3 camPos)
+	{
+		if (T == null) return; frame++; T.G.Frame = frame; cam = camPos + Origin.Shift; draw.Clear();
+		for (int l = 0; l < levels; l++) range[l] = 2.4f * leaf * (1 << l) * DetailScale;
+		int top = levels - 1, n = (int)MathF.Ceiling(T.W / Size(top));
+		for (int z = 0; z < n; z++) for (int x = 0; x < n; x++) Select(Get(top, x, z));
+		// one MeshInstance per drawn node (pooled): where, which layer, where it morphs; bounds for culling
+		while (pool.Count < draw.Count) { var mi = new MeshInstance3D { Mesh = grid, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.On }; AddChild(mi); pool.Add(mi); }
+		for (int i = 0; i < pool.Count; i++)
+		{
+			var mi = pool[i]; if (i >= draw.Count) { if (mi.Visible) mi.Visible = false; continue; }
+			var d = draw[i]; float s = Size(d.L), r = range[d.L];
+			mi.SetInstanceShaderParameter("node", new Vector4(d.X * s, d.Z * s, s, d.Layer));
+			mi.SetInstanceShaderParameter("morph", new Vector2(r * 0.72f, r * 0.94f));
+			mi.CustomAabb = new Aabb(new Vector3(d.X * s, d.Min - 2 * s / Q, d.Z * s) - Origin.Shift, new Vector3(s, d.Max - d.Min + 2 * s / Q + 1, s));
+			if (!mi.Visible) mi.Visible = true;
+		}
+		Drawn = draw.Count;
+		if (frame % 120 == 0) T.G.Trim(6000);
+	}
+
+	/// the ground changed in these fine cells (earthworks): the near nodes over them are made again (the old ones show until then)
+	public void Refresh(Rect2I cells)
+	{
+		if (T == null || (cells.Size.X <= 0 && cells.Size.Y <= 0)) return; editVer++;
+		float cs = T.G.cs; var r = new Rect2((cells.Position.X - 2) * cs, (cells.Position.Y - 2) * cs, (cells.Size.X + 4) * cs, (cells.Size.Y + 4) * cs);
+		foreach (var n in nodes.Values) { float s = Size(n.L); if (n.Layer >= 0 && new Rect2(n.X * s, n.Z * s, s, s).Intersects(r)) n.Want = 1; else n.Ver = editVer; }
+	}
+	public void Rebuild(Rect2 area) => Refresh(new Rect2I((int)(area.Position.X / T.G.cs), (int)(area.Position.Y / T.G.cs), (int)(area.Size.X / T.G.cs) + 1, (int)(area.Size.Y / T.G.cs) + 1));
 }
+
+/// the floating origin: the world node is shifted by −Shift so the camera stays near 0 (set by Main; 0 until big worlds use it)
+public static class Origin { public static Vector3 Shift; }

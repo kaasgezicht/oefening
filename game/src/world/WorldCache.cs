@@ -39,7 +39,7 @@ public static class WorldCache
 			var T = new Terrain { N = r.ReadInt32(), W = r.ReadSingle(), cs = r.ReadSingle() };
 			T.Sea = r.ReadBoolean() ? r.ReadSingle() : null;
 			T.H = Floats(r); T.Mm = Floats(r); T.Water = Floats(r); T.Shore = Floats(r); T.Acc = Floats(r); T.Data = Bytes(r);
-			T.MakeGrid();
+			T.MakeGrid(p.seed);
 			int n = r.ReadInt32(); T.Streams = new(); for (int i = 0; i < n; i++) T.Streams.Add(Floats(r));
 			n = r.ReadInt32(); T.Emitters = new(); for (int i = 0; i < n; i++) T.Emitters.Add(Floats(r));
 			n = r.ReadInt32(); if (n >= 0) { T.Islands = new(); for (int i = 0; i < n; i++) { var d = Doubles(r); T.Islands.Add(new PeakIsland { x = d[0], z = d[1], R = d[2], c = d[3], s = d[4], ex = d[5], ez = d[6], px = d[7], pz = d[8], pd = d[9], H = d[10], along = d[11] }); } }

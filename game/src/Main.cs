@@ -710,6 +710,12 @@ public partial class Main : Node3D
 				Check(net.Segs.Count == segs0, $"build: undo takes it all back ({net.Segs.Count} pieces)");
 			}
 
+			{   // how fast the ground is read (pages made on first touch, then cached)
+				var GG = World.T.G; var sw = System.Diagnostics.Stopwatch.StartNew(); int pg0 = GG.Count; float acc = 0; var rr = new Random(5);
+				for (int q = 0; q < 200000; q++) acc += World.T.SampleH((float)rr.NextDouble() * World.T.W, (float)rr.NextDouble() * World.T.W);
+				double t1 = sw.Elapsed.TotalMilliseconds; sw.Restart(); for (int q = 0; q < 200000; q++) acc += World.T.SampleH((float)rr.NextDouble() * World.T.W, (float)rr.NextDouble() * World.T.W);
+				Log.Info($"ground read: 200k samples {t1:0} ms with {GG.Count - pg0} new pages, again {sw.Elapsed.TotalMilliseconds:0} ms ({GG.Count} pages, fine {GG.cs} m, coarse {World.T.cs} m) {acc:0}");
+			}
 			// the world cache: write, read back, the same world
 			var tw = Time.GetTicksMsec(); WorldCache.Write(World.P, T, T.H); var wms = Time.GetTicksMsec() - tw;
 			var cT = WorldCache.Read(World.P);

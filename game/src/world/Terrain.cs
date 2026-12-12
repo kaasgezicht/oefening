@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Trein;
 
 // The generated world: a square height grid N×N over W metres (cells of cs metres; cell centres at (i+0.5)·cs) and its water.
-public class Terrain
+public partial class Terrain
 {
 	public int N; public float W, cs;
 	public float[] H;            // the coarse map's height, metres, as generated (the ground itself, with earthworks: G)
@@ -25,18 +25,6 @@ public class Terrain
 	public List<Bay> Bays;
 	public Veg Veg;
 	public Dictionary<string, double> Stats = new();
-
-	/// the fine grid over the coarse map: the same cells for now (each page a copy of its block of H)
-	public void MakeGrid()
-	{
-		var h = H; int n = N;
-		G = new Grid(N, cs, (pi, pj) =>
-		{
-			var a = new float[Grid.P * Grid.P];
-			for (int j = 0; j < Grid.P; j++) { int gj = Math.Min(pj * Grid.P + j, n - 1); for (int i = 0; i < Grid.P; i++) a[j * Grid.P + i] = h[gj * n + Math.Min(pi * Grid.P + i, n - 1)]; }
-			return a;
-		});
-	}
 
 	/// the ground (with earthworks) at x, z; with `arr` the bilinear sample of a coarse array (the generator's)
 	public float SampleH(float x, float z, float[] arr = null)
