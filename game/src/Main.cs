@@ -271,7 +271,7 @@ public partial class Main : Node3D
 	public override void _Process(double delta)
 	{
 		Jobs.Pump();
-		if (InGame && Clock.Speed > 0) { World?.Plane?.Update((float)Math.Min(delta, 0.05)); World?.Air?.Step(World.Plane, (float)Math.Min(delta, 0.05)); }   // flying: real time, held while paused
+		if (InGame && Clock.Speed > 0) { World?.Plane?.Update((float)Math.Min(delta, 0.05)); World?.Air?.Step(World.Plane, (float)Math.Min(delta, 0.05)); World?.Rescue?.Step((float)Math.Min(delta, 0.05)); }   // flying: real time, held while paused
 		if (InGame) { World?.Coast?.Step((float)Math.Min(delta, 0.1)); World?.Fishing?.Step((float)delta * Clock.Speed, Cam.GlobalPosition); }   // sea life in real time; the boats at game speed (held when paused)
 		if (InGame && World?.T != null)
 		{
@@ -783,10 +783,10 @@ public partial class Main : Node3D
 			// the plane: from a field at full throttle it lifts off and climbs; started in the air with the assists it keeps flying
 			if (World.Plane != null)
 			{
-				var PL = World.Plane; PL.Spawn(World.T.W / 2, World.T.W / 2, 0); bool onField = PL.OnG > 0 || PL.Speed < 1; float g0 = PL.P.Y;
+				var PL = World.Plane; PL.Spawn(World.T.W / 2, World.T.W / 2, 0, Plane.Stag); bool onField = PL.OnG > 0 || PL.Speed < 1; float g0 = PL.P.Y;
 				PL.Thr = 1; float maxAlt = 0, vr = 0; for (int i = 0; i < 6000 && !PL.Crashed; i++) { if (PL.Speed > 34) PL.Pitch = 0.35f; else PL.Pitch = 0; PL.Update(0.01f); float alt = PL.P.Y - PL.Ground(PL.P.X, PL.P.Z); maxAlt = Math.Max(maxAlt, alt); if (vr == 0 && PL.OnG == 0 && alt > 3) vr = PL.Speed * 3.6f; }
 				Check(!PL.Crashed && maxAlt > 30, $"plane: {(onField ? "from a field" : "in the air")} at full throttle it lifted off at {vr:0} km/h and climbed to {maxAlt:0} m ({(PL.Crashed ? PL.Why : "no crash")})");
-				PL.Spawn(World.T.W / 2, World.T.W / 2, 0); if (PL.OnG > 0) { PL.P += Vector3.Up * 400; PL.V = PL.Q * new Vector3(60, 0, 0); PL.Gear = 0; PL.GearPos = 0; }
+				PL.Spawn(World.T.W / 2, World.T.W / 2, 0, Plane.Stag); PL.Q = new Quaternion(Vector3.Up, 0.3f); PL.P = new Vector3(PL.P.X, PL.Ground(PL.P.X, PL.P.Z) + 400, PL.P.Z); PL.V = PL.Q * new Vector3(60, 0, 0); PL.Gear = 0; PL.GearPos = 0; PL.Brake = 0; PL.ParkBrake = false;
 				PL.Thr = 0.7f; PL.Pitch = 0; PL.Roll = 0; for (int i = 0; i < 6000 && !PL.Crashed; i++) PL.Update(0.01f);
 				Check(!PL.Crashed && PL.P.Y - PL.Ground(PL.P.X, PL.P.Z) > 50 && PL.Speed > 30, $"plane: hands off with the assists it keeps flying ({PL.Speed * 3.6f:0} km/h, {PL.P.Y - PL.Ground(PL.P.X, PL.P.Z):0} m up after a minute)");
 				PL.On = false;
@@ -825,6 +825,20 @@ public partial class Main : Node3D
 					PL.P = new Vector3(s2.X, 0, s2.Z); PL.Q = new Quaternion(Vector3.Up, -s2.H) * new Quaternion(Vector3.Back, 0.19f); PL.Settle(); double cash0 = World.Money.Cash;
 					for (int i = 0; i < 700; i++) { PL.Update(0.01f); AI.Step(PL, 0.01f); }
 					Check(dev < 0.6f && onStrip && loaded && World.Money.Cash > cash0, $"airstrips: built at {string.Join(", ", built)} (runway within {dev:0.00} m of its line), the plane starts on strip 1, cargo loaded there paid € {Money.F(World.Money.Cash - cash0)} at strip 2");
+					// rescue: from the helipad, a supply mission: hook the crate with the winch, fly it to the ring, set it down there (paid)
+					var RS = World.Rescue; PL.Spawn(s1.X, s1.Z, 0, Plane.Heli); var pd = PL.Pad(PL.P).Value; var pv = new Vector3(pd.x, World.T.SampleH(pd.x, pd.z), pd.z);
+					var offers = RS.Offer(pv); int nOff = offers.Count; string kinds = string.Join(", ", offers.Select(m => m.Type)); var sup = offers.FirstOrDefault(m => m.Type == "supply"); bool hooked = false, paid = false; double rc0 = World.Money.Cash;
+					if (sup != null)
+					{
+						RS.Accept(sup, pv, pd.h); var cr = sup.T.First(t => t.Crate); PL.RotorUp = 1; PL.Thr = 0.5f; PL.P = new Vector3(cr.X, PL.Ground(cr.X, cr.Z) + 12, cr.Z) - PL.Q * Rescue.Hoist + PL.Q * Rescue.Hoist * 0; PL.V = Vector3.Zero; PL.AnDoor = 1;
+						RS.WinchDir = -1; for (int i = 0; i < 800 && RS.Load == null; i++) { PL.P = new Vector3(cr.X, PL.P.Y, cr.Z) - (PL.Q * Rescue.Hoist with { Y = 0 }); PL.Update(0.01f); RS.Step(0.01f); }
+						hooked = RS.Load == cr; RS.WinchDir = 1; for (int i = 0; i < 200; i++) { PL.Update(0.01f); RS.Step(0.01f); } RS.WinchDir = 0;
+						PL.P = new Vector3(sup.X, PL.Ground(sup.X, sup.Z) + 14, sup.Z) - (PL.Q * Rescue.Hoist with { Y = 0 }); PL.V = Vector3.Zero; RS.Hook = PL.P + PL.Q * Rescue.Hoist + Vector3.Down * (RS.WL + 0.45f); RS.HV = Vector3.Zero;
+						RS.WinchDir = -1; for (int i = 0; i < 1500 && RS.M != null; i++) { PL.P = new Vector3(sup.X, PL.P.Y, sup.Z) - (PL.Q * Rescue.Hoist with { Y = 0 }); PL.Update(0.01f); RS.Step(0.01f); } RS.WinchDir = 0;
+						paid = RS.M == null && World.Money.Cash > rc0;
+					}
+					Check(nOff >= 2 && hooked && paid, $"rescue: {nOff} missions on offer ({kinds}); the crate hooked {hooked}, set down in the ring at {sup?.Place} and paid € {Money.F(World.Money.Cash - rc0)}");
+					PL.On = false; PL.K = Plane.Stag;
 					PL.On = false;
 				}
 				else Check(false, $"airstrips: room for only {AI.List.Count} on this world ({string.Join(", ", built)})");
@@ -877,6 +891,17 @@ public partial class Main : Node3D
 			if (bd < 0) { Log.Warn($"{kind} scenario: no such water"); return; }
 			Cam.Follow = null; Cam.Target = best; Cam.Dist = 40; Cam.Pitch = 0.15f; Log.Info($"{kind} scenario: {bd:0.0} m deep at {best}");
 			await Frames(30); return;
+		}
+		if (kind == "rescue")
+		{
+			// a hiker mission: the helicopter hovering over the slope with the hook down, the smoke over the site
+			World.Money.Cash += 200000; foreach (var v in World.Villages.List.OrderByDescending(q => q.Houses.Count)) if (World.Air.Build(v) == null) break;
+			ui.Visible = true; ui.Fly(Plane.Heli); var PL = World.Plane; var RS = World.Rescue; var pd = PL.Pad(PL.P); if (pd == null) { Log.Warn("rescue scenario: no helipad"); return; }
+			var pv = new Vector3(pd.Value.x, World.T.SampleH(pd.Value.x, pd.Value.z), pd.Value.z); var hk = RS.Offer(pv).FirstOrDefault(m => m.Type == "hiker"); if (hk == null) { Log.Warn("rescue scenario: no hiker"); return; }
+			RS.Accept(hk, pv, pd.Value.h); PL.RotorUp = 1; PL.Thr = 0.5f; PL.P = new Vector3(hk.X - 6, PL.Ground(hk.X, hk.Z) + 16, hk.Z); PL.V = Vector3.Zero; PL.AnDoor = 1; RS.WL = 10; RS.DoorLatched = true; Clock.Speed = 1;
+			ui.PlaneCamera("free"); for (int i = 0; i < 4; i++) await Frames(10); Cam.Dist = 40; Cam.Pitch = 0.25f;
+			for (int i = 0; i < 6; i++) await Frames(10);
+			Log.Info($"rescue scenario: {Rescue.Title(hk)}"); return;
 		}
 		if (kind == "heli")
 		{

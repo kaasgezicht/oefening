@@ -10,7 +10,7 @@ namespace Trein;
 public partial class Ui
 {
 	PanelContainer planeCard; Label planeHud; HSlider plThr, plPitch, plRoll; string planeCam = "chase"; Vector3 chaseEye; bool chaseInit;
-	bool padA, padY, padB, keyG, keyF;
+	bool padA, padY, padB, keyG, keyF, winchKey;
 
 	public void PlaneCamera(string c) { planeCam = c; chaseInit = false; }
 	public void Fly() => Fly(Plane.Stag);
@@ -35,10 +35,27 @@ public partial class Ui
 		var r = Flow(col);
 		if (PL.K != Plane.Heli) { r.AddChild(Btn("Gear", () => PL.Gear = 1 - PL.Gear, small: true)); r.AddChild(Btn("Flaps", () => PL.Flaps = (PL.Flaps + 1) % 3, small: true)); }
 		r.AddChild(Btn("Brakes", () => PL.Brake = PL.Brake > 0.5f ? 0 : 1, small: true));
+		if (PL.K == Plane.Heli)
+		{
+			var RS = main.World.Rescue;
+			Button Hold(string t, int d) { var bt = Btn(t, () => { }, small: true); bt.ButtonDown += () => RS.WinchDir = d; bt.ButtonUp += () => RS.WinchDir = 0; return bt; }
+			r.AddChild(Hold("▼ Lower", -1)); r.AddChild(Hold("▲ Raise", 1)); r.AddChild(Btn("Missions", ShowMissions, small: true));
+		}
 		r.AddChild(Btn("Camera", () => { planeCam = planeCam == "chase" ? "cockpit" : planeCam == "cockpit" ? "free" : "chase"; chaseInit = false; if (planeCam == "free") { main.Cam.Cab = null; main.Cam.Dist = 30; } }, small: true));
 		r.AddChild(Btn(PL.Easy ? "Assists: on" : "Assists: off", () => { PL.Easy = !PL.Easy; ShowPlaneCard(); }, small: true));
 		r.AddChild(Btn("Reset", () => { PL.Spawn(PL.P.X, PL.P.Z, 0, PL.K); chaseInit = false; ShowPlaneCard(); }, small: true));
 	}
+	/// the rescue missions on offer from the nearest helipad (or the current one, with cancel)
+	void ShowMissions()
+	{
+		var W = main.World; var RS = W.Rescue; var b = Sheet("Rescue missions"); b.AddChild(Text($"{RS.Saved} lives saved, {RS.Lost} lost", 14));
+		if (RS.M != null) { b.AddChild(Text(Rescue.Title(RS.M) + " — " + Rescue.What(RS.M), 14)); b.AddChild(Btn($"Cancel it (−€ {Money.F(Math.Max(1000, RS.M.Pay * 0.1f))})", () => { RS.Cancel(); CloseSheet(); })); return; }
+		var pad = W.Plane.Pad(W.Plane.P); if (pad == null) { b.AddChild(Text("Missions are taken at a helipad: build an airstrip (a village sheet) and fly from it.", 14)); return; }
+		var pv = new Vector3(pad.Value.x, W.T.SampleH(pad.Value.x, pad.Value.z), pad.Value.z);
+		var offers = RS.Offers.Count > 0 ? RS.Offers : RS.Offer(pv); if (offers.Count == 0) b.AddChild(Text("No missions on offer just now.", 14));
+		foreach (var m in offers) { var mm = m; b.AddChild(Text($"{Rescue.Title(m)} · {m.D / 1000:0.0} km · € {Money.F(m.Pay)}", 14, true)); b.AddChild(Text(Rescue.What(m), 13)); b.AddChild(Btn("Accept", () => { RS.Accept(mm, pv, pad.Value.h); CloseSheet(); }, small: true)); }
+	}
+
 	void ClosePlaneCard() { if (planeCard != null && IsInstanceValid(planeCard)) planeCard.QueueFree(); planeCard = null; }
 
 	void PlaneTick(double delta)
@@ -56,11 +73,12 @@ public partial class Ui
 		float thr = (K(Key.Shift) ? 1 : 0) - (K(Key.Ctrl) ? 1 : 0) + rt - lt; if (MathF.Abs(thr) > 0.05f) { PL.Thr = Math.Clamp(PL.Thr + thr * dt * 0.6f, 0, 1); plThr?.SetValueNoSignal(PL.Thr); }
 		bool a = Input.IsJoyButtonPressed(0, JoyButton.A) || K(Key.G); if (a && !padA) PL.Gear = 1 - PL.Gear; padA = a;
 		bool y = Input.IsJoyButtonPressed(0, JoyButton.Y) || K(Key.F); if (y && !padY) PL.Flaps = (PL.Flaps + 1) % 3; padY = y;
+		if (PL.K == Plane.Heli) { var RS = main.World.Rescue; int wd = (K(Key.X) || Input.IsJoyButtonPressed(0, JoyButton.DpadUp) ? 1 : 0) - (K(Key.Z) || Input.IsJoyButtonPressed(0, JoyButton.DpadDown) ? 1 : 0); if (wd != 0 || winchKey) { RS.WinchDir = wd; winchKey = wd != 0; } }
 		bool b = Input.IsJoyButtonPressed(0, JoyButton.B) || K(Key.B); if (b) PL.Brake = 1; else if (padB) PL.Brake = 0; padB = b;
 		if (planeHud != null)
 		{
 			float alt = PL.P.Y - main.World.Plane.Ground(PL.P.X, PL.P.Z);
-			planeHud.Text = $"{PL.Speed * 3.6f:0} km/h · {alt:0} m {(PL.OnWater ? "on the water" : "above the ground")} · climb {PL.V.Y:+0.0;-0.0} m/s · {(PL.K == Plane.Heli ? "collective" : "throttle")} {PL.Thr * 100:0} %" + (PL.K == Plane.Heli ? "" : $" · gear {(PL.Gear == 1 ? "down" : "up")} · flaps {PL.Flaps}") + (PL.Crashed ? $" · {PL.Why}" : "") + (PL.Bridges > 0 ? $" · {PL.Bridges} bridges" : "");
+			planeHud.Text = $"{PL.Speed * 3.6f:0} km/h · {alt:0} m {(PL.OnWater ? "on the water" : "above the ground")} · climb {PL.V.Y:+0.0;-0.0} m/s · {(PL.K == Plane.Heli ? "collective" : "throttle")} {PL.Thr * 100:0} %" + (PL.K == Plane.Heli ? "" : $" · gear {(PL.Gear == 1 ? "down" : "up")} · flaps {PL.Flaps}") + (PL.Crashed ? $" · {PL.Why}" : "") + (PL.Bridges > 0 ? $" · {PL.Bridges} bridges" : "") + (PL.K == Plane.Heli ? main.World.Rescue.Hud() : "");
 		}
 		// the camera: behind and above, easing after the plane; in the cockpit; or free round it
 		var fwd = PL.Q * Vector3.Right; var up = PL.Q * Vector3.Up;

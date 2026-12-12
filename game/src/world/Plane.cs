@@ -39,6 +39,7 @@ public class Plane
 	};
 	public static readonly Vector3 Hub = new(0, 2.22f, 0), Fan = new(-6.2f, 0.3f, 0); public const float HeliCg = 1.25f;
 	// the helicopter's rotor speed 0..1, thrust, and what its linkages show (collective, cyclic, pedals, nose wheel, wheels, door)
+	public bool WinchOpen;   // the rescue winch wants the door open
 	public float RotorUp, Thrust, FanA, AnColl, AnLon, AnLat, AnPed, AnSw, AnWa, AnWn, AnDoor = 1;
 	public Spec K = Stag;
 	public static readonly Vector2 GearHinge = new(1.05f, -0.69f); public const float GearZ = 1.0f;
@@ -271,7 +272,7 @@ public class Plane
 		float ek = Math.Min(1, dt * 5); float Err(int k) => air ? wt[k] - W[k] : 0;
 		AnColl += (Tt / (m * g) - AnColl) * ek; AnLon += (Math.Clamp(Pitch * 0.7f + Err(2) * 0.6f, -1, 1) - AnLon) * ek; AnLat += (Math.Clamp(Roll * 0.7f + Err(0) * 0.6f, -1, 1) - AnLat) * ek; AnPed += (Math.Clamp(Yaw * 0.8f - Err(1) * 0.6f, -1, 1) - AnPed) * ek;
 		{ var hf = new Vector3(Fv.X, 0, Fv.Z); float hl = Math.Max(hf.Length(), 1e-3f), vf = (V.X * hf.X + V.Z * hf.Z) / hl, vs = (-V.X * hf.Z + V.Z * hf.X) / hl; if (onG > 0) { AnWa += vf * dt / 0.29f; AnWn += vf * dt / 0.22f; if (new Vector2(vf, vs).Length() > 0.3f) AnSw += (Math.Clamp(MathF.Atan2(vs, MathF.Abs(vf)) * MathF.Sign(vf == 0 ? 1 : vf), -1, 1) - AnSw) * Math.Min(1, dt * 4); } }
-		float want = onG > 0 && Vv < 0.6f && Thr < 0.45f ? 1 : 0; AnDoor += Math.Clamp(want - AnDoor, -dt / 2.2f, dt / 2.2f);
+		float want = (onG > 0 && Vv < 0.6f && Thr < 0.45f) || WinchOpen ? 1 : 0; AnDoor += Math.Clamp(want - AnDoor, -dt / 2.2f, dt / 2.2f);
 	}
 
 	/// under a bridge: the step from the last position crosses a deck line below the deck (and well above the ground)
