@@ -3,6 +3,7 @@ shader_type spatial;
 uniform vec3 uL = vec3(0.,1.,0.);   // towards the sun
 uniform vec4 uSeason = vec4(0.,1.,0.,0.); // spring, summer, autumn, winter
 global uniform vec4 weather;   // rain, snow, wet, snow cover (WeatherView)
+global uniform vec3 world_origin;   // the floating origin: world = local + world_origin
 global uniform sampler2D cloud_shadow : filter_linear;
 global uniform vec4 cloud_map;   // the clouds' shadow map: x0, z0, size, strength (Clouds.cs)
 uniform vec4 uMisc = vec4(0.);      // x: night lights
@@ -103,10 +104,10 @@ vec3 weatherK(int m,vec3 c,vec3 N,vec2 q){float y=vY;
 void vertex(){vec2 aS=CUSTOM1.zw;float aMat=CUSTOM0.w;float bare=0.;if(int(aMat+.5)==1&&aS.y>.8)bare=clamp(uSeason.w*1.3-.15+(fract(aS.x*7.)-.5)*.2,0.,1.);else if(int(aMat+.5)==1&&aS.y>.5)bare=clamp(uSeason.w*1.5+uSeason.z*.35-.1,0.,1.);
   
   VERTEX*=mix(1.,.001,bare);
-  vW=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;vN=normalize((MODEL_MATRIX*vec4(NORMAL,0.)).xyz);vUV=UV;vHS=CUSTOM1.xy;vC=CUSTOM0.rgb;vM=int(aMat+.5);vSeed=aS.x;vAux=aS.y;vHash=INSTANCE_CUSTOM.x;vY=VERTEX.y;vFade=INSTANCE_CUSTOM.w;}
-void fragment(){vec4 uCamPos=vec4(CAMERA_POSITION_WORLD,0.);vec4 gl_FragCoord=FRAGCOORD;
+  vW=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz+world_origin;vN=normalize((MODEL_MATRIX*vec4(NORMAL,0.)).xyz);vUV=UV;vHS=CUSTOM1.xy;vC=CUSTOM0.rgb;vM=int(aMat+.5);vSeed=aS.x;vAux=aS.y;vHash=INSTANCE_CUSTOM.x;vY=VERTEX.y;vFade=INSTANCE_CUSTOM.w;}
+void fragment(){vec4 uCamPos=vec4((CAMERA_POSITION_WORLD + world_origin),0.);vec4 gl_FragCoord=FRAGCOORD;
   {float u=abs(vFade)-1.,d=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(vFade>0.?d>=u:d<u)discard;}
-  vec3 Ng=normalize(vN),V=normalize(CAMERA_POSITION_WORLD-vW);if(dot(Ng,V)<0.)Ng=-Ng;gN=Ng;
+  vec3 Ng=normalize(vN),V=normalize((CAMERA_POSITION_WORLD + world_origin)-vW);if(dot(Ng,V)<0.)Ng=-Ng;gN=Ng;
   int m=vM;vec2 q=vUV*vHS;if(m==9)q=vW.xz;if(m==23){q=vec2(dot(vW.xz,normalize(vec2(-Ng.z,Ng.x)+1e-5)),vW.y);m=21;}if(m==24)q=abs(Ng.y)>.7?vW.xz*.62:vec2(dot(vW.xz,normalize(vec2(-Ng.z,Ng.x)+1e-5)),vW.y);if(m==26)q=vec2(dot(vW.xz,normalize(vec2(-Ng.z,Ng.x)+1e-5)),vW.y);vec3 Nd=Ng;float hc=0.;
   float fade=smoothstep(140.,60.,length(uCamPos.xyz-vW));
   if(m>=4&&m!=13&&fade>0.){vec3 dp1=dFdx(vW),dp2=dFdy(vW);vec2 du1=dFdx(q),du2=dFdy(q);vec3 p2=cross(dp2,Ng),p1=cross(Ng,dp1);vec3 T=p2*du1.x+p1*du2.x,Bv=p2*du1.y+p1*du2.y;

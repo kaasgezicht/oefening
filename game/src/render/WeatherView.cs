@@ -48,7 +48,7 @@ public partial class WeatherView : Node3D
 		var cam = GetViewport()?.GetCamera3D(); if (cam == null || main.World?.T == null) return;
 		var rnd = new Random(); float R() => (float)rnd.NextDouble();
 		var fwd = -cam.GlobalBasis.Z; fwd.Y = 0; fwd = fwd.Normalized(); float a = MathF.Atan2(fwd.Z, fwd.X) + (R() - 0.5f) * 1.6f;
-		float gx = cam.GlobalPosition.X + MathF.Cos(a) * d, gz = cam.GlobalPosition.Z + MathF.Sin(a) * d, gy = main.World.T.SampleH(Math.Clamp(gx, 0, main.World.T.W), Math.Clamp(gz, 0, main.World.T.W));
+		float gx = (cam.GlobalPosition + Origin.Shift).X + MathF.Cos(a) * d, gz = (cam.GlobalPosition + Origin.Shift).Z + MathF.Sin(a) * d, gy = main.World.T.SampleH(Math.Clamp(gx, 0, main.World.T.W), Math.Clamp(gz, 0, main.World.T.W));
 		float top = Math.Max(main.World.Clouds?.Base ?? 700, gy + 120);
 		List<Vector3> Mk(Vector3 p, Vector3 q, int depth, float disp)
 		{
@@ -73,7 +73,7 @@ public partial class WeatherView : Node3D
 		foreach (var (p, w) in lines)
 			for (int i = 0; i + 1 < p.Count; i++)
 			{
-				var u = p[i]; var v = p[i + 1]; var side = (v - u).Cross(cam.GlobalPosition - u).Normalized() * w * Math.Max(1, d / 400);
+				var u = p[i]; var v = p[i + 1]; var side = (v - u).Cross((cam.GlobalPosition + Origin.Shift) - u).Normalized() * w * Math.Max(1, d / 400);
 				st.AddVertex(u - side); st.AddVertex(u + side); st.AddVertex(v + side); st.AddVertex(u - side); st.AddVertex(v + side); st.AddVertex(v - side);
 			}
 		var mesh = st.Commit(); mesh.SurfaceSetMaterial(0, boltMat); bolt.Mesh = mesh; bolt.Visible = true; boltT = 0.45f;
@@ -86,13 +86,13 @@ public partial class WeatherView : Node3D
 		var e = W.Eff(); var cam = GetViewport().GetCamera3D(); if (cam == null) return;
 		// precipitation: a box round the eye (ahead of it a little), as much as falls; none high above the clouds
 		// the web's drawPrecip: the box between the eye and what it looks at, as big as the view, drops and flakes scaled with it
-		var tgt = main.Cam.Target; float B = Math.Clamp(cam.GlobalPosition.DistanceTo(tgt) * 0.7f, 25f, 300f), sc = B / 28f;
-		var cp = cam.GlobalPosition.Lerp(tgt, 0.6f); float hAbove = cam.GlobalPosition.Y - main.World.T.Surface(cam.GlobalPosition.X, cam.GlobalPosition.Z);
+		var tgt = main.Cam.Target; float B = Math.Clamp((cam.GlobalPosition + Origin.Shift).DistanceTo(tgt) * 0.7f, 25f, 300f), sc = B / 28f;
+		var cp = (cam.GlobalPosition + Origin.Shift).Lerp(tgt, 0.6f); float hAbove = (cam.GlobalPosition + Origin.Shift).Y - main.World.T.Surface((cam.GlobalPosition + Origin.Shift).X, (cam.GlobalPosition + Origin.Shift).Z);
 		float near = 1 - Mathf.SmoothStep(120, 600, hAbove);
 		RainShown = Math.Clamp(e.rain, 0, 1.3f) * near; SnowShown = Math.Clamp(e.snow, 0, 1) * near;
 		foreach (var (p, amt) in new[] { (rain, RainShown / 1.3f), (snow, SnowShown) })
 		{
-			p.GlobalPosition = cp + new Vector3(0, B * 0.25f, 0); ((ParticleProcessMaterial)p.ProcessMaterial).EmissionBoxExtents = new Vector3(B, B * 0.5f, B);
+			p.GlobalPosition = cp + new Vector3(0, B * 0.25f, 0) - Origin.Shift; ((ParticleProcessMaterial)p.ProcessMaterial).EmissionBoxExtents = new Vector3(B, B * 0.5f, B);
 			var qm = (QuadMesh)p.DrawPass1; qm.Size = p == rain ? new Vector2(0.025f, 0.75f) * MathF.Sqrt(sc) : new Vector2(0.12f, 0.12f) * sc;
 			p.SpeedScale = sc; p.AmountRatio = Math.Clamp(amt, 0, 1); p.Emitting = amt > 0.01f;
 			var pm = (ParticleProcessMaterial)p.ProcessMaterial; var wv = main.World.Clouds?.Wind ?? Vector2.Zero;

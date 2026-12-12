@@ -130,8 +130,8 @@ public partial class Ui
 			foreach (var p in tr.Pose)
 				foreach (var o in new[] { p.Origin + p.Basis.Y * 2, p.Origin + p.Basis.Y * 2 + p.Basis.X * 4, p.Origin + p.Basis.Y * 2 - p.Basis.X * 4 })
 				{
-					if (cam.IsPositionBehind(o)) continue;
-					float d = cam.UnprojectPosition(o).DistanceTo(at); if (d < bd) { bd = d; best = tr; }
+					if (cam.IsPositionBehind(o - Origin.Shift)) continue;
+					float d = cam.UnprojectPosition(o - Origin.Shift).DistanceTo(at); if (d < bd) { bd = d; best = tr; }
 				}
 		return best;
 	}
@@ -144,8 +144,8 @@ public partial class Ui
 		foreach (var v in VL.List)
 			foreach (var y in new[] { 0f, 38f })
 			{
-				var o = new Vector3(v.X, main.World.T.SampleH(v.X, v.Z) + y, v.Z); if (cam.IsPositionBehind(o)) continue;
-				float d = cam.UnprojectPosition(o).DistanceTo(at); if (d < bd) { bd = d; best = v; }
+				var o = new Vector3(v.X, main.World.T.SampleH(v.X, v.Z) + y, v.Z); if (cam.IsPositionBehind(o - Origin.Shift)) continue;
+				float d = cam.UnprojectPosition(o - Origin.Shift).DistanceTo(at); if (d < bd) { bd = d; best = v; }
 			}
 		return best;
 	}

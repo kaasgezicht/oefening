@@ -52,6 +52,7 @@ public partial class Main : Node3D
 		Audio = new Audio(); AddChild(Audio); Audio.Init(this);   // music and the sound of the world (audio/)
 		Cam = new CameraRig(); AddChild(Cam);
 		Props = new Props(); AddChild(Props);
+		Origin.Moved += () => { Props.Position = -Origin.Shift; if (World != null) World.Position = -Origin.Shift; Builder?.Ghosts(-Origin.Shift); Log.Info($"origin moved to {Origin.Shift.X:0},{Origin.Shift.Z:0}"); };
 		ui = new Ui(this); AddChild(ui);
 		Builder = new BuildTool(this); AddChild(Builder);   // after the camera: it sees taps and strokes first
 		Builder.Changed = () => ui.ShowBuild(Builder);
@@ -132,7 +133,7 @@ public partial class Main : Node3D
 		Log.Info("main menu: making the island"); InGame = false; ui.ShowHud(false); ui.ShowMainMenu();
 		var p = new WorldParams(); WorldParams.Presets[4].set(p); p.worldSize = 2048; p.seed = 7; p.landShare = 0.45f;
 		Clock.TimeOfDay = 16.5f; Clock.Speed = 0;
-		World = new GameWorld(this) { UseCache = false, WithVillages = false }; AddChild(World);
+		World = new GameWorld(this) { UseCache = false, WithVillages = false }; AddChild(World); World.Position = -Origin.Shift;
 		World.Loaded += () =>
 		{
 			// look at the biggest island from above its shore
@@ -146,8 +147,9 @@ public partial class Main : Node3D
 
 	async System.Threading.Tasks.Task StartGame(WorldParams p, string preset, SaveData save)
 	{
+		Origin.Move(Vector3.Zero);   // a new world starts unshifted
 		InGame = true; Preset = preset ?? ""; ui.CloseSheet(); ui.ShowHud(false);
-		World = new GameWorld(this); AddChild(World);
+		World = new GameWorld(this); AddChild(World); World.Position = -Origin.Shift;
 		var loaded = new System.Threading.Tasks.TaskCompletionSource();
 		World.Loaded += () => loaded.TrySetResult();
 		World.Generate(p, (f, l) => CallDeferred(nameof(Progress), f, l));
@@ -160,7 +162,7 @@ public partial class Main : Node3D
 		Clock.Tick += dt => World.Weather?.Step((float)dt);
 		Clock.Tick += dt => LedgerTick(dt);
 		Clock.Tick += dt => World.Farms?.Step((float)dt);
-		Clock.Tick += dt => World.Wild?.Step((float)dt, Cam.GlobalPosition);
+		Clock.Tick += dt => World.Wild?.Step((float)dt, Cam.World);
 		Clock.Tick += _ => { if ((moneyT += 1) % 10 == 0) World.Money.Check(World.Net, World.Trains); };
 		Clock.NewDay += () => World.Money.NewDay(4);
 		World.Trains.MinuteOfDay = () => Clock.TimeOfDay * 60; World.Trains.TimeSpeed = () => Clock.TimeSpeed;
@@ -285,7 +287,7 @@ public partial class Main : Node3D
 		using var __prof = Prof.S("Main");
 		Jobs.Pump();
 		if (InGame && Clock.Speed > 0) { World?.Plane?.Update((float)Math.Min(delta, 0.05)); World?.Air?.Step(World.Plane, (float)Math.Min(delta, 0.05)); World?.Rescue?.Step((float)Math.Min(delta, 0.05)); World?.Fires?.Step((float)delta); }   // flying: real time, held while paused
-		if (InGame) { World?.Coast?.Step((float)Math.Min(delta, 0.1)); World?.Fishing?.Step((float)delta * Clock.Speed, Cam.GlobalPosition); }   // sea life in real time; the boats at game speed (held when paused)
+		if (InGame) { World?.Coast?.Step((float)Math.Min(delta, 0.1)); World?.Fishing?.Step((float)delta * Clock.Speed, Cam.World); }   // sea life in real time; the boats at game speed (held when paused)
 		if (InGame && World?.T != null)
 		{
 			Clock.Advance(delta);
@@ -294,7 +296,7 @@ public partial class Main : Node3D
 		else if (World?.T != null && !InGame) Cam.Yaw += (float)delta * 0.025f;   // the menu: slowly round the island
 		Sky.TimeOfDay = Clock.ShownTime; Sky.Days = Clock.Day;
 		if (Clock.Season != lastSeason) { lastSeason = Clock.Season; Sky.Season = Clock.SeasonWeights(); }
-		using (Prof.S("Props")) Props.Update(Cam.GlobalPosition, delta);
+		using (Prof.S("Props")) Props.Update(Cam.World, delta);
 		Beat(delta);
 		// frame times for the performance line
 		double ms = delta * 1000; frameMs.Enqueue(ms); fpsSum += ms; if (frameMs.Count > 120) fpsSum -= frameMs.Dequeue();
@@ -527,9 +529,9 @@ public partial class Main : Node3D
 				if (t4 != null)
 				{
 					Cam.Follow = null; Cam.Target = t4.Pose[0].Origin; Cam.Dist = 45; Cam.Pitch = 0.6f; await Frames(2);
-					var spt = Cam.UnprojectPosition(t4.Pose[0].Origin + t4.Pose[0].Basis.Y * 2); var picked = ui.PickTrain(spt); ui.ShowCard(t4);
+					var spt = Cam.Unproject(t4.Pose[0].Origin + t4.Pose[0].Basis.Y * 2); var picked = ui.PickTrain(spt); ui.ShowCard(t4);
 					Check(picked == t4 && ui.Selected == t4, $"trains: tapping the train picks it and shows its card ({picked?.Name})");
-					ui.EnterCab(t4); await Frames(2); float cd = Cam.GlobalPosition.DistanceTo(t4.Pose[0].Origin);
+					ui.EnterCab(t4); await Frames(2); float cd = Cam.World.DistanceTo(t4.Pose[0].Origin);
 					Check(ui.InCab && cd < 8, $"trains: the cab view sits on the loco ({cd:0.0} m from its middle)");
 					ui.Back(); Check(!ui.InCab, "trains: back leaves the cab"); ui.Back(); Check(ui.Selected == null, "trains: back closes the card");
 				}
@@ -556,7 +558,7 @@ public partial class Main : Node3D
 				Check(World.VillagesView.HouseCount == VL.Houses.Count(h => !h.Gone && h.Done), $"villages: {World.VillagesView.HouseCount} houses drawn as kit buildings");
 				{
 					var v0 = VL.List[0]; Cam.Follow = null; Cam.Target = new Vector3(v0.X, T.SampleH(v0.X, v0.Z), v0.Z); Cam.Dist = 200; Cam.Pitch = 0.6f; await Frames(2);
-					var pv = ui.PickVillage(Cam.UnprojectPosition(new Vector3(v0.X, T.SampleH(v0.X, v0.Z) + 38, v0.Z))); if (pv != null) ui.ShowVillage(pv); bool open = ui.SheetOpen; ui.CloseSheet();
+					var pv = ui.PickVillage(Cam.Unproject(new Vector3(v0.X, T.SampleH(v0.X, v0.Z) + 38, v0.Z))); if (pv != null) ui.ShowVillage(pv); bool open = ui.SheetOpen; ui.CloseSheet();
 					Check(pv == v0 && open, $"villages: tapping {v0.Name}'s name shows the village");
 				}
 				// a village by the test line
@@ -1119,7 +1121,7 @@ public partial class Main : Node3D
 		{
 			b.SetTool(BuildTool.Mode.Route); await Frames(2);
 			var e = World.Net.FreeEnds().OrderBy(n => n.Id).Last();
-			b.Tap(Cam.UnprojectPosition(new Vector3(e.X, e.Y, e.Z)));
+			b.Tap(Cam.Unproject(new Vector3(e.X, e.Y, e.Z)));
 			var dir = new Vector2(MathF.Cos(e.H), MathF.Sin(e.H)).Rotated(0.5f); var t = new Vector2(e.X, e.Z) + dir * 600;
 			b.RtB = new Route.End { X = t.X, Z = t.Y, Y = TrackGeo.Ground0(t.X, t.Y) + TrackGeo.FormationDrop }; b.RunRoute();
 			while (b.Busy) await Frames(5);
@@ -1150,7 +1152,7 @@ public partial class Main : Node3D
 			Log.Info($"station scenario: flat place {bs:0.0} m, line {pl.Msg}");
 			Cam.Goal = null; Cam.Target = new Vector3(best.X, TrackGeo.Ground0(best.X, best.Y), best.Y); await Frames(5);
 			b.SetTool(BuildTool.Mode.Station); await Frames(2);
-			var q = TrackGeo.Point(sg, sg.L * 0.5f); b.Tap(Cam.UnprojectPosition(new Vector3(q.x, TrackGeo.Y(sg, sg.L * 0.5f), q.z)));
+			var q = TrackGeo.Point(sg, sg.L * 0.5f); b.Tap(Cam.Unproject(new Vector3(q.x, TrackGeo.Y(sg, sg.L * 0.5f), q.z)));
 			if (kind == "grand") b.StationGrand();
 			Log.Info($"station ghost: {b.Info}"); b.Confirm(); await Frames(10);
 			if (kind == "grand" && World.Net.Stations.Count > 0) { b.StationTwin(); Log.Info($"second track: {b.Info}"); await Frames(10); }
@@ -1193,7 +1195,7 @@ public partial class Main : Node3D
 		else if (kind == "junction" || kind == "signals")
 		{
 			var s0 = World.Net.Segs[0]; var q = TrackGeo.Point(s0, s0.L * 0.6f); await Frames(2);
-			b.ToggleBranch(); b.Tap(Cam.UnprojectPosition(new Vector3(q.x, TrackGeo.Y(s0, s0.L * 0.6f), q.z))); b.SetDir(-2);
+			b.ToggleBranch(); b.Tap(Cam.Unproject(new Vector3(q.x, TrackGeo.Y(s0, s0.L * 0.6f), q.z))); b.SetDir(-2);
 			if (kind == "signals")
 			{
 				// build the branch, put a signal on each of the three tracks near the junction, throw the points to the branch
@@ -1280,7 +1282,7 @@ public partial class Main : Node3D
 				for (int k = 0; k < 4; k++, i++)
 				{
 					Cam.Target = t0; Cam.Dist = dist; Cam.Pitch = k % 2 == 0 ? 0.28f : 0.62f; Cam.Yaw = y0 + k * 1.5708f + dist * 0.01f;
-					await Frames(3); Props.Update(Cam.GlobalPosition, 1, true); await Frames(40);   // the rig eases its height to the ground: let it settle
+					await Frames(3); Props.Update(Cam.World, 1, true); await Frames(40);   // the rig eases its height to the ground: let it settle
 					GetViewport().GetTexture().GetImage().SavePng($"{dir}/v{i:00}_a.png"); await Frames(1);
 					GetViewport().GetTexture().GetImage().SavePng($"{dir}/v{i:00}_a2.png");
 					Cam.Yaw += 0.0006f; Cam.Pitch += 0.0004f; await Frames(2);
@@ -1288,7 +1290,7 @@ public partial class Main : Node3D
 				}
 			GD.Print($"flicker views: {i}"); Quit(0); return;
 		}
-		await Frames(4); Props.Update(Cam.GlobalPosition, 1, true); await Frames(sh != null ? 60 : 20);
+		await Frames(4); Props.Update(Cam.World, 1, true); await Frames(sh != null ? 60 : 20);
 		GetViewport().GetTexture().GetImage().SavePng(a[0]); GD.Print("saved " + a[0]); Quit(0);
 	}
 }

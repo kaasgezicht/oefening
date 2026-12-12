@@ -3,6 +3,7 @@ shader_type spatial;
 uniform vec3 uL = vec3(0.,1.,0.);   // towards the sun
 uniform vec4 uSeason = vec4(0.,1.,0.,0.); // spring, summer, autumn, winter
 global uniform vec4 weather;   // rain, snow, wet, snow cover (WeatherView)
+global uniform vec3 world_origin;   // the floating origin: world = local + world_origin
 global uniform sampler2D cloud_shadow : filter_linear;
 global uniform vec4 cloud_map;   // the clouds' shadow map: x0, z0, size, strength (Clouds.cs)
 uniform vec4 uGrass = vec4(0.0, 100.0, 0.2, 0.0);   // tall grass (kind 23): y radius drawn (m), z share kept at the edge
@@ -22,7 +23,7 @@ void vertex(){vec3 p=VERTEX;int m=int(CUSTOM0.w+.5);float hs=INSTANCE_CUSTOM.x;i
   if(m==3){p*=smoothstep(.35,.75,uSeason.x)*step(hs,.45);}
   // tall grass (the web's VS_OBJ kind 23): shorter in winter and under snow, smaller toward the edge of the drawn radius (no ring),
   // bent by the wind (gusting along the field), the blade tips most
-  if(uKind==23){vec3 io=MODEL_MATRIX[3].xyz;float dc=distance(CAMERA_POSITION_WORLD,io);
+  if(uKind==23){vec3 io=MODEL_MATRIX[3].xyz+world_origin;float dc=distance((CAMERA_POSITION_WORLD + world_origin),io);
     float hf=(.62*uSeason.x+uSeason.y+.85*uSeason.z+.42*uSeason.w)*(1.-weather.w*.9)*(1.-smoothstep(.7,1.,dc/max(uGrass.y,1.)));p*=hf;
     vec2 wd=normalize(uWindV.xz+1e-4);vec3 lw=normalize((inverse(mat3(MODEL_MATRIX))*vec3(wd.x,0.,wd.y))*vec3(1.,0.,1.)+1e-5);
     float a=min((.06+.22*uWindV.y)*(.55+.45*sin(TIME*1.9+dot(io.xz,wd)*.28+hs*3.)),1.45);
@@ -41,7 +42,7 @@ void vertex(){vec3 p=VERTEX;int m=int(CUSTOM0.w+.5);float hs=INSTANCE_CUSTOM.x;i
     if(pose==1.)p.y-=.4;else if(pose==6.)p.y-=.44;else if(pose==7.)p.y+=abs(sin(ph))*.16*mv;else p.y+=abs(sw)*.025*mv;
     NORMAL=n;}
   
-  VERTEX=p;vW=(MODEL_MATRIX*vec4(p,1.)).xyz;vC=CUSTOM0.rgb;vMat=CUSTOM0.w;vHash=hs;vTint=INSTANCE_CUSTOM.y;vKind=uKind;}
+  VERTEX=p;vW=(MODEL_MATRIX*vec4(p,1.)).xyz+world_origin;vC=CUSTOM0.rgb;vMat=CUSTOM0.w;vHash=hs;vTint=INSTANCE_CUSTOM.y;vKind=uKind;}
 void fragment(){int uKind=vKind;int m=int(vMat+.5);vec4 S=uSeason;float h=vHash;vec3 c=L(vC);vec3 em=vec3(0);float snowy=1.;
   
   if(m==1){vec3 f;

@@ -69,7 +69,7 @@ public partial class CoastView : Node3D
 	{
 		using var __prof = Prof.S("Coast");
 		if (C == null || !C.On) return; var cam = GetViewport().GetCamera3D(); if (cam == null) return;
-		var cp = cam.GlobalPosition; double now = Coast.ShaderTime; float t = (float)now;
+		var cp = (cam.GlobalPosition + Origin.Shift); double now = Coast.ShaderTime; float t = (float)now;
 		bool Near(float x, float z, float r) => new Vector2(x - cp.X, z - cp.Z).Length() < r;
 		foreach (var b in buf.Values) b.Clear();
 		// boats: kit frames (x along the hull), pitch and roll on the swell

@@ -2,6 +2,7 @@
 // COLOR.a which material (0 ballast, .06 earth shoulder, .25 sleeper, .5 rail, .68 steel, .75 stone, .82 brick, .88 concrete,
 // .94 timber, 1 tunnel lining); UV runs along the track (metres).
 shader_type spatial;
+global uniform vec3 world_origin;   // the floating origin: world = local + world_origin
 render_mode cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx;
 
 varying vec3 wpos;
@@ -12,12 +13,12 @@ float h21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx 
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
 
-void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz + world_origin; }
 
 void fragment() {
 	float m = COLOR.a; vec3 base = L(COLOR.rgb);
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	float dist = length(CAMERA_POSITION_WORLD - wpos);
+	float dist = length(CAMERA_POSITION_WORLD + world_origin - wpos);
 	float fade = 1.0 - smoothstep(30.0, 160.0, dist);   // fine detail fades with distance (no shimmer)
 	vec3 c = vec3(0.5);
 	float rough = 0.9;

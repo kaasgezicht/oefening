@@ -10,7 +10,8 @@ uniform sampler2D mtn_tex : filter_linear, repeat_disable;     // mountain mask
 uniform sampler2D nrm_tex : filter_linear_mipmap, repeat_disable; // ground normal x, z
 uniform sampler2DArray hts : filter_linear, repeat_disable;  // per terrain node: heights (35 × 35, a border of one all round)
 uniform sampler2DArray msk : filter_linear, repeat_disable;  // per terrain node: track bed and its cut/fill slopes
-uniform float coarse_cs = 8.0;                                // the coarse map's cell (its normals are used where nodes are coarser)
+uniform float coarse_cs = 8.0;
+uniform float half_cell = 2.0;                                // node grids sit on the fine cells' centres (where the ground's values are)                                // the coarse map's cell (its normals are used where nodes are coarser)
 instance uniform vec4 node;    // x0, z0, size, texture layer
 instance uniform vec2 morph;   // distance where the node starts and ends turning into its parent's grid
 global uniform vec3 world_origin;
@@ -31,13 +32,13 @@ float hgt(vec2 g) { return texture(hts, vec3((g + 1.5) / 35.0, node.w)).r; }
 void vertex() {
 	// the node's grid (x, z in 0..32; y = 1 on the skirts), turned into its parent's grid toward the end of its range (CDLOD morph)
 	vec2 g = VERTEX.xz; float sp = node.z / 32.0;
-	vec2 wp = node.xy + g * sp; float h = hgt(g);
+	vec2 wp = node.xy + half_cell + g * sp; float h = hgt(g);
 	float d = distance(CAMERA_POSITION_WORLD + world_origin, vec3(wp.x, h, wp.y));
 	float m = clamp((d - morph.x) / max(morph.y - morph.x, 1.0), 0.0, 1.0);
 	g -= fract(g * 0.5) * 2.0 * m;
-	wp = node.xy + g * sp; h = hgt(g) - VERTEX.y * sp * 2.0;
+	wp = node.xy + half_cell + g * sp; h = hgt(g) - VERTEX.y * sp * 2.0;
 	wpos = vec3(wp.x, h, wp.y);
-	VERTEX = wpos - world_origin;
+	VERTEX = wpos;   // the node sits under the shifted world node: its model space is world space
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 
@@ -53,7 +54,7 @@ void fragment() {
 	float mtn = texture(mtn_tex, uv).r;
 	vec2 wt = texture(water_tex, uv).rg;
 	// the normal: from the node's own heights where they are finer than the coarse map, else from the coarse map's normals
-	float sp = node.z / 32.0; vec2 gg = (wpos.xz - node.xy) / sp;
+	float sp = node.z / 32.0; vec2 gg = (wpos.xz - node.xy - half_cell) / sp;
 	vec3 nn0 = normalize(vec3(hgt(gg - vec2(1.0, 0.0)) - hgt(gg + vec2(1.0, 0.0)), 2.0 * sp, hgt(gg - vec2(0.0, 1.0)) - hgt(gg + vec2(0.0, 1.0))));
 	vec2 nxz = texture(nrm_tex, uv).rg * 2.0 - 1.0;
 	vec3 nc = normalize(vec3(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.0)), nxz.y));

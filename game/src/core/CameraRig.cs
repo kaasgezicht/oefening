@@ -80,7 +80,18 @@ public partial class CameraRig : Camera3D
 		lastMid = mid; lastSpan = span; lastAngle = ang;
 	}
 
+	/// the camera in world coordinates (its node sits at world − Origin.Shift, so it stays near 0 in big worlds)
+	public Vector3 World => GlobalPosition + Origin.Shift;
+	public Vector2 Unproject(Vector3 world) => UnprojectPosition(world - Origin.Shift);
+	public bool Behind(Vector3 world) => IsPositionBehind(world - Origin.Shift);
+	public Vector3 RayFrom(Vector2 sp) => ProjectRayOrigin(sp) + Origin.Shift;
 	public override void _Process(double delta)
+	{
+		Position += Origin.Shift; Step(delta);
+		var w = Position; if (MathF.Abs(w.X - Origin.Shift.X) > Origin.Step || MathF.Abs(w.Z - Origin.Shift.Z) > Origin.Step) Origin.Move(new Vector3(MathF.Round(w.X / Origin.Step) * Origin.Step, 0, MathF.Round(w.Z / Origin.Step) * Origin.Step));
+		Position -= Origin.Shift;
+	}
+	void Step(double delta)
 	{
 		using var __prof = Prof.S("Camera");
 		Pitch = Mathf.Clamp(Pitch, -0.1f, 1.5f); Dist = Mathf.Clamp(Dist, MinDist, MaxDist);

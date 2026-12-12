@@ -74,7 +74,7 @@ public partial class Audio : Node
 			pauseT = 30;
 		}
 		// ---- ambience: what is near the camera's target, the time and the weather; quieter higher up
-		var target = main.Cam.Target; var camP = main.Cam.GlobalPosition;
+		var target = main.Cam.Target; var camP = main.Cam.World;
 		float above = inGame ? camP.Y - T.Surface(camP.X, camP.Z) : 200, nearG = 1 - Mathf.SmoothStep(60, 700, above);
 		float sea = 0, river = 0, stream = 0;
 		if (inGame)

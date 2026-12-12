@@ -58,7 +58,7 @@ public partial class TerrainView : Node3D
 		for (int i = Layers - 1; i >= 0; i--) freeLayers.Push(i);
 		mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain.gdshader") };
 		mat.SetShaderParameter("map_tex", MapTex); mat.SetShaderParameter("water_tex", WaterTex); mat.SetShaderParameter("mtn_tex", MtnTex); mat.SetShaderParameter("nrm_tex", NrmTex);
-		mat.SetShaderParameter("hts", hts); mat.SetShaderParameter("msk", msk); mat.SetShaderParameter("coarse_cs", T.cs);
+		mat.SetShaderParameter("hts", hts); mat.SetShaderParameter("msk", msk); mat.SetShaderParameter("coarse_cs", T.cs); mat.SetShaderParameter("half_cell", T.G.cs * 0.5f);
 		mat.SetShaderParameter("world_size", T.W); mat.SetShaderParameter("sea_level", T.Sea ?? -1000f);
 		mat.SetShaderParameter("snow_height", p.snowLine * Math.Max(p.maxHeight, p.mapStyle == "peaks" ? p.bigMtnHeight * 0.8f : p.maxHeight));
 		mat.SetShaderParameter("detail_tex", DetailNoise());
@@ -120,7 +120,7 @@ public partial class TerrainView : Node3D
 		bool fine = sp <= 4 * T.G.cs + 0.01f; var G = T.G;
 		for (int b = 0; b < TN; b++) for (int a = 0; a < TN; a++)
 			{
-				float px = Math.Clamp(x0 + (a - 1) * sp, 0, T.W), pz = Math.Clamp(z0 + (b - 1) * sp, 0, T.W);
+				float hc = G.cs * 0.5f, px = Math.Clamp(x0 + hc + (a - 1) * sp, 0, T.W), pz = Math.Clamp(z0 + hc + (b - 1) * sp, 0, T.W);
 				float v = fine ? G.Sample(px, pz) : T.Height(px, pz, 2 * sp); h[b * TN + a] = v;
 				if (a >= 1 && b >= 1 && a <= Q + 1 && b <= Q + 1) { mn = Math.Min(mn, v); mx = Math.Max(mx, v); }
 				if (fine) { byte k = G.MaskAt(px, pz); if (k > 0) (m ??= new byte[TN * TN])[b * TN + a] = k; }
@@ -170,7 +170,7 @@ public partial class TerrainView : Node3D
 
 	public void Update(Vector3 camPos)
 	{
-		if (T == null) return; frame++; T.G.Frame = frame; cam = camPos + Origin.Shift; draw.Clear();
+		if (T == null) return; frame++; T.G.Frame = frame; cam = camPos; draw.Clear();
 		for (int l = 0; l < levels; l++) range[l] = 2.4f * leaf * (1 << l) * DetailScale;
 		int top = levels - 1, n = (int)MathF.Ceiling(T.W / Size(top));
 		for (int z = 0; z < n; z++) for (int x = 0; x < n; x++) Select(Get(top, x, z));
@@ -182,7 +182,7 @@ public partial class TerrainView : Node3D
 			var d = draw[i]; float s = Size(d.L), r = range[d.L];
 			mi.SetInstanceShaderParameter("node", new Vector4(d.X * s, d.Z * s, s, d.Layer));
 			mi.SetInstanceShaderParameter("morph", new Vector2(r * 0.72f, r * 0.94f));
-			mi.CustomAabb = new Aabb(new Vector3(d.X * s, d.Min - 2 * s / Q, d.Z * s) - Origin.Shift, new Vector3(s, d.Max - d.Min + 2 * s / Q + 1, s));
+			mi.CustomAabb = new Aabb(new Vector3(d.X * s, d.Min - 2 * s / Q, d.Z * s), new Vector3(s, d.Max - d.Min + 2 * s / Q + 1, s));
 			if (!mi.Visible) mi.Visible = true;
 		}
 		Drawn = draw.Count;
@@ -199,5 +199,10 @@ public partial class TerrainView : Node3D
 	public void Rebuild(Rect2 area) => Refresh(new Rect2I((int)(area.Position.X / T.G.cs), (int)(area.Position.Y / T.G.cs), (int)(area.Size.X / T.G.cs) + 1, (int)(area.Size.Y / T.G.cs) + 1));
 }
 
-/// the floating origin: the world node is shifted by −Shift so the camera stays near 0 (set by Main; 0 until big worlds use it)
-public static class Origin { public static Vector3 Shift; }
+/// the floating origin: the world's nodes are shifted by −Shift so the camera stays near 0 and keeps full float precision in big
+/// worlds (rebased in whole steps, so every shift is exact). Game logic stays in world coordinates; shaders get it as world_origin.
+public static class Origin
+{
+	public const float Step = 1024; public static Vector3 Shift; public static event Action Moved;
+	public static void Move(Vector3 s) { if (s == Shift) return; Shift = s; RenderingServer.GlobalShaderParameterSet("world_origin", s); Moved?.Invoke(); }
+}

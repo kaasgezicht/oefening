@@ -15,6 +15,7 @@ uniform sampler2DArray wave_deriv : filter_linear_mipmap, repeat_enable;   // dh
 uniform vec4 wave_L = vec4(96.0, 24.0, 6.0, 64.0);
 uniform float wave_on = 0.0;
 global uniform vec4 weather2;   // ice, mist, lightning flash, rainbow (WeatherView)
+global uniform vec3 world_origin;   // the floating origin: world = local + world_origin
 uniform float cell = 8.0;
 uniform float swell = 0.0;
 uniform bool is_sea = false;
@@ -89,13 +90,13 @@ float crack(vec2 p) { vec2 i = floor(p), f = fract(p); float d1 = 9.0, d2 = 9.0;
 float groundH(vec2 xz) { return texture(height_tex, xz / world_size).r; }
 
 void vertex() {
-	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz + world_origin;
 	surf = wpos.y;
 	flowv = is_sea ? vec2(0.0) : (COLOR.rg * 2.0 - 1.0) / flow_scale;
 	fallf = is_sea ? 0.0 : COLOR.b;
 	sw = vec3(0.0);
 	if (swell > 0.0) {
-		float fade = 1.0 - smoothstep(2500.0, 9000.0, length(wpos.xz - CAMERA_POSITION_WORLD.xz));
+		float fade = 1.0 - smoothstep(2500.0, 9000.0, length(wpos.xz - (CAMERA_POSITION_WORLD + world_origin).xz));
 		vec3 w = wave(wpos.xz, normalize(vec2(1.0, 0.35)), 90.0, swell * 0.9, TIME)
 			+ wave(wpos.xz, normalize(vec2(0.6, -1.0)), 47.0, swell * 0.45, TIME * 1.1)
 			+ wave(wpos.xz, normalize(vec2(-0.3, 1.0)), 23.0, swell * 0.2, TIME * 1.2);
@@ -107,7 +108,7 @@ void vertex() {
 	// FFT waves move the vertices: the sea's fine rings near the camera, low-passed to what the mesh spacing can carry (the web's waveD)
 	wp0 = wpos.xz; wH = 0.0;
 	if (wave_on > 0.5) {
-		float dc = length(wpos.xz - CAMERA_POSITION_WORLD.xz), spc = is_sea ? max(0.25, dc * 0.12) : cell;
+		float dc = length(wpos.xz - (CAMERA_POSITION_WORLD + world_origin).xz), spc = is_sea ? max(0.25, dc * 0.12) : cell;
 		float dep = surf - groundH(wpos.xz), fd = clamp(dep / 2.0, 0.0, 1.0) * (1.0 - smoothstep(500.0, 1100.0, dc)) * (1.0 - fallf);
 		vec3 d = vec3(0.0);
 		for (int c = 0; c < 3; c++) { float lod = log2(max(spc * 2.0 / (wave_L[c] / wave_L.w), 1.0)); d += textureLod(wave_disp, vec3(wpos.xz / wave_L[c], float(c)), lod).xyz; }
@@ -118,8 +119,8 @@ void vertex() {
 void fragment() {
 	float t = TIME;
 	vec3 W = wpos;
-	vec3 V = normalize(CAMERA_POSITION_WORLD - W);
-	float dist = length(CAMERA_POSITION_WORLD - W);
+	vec3 V = normalize((CAMERA_POSITION_WORLD + world_origin) - W);
+	float dist = length((CAMERA_POSITION_WORLD + world_origin) - W);
 	// depth: from the smooth ground height (decides where there is water); near the camera the depth buffer refines it where both agree
 	float depthT = max(surf - groundH(W.xz), 0.0);
 	vec2 ob = max(max(-W.xz, W.xz - world_size), 0.0); float od = max(ob.x, ob.y);

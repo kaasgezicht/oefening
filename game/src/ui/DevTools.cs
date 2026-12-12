@@ -99,7 +99,7 @@ public partial class DevTools : CanvasLayer
 	/// the ground (terrain or water surface) under a screen point, by marching along the camera ray
 	public Vector3? Pick(Vector2 sp, out Vector3 o, out Vector3 d)
 	{
-		var cam = main.Cam; o = cam.ProjectRayOrigin(sp); d = cam.ProjectRayNormal(sp);
+		var cam = main.Cam; o = cam.RayFrom(sp); d = cam.ProjectRayNormal(sp);
 		var T = main.World?.T; if (T == null) return null;
 		float t = 0, prev = 0, step = 0.5f;
 		for (int i = 0; i < 6000 && t < 30000; i++)

@@ -91,7 +91,7 @@ public partial class TrainView : Node3D
 				var x = tr.Prev[i].Basis.X.LengthSquared() < 0.5f ? tr.Pose[i] : tr.Prev[i].InterpolateWith(tr.Pose[i], a);
 				if (tr.Shake > 0) x.Origin += new Vector3(0, MathF.Sin((float)Time.GetTicksMsec() * 0.06f) * 0.05f * tr.Shake, 0);
 				mi.Transform = x; mi.Multimesh.SetInstanceCustomData(0, new Color(dist, lamps, tr.Veh[i].Kind == "coach" ? 0.55f : 0, 0)); nv++;
-				if (i == 0) s.Smoke.GlobalPosition = x * Chimney;
+				if (i == 0) s.Smoke.GlobalPosition = x * Chimney - Origin.Shift;
 			}
 			// steam: a wisp when standing, a plume when working hard
 			s.Smoke.AmountRatio = Math.Clamp(0.12f + tr.Throttle * 0.88f * (1.2f - MathF.Min(MathF.Abs(tr.V) / 30f, 0.7f)), 0.05f, 1f);

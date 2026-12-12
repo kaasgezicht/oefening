@@ -1,4 +1,5 @@
 // The web version's vehicle shader (js/objshaders.js VS_VEH/FS_VEH), materials and moving parts; lighting is Godot's.
+global uniform vec3 world_origin;   // the floating origin: world = local + world_origin
 // CUSTOM0: colour, material · CUSTOM1: moving part (x type, y/z pivot or crank radius, w wheel radius) · INSTANCE_CUSTOM: x distance
 // run (m, turns the wheels), y lamps on (0..1), z seats taken (0..1, coach windows), w spare.
 // Materials: 0 paint (matte), 1 metal, 2 glass, 4 lamp, 5 planks, 6 boards, 7 interior, 8 grain, 9 weathered steel, 10 chrome,
@@ -11,7 +12,7 @@ varying vec3 vL;varying vec3 vW;varying flat float vMat;varying vec3 vC;varying 
 void vertex(){vec3 p=VERTEX,n=NORMAL;vec4 A=CUSTOM1;int ty=int(A.x+.5);float dist=INSTANCE_CUSTOM.x;
   if(ty==1){float a=-dist/A.w,c=cos(a),s=sin(a);vec2 d=p.xy-A.yz;p.xy=A.yz+vec2(c*d.x-s*d.y,s*d.x+c*d.y);n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y);}
   else if(ty==2||ty==3){float a=-dist/A.w+(ty==3?1.5708:0.);p.x+=cos(a)*A.y;p.y+=sin(a)*A.y;}
-  VERTEX=p;NORMAL=n;vL=p;vW=(MODEL_MATRIX*vec4(p,1.)).xyz;vMat=CUSTOM0.w;vC=CUSTOM0.rgb;vI=INSTANCE_CUSTOM;}
+  VERTEX=p;NORMAL=n;vL=p;vW=(MODEL_MATRIX*vec4(p,1.)).xyz+world_origin;vMat=CUSTOM0.w;vC=CUSTOM0.rgb;vI=INSTANCE_CUSTOM;}
 void fragment(){int m=int(vMat+.5);bool pg=m==13;if(pg)m=2;vec3 c=L(vC);vec3 em=vec3(0);float sil=0.;float rough=.8,metal=0.;
   if(m==2&&vI.z>0.&&abs(vL.z)>1.39){float wi=floor((vL.x+6.97)/1.74),sd=sign(vL.z),wx=-6.1+wi*1.74;
     for(int k=0;k<2;k++){float h=fract(sin(wi*12.9898+sd*78.233+float(k)*5.17)*43758.5453);if(h<vI.z)sil=max(sil,person(vec2(vL.x-wx-(float(k)-.5)*.5-(fract(h*7.)-.5)*.12,vL.y-2.55)));}

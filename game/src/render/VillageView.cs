@@ -26,10 +26,11 @@ public partial class VillageView : Node3D
 shader_type spatial;
 render_mode cull_disabled;
 uniform vec3 col = vec3(0.34, 0.31, 0.27);
+global uniform vec3 world_origin;
 varying vec3 wp;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void vertex() {
-	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz + world_origin;
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0); v.xyz *= 0.996;   // a little toward the eye: never under the ground
 	POSITION = PROJECTION_MATRIX * v;
 }

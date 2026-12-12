@@ -38,6 +38,7 @@ public partial class BuildTool : Node
 	int routeRun;                      // a newer search (or leaving) makes the running one stop
 
 	Ghost ghost;
+	public void Ghosts(Vector3 at) { if (ghost != null) ghost.Position = at; }   // the floating origin moved
 	List<Vector2> stroke; BuildStart strokeStart; TNode strokeSnap; double lastMake; int strokeFinger = -1;
 	readonly Dictionary<int, Vector2> downAt = new(); readonly Dictionary<int, ulong> downT = new(); int maxTouches;
 
@@ -179,7 +180,7 @@ public partial class BuildTool : Node
 	Vector2? StationHandle()
 	{
 		if (SG == null) return null; var f = Net.StationFrame(SG); if (f == null) return null;
-		var w = f.Value * new Vector3(0, 2, 4); if (Cam.IsPositionBehind(w)) return null; return Cam.UnprojectPosition(w);
+		var w = f.Value * new Vector3(0, 2, 4); if (Cam.Behind(w)) return null; return Cam.Unproject(w);
 	}
 	bool NearStationHandle(Vector2 sp) { var h = StationHandle(); return h != null && h.Value.DistanceTo(sp) < 90 * S; }
 
@@ -292,7 +293,7 @@ public partial class BuildTool : Node
 	public Vector3? Pick(Vector2 sp)
 	{
 		var T = main.World?.T; if (T == null) return null;
-		var o = Cam.ProjectRayOrigin(sp); var d = Cam.ProjectRayNormal(sp);
+		var o = Cam.RayFrom(sp); var d = Cam.ProjectRayNormal(sp);
 		float t = 0, step = 1f, prevT = 0;
 		for (int i = 0; i < 4000 && t < 40000; i++)
 		{
@@ -316,8 +317,8 @@ public partial class BuildTool : Node
 		foreach (var n in Net.FreeEnds())
 		{
 			if (except != null && n.Id == except.Id) continue;
-			var w = new Vector3(n.X, n.Y, n.Z); if (Cam.IsPositionBehind(w)) continue;
-			float d = Cam.UnprojectPosition(w).DistanceTo(sp); if (d < bd) { bd = d; best = n; }
+			var w = new Vector3(n.X, n.Y, n.Z); if (Cam.Behind(w)) continue;
+			float d = Cam.Unproject(w).DistanceTo(sp); if (d < bd) { bd = d; best = n; }
 		}
 		return best;
 	}

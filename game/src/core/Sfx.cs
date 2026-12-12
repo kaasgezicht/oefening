@@ -44,8 +44,8 @@ public partial class Sfx : Node3D
 	public bool Play(AudioStream s, Vector3 at, float db = 0, float pitch = 1)
 	{
 		if (!Settings.D.SoundFx || s == null) return false;
-		var cam = GetViewport()?.GetCamera3D(); if (cam != null && cam.GlobalPosition.DistanceTo(at) > 450) return false;
+		var cam = GetViewport()?.GetCamera3D(); if (cam != null && (cam.GlobalPosition + Origin.Shift).DistanceTo(at) > 450) return false;
 		var p = pool[next]; next = (next + 1) % pool.Count;
-		p.Stream = s; p.GlobalPosition = at; p.VolumeDb = db; p.PitchScale = pitch; p.Play(); return true;
+		p.Stream = s; p.GlobalPosition = at - Origin.Shift; p.VolumeDb = db; p.PitchScale = pitch; p.Play(); return true;
 	}
 }

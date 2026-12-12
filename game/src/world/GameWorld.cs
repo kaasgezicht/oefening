@@ -183,7 +183,7 @@ public partial class GameWorld : Node3D
 	{
 		using var __prof = Prof.S("World");
 		if (T == null) return;
-		var cam = main.Cam.GlobalPosition;
+		var cam = main.Cam.World;
 		using (Prof.S("Ground")) Ground.Update(cam);
 		using (Prof.S("Water")) Water.Update(cam);
 		using (Prof.S("Sky")) { main.Sky.Update(); Water.SetSky(main.Sky); }

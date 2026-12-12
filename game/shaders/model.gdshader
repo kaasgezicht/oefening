@@ -14,6 +14,7 @@ global uniform vec4 season;
 global uniform vec4 weather;
 global uniform sampler2D cloud_shadow : filter_linear;
 global uniform vec4 cloud_map;   // the clouds' shadow map: x0, z0, size, strength (Clouds.cs)
+global uniform vec3 world_origin;   // the floating origin: world = local + world_origin
 varying float decid;
 uniform sampler2DArray surf : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 varying float leafy;
@@ -87,7 +88,7 @@ void fragment() {
 	}
 	c *= 1.0 - weather.z * 0.18 * (1.0 - snowOn); rough = mix(rough, rough * 0.6, weather.z * (1.0 - leafy));
 	c = mix(c, vec3(0.93, 0.94, 0.96), snowOn); rough = mix(rough, 0.6, snowOn);
-	{ vec3 wp = (MODEL_MATRIX * vec4(op, 1.0)).xyz; c *= 1.0 - texture(cloud_shadow, (wp.xz - cloud_map.xy) / cloud_map.z).r * cloud_map.w; }
+	{ vec3 wp = (MODEL_MATRIX * vec4(op, 1.0)).xyz + world_origin; c *= 1.0 - texture(cloud_shadow, (wp.xz - cloud_map.xy) / cloud_map.z).r * cloud_map.w; }
 	ALBEDO = c;
 	ROUGHNESS = rough;
 	SPECULAR = spec;

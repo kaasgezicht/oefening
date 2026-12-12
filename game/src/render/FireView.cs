@@ -36,7 +36,7 @@ public partial class FireView : Node3D
 	public override void _Process(double delta)
 	{
 		using var __prof = Prof.S("Fire");
-		if (F == null) return; var cam = GetViewport().GetCamera3D(); var cp = cam?.GlobalPosition ?? Vector3.Zero; float t = (float)Time.GetTicksMsec() / 1000f;
+		if (F == null) return; var cam = GetViewport().GetCamera3D(); var cp = (cam?.GlobalPosition ?? Vector3.Zero) + Origin.Shift; float t = (float)Time.GetTicksMsec() / 1000f;
 		var fl = new List<Transform3D>(); var bt = new List<Transform3D>();
 		foreach (var f in F.List)
 			foreach (var c in f.Cells.Values)

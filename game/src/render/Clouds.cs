@@ -82,7 +82,7 @@ public partial class Clouds : Node3D
 		using var __prof = Prof.S("Clouds");
 		if (clouds == null) return;
 		var cam = GetViewport().GetCamera3D(); if (cam == null) return;
-		var cp = cam.GlobalPosition; float dt = (float)delta, span = W + 2 * margin;
+		var cp = (cam.GlobalPosition + Origin.Shift); float dt = (float)delta, span = W + 2 * margin;
 		int n = clouds.Length;
 		if (bn.Length != n * 20) { bn = new float[n * 20]; bf = new float[n * 20]; }
 		int kn = 0, kf = 0;
