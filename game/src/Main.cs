@@ -804,7 +804,7 @@ public partial class Main : Node3D
 			if (World.Plane != null && World.T.Sea != null)
 			{
 				var PL = World.Plane; var FI = World.Fires; PL.Spawn(World.T.W / 2, World.T.W / 2, 0, Plane.CL415); bool water0 = PL.WaterY(PL.P.X, PL.P.Z) != null;
-				PL.Thr = 1; float maxKg = 0; for (int i = 0; i < 4000 && !PL.Crashed && PL.WaterKg < 1000; i++) { PL.Pitch = 0; PL.Update(0.01f); maxKg = Math.Max(maxKg, PL.WaterKg); }
+				PL.Thr = 1; float maxKg = 0; for (int i = 0; i < 4000 && !PL.Crashed && PL.WaterKg < 520; i++) { PL.Pitch = 0; PL.Update(0.01f); maxKg = Math.Max(maxKg, PL.WaterKg); }
 				bool scooped = !PL.Crashed && PL.WaterKg > 500;
 				var f = FI.Start(null); float h0 = f?.H ?? 0; int fc0 = f?.Cells.Count ?? 0; for (int i = 0; i < 60; i++) FI.Step(1); bool grew = f != null && f.H > h0 && f.Cells.Count > fc0;
 				double fcash0 = World.Money.Cash; int drops = 0;

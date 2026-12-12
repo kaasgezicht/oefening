@@ -34,6 +34,9 @@ public partial class CoastView : Node3D
 		// the boats: kit models (hull by livery)
 		string[] K = { "fishBoatA", "fishBoatB", "fishBoatC" };
 		foreach (var h in c.H) foreach (var b in h.Boats) { var n = WebModels.Building(K[b.K % 3], Transform3D.Identity, 0.5f); if (n != null) { AddChild(n); boats.Add((b, n)); } }
+		// the wrecks on the sea floor: kit models, turned, tilted and half buried
+		foreach (var w in c.Wrecks) { float r = w.Rot; var bas = new Basis(new Vector3(MathF.Cos(r), 0, MathF.Sin(r)), Vector3.Up, new Vector3(-MathF.Sin(r), 0, MathF.Cos(r))) * new Basis(Vector3.Back, w.Pitch) * new Basis(Vector3.Right, w.Roll);
+			var n = WebModels.Building(w.Kind, new Transform3D(bas, new Vector3(w.X, w.Y, w.Z)), w.Hash); if (n != null) AddChild(n); }
 		// moving: gulls, wings, whales, flukes, dolphins, shoals, fish
 		foreach (var k in new[] { "coast_gull", "coast_wing", "sea_whale", "sea_fluke", "sea_dolphin", "sea_shoal", "sea_fish" })
 		{

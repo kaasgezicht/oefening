@@ -55,6 +55,7 @@ public class Fishing
 			}
 			foreach (var b in h.Boats) { var m = Moor(h, b); b.X = m.X; b.Z = m.Y; b.Hd = h.Rot; S[b] = new BoatState { Wait = 20 + Rn() * 240 }; }
 		}
+		foreach (var w in c.Wrecks) { int f = rng.Next(4); G.Add(new Ground { X = w.X, Z = w.Z, R = 70, Stock = 0.85f + Rn() * 0.15f, Fish = fish[f], Price = MathF.Round(price[f] * 1.3f) }); }   // fish gather at the wrecks
 		Log.Info($"fishing: {G.Count} fishing grounds off {c.H.Count} harbours");
 	}
 

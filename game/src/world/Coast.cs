@@ -21,6 +21,8 @@ public class Coast
 	public class School { public float X, Z, H, Next, Hash; public List<Jump> Jumps = new(); }
 
 	public readonly List<Lighthouse> L = new(); public readonly List<Harbour> H = new(); public readonly List<Gull> Gulls = new();
+	public class Wreck { public float X, Y, Z, Rot, Pitch, Roll, Hash; public string Kind; }
+	public readonly List<Wreck> Wrecks = new();   // on the sea floor (the web's wrecks.js): fish gather there
 	public readonly List<Whale> Whales = new(); public readonly List<Pod> Pods = new(); public readonly List<School> Schools = new();
 	public event Action<float, float, float> Spout, Splash;   // x, y, z: a whale blows / falls back (CoastView puffs spray)
 	Terrain T; float sea; public float Swell; public float WindDir = 60;
@@ -45,7 +47,7 @@ public class Coast
 
 	public void Init(Terrain t, Villages vil, WorldParams p, float swell)
 	{
-		T = t; L.Clear(); H.Clear(); Gulls.Clear(); Whales.Clear(); Pods.Clear(); Schools.Clear(); if (T.Sea == null) return;
+		T = t; L.Clear(); H.Clear(); Gulls.Clear(); Wrecks.Clear(); Whales.Clear(); Pods.Clear(); Schools.Clear(); if (T.Sea == null) return;
 		sea = T.Sea.Value; Swell = swell; float W = T.W; var rng = new Random(p.seed * 313 + 29); float Rn() => (float)rng.NextDouble();
 		// islands: land components on a coarse grid, with their coast cells
 		int G = Math.Min(256, T.N); float gc = W / G; var land = new bool[G * G]; var comp = new int[G * G]; Array.Fill(comp, -1);
@@ -112,6 +114,23 @@ public class Coast
 		foreach (var h in H) { Flock(h.X + MathF.Cos(h.Rot) * 20, h.Z + MathF.Sin(h.Rot) * 20, 5 + rng.Next(4), 40, 10); for (int i = 0; i < 3; i++) Gulls.Add(new Gull { Sit = h, At = 4 + i * 7 + Rn() * 3, Side = Rn() < 0.5f ? -1 : 1, Ph = Rn() * 20 }); }
 		foreach (var l in L) Flock(l.X + MathF.Cos(l.Rot) * 40, l.Z + MathF.Sin(l.Rot) * 40, 3 + rng.Next(3), 55, l.Y - sea + 12);
 		foreach (var c in C) if (c.area > 1.2f) for (int k = 0; k < Math.Min(6, (int)MathF.Round(c.area / 6) + 1); k++) { int g = c.coast[rng.Next(c.coast.Count)]; Flock((g % G + 0.5f) * gc, (g / G + 0.5f) * gc, 2 + rng.Next(4), 70, 14); }
+		// wrecks: one per 2 km square that is mostly sea, in shallow water (5–13 m: the floor shows) if it can, else 6–70 m deep, clear of harbours
+		{
+			const float Cw = 2000; (string k, float share, float lift)[] KIND = { ("wreckSail", 0.45f, 2.9f), ("wreckSteam", 0.3f, 2.9f), ("wreckTrawl", 0.25f, 0.9f) };
+			bool IsDeep(float x, float z) => x > 60 && z > 60 && x < W - 60 && z < W - 60 && T.SampleH(x, z) < sea - 6;
+			bool Ok(float x, float z) { if (x < 60 || z < 60 || x > W - 60 || z > W - 60 || H.Any(h => new Vector2(h.X - x, h.Z - z).Length() < 350)) return false; for (int a = 0; a < 6; a++) { float q = T.SampleH(x + MathF.Cos(a) * 16, z + MathF.Sin(a) * 16); if (MathF.Abs(q - T.SampleH(x, z)) > 4 || q > sea - 3) return false; } return true; }
+			for (float cz = 0; cz < W; cz += Cw) for (float cx = 0; cx < W; cx += Cw)
+				{
+					int n = 0; for (int k = 0; k < 16; k++) if (IsDeep(cx + (k % 4 + 0.5f) * Cw / 4, cz + (k / 4 + 0.5f) * Cw / 4)) n++; if (n < 6) { Rn(); continue; }
+					var sh = new List<Vector2>(); for (float gz = cz + 25; gz < cz + Cw; gz += 50) for (float gx = cx + 25; gx < cx + Cw; gx += 50) { float d = sea - T.SampleH(gx, gz); if (d >= 5 && d <= 13) sh.Add(new Vector2(gx, gz)); }
+					Vector2? spot = null;
+					for (int k = 0; k < 30 && sh.Count > 0 && spot == null; k++) { var q = sh[rng.Next(sh.Count)]; float x = q.X + (Rn() - 0.5f) * 40, z = q.Y + (Rn() - 0.5f) * 40, d = sea - T.SampleH(x, z); if (d >= 5 && d <= 13 && Ok(x, z)) spot = new Vector2(x, z); }
+					for (int k = 0; k < 40 && spot == null; k++) { float x = cx + Rn() * Cw, z = cz + Rn() * Cw, d = sea - T.SampleH(x, z); if (d >= 6 && d <= 70 && Ok(x, z)) spot = new Vector2(x, z); }
+					if (spot is not Vector2 sp) continue; float u = Rn(); int ki = 0; for (; ki < KIND.Length - 1; ki++) { if (u < KIND[ki].share) break; u -= KIND[ki].share; }
+					var kd = KIND[ki]; float roll = kd.k == "wreckTrawl" ? (Rn() < 0.5f ? -1 : 1) * (1.0f + Rn() * 0.3f) : (Rn() - 0.5f) * 0.5f, pitch = (Rn() - 0.5f) * 0.12f;
+					Wrecks.Add(new Wreck { X = sp.X, Z = sp.Y, Y = T.SampleH(sp.X, sp.Y) + kd.lift * MathF.Cos(roll) - 0.3f, Rot = Rn() * 6.283f, Kind = kd.k, Pitch = pitch, Roll = roll, Hash = Rn() });
+				}
+		}
 		// sea life by the area of deep sea: a whale per ~3 km², a dolphin pod per 6, a fish school per 2
 		int nd = 0; for (int k = 0; k < 300; k++) if (Deep(30 + Rn() * (W - 60), 30 + Rn() * (W - 60), 25)) nd++;
 		float km = nd / 300f * W * W / 1e6f; int Cnt(float per, int lo, int hi) => (int)MathF.Round(Math.Clamp(km / per, lo, hi));
@@ -119,7 +138,7 @@ public class Coast
 		for (int i = 0; i < Cnt(3, 8, 120); i++) if (Spot(25) is Vector2 q) Whales.Add(new Whale { X = q.X, Z = q.Y, H = Rn() * 6.28f, T = Rn() * 30, Hash = Rn(), Sp = 1.6f + Rn() * 0.8f });
 		for (int i = 0; i < Cnt(6, 5, 60); i++) if (Spot(10) is Vector2 q) { var pd = new Pod { X = q.X, Z = q.Y, H = Rn() * 6.28f }; for (int k = 0; k < 5; k++) pd.M.Add(((Rn() - 0.5f) * 12, (Rn() - 0.5f) * 10, Rn() * 6.28f, 0, 0)); Pods.Add(pd); }
 		for (int i = 0; i < Cnt(2, 10, 120); i++) if (Spot(4) is Vector2 q) Schools.Add(new School { X = q.X, Z = q.Y, H = Rn() * 6.28f, Next = Rn() * 3, Hash = Rn() });
-		Log.Info($"coast: {L.Count} lighthouses on {C.Count(c => c.area >= 1.2f)} islands, {H.Count} fishing harbours, {Gulls.Count} seagulls; sea life: {Whales.Count} whales, {Pods.Count} dolphin pods, {Schools.Count} fish schools");
+		Log.Info($"coast: {L.Count} lighthouses on {C.Count(c => c.area >= 1.2f)} islands, {H.Count} fishing harbours, {Wrecks.Count} wrecks, {Gulls.Count} seagulls; sea life: {Whales.Count} whales, {Pods.Count} dolphin pods, {Schools.Count} fish schools");
 	}
 
 	static float WrapPi(float a) { while (a > MathF.PI) a -= MathF.Tau; while (a < -MathF.PI) a += MathF.Tau; return a; }
