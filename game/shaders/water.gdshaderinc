@@ -54,13 +54,13 @@ float vnoise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 // ripples: five wave trains around the wind (or flow) direction, slope only
-// fp: the pixel's footprint on the water (m); waves finer than about a pixel fade out instead of aliasing into moiré
+// fp: the pixel's footprint on the water (m); waves shorter than about 11 pixels fade out instead of aliasing into moiré or shimmer
 vec2 rip(vec2 p, float t, vec2 wd, float fp) {
 	vec2 g = vec2(0.0);
 	for (int i = 0; i < 5; i++) {
 		float fi = float(i), an = atan(wd.y, wd.x) + (fi - 2.0) * 0.55 + sin(fi * 3.7) * 0.3, k = 0.55 * pow(1.62, fi), am = 0.11 / pow(1.75, fi);
 		vec2 d = vec2(cos(an), sin(an));
-		float aa = 1.0 - smoothstep(0.35, 1.2, k * fp);
+		float aa = 1.0 - smoothstep(0.12, 0.55, k * fp);   // gone before a wave is ~11 pixels long (finer ones shimmer in the Fresnel reflection)
 		g += d * k * am * aa * cos(dot(d, p) * k - t * sqrt(9.8 * k) * 0.6 + fi * 1.7);
 	}
 	return g;

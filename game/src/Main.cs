@@ -19,6 +19,7 @@ public partial class Main : Node3D
 	public GameWorld World;
 	public GameClock Clock = new(); long moneyT;
 	public bool InGame;
+	public DevTools Dev;   // the Mac's developer tools (null in the APK)
 	public string Preset = "";
 	Ui ui;
 	Updater updater;
@@ -52,6 +53,7 @@ public partial class Main : Node3D
 		ui = new Ui(this); AddChild(ui);
 		Builder = new BuildTool(this); AddChild(Builder);   // after the camera: it sees taps and strokes first
 		Builder.Changed = () => ui.ShowBuild(Builder);
+		if (DevTools.Enabled) { Dev = new DevTools(); AddChild(Dev); Dev.Init(this); }   // on the Mac: F1 bar, F2 mark a problem, F5/F9 quick save/load
 		updater = new Updater(this, ui.Toast);
 		ui.UpdateButton = () => updater.Check();
 		var args = OS.GetCmdlineUserArgs();
@@ -62,6 +64,25 @@ public partial class Main : Node3D
 		var shot = args.FirstOrDefault(a => a.StartsWith("--shot="));
 		if (test && args.Contains("--menu")) { MenuScene(); while (World.T == null) await Frames(1); await Frames(30); if (shot != null) await Shot(shot.Substring(7)); return; }
 		var ld = args.FirstOrDefault(a => a.StartsWith("--load="));   // --load=<slot>: start that saved game (with --shot: picture it)
+		var rp = args.FirstOrDefault(a => a.StartsWith("--report="));   // --report=reports/<folder>: reopen a dev report (its game, camera, a ring on the spot)
+		if (rp != null)
+		{
+			string dir = rp[9..]; if (!dir.StartsWith("/")) dir = DevTools.RepoDir + "/" + dir;
+			string js = FileAccess.GetFileAsString(dir + "/save.json"); var d = string.IsNullOrEmpty(js) ? null : Saves.FromJson(js);
+			if (d == null) { GD.PrintErr("no save.json in " + dir); Quit(1); return; }
+			await StartGame(d.World, d.Preset, d); Clock.Speed = 0;
+			try
+			{
+				var m = System.Text.Json.JsonDocument.Parse(FileAccess.GetFileAsString(dir + "/mark.json")).RootElement;
+				var c = m.GetProperty("camera").EnumerateArray().Select(e => e.GetSingle()).ToArray();
+				Cam.Target = new Vector3(c[0], c[1], c[2]); Cam.Dist = c[3]; Cam.Yaw = c[4]; Cam.Pitch = c[5];
+				if (m.GetProperty("point").ValueKind == System.Text.Json.JsonValueKind.Array) { var q = m.GetProperty("point").EnumerateArray().Select(e => e.GetSingle()).ToArray(); var mk = DevTools.Marker(new Vector3(q[0], q[1], q[2])); mk.Scale = Vector3.One * Math.Max(1, c[3] / 40); AddChild(mk); }   // big enough to see from the camera
+				Log.Info("report reopened: " + m.GetProperty("note").GetString());
+			}
+			catch (Exception e) { Log.Warn("mark.json: " + e.Message); }
+			if (shot != null) await Shot(shot.Substring(7));
+			return;
+		}
 		if (ld != null && shot != null)
 		{
 			var d = Saves.Read(ld[7..]); if (d == null) { GD.PrintErr("no save " + ld[7..]); Quit(1); return; }
@@ -675,6 +696,15 @@ public partial class Main : Node3D
 					$"web models: case-safe files {WebModels.FileOf("farmHouse@0")}, farmhouse {fa?.Tris} vs farmHouse {fb?.Tris} triangles");
 			}
 
+			// the developer tools (on the Mac): a problem marked in the middle of the screen makes a report with the game, the spot and a note
+			if (Dev != null)
+			{
+				Cam.Target = new Vector3(World.T.W / 2, World.T.SampleH(World.T.W / 2, World.T.W / 2), World.T.W / 2); Cam.Dist = 120; Cam.Pitch = 0.6f; await Frames(3);
+				var vs = GetViewport().GetVisibleRect().Size; string rd = Dev.ScriptedMark(vs / 2, "self-test mark");
+				var mk = FileAccess.GetFileAsString(rd + "/mark.json"); bool ok = FileAccess.FileExists(rd + "/save.json") && FileAccess.FileExists(rd + "/note.md") && mk.Contains("self-test mark") && !mk.Contains("\"point\": null");
+				Check(ok, $"dev tools: a marked problem makes a report ({rd.Split('/').Last()})");
+				if (ok) { foreach (var f in DirAccess.GetFilesAt(rd)) DirAccess.RemoveAbsolute(rd + "/" + f); DirAccess.RemoveAbsolute(rd); }
+			}
 			await Frames(5);
 			GD.Print(fails == 0 ? "SELFTEST OK" : $"SELFTEST FAILED: {fails} checks");
 			Quit(fails == 0 ? 0 : 1);
@@ -884,6 +914,25 @@ public partial class Main : Node3D
 		if (sv != null) SaveGame(sv[7..]);
 		var sh = args.FirstOrDefault(x => x.StartsWith("--sheet="));   // a menu sheet in the picture
 		if (sh != null) { ui.Visible = true; switch (sh[8..]) { case "menu": ui.ShowGameMenu(); break; case "settings": ui.ShowSettings(null); break; case "load": ui.ShowLoad(null); break; case "new": ui.ShowNewGame(); break; case "main": ui.ShowMainMenu(); break; case "log": ui.ShowLog(null); break; case "crash": ui.ShowCrashNotice(() => { }); break; } }
+		var mkArg = args.FirstOrDefault(x => x.StartsWith("--mark="));   // --mark=<note>: a dev report of the screen's middle after the scenario
+		if (mkArg != null && Dev != null) { ui.Visible = false; await Frames(30); GD.Print("report: " + Dev.ScriptedMark(GetViewport().GetVisibleRect().Size / 2, mkArg[7..])); Quit(0); return; }
+		var fl = args.FirstOrDefault(x => x.StartsWith("--flicker="));   // flicker check: views round the subject, 3 frames each (tools/flicker.py)
+		if (fl != null)
+		{
+			ui.Visible = false; Clock.Speed = 0; await Frames(2);
+			string dir = fl[10..]; DirAccess.MakeDirRecursiveAbsolute(dir); var t0 = Cam.Target; float y0 = Cam.Yaw; int i = 0;
+			foreach (float dist in new[] { 9f, 22f, 55f, 140f })
+				for (int k = 0; k < 4; k++, i++)
+				{
+					Cam.Target = t0; Cam.Dist = dist; Cam.Pitch = k % 2 == 0 ? 0.28f : 0.62f; Cam.Yaw = y0 + k * 1.5708f + dist * 0.01f;
+					await Frames(3); Props.Update(Cam.GlobalPosition, 1, true); await Frames(40);   // the rig eases its height to the ground: let it settle
+					GetViewport().GetTexture().GetImage().SavePng($"{dir}/v{i:00}_a.png"); await Frames(1);
+					GetViewport().GetTexture().GetImage().SavePng($"{dir}/v{i:00}_a2.png");
+					Cam.Yaw += 0.0006f; Cam.Pitch += 0.0004f; await Frames(2);
+					GetViewport().GetTexture().GetImage().SavePng($"{dir}/v{i:00}_b.png");
+				}
+			GD.Print($"flicker views: {i}"); Quit(0); return;
+		}
 		await Frames(4); Props.Update(Cam.GlobalPosition, 1, true); await Frames(sh != null ? 60 : 20);
 		GetViewport().GetTexture().GetImage().SavePng(a[0]); GD.Print("saved " + a[0]); Quit(0);
 	}

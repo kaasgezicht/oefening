@@ -60,10 +60,13 @@ bpy 5.2.5 in `~/.local/trein-bpy` (Python 3.13), `gtimeout` (coreutils). Models 
 comes from the CI APK (`gh release download game-latest`, unzip `assets/webmodels/*`). macOS disks ignore case: web model files
 are case-safe (`farmHouse` → `farm+house.wm`, `WebModels.FileOf`).
 ```
+tools/mac-play.sh [--report=reports/<dir>] [--load=<slot>]   # play in a window with dev tools: F1 bar, F2 mark a problem → reports/<dir>
+                                                # (note.md, shot.png with a red ring, save.json, mark.json); --mark=<note> after --build makes one
 tools/mac-run.sh [--selftest] [--no-install]   # C# build, import, (self-test), signed APK with the phone's version code, install + start
 G=/Applications/Godot_mono.app/Contents/MacOS/Godot; export DOTNET_ROOT=~/.dotnet PATH=~/.dotnet:$PATH   # then the commands above (gtimeout)
 $G --rendering-method mobile --resolution 1100x700 -- --build=<kind> --shot=<png>,<yaw|keep>,<pitch>,<dist>  # real GPU: fast pictures
-adb logcat -s godot:* | grep -vE "^\s*$"                                                                     # phone log
+adb logcat -d 'godot:*' '*:S' | tail -40      # phone log (quote it in zsh)
+~/.local/trein-bpy/bin/python tools/flicker.py <dir>   # after --build=<kind> --flicker=<dir> --shot=x.png: z-fight/speckle map per view
 ~/.local/trein-bpy/bin/python -c "from PIL import Image ..."     # PIL for combined pictures; Mac log: ~/Library/Application Support/Godot/app_userdata/Trein/logs
 ```
 Scenario kinds: pieces, draw, junction, signals, route, bridges, station, grand, webmodels, trains, village, people (`--time=20.6` dusk). Log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.

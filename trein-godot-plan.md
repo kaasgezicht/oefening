@@ -372,3 +372,10 @@ before roads (D) as listed; the flicker the user sees (where?).
   ways, not saved), drawn in VillageView. Fix: WebModels.Sync sets uL/uSeason/uMisc from the sky (windows/lamps never lit, always
   summer before). Scenario `--build=people` (`--time=` for dusk/night). Self-test: 5 people checks (lamps off plots, path
   along ways, strollers + platform crowd, boarding/getting off, home at night) — SELFTEST OK (7.6 s on the M1).
+- 12 Dec 2026: developer tools for the Mac (the user asked: play on the Mac, save, click a place with a problem). `ui/DevTools.cs`
+  (only outside the APK): F1 bar (fps, camera, point under the mouse), F2 mark a problem → `reports/<time>-<note>/` (note.md with
+  the point and what is near it — houses, stations, track pieces, villages, water —, shot.png with a red ring, clean.png,
+  save.json, mark.json), F5/F9 quick save/load, F6 pause, F7/F8 speed; `tools/mac-play.sh --report=<dir>` reopens it with a ring
+  on the spot. Flicker check: `--flicker=<dir>` (views round a scenario) + `tools/flicker.py`; found and fixed shimmer of distant
+  water (ripples now fade before ~11 px). The station models' `--zfight` overlaps (stationT 260, shelter 46) face into walls.
+  Self-test: dev report check — SELFTEST OK. Installed on the Pixel 9a with `tools/mac-run.sh` (runs, no errors in the log).

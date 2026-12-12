@@ -5,3 +5,4 @@ art/out/
 __pycache__/
 game/webmodels/
 package-lock.json
+reports/
