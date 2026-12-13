@@ -33,7 +33,7 @@ public partial class Props : Node3D
 	public float DetailScale = 1f;   // quality setting: larger = finer models further away
 	public float ViewDistance = 3500f;
 	public int Count { get; private set; }
-	Vector3 lastCam = new(1e9f, 0, 0);
+	Vector3 lastCam = new(1e9f, 0, 0); readonly List<(int, int)> order = new(); int upI;
 	double since;
 
 	static (int, int) Key(Vector3 p) => (Mathf.FloorToInt(p.X / Cell), Mathf.FloorToInt(p.Z / Cell));
@@ -83,6 +83,18 @@ public partial class Props : Node3D
 	public int Tiles => loaded.Count;
 	public int Pending => pending.Count;
 	void Fill((int, int) k, List<(string m, Transform3D t, float rnd, float sway, float tint)> list) { loaded.Add(k); foreach (var q in list) Add(q.m, q.t, q.rnd, q.sway, q.tint); }
+	// tiles from the workers are added a slice a frame (a tile is thousands of plants: one at once took several ms)
+	readonly Queue<((int, int) k, List<(string m, Transform3D t, float rnd, float sway, float tint)> list)> filling = new(); int fillI;
+	void FillSome(double budgetMs)
+	{
+		var sw = System.Diagnostics.Stopwatch.StartNew();
+		while (filling.Count > 0 && sw.Elapsed.TotalMilliseconds < budgetMs)
+		{
+			var (k, list) = filling.Peek(); if (fillI == 0) loaded.Add(k);
+			int end = Math.Min(list.Count, fillI + 256); for (; fillI < end; fillI++) { var q = list[fillI]; Add(q.m, q.t, q.rnd, q.sway, q.tint); }
+			if (fillI >= list.Count) { filling.Dequeue(); fillI = 0; pending.Remove(k); }
+		}
+	}
 	IEnumerable<(int, int)> InView(Vector3 cam, float R)
 	{
 		var l = new List<((int, int) k, float d)>();
@@ -117,8 +129,8 @@ public partial class Props : Node3D
 			pending.Add(k); int ver = rulesVer;
 			Jobs.Run(() => { try { return Source(k.Item1, k.Item2); } catch (Exception) { return null; } }, list =>
 			{
-				pending.Remove(k); if (list == null || ver != rulesVer) { lastStream = new(1e9f, 0); return; }   // failed or the rules changed meanwhile: again
-				if (loaded.Contains(k)) return; Fill(k, list);
+				if (list == null || ver != rulesVer) { pending.Remove(k); lastStream = new(1e9f, 0); return; }   // failed or the rules changed meanwhile: again
+				if (loaded.Contains(k)) { pending.Remove(k); return; } filling.Enqueue((k, list));   // still pending until it is all in
 			});
 		}
 		// drop tiles well out of view
@@ -128,6 +140,7 @@ public partial class Props : Node3D
 	}
 	void Unload((int, int) k)
 	{
+		if (filling.Count > 0 && filling.Peek().k == k) return;   // still being filled: next time
 		loaded.Remove(k); int n = (int)(TileSize / Cell);
 		for (int j = 0; j < n; j++) for (int i = 0; i < n; i++)
 			{
@@ -158,12 +171,14 @@ public partial class Props : Node3D
 
 	public void Update(Vector3 cam, double dt, bool force = false)
 	{
-		Stream(cam);
-		since += dt;
-		if (!force && since < 0.2 && cam.DistanceTo(lastCam) < 4f) return;
-		since = 0; lastCam = cam;
-		foreach (var c in cells.Values)
+		FillSome(1.5); Stream(cam);
+		// the cells' detail levels, a slice a frame (at most ~2 ms; the whole round when forced): with 200 000 plants in view a full
+		// pass took 15–45 ms on the main thread
+		var sw = System.Diagnostics.Stopwatch.StartNew();
+		if (force || upI >= order.Count) { order.Clear(); order.AddRange(cells.Keys); upI = 0; }
+		while (upI < order.Count && (force || sw.Elapsed.TotalMilliseconds < 2))
 		{
+			if (!cells.TryGetValue(order[upI++], out var c)) continue;
 			float d = new Vector2(c.Centre.X - cam.X, c.Centre.Z - cam.Z).Length();
 			bool near = d < 900f * DetailScale + Cell, far = d > ViewDistance + Cell;
 			foreach (var g in c.Groups.Values)
@@ -194,8 +209,7 @@ public partial class Props : Node3D
 		float rh = Block * Cell * 0.71f;
 		foreach (var r in regions.Values)
 		{
-			foreach (var name in r.Dirty) RebuildRegion(r, name);
-			r.Dirty.Clear();
+			if (r.Dirty.Count > 0 && (force || sw.Elapsed.TotalMilliseconds < 3)) { foreach (var name in r.Dirty) RebuildRegion(r, name); r.Dirty.Clear(); }
 			float d = new Vector2(r.Centre.X - cam.X, r.Centre.Z - cam.Z).Length();
 			r.Far = d > ViewDistance + rh;
 			foreach (var (name, nd) in r.Nodes)

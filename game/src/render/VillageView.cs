@@ -62,8 +62,8 @@ void fragment() {
 		look -= delta; var cam = GetViewport().GetCamera3D(); if (cam == null) return; var cp = cam.GlobalPosition + Origin.Shift;
 		if (look <= 0 || dirty)
 		{
-			look = 0.5;
-			foreach (var v in V.VillagesNear(cp.X, cp.Z, ShowR)) if (v.Ready && !shown.Contains(v) && new Vector2(v.X - cp.X, v.Z - cp.Z).Length() < ShowR) { shown.Add(v); Sync(v); }
+			look = 0.1;   // one new village a round: drawing one is a few ms
+			foreach (var v in V.VillagesNear(cp.X, cp.Z, ShowR)) if (v.Ready && !shown.Contains(v) && new Vector2(v.X - cp.X, v.Z - cp.Z).Length() < ShowR) { shown.Add(v); Sync(v); break; }
 			foreach (var v in shown.Where(v => new Vector2(v.X - cp.X, v.Z - cp.Z).Length() > ShowR + 500).ToList()) { Drop(v); shown.Remove(v); }
 		}
 		if (dirty) { dirty = false; foreach (var v in shown.Where(v => !V.List.Contains(v)).ToList()) { Drop(v); shown.Remove(v); } foreach (var v in shown) Sync(v); LampCount = lamps.Values.Sum(l => l.Multimesh.InstanceCount); }

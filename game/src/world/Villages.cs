@@ -562,7 +562,8 @@ public class Villages
 			laying.Add(v); var s = new Villages { OnTrack = OnTrack, Attractors = Attractors, Size = Size, T = T, P = P, deferred = new() };
 			foreach (var h in HousesNear(v.X, v.Z, 900)) s.AddH(h);   // a snapshot: the neighbours' plots stay clear
 			var nv = new Village { Id = v.Id, X = v.X, Z = v.Z, Dir = v.Dir, Name = v.Name, R = v.R }; var rng = RngOf(v);
-			Jobs.Run(() => { try { s.List.Add(nv); s.Reg(nv); s.LayOut(nv, rng); return nv; } catch (Exception e) { Log.Warn($"village layout {v.Name}: {e.Message}"); return null; } },
+			// (the job also makes the ground round the village: its fields are placed on it next, on the main thread)
+			Jobs.Run(() => { try { s.List.Add(nv); s.Reg(nv); s.LayOut(nv, rng); var G = T.G; float rr = nv.R + 340; G.Pages(G.Cell(nv.X - rr), G.Cell(nv.Z - rr), G.Cell(nv.X + rr), G.Cell(nv.Z + rr)).Count(); return nv; } catch (Exception e) { Log.Warn($"village layout {v.Name}: {e.Message}"); return null; } },
 				r2 => { laying.Remove(v); if (r2 != null && !v.Ready) Commit(v, r2, s.deferred); });
 			if (laying.Count >= 2) break;
 		}
@@ -572,8 +573,8 @@ public class Villages
 		v.R = nv.R; v.R0 = nv.R0; v.Plan = nv.Plan; v.Plaza = nv.Plaza; v.Green = nv.Green; v.UpA = nv.UpA; v.Dir = nv.Dir; v.Streets = nv.Streets;
 		v.Ways.AddRange(nv.Ways); v.N0 = nv.N0; v.GenHouses = nv.GenHouses; v.GenWays = nv.GenWays; v.ClearR = nv.ClearR;
 		foreach (var h in nv.Houses) { h.Vil = v; v.Houses.Add(h); Houses.Add(h); AddH(h); }
-		Clear.Add((v.X, v.Z, v.ClearR)); foreach (var (h, y) in lv) Level(h, y);
-		v.Ready = true; Reg(v); AddGrowth(v, 0); LaidOut?.Invoke(v); Changed?.Invoke();
+		Clear.Add((v.X, v.Z, v.ClearR)); using (Prof.S("c:level")) foreach (var (h, y) in lv) Level(h, y);
+		v.Ready = true; Reg(v); using (Prof.S("c:growth")) AddGrowth(v, 0); using (Prof.S("c:laidout")) LaidOut?.Invoke(v);   // (no Changed: the view picks a new village up by itself, redrawing only it)
 	}
 
 	// ---- saving: the growth since the layout, replayed on the same generated villages

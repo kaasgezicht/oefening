@@ -10,7 +10,7 @@ namespace Trein;
 public partial class FarmView : Node3D
 {
 	Farms F; Terrain T; ShaderMaterial mat; readonly Dictionary<string, MultiMesh> beasts = new(); readonly HashSet<Farms.Site> built = new();
-	MeshInstance3D fieldsMi; int fieldCount = -1; Mesh fenceMesh; readonly List<Node> fenceNodes = new();   // a fence MultiMesh per pasture, ending at 900 m
+	int fieldCount = 0; Mesh fenceMesh; readonly List<Node> fenceNodes = new();   // a fence MultiMesh per pasture, ending at 900 m
 	const string FieldShader = @"
 shader_type spatial;
 render_mode cull_disabled;
@@ -45,11 +45,12 @@ void fragment() {
 	}
 
 	/// the fields as one mesh: each a grid of 6 m cells laid on the ground, local coordinates in UV, half sizes in UV2, crop and seed in COLOR
-	void BuildFields()
+	void BuildFields(int from)   // the fields from `from` on, as one more mesh (fields are only ever added)
 	{
-		fieldsMi?.QueueFree(); foreach (var n in fenceNodes) n.QueueFree(); fenceNodes.Clear(); var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); var fl = new List<Transform3D>();
-		foreach (var f in F.Fields)
+		var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); var fl = new List<Transform3D>();
+		for (int fi = Math.Max(0, from); fi < F.Fields.Count; fi++)
 		{
+			var f = F.Fields[fi];
 			float c = MathF.Cos(f.A), s = MathF.Sin(f.A); int nu = Math.Max(2, (int)MathF.Ceiling(f.HX * 2 / 6)), nw = Math.Max(2, (int)MathF.Ceiling(f.HZ * 2 / 6));
 			Vector3 P(float lx, float lz) { float x = f.X + c * lx - s * lz, z = f.Z + s * lx + c * lz; return new Vector3(x, T.SampleH(x, z) + 0.07f, z); }
 			var col = new Color(f.Crop / 8f, f.Seed, 0, 1);
@@ -79,7 +80,7 @@ void fragment() {
 			}
 		}
 		var mesh = st.Commit(); if (mesh.GetSurfaceCount() > 0) mesh.SurfaceSetMaterial(0, mat);
-		fieldsMi = new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(fieldsMi);
+		if (mesh.GetSurfaceCount() > 0) AddChild(new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 6000 });
 		fieldCount = F.Fields.Count;
 	}
 
@@ -93,7 +94,7 @@ void fragment() {
 	public override void _Process(double delta)
 	{
 		using var __prof = Prof.S("Farms");
-		if (F == null) return; if (fieldCount != F.Fields.Count) BuildFields();
+		if (F == null) return; if (fieldCount != F.Fields.Count) BuildFields(fieldCount);
 		foreach (var s in F.Sites)
 		{
 			if (!built.Add(s)) continue;
@@ -110,11 +111,14 @@ void fragment() {
 			}
 		}
 		// the animals: graze, walk to another spot in their pasture
-		foreach (var (k, mm) in beasts)
+		// (only the herds within 1.5 km of the camera, in one pass)
+		var cam = GetViewport().GetCamera3D(); var cp = (cam?.GlobalPosition ?? Vector3.Zero) + Origin.Shift; var cnt = new Dictionary<string, int>();
+		foreach (var a in F.Animals)
 		{
-			var list = F.Animals.FindAll(a => a.Kind == k); if (mm.InstanceCount < list.Count) mm.InstanceCount = list.Count;
-			for (int i = 0; i < list.Count; i++) { var a = list[i]; mm.SetInstanceTransform(i, new Transform3D(new Basis(Vector3.Up, -a.H), new Vector3(a.X, T.SampleH(a.X, a.Z), a.Z))); mm.SetInstanceCustomData(i, new Color((i * 0.37f) % 1, 0.5f, 0, 0)); }
-			mm.VisibleInstanceCount = list.Count;
+			if (MathF.Abs(a.X - cp.X) > 1500 || MathF.Abs(a.Z - cp.Z) > 1500 || !beasts.TryGetValue(a.Kind, out var mm)) continue;
+			int i = cnt.GetValueOrDefault(a.Kind); if (mm.InstanceCount <= i) mm.InstanceCount = i * 2 + 16;
+			mm.SetInstanceTransform(i, new Transform3D(new Basis(Vector3.Up, -a.H), new Vector3(a.X, T.SampleH(a.X, a.Z), a.Z))); mm.SetInstanceCustomData(i, new Color((i * 0.37f) % 1, 0.5f, 0, 0)); cnt[a.Kind] = i + 1;
 		}
+		foreach (var (k, mm) in beasts) mm.VisibleInstanceCount = cnt.GetValueOrDefault(k);
 	}
 }

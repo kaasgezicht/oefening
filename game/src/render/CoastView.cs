@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Linq;
 using System.Collections.Generic;
 
 namespace Trein;
@@ -34,6 +35,9 @@ public partial class CoastView : Node3D
 		// quays are made near the camera (Local): one MultiMesh of all of them drew 12 M triangles in a 128 km world
 		// the boats: kit models (hull by livery)
 		// the boats and the wrecks on the sea floor (kit models) are made as the camera comes near (Local)
+		// (their models are loaded now: the first boat or wreck in view loaded its model from disk in the middle of a frame, ~60 ms)
+		foreach (var k in BoatK.Concat(new[] { "wreckSail", "wreckSteam", "wreckTrawl" })) WebModels.Building(k, Transform3D.Identity, 0.5f)?.Free();
+		WebModels.Get("quay");
 		// moving: gulls, wings, whales, flukes, dolphins, shoals, fish
 		foreach (var k in new[] { "coast_gull", "coast_wing", "sea_whale", "sea_fluke", "sea_dolphin", "sea_shoal", "sea_fish" })
 		{
@@ -65,23 +69,23 @@ public partial class CoastView : Node3D
 	/// boats within 2.2 km and wrecks within 1.5 km get their nodes; farther ones are freed
 	void Local(Vector3 cp)
 	{
-		float D(float x, float z) => new Vector2(x - cp.X, z - cp.Z).Length();
+		float D(float x, float z) => new Vector2(x - cp.X, z - cp.Z).Length(); int made = 0;   // at most a few new nodes a round
 		foreach (var h in C.H)
 		{
 			float d = D(h.X, h.Z), r = h.Rot;
-			if (d < 4000 && !quays.ContainsKey(h)) { var n = WebModels.Place("quay", new Transform3D(new Basis(new Vector3(MathF.Cos(r), 0, MathF.Sin(r)), Vector3.Up, new Vector3(-MathF.Sin(r), 0, MathF.Cos(r))), new Vector3(h.X, sea, h.Z)), new Color(0.5f, 0.5f, 10, 0)); if (n != null) { AddChild(n); quays[h] = n; } }
+			if (d < 4000 && !quays.ContainsKey(h) && made++ < 4) { var n = WebModels.Place("quay", new Transform3D(new Basis(new Vector3(MathF.Cos(r), 0, MathF.Sin(r)), Vector3.Up, new Vector3(-MathF.Sin(r), 0, MathF.Cos(r))), new Vector3(h.X, sea, h.Z)), new Color(0.5f, 0.5f, 10, 0)); if (n != null) { AddChild(n); quays[h] = n; } }
 			else if (d > 4600 && quays.Remove(h, out var o)) o.QueueFree();
 		}
 		foreach (var h in C.H) foreach (var b in h.Boats)
 		{
 			float d = D(h.X, h.Z);
-			if (d < 2200 && !boats.ContainsKey(b)) { var n = WebModels.Building(BoatK[b.K % 3], Transform3D.Identity, 0.5f); if (n != null) { AddChild(n); boats[b] = n; } }
+			if (d < 2200 && !boats.ContainsKey(b) && made++ < 6) { var n = WebModels.Building(BoatK[b.K % 3], Transform3D.Identity, 0.5f); if (n != null) { AddChild(n); boats[b] = n; } }
 			else if (d > 2600 && boats.Remove(b, out var o)) o.QueueFree();
 		}
 		foreach (var w in C.Wrecks)
 		{
 			float d = D(w.X, w.Z);
-			if (d < 1500 && !wrecks.ContainsKey(w))
+			if (d < 1500 && !wrecks.ContainsKey(w) && made++ < 6)
 			{
 				float r = w.Rot; var bas = new Basis(new Vector3(MathF.Cos(r), 0, MathF.Sin(r)), Vector3.Up, new Vector3(-MathF.Sin(r), 0, MathF.Cos(r))) * new Basis(Vector3.Back, w.Pitch) * new Basis(Vector3.Right, w.Roll);
 				var n = WebModels.Building(w.Kind, new Transform3D(bas, new Vector3(w.X, w.Y, w.Z)), w.Hash); if (n != null) { AddChild(n); wrecks[w] = n; }
@@ -98,7 +102,7 @@ public partial class CoastView : Node3D
 		bool Near(float x, float z, float r) => new Vector2(x - cp.X, z - cp.Z).Length() < r;
 		foreach (var b in buf.Values) b.Clear();
 		// boats: kit frames (x along the hull), pitch and roll on the swell
-		near0 -= delta; if (near0 <= 0) { near0 = 0.5; Local(cp); }
+		near0 -= delta; if (near0 <= 0) { near0 = 0.1; Local(cp); }
 		foreach (var (b, n) in boats)
 		{
 			n.Visible = Near(b.X, b.Z, 1800); if (!n.Visible) continue; float r = b.Hd + MathF.PI / 2;

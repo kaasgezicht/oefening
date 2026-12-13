@@ -153,6 +153,9 @@ public class Fishing
 		if (C == null || !C.On) return; dt = Math.Min(dt, 0.5f); double now = Coast.ShaderTime;
 		foreach (var g in G) g.Stock = Math.Min(1, g.Stock + dt * 0.0015f);
 		foreach (var h in C.H)
+		{
+			// boats of harbours far from the camera wait (nobody sees them; 1 785 harbours in a 128 km world took 7 ms a frame)
+			if ((MathF.Abs(h.X - cam.X) > 3000 || MathF.Abs(h.Z - cam.Z) > 3000) && (Drv == null || !h.Boats.Contains(Drv))) continue;
 			foreach (var b in h.Boats)
 			{
 				var s = Of(b); if (s == null) continue;
@@ -176,6 +179,7 @@ public class Fishing
 				else Drive(b, s, dt);
 				Phys(b, s, dt, cam, now);
 			}
+		}
 	}
 
 	// ---- the player's boat

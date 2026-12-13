@@ -49,7 +49,7 @@ public static class Jobs
 		{
 			if (ep != Epoch) return;
 			var r = work();
-			if (done != null) finished.Enqueue(() => { if (ep == Epoch) done(r); });
+			if (done != null) { var dt = done.Method.DeclaringType; string nm = "job:" + ((dt?.DeclaringType ?? dt)?.Name ?? "?"); finished.Enqueue(() => { if (ep == Epoch) using (Prof.S(nm)) done(r); }); }
 		});
 	}
 

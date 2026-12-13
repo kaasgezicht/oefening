@@ -25,6 +25,7 @@ public partial class TerrainView : Node3D
 	readonly Stack<int> freeLayers = new(); readonly List<MeshInstance3D> pool = new(); int poolUsed;
 	long frame; int editVer;
 	public int Drawn { get; private set; }
+	readonly List<(Node, int, float, float, float)> shownKey = new();   // what each pooled MeshInstance shows
 	public int Made { get; private set; }
 
 	public void Build(Terrain t, WorldParams p)
@@ -138,6 +139,7 @@ public partial class TerrainView : Node3D
 	/// free the layers of nodes not used for a while (never the top two levels)
 	void Evict()
 	{
+		using var __p = Prof.S("c:gevict");
 		var old = new List<Node>(); foreach (var n in nodes.Values) if (n.Layer >= 0 && n.L < levels - 2 && frame - n.Used > 30) old.Add(n);
 		old.Sort((a, b) => a.Used.CompareTo(b.Used));
 		for (int i = 0; i < old.Count && i < 256; i++) { freeLayers.Push(old[i].Layer); old[i].Layer = -1; nodes.Remove((old[i].L, old[i].X, old[i].Z)); }
@@ -173,20 +175,22 @@ public partial class TerrainView : Node3D
 		if (T == null) return; frame++; T.G.Frame = frame; cam = camPos; draw.Clear();
 		for (int l = 0; l < levels; l++) range[l] = 2.4f * leaf * (1 << l) * DetailScale;
 		int top = levels - 1, n = (int)MathF.Ceiling(T.W / Size(top));
-		for (int z = 0; z < n; z++) for (int x = 0; x < n; x++) Select(Get(top, x, z));
+		using (Prof.S("c:gsel")) for (int z = 0; z < n; z++) for (int x = 0; x < n; x++) Select(Get(top, x, z));
 		// one MeshInstance per drawn node (pooled): where, which layer, where it morphs; bounds for culling
 		while (pool.Count < draw.Count) { var mi = new MeshInstance3D { Mesh = grid, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.On }; AddChild(mi); pool.Add(mi); }
 		for (int i = 0; i < pool.Count; i++)
 		{
 			var mi = pool[i]; if (i >= draw.Count) { if (mi.Visible) mi.Visible = false; continue; }
 			var d = draw[i]; float s = Size(d.L), r = range[d.L];
+			var key = (d, d.Layer, d.Min, d.Max, r); if (shownKey.Count > i && shownKey[i].Equals(key)) { if (!mi.Visible) mi.Visible = true; continue; }   // unchanged: no calls into the renderer
+			while (shownKey.Count <= i) shownKey.Add(default); shownKey[i] = key;
 			mi.SetInstanceShaderParameter("node", new Vector4(d.X * s, d.Z * s, s, d.Layer));
 			mi.SetInstanceShaderParameter("morph", new Vector2(r * 0.72f, r * 0.94f));
 			mi.CustomAabb = new Aabb(new Vector3(d.X * s, d.Min - 2 * s / Q, d.Z * s), new Vector3(s, d.Max - d.Min + 2 * s / Q + 1, s));
 			if (!mi.Visible) mi.Visible = true;
 		}
 		Drawn = draw.Count;
-		if (frame % 120 == 0) T.G.Trim(6000);
+		if (frame % 120 == 0) using (Prof.S("c:gtrim")) T.G.Trim(6000);
 	}
 
 	/// the ground changed in these fine cells (earthworks): the near nodes over them are made again (the old ones show until then)

@@ -25,16 +25,32 @@ public class Farms
 	bool Sand(float x, float z) { int i = Math.Clamp((int)(x / T.cs), 0, T.N - 1), j = Math.Clamp((int)(z / T.cs), 0, T.N - 1); return (T.Data != null && T.Data[(j * T.N + i) * 4 + 2] > 90) || (T.Sea is float sl && T.SampleH(x, z) < sl + 5); }
 	public Func<float, float, float, int> TreesNear = (x, z, r) => 0;   // the trees standing (the game's props)
 	bool Wet(float x, float z) { var w = T.SampleWater(x, z); return w.presence > 0.5f && w.surface > T.SampleH(x, z) + 0.3f; }   // water standing on the ground (not a film of run-off)
+	// the fields by 256 m cells (FieldAt is asked for every plant and grass tuft; scanning every field of a big world was far too slow)
+	const float FC = 256; readonly Dictionary<(int, int), List<Field>> fcells = new();
+	void AddField(Field f)
+	{
+		Fields.Add(f); float r = f.HX + f.HZ;
+		for (int j = (int)MathF.Floor((f.Z - r) / FC); j <= (int)MathF.Floor((f.Z + r) / FC); j++) for (int i = (int)MathF.Floor((f.X - r) / FC); i <= (int)MathF.Floor((f.X + r) / FC); i++)
+			{ if (!fcells.TryGetValue((i, j), out var l)) fcells[(i, j)] = l = new(); l.Add(f); }
+	}
+	IEnumerable<Field> FieldsNear(float x, float z, float r)
+	{
+		var seen = new HashSet<Field>();
+		for (int j = (int)MathF.Floor((z - r) / FC); j <= (int)MathF.Floor((z + r) / FC); j++) for (int i = (int)MathF.Floor((x - r) / FC); i <= (int)MathF.Floor((x + r) / FC); i++)
+				if (fcells.TryGetValue((i, j), out var l)) foreach (var f in l) if (seen.Add(f)) yield return f;
+	}
 	public Field FieldAt(float x, float z)
 	{
-		foreach (var f in Fields) { float dx = x - f.X, dz = z - f.Z; if (MathF.Abs(dx) > f.HX + f.HZ || MathF.Abs(dz) > f.HX + f.HZ) continue; float c = MathF.Cos(f.A), s = MathF.Sin(f.A), lx = c * dx + s * dz, lz = -s * dx + c * dz; if (MathF.Abs(lx) < f.HX && MathF.Abs(lz) < f.HZ) return f; }
+		if (!fcells.TryGetValue(((int)MathF.Floor(x / FC), (int)MathF.Floor(z / FC)), out var l)) return null;
+		foreach (var f in l) { float dx = x - f.X, dz = z - f.Z; if (MathF.Abs(dx) > f.HX + f.HZ || MathF.Abs(dz) > f.HX + f.HZ) continue; float c = MathF.Cos(f.A), s = MathF.Sin(f.A), lx = c * dx + s * dz, lz = -s * dx + c * dz; if (MathF.Abs(lx) < f.HX && MathF.Abs(lz) < f.HZ) return f; }
 		return null;
 	}
+
 
 	/// the fields round every village (the web's field placement; crops by its shares, a quarter pastures)
 	public void Generate(int seed, float pastures = 0.25f, float fieldsK = 1, float sizeK = 1)
 	{
-		Fields.Clear(); Animals.Clear(); var rng = new Random(seed * 577 + 3); float Rn() => (float)rng.NextDouble(); float W = T.W;
+		Fields.Clear(); fcells.Clear(); Animals.Clear(); var rng = new Random(seed * 577 + 3); float Rn() => (float)rng.NextDouble(); float W = T.W;
 		var why = new Dictionary<string, int>(); void Why(string k) => why[k] = why.GetValueOrDefault(k) + 1;
 		bool Free(Field f)
 		{
@@ -45,7 +61,7 @@ public class Farms
 					float h = T.SampleH(x, z); mn = Math.Min(mn, h); mx = Math.Max(mx, h); if (Wet(x, z)) { Why("wet"); return false; } if (OnTrack(x, z)) { Why("track"); return false; }
 				}
 			if (mx - mn > 9) { Why("steep"); return false; } float rad = MathF.Sqrt(f.HX * f.HX + f.HZ * f.HZ);
-			foreach (var o in Fields) if (new Vector2(o.X - f.X, o.Z - f.Z).Length() < (rad + MathF.Sqrt(o.HX * o.HX + o.HZ * o.HZ)) * 0.72f) { Why("field"); return false; }
+			foreach (var o in FieldsNear(f.X, f.Z, rad + 80)) if (new Vector2(o.X - f.X, o.Z - f.Z).Length() < (rad + MathF.Sqrt(o.HX * o.HX + o.HZ * o.HZ)) * 0.72f) { Why("field"); return false; }
 			foreach (var h in Vil.HousesNear(f.X, f.Z, rad + 40)) if (!h.Gone && new Vector2(h.X - f.X, h.Z - f.Z).Length() < rad + h.R + 3) { Why("house"); return false; }
 			foreach (var v in Vil.VillagesNear(f.X, f.Z, rad)) if (new Vector2(v.X - f.X, v.Z - f.Z).Length() < v.R * 0.8f + rad * 0.6f) { Why("village"); return false; }
 			return true;
@@ -61,7 +77,7 @@ public class Farms
 				float ang = Rn() * 6.283f, dist = v.R + 30 + Rn() * 230;
 				var f = new Field { V = v, X = v.X + MathF.Cos(ang) * dist, Z = v.Z + MathF.Sin(ang) * dist, HX = (16 + Rn() * 26) * sizeK, HZ = (12 + Rn() * 18) * sizeK, A = v.Dir + (Rn() < 0.6f ? 0 : MathF.PI / 2) + (Rn() - 0.5f) * 0.3f, Seed = Rn() };
 				if (!Free(f)) continue; float r = Rn(), acc = 0; f.Crop = 5; foreach (var (c, w) in CROPS) { acc += w; if (r < acc) { f.Crop = c; break; } }
-				Fields.Add(f); got++;
+				AddField(f); got++;
 			}
 		}
 		// animals on the pastures: a herd of one kind each
@@ -84,7 +100,7 @@ public class Farms
 			float ang = Rn() * 6.283f, dist = v.R + 30 + Rn() * 230;
 			var f = new Field { V = v, X = v.X + MathF.Cos(ang) * dist, Z = v.Z + MathF.Sin(ang) * dist, HX = (16 + Rn() * 26) * SizeK, HZ = (12 + Rn() * 18) * SizeK, A = v.Dir + (Rn() < 0.6f ? 0 : MathF.PI / 2) + (Rn() - 0.5f) * 0.3f, Seed = Rn() };
 			if (!freeF(f)) continue; float r = Rn(), acc = 0; f.Crop = 5; foreach (var (c, w) in CROPS) { acc += w; if (r < acc) { f.Crop = c; break; } }
-			Fields.Add(f); got++;
+			AddField(f); got++;
 			if (f.Crop == 2)
 			{
 				float r2 = Rn(); string kind = r2 < 0.4f ? "sheep" : r2 < 0.75f ? "cow" : "horse"; int n = (int)Math.Clamp(f.HX * f.HZ / (kind == "sheep" ? 70 : 140), 2, 14);

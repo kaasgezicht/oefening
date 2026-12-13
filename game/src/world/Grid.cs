@@ -84,9 +84,10 @@ public sealed class Grid
 	/// drop pages nobody changed that were used least recently, down to `keep` pages
 	public int Trim(int keep)
 	{
-		if (pages.Count <= keep) return 0; var free = new List<Page>(); foreach (var p in pages.Values) if (!p.Kept) free.Add(p);
-		free.Sort((a, b) => a.Used.CompareTo(b.Used)); int n = 0;
-		for (int q = 0; q < free.Count && pages.Count > keep; q++) if (pages.TryRemove(Key(free[q].Pi, free[q].Pj), out _)) n++;
+		if (pages.Count <= keep + keep / 10) return 0;   // only when clearly over, and at most 500 a round (a full sort of every page took ~19 ms)
+		var free = new List<Page>(); foreach (var p in pages.Values) if (!p.Kept && Frame - p.Used > 300) free.Add(p);
+		int n = 0;
+		for (int q = 0; q < free.Count && q < 500 && pages.Count > keep; q++) if (pages.TryRemove(Key(free[q].Pi, free[q].Pj), out _)) n++;
 		return n;
 	}
 }

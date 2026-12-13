@@ -136,8 +136,8 @@ public partial class GameWorld : Node3D
 			// fields, and the plants and grass on its ground go
 			Villages.LaidOut += v =>
 			{
-				int nf = Farms?.FieldsFor(v) ?? 0; float r = v.R + 320;
-				main.Props.RemoveWhere(new Rect2(v.X - r, v.Z - r, 2 * r, 2 * r), q => !KeepPlant(q.X, q.Z, 0)); Grass?.Reset();
+				int nf; using (Prof.S("c:fields")) nf = Farms?.FieldsFor(v) ?? 0; float r = v.R + 320;
+				using (Prof.S("c:plants")) main.Props.RemoveWhere(new Rect2(v.X - r, v.Z - r, 2 * r, 2 * r), q => !KeepPlant(q.X, q.Z, 0)); using (Prof.S("c:grass")) Grass?.Reset();
 			};
 			{ var c0 = main.Cam.World; Villages.EnsureNow(c0.X, c0.Z, 3000); }
 			Veg.Keep = KeepPlant; var swp = System.Diagnostics.Stopwatch.StartNew(); main.Props.Prefill(main.Cam.World); Log.Info($"plants placed ({main.Props.Count} props in {main.Props.Tiles} tiles, {swp.ElapsedMilliseconds} ms)");

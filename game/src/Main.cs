@@ -42,6 +42,7 @@ public partial class Main : Node3D
 
 	public override async void _Ready()
 	{
+		System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;   // no full blocking collections while playing (a 1 GB heap paused ~1 s)
 		Log.Start();
 		Settings.Load();
 		Jobs.Start();
@@ -157,13 +158,13 @@ public partial class Main : Node3D
 		ui.Loading(1, null);
 		if (save != null) ApplySave(save); else { StartView(); Clock = new GameClock(); }
 		World.Settle(Cam.Target);   // the villages and plants round where the game starts (big worlds)
-		Clock.Tick += dt => World.Trains?.Step(dt);
-		Clock.Tick += dt => World.Villages?.Step(dt);
-		Clock.Tick += dt => World.People?.Step((float)dt);
-		Clock.Tick += dt => World.Weather?.Step((float)dt);
-		Clock.Tick += dt => LedgerTick(dt);
-		Clock.Tick += dt => World.Farms?.Step((float)dt);
-		Clock.Tick += dt => World.Wild?.Step((float)dt, Cam.World);
+		Clock.Tick += dt => { using (Prof.S("TrainsStep")) World.Trains?.Step(dt); };
+		Clock.Tick += dt => { using (Prof.S("VillagesStep")) World.Villages?.Step(dt); };
+		Clock.Tick += dt => { using (Prof.S("PeopleStep")) World.People?.Step((float)dt); };
+		Clock.Tick += dt => { using (Prof.S("WeatherStep")) World.Weather?.Step((float)dt); };
+		Clock.Tick += dt => { using (Prof.S("Ledger")) LedgerTick(dt); };
+		Clock.Tick += dt => { using (Prof.S("FarmsStep")) World.Farms?.Step((float)dt); };
+		Clock.Tick += dt => { using (Prof.S("WildStep")) World.Wild?.Step((float)dt, Cam.World); };
 		Clock.Tick += _ => { if ((moneyT += 1) % 10 == 0) World.Money.Check(World.Net, World.Trains); };
 		Clock.NewDay += () => World.Money.NewDay(4);
 		World.Trains.MinuteOfDay = () => Clock.TimeOfDay * 60; World.Trains.TimeSpeed = () => Clock.TimeSpeed;
@@ -286,12 +287,12 @@ public partial class Main : Node3D
 	public override void _Process(double delta)
 	{
 		using var __prof = Prof.S("Main");
-		Jobs.Pump();
-		if (InGame && Clock.Speed > 0) { World?.Plane?.Update((float)Math.Min(delta, 0.05)); World?.Air?.Step(World.Plane, (float)Math.Min(delta, 0.05)); World?.Rescue?.Step((float)Math.Min(delta, 0.05)); World?.Fires?.Step((float)delta); }   // flying: real time, held while paused
-		if (InGame) { World?.Coast?.Step((float)Math.Min(delta, 0.1)); World?.Fishing?.Step((float)delta * Clock.Speed, Cam.World); }   // sea life in real time; the boats at game speed (held when paused)
+		using (Prof.S("Jobs")) Jobs.Pump();
+		using (Prof.S("Air")) if (InGame && Clock.Speed > 0) { World?.Plane?.Update((float)Math.Min(delta, 0.05)); World?.Air?.Step(World.Plane, (float)Math.Min(delta, 0.05)); World?.Rescue?.Step((float)Math.Min(delta, 0.05)); World?.Fires?.Step((float)delta); }   // flying: real time, held while paused
+		using (Prof.S("Sea")) if (InGame) { World?.Coast?.Step((float)Math.Min(delta, 0.1)); World?.Fishing?.Step((float)delta * Clock.Speed, Cam.World); }   // sea life in real time; the boats at game speed (held when paused)
 		if (InGame && World?.T != null)
 		{
-			Clock.Advance(delta);
+			using (Prof.S("Clock")) Clock.Advance(delta);
 			if ((autosaveT += delta) > 180) Autosave();
 		}
 		else if (World?.T != null && !InGame) Cam.Yaw += (float)delta * 0.025f;   // the menu: slowly round the island
@@ -360,7 +361,7 @@ public partial class Main : Node3D
 			{
 				float t = (Time.GetTicksUsec() - t0) / 1e6f; if (t > secs) break; at(t / secs); await Frames(1);
 				ulong now = Time.GetTicksUsec(); double d = (now - last) / 1000.0; last = now; ms.Add(d);
-				var top = Prof.Take(); string tops = string.Join(" ", top.Take(3).Select(q => $"{q.name}:{q.ms:0.0}"));
+				var top = Prof.Take(); string tops = string.Join(" ", top.Take(3).Concat(top.Skip(3).Where(q => q.name.StartsWith("c:") || q.name.StartsWith("job:"))).Select(q => $"{q.name}:{q.ms:0.0}"));
 				double pc = Performance.GetMonitor(Performance.Monitor.PipelineCompilationsMesh) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsSurface) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsSpecialization);
 				lines.Add($"{name},{t:0.000},{d:0.00},{Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0.0},{pc:0},{Cam.Target.X:0},{Cam.Target.Z:0},{Cam.Dist:0},{tops}");
 			}
@@ -369,9 +370,13 @@ public partial class Main : Node3D
 		}
 		float G(float x, float z) => World.T.SampleH(Math.Clamp(x, 0, W), Math.Clamp(z, 0, W));
 		await Run("zoom", 20, u => { float k = 0.5f - 0.5f * MathF.Cos(u * MathF.Tau * 2); Cam.Target = new Vector3(c0.X, G(c0.X, c0.Z), c0.Z); Cam.Dist = 15 * MathF.Pow(400, k); Cam.Pitch = 0.35f + 0.6f * k; Cam.Yaw = u * 3; });
-		await Run("fly", 20, u => { float x = W * (0.1f + 0.8f * u), z = W * 0.5f + W * 0.3f * MathF.Sin(u * 6); Cam.Target = new Vector3(x, G(x, z), z); Cam.Dist = 60; Cam.Pitch = 0.3f; Cam.Yaw = MathF.Atan2(0, 1) + MathF.PI; });
+		// moving at speeds the game has, the same on every world size (it was 80 % of the world in 20 s: 5 km/s at 128 km)
+		Vector3 Along(float metres, float a) { float x = Math.Clamp(c0.X + MathF.Cos(a) * metres, 50, W - 50), z = Math.Clamp(c0.Z + MathF.Sin(a) * metres, 50, W - 50); return new Vector3(x, G(x, z), z); }
+		await Run("train", 20, u => { Cam.Target = Along(40 * 20 * u, 0.3f); Cam.Dist = 40; Cam.Pitch = 0.25f; Cam.Yaw = -0.3f + MathF.PI / 2; });
+		await Run("plane", 15, u => { Cam.Target = Along(80 * 15 * u, 2.2f); Cam.Dist = 300; Cam.Pitch = 0.35f; Cam.Yaw = -2.2f + MathF.PI / 2; });
+		await Run("drag", 15, u => { Cam.Target = Along(300 * 15 * u, 4.0f); Cam.Dist = 250; Cam.Pitch = 0.5f; Cam.Yaw = 0.6f; });
 		await Run("orbit", 10, u => { Cam.Target = new Vector3(c0.X, G(c0.X, c0.Z), c0.Z); Cam.Dist = 250; Cam.Pitch = 0.4f; Cam.Yaw = u * MathF.Tau; });
-		await Run("high", 10, u => { float x = W * (0.2f + 0.6f * u), z = W * 0.4f; Cam.Target = new Vector3(x, G(x, z), z); Cam.Dist = 3000; Cam.Pitch = 0.9f; Cam.Yaw = 0.5f; });
+		await Run("high", 10, u => { Cam.Target = Along(300 * 10 * u, 5.2f); Cam.Dist = 3000; Cam.Pitch = 0.9f; Cam.Yaw = 0.5f; });
 		if (csv != null) System.IO.File.WriteAllLines(csv, lines.Concat(rep.Select(q => "# " + q)));
 		Log.Info(string.Join(" | ", rep));
 		int Cnt(Node n) { int c = 1; foreach (var ch in n.GetChildren()) c += Cnt(ch); return c; }
