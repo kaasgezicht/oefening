@@ -105,8 +105,9 @@ void fragment() {
 			LampCount = lamps.Values.Sum(l => l.Multimesh.InstanceCount);
 			if (!labels.TryGetValue(v, out var lb))
 			{
-				lb = new Label3D { Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FixedSize = true, PixelSize = 0.0012f, FontSize = 40, OutlineSize = 12, NoDepthTest = true,
-					Modulate = new Color(1, 1, 1), OutlineModulate = new Color(0.1f, 0.12f, 0.1f, 0.85f), VisibilityRangeBegin = 160 };
+				lb = new Label3D { Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FixedSize = true, PixelSize = 0.0012f, FontSize = 40, OutlineSize = 12, NoDepthTest = false,
+					Modulate = new Color(1, 1, 1), OutlineModulate = new Color(0.1f, 0.12f, 0.1f, 0.85f), VisibilityRangeBegin = 160,
+					VisibilityRangeEnd = 2500, VisibilityRangeEndMargin = 400, VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self };   // (names showed through hills and at any distance: report 12 Dec)
 				AddChild(lb); labels[v] = lb;
 			}
 			lb.Text = v.Name + (v.Level > 0 ? $" · {Villages.Levels[v.Level].name.ToLower()}" : "");

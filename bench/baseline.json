@@ -1,0 +1,191 @@
+{
+ "date": "2026-12-13",
+ "rev": "e6e76cd+",
+ "machine": "arm64 macbookair.home",
+ "runs": {
+  "131072": {
+   "zoom": {
+    "fps": 48.9,
+    "low": 20.0,
+    "worst": 58.6,
+    "over33": 49,
+    "frames": 979,
+    "sys": {
+     "Main": 19.06,
+     "Jobs": 11.79,
+     "Props": 4.0,
+     "Coast": 3.87,
+     "Sea": 0.48,
+     "Wild": 0.15
+    }
+   },
+   "train": {
+    "fps": 71.2,
+    "low": 29.9,
+    "worst": 41.1,
+    "over33": 7,
+    "frames": 1424,
+    "sys": {
+     "Main": 4.21,
+     "Coast": 3.01,
+     "Props": 2.01,
+     "Sea": 0.37,
+     "Clouds": 0.03,
+     "Wild": 0.01
+    }
+   },
+   "plane": {
+    "fps": 44.9,
+    "low": 23.2,
+    "worst": 51.0,
+    "over33": 22,
+    "frames": 674,
+    "sys": {
+     "Main": 5.34,
+     "Coast": 3.1,
+     "Props": 3.07,
+     "Sea": 0.16,
+     "Wild": 0.03,
+     "Jobs": 0.03
+    }
+   },
+   "drag": {
+    "fps": 53.5,
+    "low": 19.2,
+    "worst": 57.3,
+    "over33": 51,
+    "frames": 804,
+    "sys": {
+     "Main": 6.66,
+     "Coast": 3.83,
+     "Props": 3.74,
+     "Sea": 0.25,
+     "World": 0.12,
+     "Ground": 0.07
+    }
+   },
+   "orbit": {
+    "fps": 43.0,
+    "low": 20.6,
+    "worst": 49.3,
+    "over33": 38,
+    "frames": 431,
+    "sys": {
+     "Main": 7.01,
+     "Coast": 4.46,
+     "Props": 3.7,
+     "Sea": 0.34,
+     "Wild": 0.1,
+     "World": 0.09
+    }
+   },
+   "high": {
+    "fps": 39.4,
+    "low": 10.6,
+    "worst": 110.6,
+    "over33": 60,
+    "frames": 395,
+    "sys": {
+     "Main": 8.46,
+     "Props": 4.86,
+     "Coast": 4.35,
+     "Sea": 0.65,
+     "People": 0.26,
+     "Villages": 0.14
+    }
+   }
+  },
+  "8192": {
+   "zoom": {
+    "fps": 79.3,
+    "low": 38.7,
+    "worst": 43.1,
+    "over33": 1,
+    "frames": 1587,
+    "sys": {
+     "Main": 3.68,
+     "Props": 2.35,
+     "Jobs": 1.07,
+     "Wild": 0.23,
+     "Clouds": 0.12,
+     "Grass": 0.08
+    }
+   },
+   "train": {
+    "fps": 82.1,
+    "low": 34.9,
+    "worst": 35.1,
+    "over33": 2,
+    "frames": 1643,
+    "sys": {
+     "Main": 2.1,
+     "Props": 1.98,
+     "Wild": 0.3,
+     "Grass": 0.07,
+     "Clouds": 0.05,
+     "People": 0.0
+    }
+   },
+   "plane": {
+    "fps": 85.0,
+    "low": 52.9,
+    "worst": 21.3,
+    "over33": 0,
+    "frames": 1275,
+    "sys": {
+     "Main": 1.76,
+     "Props": 1.66,
+     "Clouds": 0.18,
+     "Wild": 0.07,
+     "Audio": 0.0,
+     "Sea": 0.0
+    }
+   },
+   "drag": {
+    "fps": 90.9,
+    "low": 45.4,
+    "worst": 26.3,
+    "over33": 0,
+    "frames": 1365,
+    "sys": {
+     "Main": 2.57,
+     "Props": 2.42,
+     "Wild": 0.31,
+     "Clouds": 0.14,
+     "Grass": 0.05,
+     "Villages": 0.01
+    }
+   },
+   "orbit": {
+    "fps": 66.4,
+    "low": 40.4,
+    "worst": 26.9,
+    "over33": 0,
+    "frames": 665,
+    "sys": {
+     "Main": 2.62,
+     "Props": 2.47,
+     "Wild": 0.36,
+     "Clouds": 0.06,
+     "Grass": 0.04,
+     "People": 0.02
+    }
+   },
+   "high": {
+    "fps": 82.4,
+    "low": 35.6,
+    "worst": 36.7,
+    "over33": 1,
+    "frames": 825,
+    "sys": {
+     "Main": 1.86,
+     "Props": 1.74,
+     "Clouds": 0.28,
+     "People": 0.0,
+     "Wild": 0.0,
+     "World": 0.0
+    }
+   }
+  }
+ }
+}

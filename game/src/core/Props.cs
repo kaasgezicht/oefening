@@ -244,11 +244,12 @@ public partial class Props : Node3D
 	}
 
 	/// the coarsest level of one model over a whole block
+	static void SizeLod(Group g) { int n = g.T.Count; if (g.Lod.Length == n) return; var o = g.Lod; g.Lod = new byte[n]; int last = (byte)(g.M.Lods.Length - 1); for (int i = 0; i < n; i++) g.Lod[i] = i < o.Length ? o[i] : (byte)last; g.Dirty = true; }   // plants added before the cell's slice came round
 	void RebuildRegion(Region r, string name)
 	{
 		int n = 0, last = 0; Model m = null;
 		foreach (var c in r.Cells)
-			if (c.Groups.TryGetValue(name, out var g)) { m = g.M; last = g.M.Lods.Length - 1; for (int i = 0; i < g.T.Count; i++) if (g.Lod[i] == last) n++; }
+			if (c.Groups.TryGetValue(name, out var g)) { SizeLod(g); m = g.M; last = g.M.Lods.Length - 1; for (int i = 0; i < g.T.Count; i++) if (g.Lod[i] == last) n++; }
 		r.Nodes.TryGetValue(name, out var node);
 		if (n == 0) { if (node != null) node.Multimesh.InstanceCount = 0; return; }
 		if (node == null)
@@ -279,7 +280,7 @@ public partial class Props : Node3D
 
 	void Rebuild(Group g)
 	{
-		g.Dirty = false;
+		SizeLod(g); g.Dirty = false;
 		int L = g.M.Lods.Length;
 		g.Nodes ??= new MultiMeshInstance3D[L];
 		var counts = new int[L];

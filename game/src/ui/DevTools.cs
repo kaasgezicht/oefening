@@ -12,9 +12,11 @@ namespace Trein;
 //       note.md (the note, the clicked point, what is near it, camera, perf, log tail), shot.png (with a red ring where
 //       you clicked), clean.png, save.json (the game), mark.json (point, ray, pixel, camera). Reopen it exactly with
 //       tools/mac-play.sh --report=reports/<folder> (the ring stands on the spot; add --shot=x.png for a picture).
+//   F3  the sound chooser (ui/SoundChooser.cs): hear the candidate ambience loops in their situation and pick one
 //   F5  quick save (slot dev-quick)   F9 quick load   F6 pause/run   F7/F8 slower/faster time
 public partial class DevTools : CanvasLayer
 {
+	SoundChooser chooser;
 	Main main; Label bar; PanelContainer notePanel; TextEdit note; Label noteHead;
 	bool marking; Vector2 markPx; Vector3? markAt; Vector3 rayO, rayD; Image shotClean;
 	public static string RepoDir => System.IO.Path.GetFullPath(ProjectSettings.GlobalizePath("res://") + "..").TrimEnd('/');
@@ -43,7 +45,7 @@ public partial class DevTools : CanvasLayer
 		var cam = main.Cam; var mp = GetViewport().GetMousePosition(); var h = Pick(mp, out _, out _);
 		bar.Visible = true;
 		bar.Text = (marking ? "MARK: click the place with the problem (Esc cancels)\n" : "") +
-			$"F1 bar · F2 mark problem · F5 save · F9 load · F6 pause · F7/F8 speed {main.Clock.Speed}× · {Engine.GetFramesPerSecond():0} fps\n" +
+			$"F1 bar · F2 mark problem · F3 sounds · F5 save · F9 load · F6 pause · F7/F8 speed {main.Clock.Speed}× · {Engine.GetFramesPerSecond():0} fps\n" +
 			$"camera {cam.Target.X:0.0}, {cam.Target.Y:0.0}, {cam.Target.Z:0.0} dist {cam.Dist:0} yaw {cam.Yaw:0.00} pitch {cam.Pitch:0.00}" +
 			(h is Vector3 p ? $" · mouse at {p.X:0.0}, {p.Y:0.0}, {p.Z:0.0}" : "");
 	}
@@ -84,6 +86,7 @@ public partial class DevTools : CanvasLayer
 		switch (key.Keycode)
 		{
 			case Key.F1: bar.Visible = !bar.Visible; break;
+			case Key.F3: if (main.World?.T != null) { if (chooser == null) { chooser = new SoundChooser(); AddChild(chooser); chooser.Init(main); } chooser.Toggle(); } break;
 			case Key.F2: if (main.World?.T != null) { marking = !marking; main.Toast(marking ? "Click the place with the problem" : "Marking cancelled"); } break;
 			case Key.Escape when marking: marking = false; break;
 			case Key.F5: if (main.InGame) { Saves.Write("dev-quick", main.Capture()); main.Toast("Saved (dev-quick)"); } break;

@@ -10,7 +10,7 @@ uniform vec4 uMisc = vec4(0.);      // x: night lights
 uniform vec4 uLook = vec4(0.);      // x: grass hue
 uniform float uRough = 0.85;
 vec3 L(vec3 c){return c*c*(c*.31+.69);}
-render_mode cull_back;
+render_mode cull_disabled;   // the web draws everything double-sided (render.js: gl.disable(CULL_FACE)); its meshes have mixed winding
 // per vertex (CUSTOM0: colour, material · CUSTOM1: half size of the face, seed, aux · UV) and per instance (INSTANCE_CUSTOM.x: hash)
 varying vec3 vW;varying vec3 vN;varying vec2 vUV;varying flat vec2 vHS;varying flat vec3 vC;varying flat int vM;varying flat float vSeed;varying flat float vAux;varying flat float vHash;varying float vY;varying flat float vFade;
 const float uMoss=1.;

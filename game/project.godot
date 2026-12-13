@@ -1,32 +1,31 @@
-; Trein — the Godot version of the toy train game. See trein-godot-plan.md at the top of the repository.
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
 config_version=5
 
 [application]
+
 config/name="Trein"
 run/main_scene="res://Main.tscn"
-config/icon="res://icon.png"
 config/project_settings_override="user://override.cfg"
-config/features=PackedStringArray("4.7", "C#", "Mobile")
 config/quit_on_go_back=false
+config/features=PackedStringArray("4.7", "C#", "Mobile")
+config/icon="res://icon.png"
 
 [display]
-window/handheld/orientation=6
+
 window/size/viewport_width=1280
 window/size/viewport_height=720
+window/handheld/orientation=6
 
 [dotnet]
-project/assembly_name="Trein"
 
-[rendering]
-renderer/rendering_method="mobile"
-renderer/rendering_method.mobile="mobile"
-textures/vram_compression/import_etc2_astc=true
-anti_aliasing/quality/msaa_3d=1
-scaling_3d/mode=0
-scaling_3d/scale=0.67
-shadows/directional_shadow/size=2048
-shadows/directional_shadow/soft_shadow_filter_quality=2
-environment/defaults/default_clear_color=Color(0.55, 0.72, 0.95, 1)
+project/assembly_name="Trein"
 
 [importer_defaults]
 
@@ -36,6 +35,16 @@ scene={
 "meshes/generate_lods": false,
 "meshes/light_baking": 0
 }
+
+[rendering]
+
+renderer/rendering_method="mobile"
+textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_3d=1
+scaling_3d/scale=0.67
+environment/defaults/default_clear_color=Color(0.55, 0.72, 0.95, 1)
+shadows/directional_shadow/size=2048
+shadows/directional_shadow/soft_shadow_filter_quality=2
 
 [shader_globals]
 

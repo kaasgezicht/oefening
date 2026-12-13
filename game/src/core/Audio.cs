@@ -42,6 +42,16 @@ public partial class Audio : Node
 		Whistle = Load("res://audio/sfx/steam_whistle.ogg");
 	}
 
+	/// the sound chooser (dev tools): play a candidate file in place of an ambience loop, in the real mix; Restore puts the loop back
+	readonly Dictionary<string, AudioStream> original = new();
+	public void Preview(string loop, string file)
+	{
+		if (!amb.TryGetValue(loop, out var p)) return; var st = AudioStreamOggVorbis.LoadFromFile(file); if (st == null) return; st.Loop = true;
+		original.TryAdd(loop, p.Stream); float pos = p.GetPlaybackPosition(); p.Stream = st; p.Play(Math.Min(pos, (float)st.GetLength() - 1));
+	}
+	public void Restore(string loop) { if (amb.TryGetValue(loop, out var p) && original.Remove(loop, out var st)) { p.Stream = st; p.Play(); } }
+	public float LevelOf(string loop) => level.GetValueOrDefault(loop);
+
 	/// the weather's lightning: thunder after the light has travelled, as loud as near it was
 	public void Lightning(bool bolt, float dist) => thunderQ.Add((Time.GetTicksMsec() / 1000.0 + Math.Min(7, dist / 340), bolt ? Math.Clamp(1.25f - dist / 2200, 0.35f, 1) : Math.Clamp(0.8f - dist / 3000, 0.2f, 0.6f)));
 

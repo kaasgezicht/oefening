@@ -62,9 +62,10 @@ bpy 5.2.5 in `~/.local/trein-bpy` (Python 3.13), `gtimeout` (coreutils). Models 
 `~/.local/trein-bpy/bin/python art/build.py --nopreview`; `game/webmodels`: `node tools/export-models.js` (node + playwright installed, ~1 min). macOS disks ignore case: web model files
 are case-safe (`farmHouse` → `farm+house.wm`, `WebModels.FileOf`).
 ```
-tools/mac-play.sh [--report=reports/<dir>] [--load=<slot>]   # play in a window with dev tools: F1 bar, F2 mark a problem → reports/<dir>
+tools/mac-play.sh [--report=reports/<dir>] [--load=<slot>]   # play in a window with dev tools: F1 bar, F2 mark a problem → reports/<dir>, F3 sound chooser
                                                 # (note.md, shot.png with a red ring, save.json, mark.json); --mark=<note> after --build makes one
 tools/deck-build.sh [deck@<ip>]                 # Steam Deck build (game/build/linux, trein-deck.tar.gz); with an address: rsync + start
+tools/bench.sh [--set]                          # benchmark at game speeds (8 + 128 km) vs bench/BASELINE.md; run after every feature
 tools/mac-run.sh [--selftest] [--no-install]   # C# build, import, (self-test), signed APK with the phone's version code, install + start
 G=/Applications/Godot_mono.app/Contents/MacOS/Godot; export DOTNET_ROOT=~/.dotnet PATH=~/.dotnet:$PATH   # then the commands above (gtimeout)
 $G --rendering-method mobile --resolution 1100x700 -- --build=<kind> --shot=<png>,<yaw|keep>,<pitch>,<dist>  # real GPU: fast pictures

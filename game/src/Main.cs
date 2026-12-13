@@ -1288,6 +1288,14 @@ public partial class Main : Node3D
 		}
 		var bs = args.FirstOrDefault(x => x.StartsWith("--build="));   // --build=pieces|draw|junction: the build tool in the picture
 		if (bs != null) await BuildScenario(bs[8..]);
+		var camArg = args.FirstOrDefault(x => x.StartsWith("--cam="));   // --cam=yaw,pitch,dist[,house]: the camera after the scenario (house: at the nearest house)
+		if (camArg != null)
+		{
+			var q = camArg[6..].Split(','); var inv = System.Globalization.CultureInfo.InvariantCulture;
+			if (q.Length > 3 && q[3] == "house" && World?.Villages != null) { var h = World.Villages.HousesNear(Cam.Target.X, Cam.Target.Z, 300).Where(o => !o.Gone && o.Done).OrderBy(o => new Vector2(o.X - Cam.Target.X, o.Z - Cam.Target.Z).Length()).FirstOrDefault(); if (h != null) Cam.Target = new Vector3(h.X, h.Y + 4, h.Z); }
+			if (q.Length > 3 && q[3] == "plane" && World?.Plane != null) Cam.Target = World.Plane.P;
+			Cam.Follow = null; Cam.Yaw = float.Parse(q[0], inv); Cam.Pitch = float.Parse(q[1], inv); Cam.Dist = float.Parse(q[2], inv); await Frames(30);
+		}
 		var sv = args.FirstOrDefault(x => x.StartsWith("--save="));   // keep this game as a save (for --load checks)
 		if (sv != null) SaveGame(sv[7..]);
 		var sh = args.FirstOrDefault(x => x.StartsWith("--sheet="));   // a menu sheet in the picture
