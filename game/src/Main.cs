@@ -53,7 +53,7 @@ public partial class Main : Node3D
 		Audio = new Audio(); AddChild(Audio); Audio.Init(this);   // music and the sound of the world (audio/)
 		Cam = new CameraRig(); AddChild(Cam);
 		Props = new Props(); AddChild(Props);
-		Origin.Moved += () => { Props.Position = -Origin.Shift; if (World != null) World.Position = -Origin.Shift; Builder?.Ghosts(-Origin.Shift); Log.Info($"origin moved to {Origin.Shift.X:0},{Origin.Shift.Z:0}"); };
+		Origin.Moved += OnOriginMoved;   // (static: removed again in _ExitTree, or a reloaded scene's old handler touches freed nodes)
 		ui = new Ui(this); AddChild(ui);
 		Builder = new BuildTool(this); AddChild(Builder);   // after the camera: it sees taps and strokes first
 		Builder.Changed = () => ui.ShowBuild(Builder);
@@ -124,7 +124,16 @@ public partial class Main : Node3D
 		else if (b?.P != null) { await StartGame(b.P, b.Preset, null); return; }
 		MenuScene();
 		updater.Check(quiet: true);
+		// --newgame[=<preset index>]: press New game as soon as the menu world is up (dev: the menu → game reload path, unattended)
+		var ngArg = OS.GetCmdlineUserArgs().FirstOrDefault(x => x.StartsWith("--newgame"));
+		if (ngArg != null && !newGameDone)
+		{
+			newGameDone = true; while (World?.T == null) await Frames(5); await Frames(30);
+			int pi = ngArg.Contains('=') ? int.Parse(ngArg[(ngArg.IndexOf('=') + 1)..]) : 0; var np = new WorldParams(); WorldParams.Presets[pi].set(np);
+			NewGame(np, WorldParams.Presets[pi].name);
+		}
 	}
+	static bool newGameDone;
 
 	// ---- scenes
 
@@ -247,6 +256,14 @@ public partial class Main : Node3D
 		else if (what == NotificationWMGoBackRequest) { if (ui == null || !ui.Back()) { Log.Info("back: leaving the game"); Autosave(); Quit(0); } }
 		else if (what == NotificationOsMemoryWarning) Log.Warn("the system says memory is low: " + MemLine());
 	}
+
+	void OnOriginMoved()
+	{
+		if (!IsInstanceValid(this) || !IsInstanceValid(Props)) return;
+		Props.Position = -Origin.Shift; if (World != null && IsInstanceValid(World)) World.Position = -Origin.Shift; if (Builder != null && IsInstanceValid(Builder)) Builder.Ghosts(-Origin.Shift);
+		Log.Info($"origin moved to {Origin.Shift.X:0},{Origin.Shift.Z:0}");
+	}
+	public override void _ExitTree() { Origin.Moved -= OnOriginMoved; }
 
 	void Quit(int code) { Log.Running(false); GetTree().Quit(code); }
 
@@ -1300,6 +1317,8 @@ public partial class Main : Node3D
 		if (sv != null) SaveGame(sv[7..]);
 		var sh = args.FirstOrDefault(x => x.StartsWith("--sheet="));   // a menu sheet in the picture
 		if (sh != null) { ui.Visible = true; switch (sh[8..]) { case "menu": ui.ShowGameMenu(); break; case "settings": ui.ShowSettings(null); break; case "load": ui.ShowLoad(null); break; case "new": ui.ShowNewGame(); break; case "stats": ui.ShowStats(); break; case "store": ui.ShowStore(); break; case "messages": ui.ShowMessages(); break; case "main": ui.ShowMainMenu(); break; case "log": ui.ShowLog(null); break; case "crash": ui.ShowCrashNotice(() => { }); break; } }
+		var pl = args.FirstOrDefault(x => x.StartsWith("--play="));   // --play=rail[,sheet.png]: a scripted play-through with checks (Main.Play.cs)
+		if (pl != null) { var pq = pl[7..].Split(','); if (pq[0] == "rail") await PlayRail(pq.Length > 1 ? pq[1] : null); Quit(playFails == 0 ? 0 : 1); return; }
 		var bn = args.FirstOrDefault(x => x == "--bench" || x.StartsWith("--bench="));   // --bench[=<csv>]: frame times while the camera zooms and flies (vsync off)
 		if (bn != null) { await Bench(bn.Length > 8 ? bn[8..] : null); Quit(0); return; }
 		var mkArg = args.FirstOrDefault(x => x.StartsWith("--mark="));   // --mark=<note>: a dev report of the screen's middle after the scenario

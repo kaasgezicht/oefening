@@ -71,6 +71,9 @@ public partial class BuildTool : Node
 	{
 		var n = EndNear(sp, RtA?.Node);
 		if (n != null) return new Route.End { Node = n, X = n.X, Z = n.Z, Y = n.Y, H = n.H };
+		// on a line (not near a free end): the route branches off there (a junction, as in Branch mode)
+		var q = Net.NearestOnTrack(h.X, h.Z, Math.Max(6, Cam.Dist * 0.03f));
+		if (q != null && q.Value.t > 4 && q.Value.t < q.Value.seg.L - 4) { var (seg, t, _) = q.Value; var p = TrackGeo.Point(seg, t); return new Route.End { JuncSeg = seg, JuncT = t, X = p.x, Z = p.z, Y = TrackGeo.Y(seg, t), H = p.h }; }
 		return new Route.End { X = h.X, Z = h.Z, Y = TrackGeo.Ground0(h.X, h.Z) + TrackGeo.FormationDrop };
 	}
 
@@ -85,6 +88,7 @@ public partial class BuildTool : Node
 			Busy = false;
 			if (res == null) { Info = $"No route found within the limits. Try {(prefer == Route.Prefer.Direct ? "a closer destination" : "Direct or Tunnels")}, or tap a point part-way to route it in shorter legs."; Show(); return; }
 			var st = a.Node != null ? BuildStart.Of(a.Node) : new BuildStart { X = a.X, Z = a.Z, Y = a.Y, H = res.H0 };
+			if (a.JuncSeg != null) { st.JuncSeg = a.JuncSeg; st.JuncT = a.JuncT; st.G = TrackGeo.Grade(a.JuncSeg, a.JuncT) * (MathF.Abs(TrackGeo.WrapPi(res.H0 - a.H)) < 1 ? 1 : -1); }   // leaves the line along it
 			Plan = Planner.Make(st, res.Pieces, b.Node, ProfileMode.Follow, target: res.Target, smooth: prefer == Route.Prefer.Tunnel);
 			// show all of it
 			float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f;

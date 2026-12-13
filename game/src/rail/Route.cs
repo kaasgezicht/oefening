@@ -14,7 +14,7 @@ public static class Route
 	public enum Prefer { Scenic, Direct, Tunnel, Surface }
 	public static float RouteGrade = 0.04f, TunnelMax = 600;
 
-	public class End { public TNode Node; public float X, Z, Y, H; }
+	public class End { public TNode Node; public Seg JuncSeg; public float JuncT; public float X, Z, Y, H; }   // JuncSeg: a point on a line (a junction is made there)
 	public class Result { public List<Piece> Pieces; public float H0; public Func<float, float> Target; public int Steep; public bool SteepWarn; public int Steps; }
 
 	public static volatile float Progress;
@@ -79,6 +79,7 @@ public static class Route
 		float G0(float x, float z) => TrackGeo.Ground0(x, z) + TrackGeo.FormationDrop;
 		float GWt(float x, float z) { float g = G0(x, z); var wt = TrackGeo.Water0(x, z); return wt.presence > 0 ? Math.Max(g, wt.surface + 3) : g; }   // over water the line keeps above it
 		if (a.Node != null) Push(new N { X = a.X, Z = a.Z, H = a.H, Y = a.Y, P = -1 });
+		else if (a.JuncSeg != null) { Push(new N { X = a.X, Z = a.Z, H = a.H, Y = a.Y, P = -1 }); Push(new N { X = a.X, Z = a.Z, H = TrackGeo.WrapPi(a.H + Mathf.Pi), Y = a.Y, P = -1 }); }   // a branch leaves along the line, either way
 		else for (int i = 0; i < 24; i++) Push(new N { X = a.X, Z = a.Z, H = i / 24f * Mathf.Tau, Y = a.Y, P = -1 });
 		int found = -1, exp = 0; List<Piece> join = null;
 		bool OkJoin(List<Piece> bb, float d)

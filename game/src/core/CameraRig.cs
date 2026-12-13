@@ -42,6 +42,15 @@ public partial class CameraRig : Camera3D
 				if (b.Pressed && b.ButtonIndex == MouseButton.WheelUp) Dist *= 0.88f;
 				if (b.Pressed && b.ButtonIndex == MouseButton.WheelDown) Dist /= 0.88f;
 				break;
+			// trackpad (macOS sends gestures for it; a mouse wheel still comes as wheel steps):
+			// two-finger scroll pans the map; with ⌥ it turns and tilts; with ⇧ it zooms; pinch zooms
+			case InputEventPanGesture pg:
+				if (pg.AltPressed) Turn(pg.Delta * 9);
+				else if (pg.ShiftPressed) Dist *= MathF.Exp(pg.Delta.Y * 0.04f);
+				else Pan(-pg.Delta * 9);
+				GetViewport().SetInputAsHandled(); break;
+			case InputEventMagnifyGesture mg:
+				if (mg.Factor > 0.01f) Dist /= mg.Factor; GetViewport().SetInputAsHandled(); break;
 			case InputEventMouseMotion m when m.Device != -1 || !DisplayServer.IsTouchscreenAvailable():
 				if (lmb) Turn(m.Relative / S);
 				else if (rmb) Pan(m.Relative / S);

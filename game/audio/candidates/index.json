@@ -8,5 +8,24 @@
    "seconds": 75
   }
  ],
- "forest_evening": []
+ "forest_evening": [],
+ "sea_shore": [
+  {
+   "file": "sea_shore/1.ogg",
+   "title": "File:On a pebble beach.ogg",
+   "page": "https://commons.wikimedia.org/wiki/File%3AOn_a_pebble_beach.ogg",
+   "licence": "Public domain",
+   "seconds": 28
+  }
+ ],
+ "wind": [
+  {
+   "file": "wind/1.ogg",
+   "title": "File:20090610 0 ambience.ogg",
+   "page": "https://commons.wikimedia.org/wiki/File%3A20090610_0_ambience.ogg",
+   "licence": "Public domain",
+   "seconds": 75
+  }
+ ],
+ "rain": []
 }
