@@ -168,7 +168,9 @@ void fragment() {
 		float sf = clamp(depth / 1.5, 0.0, 1.0);
 		g = mix(g, vec2(dv.x / max(1.0 + dv.z, 0.2), dv.y / max(1.0 + dv.w, 0.2)) * sf + g * 0.25, lkw); wf *= sf;
 	}
-	g += sw.xy;
+	// the swell lifts the surface (boats ride it) but only touches the shading lightly: its three long waves' slopes in the sky
+	// reflection made broad soft bands that kept re-forming (the user's "sheen"); the FFT waves carry the look
+	g += sw.xy * 0.18 * (1.0 - smoothstep(120.0, 700.0, dist));
 	g *= 1.0 - iceF * 0.97;
 	vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
 	float th = depth / max(V.y, 0.12);

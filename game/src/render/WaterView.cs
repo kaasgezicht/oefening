@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Linq;
 using System.Collections.Generic;
 
 namespace Trein;
@@ -37,7 +38,7 @@ public partial class WaterView : Node3D
 		if (T.Sea != null)
 		{
 			SeaMat = (ShaderMaterial)InlandMat.Duplicate();
-			SeaMat.SetShaderParameter("swell", p.oceanSwell * 0.25f); SeaMat.SetShaderParameter("is_sea", true);
+			SeaMat.SetShaderParameter("swell", OS.GetCmdlineUserArgs().Contains("--waterdebug=noswell") ? 0f : p.oceanSwell * 0.25f); SeaMat.SetShaderParameter("is_sea", true);
 			sea = new MeshInstance3D { Mesh = SeaMesh(), MaterialOverride = SeaMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 			sea.ExtraCullMargin = 50; AddChild(sea);
 		}
@@ -150,7 +151,7 @@ public partial class WaterView : Node3D
 		{
 			if (m == null) continue;
 			m.SetShaderParameter("wave_disp", wDisp); m.SetShaderParameter("wave_deriv", wDeriv);
-			m.SetShaderParameter("wave_L", new Vector4(Waves.L[0], Waves.L[1], Waves.L[2], Waves.N)); m.SetShaderParameter("wave_on", 1f);
+			m.SetShaderParameter("wave_L", new Vector4(Waves.L[0], Waves.L[1], Waves.L[2], Waves.N)); m.SetShaderParameter("wave_on", OS.GetCmdlineUserArgs().Contains("--waterdebug=nofft") ? 0f : 1f);
 		}
 	}
 	void StepWaves()

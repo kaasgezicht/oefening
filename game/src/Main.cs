@@ -1336,6 +1336,13 @@ public partial class Main : Node3D
 		if (bn != null) { await Bench(bn.Length > 8 ? bn[8..] : null); Quit(0); return; }
 		var mkArg = args.FirstOrDefault(x => x.StartsWith("--mark="));   // --mark=<note>: a dev report of the screen's middle after the scenario
 		if (mkArg != null && Dev != null) { ui.Visible = false; await Frames(30); GD.Print("report: " + Dev.ScriptedMark(GetViewport().GetVisibleRect().Size / 2, mkArg[7..])); Quit(0); return; }
+		var frArg = args.FirstOrDefault(x => x.StartsWith("--frames="));   // --frames=<dir>,<n>,<every>: n frames, one every <every> frames, the clock running (to see things move)
+		if (frArg != null)
+		{
+			var q = frArg[9..].Split(','); string dir = q[0]; int n = int.Parse(q[1]), ev = q.Length > 2 ? int.Parse(q[2]) : 2; DirAccess.MakeDirRecursiveAbsolute(dir); ui.Visible = false; Clock.Speed = 1;
+			for (int i = 0; i < n; i++) { await Frames(ev); GetViewport().GetTexture().GetImage().SavePng($"{dir}/f{i:00}.png"); }
+			Quit(0); return;
+		}
 		var fl = args.FirstOrDefault(x => x.StartsWith("--flicker="));   // flicker check: views round the subject, 3 frames each (tools/flicker.py)
 		if (fl != null)
 		{
