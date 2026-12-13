@@ -47,7 +47,7 @@ public partial class GameWorld : Node3D
 			Log.Info("world: " + string.Join(", ", T.Stats.Select(kv => $"{kv.Key} {kv.Value:0}")));
 			Ground = new TerrainView(); AddChild(Ground); Ground.Build(T, P); Log.Info($"ground built ({T.N}² cells)");
 			Water = new WaterView(); AddChild(Water); Water.Build(T, P); Log.Info("water built");
-			Clouds = new Clouds { SunDir = () => main.Sky.SunState().sun }; AddChild(Clouds); Clouds.Build(T.W, 650f + 0.25f * (P.mapStyle == "peaks" ? P.bigMtnHeight : P.maxHeight), P.seed); Log.Info("clouds built");
+			Clouds = new Clouds { SunDir = () => main.Sky.SunState().sun, Flying = () => Plane?.On == true }; AddChild(Clouds); Clouds.Build(T.W, Math.Max(1300f, 900f + 0.5f * (P.mapStyle == "peaks" ? P.bigMtnHeight : P.maxHeight)), P.seed);   // cumulus base 1.3–1.8 km: over the peaks, and the map view stays clear Log.Info("clouds built");
 			Veg = new Vegetation(T, P); main.Props.Source = PlantsOf; main.Props.Cleared += r => Veg.ForgetIn(r);   // plants per tile, made as the camera comes near
 			TrackGeo.T = T;
 			Net.Changed += () =>
@@ -211,6 +211,6 @@ public partial class GameWorld : Node3D
 		using (Prof.S("Ground")) Ground.Update(cam);
 		using (Prof.S("VillageLayout")) Villages?.Ensure(cam.X, cam.Z);
 		using (Prof.S("Water")) Water.Update(cam);
-		using (Prof.S("Sky")) { main.Sky.Update(); Water.SetSky(main.Sky); }
+		using (Prof.S("Sky")) { main.Sky.Update(); Water.SetSky(main.Sky); Clouds?.SetSky(main.Sky); }
 	}
 }

@@ -427,6 +427,7 @@ public partial class Ui : CanvasLayer
 		b.AddChild(Slider("Trees and rocks drawn up to", 600, 8000, 50, D.TreeDistance, v => $"{v / 1000:0.0} km", v => { D.TreeDistance = v; Changed(true); }));
 		b.AddChild(Slider("Model detail", 0.4f, 2f, 0.05f, D.Detail, v => $"{v:0.00}×", v => { D.Detail = v; Changed(true); }));
 		b.AddChild(Check("Clouds", D.Clouds, v => { D.Clouds = v; Changed(true); }));
+		b.AddChild(Check("Volumetric clouds (off: simple puffs)", D.VolClouds, v => { D.VolClouds = v; Changed(true); }));
 		b.AddChild(Choice("Tall grass", new[] { "Off", "Low", "Medium", "High" }, D.TallGrass, i => { D.TallGrass = i; Changed(true); if (main.World?.Grass != null) { main.World.Grass.Level = i; main.World.Grass.Reset(); } }));
 		b.AddChild(Text("Sound", 15, true));
 		b.AddChild(Slider("Volume", 0, 1, 0.01f, D.Volume, v => $"{v * 100:0} %", v => { D.Volume = v; Settings.Save(); }));

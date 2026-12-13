@@ -15,6 +15,7 @@ public class SettingsData
 	public float TreeDistance { get; set; } = 3000f;     // trees and rocks drawn up to
 	public float Detail { get; set; } = 1f;              // detailed models further away (×)
 	public bool Clouds { get; set; } = true;
+	public bool VolClouds { get; set; } = true;   // raymarched clouds (else the simple puffs)
 	public int TallGrass { get; set; } = 2;              // 0 off, 1 low, 2 medium, 3 high (radius and density)
 	public float TextSize { get; set; } = 1f;
 	public bool ShowPerf { get; set; } = false;          // the performance line under the top bar
@@ -108,6 +109,6 @@ public static class Settings
 		vp.Scaling3DScale = Math.Clamp(D.RenderScale, 0.4f, 1f);
 		if (sky?.Sun != null) { sky.Sun.ShadowEnabled = D.Shadows; sky.Sun.DirectionalShadowMaxDistance = Math.Clamp(D.ShadowDistance, 80, 1000); }
 		if (props != null) { props.ViewDistance = Math.Clamp(D.TreeDistance, 600, 8000); props.DetailScale = Math.Clamp(D.Detail, 0.4f, 2f); }
-		if (clouds != null) clouds.Visible = D.Clouds;
+		if (clouds != null) { clouds.Visible = D.Clouds; clouds.Volumetric = D.VolClouds; clouds.Steps = D.Quality switch { "low" => 12, "high" => 28, "ultra" => 40, _ => 18 }; }
 	}
 }

@@ -46,9 +46,68 @@ public partial class Clouds : Node3D
 		RenderingServer.GlobalShaderParameterSet("cloud_map", new Vector4(x0, z0, span, ShadowStrength * Mathf.SmoothStep(0.02f, 0.25f, sd.Y)));
 	}
 
+	// ---- volumetric clouds (shaders/clouds.gdshader): a raymarched layer; the weather map (2D noise, tiled over Tile metres, drifting
+	// with the wind) decides where; the old puffs stay as the simple choice. Shadows come from the same map, round the camera.
+	public bool Volumetric = true; public int Steps = 20; public Func<bool> Flying = () => false; public float Thick = 900, Tile = 24000;
+	MeshInstance3D vol; ShaderMaterial vmat; float[] wmap; const int WN = 512; Vector2 drift; bool shBusy;
+	float Field(float x, float z)
+	{
+		float u = ((x + drift.X) / Tile % 1 + 1) % 1 * WN, v = ((z + drift.Y) / Tile % 1 + 1) % 1 * WN; int i = (int)u, j = (int)v; float fu = u - i, fv = v - j;
+		float a = wmap[(j % WN) * WN + i % WN], b = wmap[(j % WN) * WN + (i + 1) % WN], c = wmap[((j + 1) % WN) * WN + i % WN], d = wmap[((j + 1) % WN) * WN + (i + 1) % WN];
+		float w = (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
+		return Mathf.SmoothStep(1 - Coverage - 0.04f, 1 - Coverage + 0.22f, w);
+	}
+	void BuildVolumetric(int seed)
+	{
+		var wn = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth, Frequency = 0.028f, FractalType = FastNoiseLite.FractalTypeEnum.Fbm, FractalOctaves = 5, Seed = seed };
+		var img = wn.GetSeamlessImage(WN, WN); img.Convert(Image.Format.L8); var data = img.GetData(); wmap = new float[WN * WN];
+		// as ranks (each value its share of the map below it): a coverage of 0.35 then covers 35 % of the sky
+		var order = new int[data.Length]; for (int k = 0; k < order.Length; k++) order[k] = k; Array.Sort(order, (a, b) => data[a].CompareTo(data[b]));
+		var rb = new byte[data.Length]; for (int r = 0; r < order.Length; r++) { float q = r / (float)(order.Length - 1); wmap[order[r]] = q; rb[order[r]] = (byte)(q * 255); }
+		img = Image.CreateFromData(WN, WN, false, Image.Format.L8, rb);
+		var det = new NoiseTexture3D { Width = 64, Height = 64, Depth = 64, Seamless = true, Invert = true,
+			Noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Cellular, Frequency = 0.06f, FractalType = FastNoiseLite.FractalTypeEnum.Fbm, FractalOctaves = 3, Seed = seed + 9 } };
+		vmat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/clouds.gdshader"), RenderPriority = 100 };   // after the water (it is transparent too)
+		vmat.SetShaderParameter("weather_tex", ImageTexture.CreateFromImage(img)); vmat.SetShaderParameter("detail_tex", det);
+		vmat.SetShaderParameter("base", Base); vmat.SetShaderParameter("thick", Thick); vmat.SetShaderParameter("tile", Tile);
+		vol = new MeshInstance3D { Mesh = new BoxMesh { Size = Vector3.One }, MaterialOverride = vmat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 16000 };
+		vol.CustomAabb = new Aabb(new Vector3(-1e5f, -1e4f, -1e5f), new Vector3(2e5f, 3e4f, 2e5f)); AddChild(vol);
+	}
+	/// the sky's colours and the sun for the volumetric clouds (called every frame)
+	public void SetSky(Sky3D sky)
+	{
+		if (vmat == null || !Volumetric) return; var (sun, _, _) = sky.SunState();
+		vmat.SetShaderParameter("sun_dir", sun.Y > -0.05f ? sun : new Vector3(sun.X, 0.05f, sun.Z));
+		var sc = sky.Sun != null ? sky.Sun.LightColor * Math.Clamp(sky.Sun.LightEnergy, 0, 1.6f) : new Color(1, 1, 1);
+		vmat.SetShaderParameter("sun_col", new Vector3(sc.R, sc.G, sc.B));
+		var z = sky.Zenith.SrgbToLinear(); var h = sky.Horizon.SrgbToLinear(); var f = sky.FogColour.SrgbToLinear();
+		vmat.SetShaderParameter("sky_top", new Vector3(z.R, z.G, z.B)); vmat.SetShaderParameter("sky_low", new Vector3(h.R, h.G, h.B)); vmat.SetShaderParameter("fog_col", new Vector3(f.R, f.G, f.B));
+		vmat.SetShaderParameter("night", sky.Night);
+	}
+	/// shadows from the weather map: 16 km round the camera, worked out on a worker twice a second
+	void VolShadows(Vector3 cp)
+	{
+		if (shBusy) return; shBusy = true; const int N = 512; float span = 16000, x0 = cp.X - span / 2, z0 = cp.Z - span / 2, px = span / N;
+		var sd = SunDir().Normalized(); float up = Math.Max(sd.Y, 0.12f), lift = Base + Thick * 0.3f - cp.Y + Math.Min(cp.Y, 400); float ox = sd.X / up * lift, oz = sd.Z / up * lift;
+		float strength = ShadowStrength * 1.3f * Mathf.SmoothStep(0.02f, 0.25f, sd.Y);
+		Jobs.Run(() =>
+		{
+			var bytes = new byte[N * N];
+			for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { float f = Field(x0 + (i + 0.5f) * px + ox, z0 + (j + 0.5f) * px + oz); bytes[j * N + i] = (byte)(Math.Min(1, f * 1.6f) * 255); }
+			return bytes;
+		}, bytes =>
+		{
+			shBusy = false;
+			if (shImg == null || shImg.GetWidth() != N) { shImg = Image.CreateFromData(N, N, false, Image.Format.L8, bytes); shTex = ImageTexture.CreateFromImage(shImg); }
+			else { shImg.SetData(N, N, false, Image.Format.L8, bytes); shTex.Update(shImg); }
+			RenderingServer.GlobalShaderParameterSet("cloud_shadow", shTex);
+			RenderingServer.GlobalShaderParameterSet("cloud_map", new Vector4(x0, z0, span, strength));
+		});
+	}
+
 	public void Build(float worldSize, float baseHeight, int seed)
 	{
-		W = worldSize; Base = baseHeight;
+		W = worldSize; Base = baseHeight; BuildVolumetric(seed);
 		var m = Models.Get("cloud"); if (m == null) return;
 		var rng = new Rng(seed * 7L + 3);
 		float span = W + 2 * margin;
@@ -83,6 +142,19 @@ public partial class Clouds : Node3D
 		if (clouds == null) return;
 		var cam = GetViewport().GetCamera3D(); if (cam == null) return;
 		var cp = (cam.GlobalPosition + Origin.Shift); float dt = (float)delta, span = W + 2 * margin;
+		drift += Wind * dt;
+		if (vol != null) vol.Visible = Volumetric;
+		if (Volumetric && vol != null)
+		{
+			near.Visible = false; far.Visible = false;
+			float y0 = Math.Min(cp.Y, Base) - 60, y1 = Math.Max(cp.Y, Base + Thick) + 60;
+			vol.Transform = new Transform3D(Basis.Identity.Scaled(new Vector3(64000, y1 - y0, 64000)), new Vector3(cp.X, (y0 + y1) / 2, cp.Z));
+			vmat.SetShaderParameter("offs", drift); vmat.SetShaderParameter("coverage", Coverage); vmat.SetShaderParameter("steps", Steps);
+			vmat.SetShaderParameter("map_fade", Flying() ? 1f : 0.45f);
+			if ((shT -= delta) <= 0) { shT = 0.5; VolShadows(cp); }
+			return;
+		}
+		near.Visible = true; far.Visible = true;
 		int n = clouds.Length;
 		if (bn.Length != n * 20) { bn = new float[n * 20]; bf = new float[n * 20]; }
 		int kn = 0, kf = 0;
