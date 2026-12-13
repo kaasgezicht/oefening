@@ -9,8 +9,8 @@ namespace Trein;
 // fences round the pastures, the cows, sheep and horses, the farmsteads with their grain towers, and the sawmills with log piles.
 public partial class FarmView : Node3D
 {
-	Farms F; Terrain T; ShaderMaterial mat; MultiMesh fences; readonly Dictionary<string, MultiMesh> beasts = new(); readonly HashSet<Farms.Site> built = new();
-	MeshInstance3D fieldsMi; int fieldCount = -1;
+	Farms F; Terrain T; ShaderMaterial mat; readonly Dictionary<string, MultiMesh> beasts = new(); readonly HashSet<Farms.Site> built = new();
+	MeshInstance3D fieldsMi; int fieldCount = -1; Mesh fenceMesh; readonly List<Node> fenceNodes = new();   // a fence MultiMesh per pasture, ending at 900 m
 	const string FieldShader = @"
 shader_type spatial;
 render_mode cull_disabled;
@@ -40,14 +40,14 @@ void fragment() {
 	public void Init(Farms f, Terrain t)
 	{
 		F = f; T = t; mat = new ShaderMaterial { Shader = new Shader { Code = FieldShader } };
-		var fm = WebModels.Get("fence"); if (fm != null) { fences = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = fm.Mesh }; AddChild(new MultiMeshInstance3D { Multimesh = fences }); }
+		fenceMesh = WebModels.Get("fence")?.Mesh;
 		foreach (var k in new[] { "cow", "sheep", "horse" }) { var m = WebModels.Get(k); if (m == null) continue; var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = m.Mesh }; beasts[k] = mm; AddChild(new MultiMeshInstance3D { Multimesh = mm }); }
 	}
 
 	/// the fields as one mesh: each a grid of 6 m cells laid on the ground, local coordinates in UV, half sizes in UV2, crop and seed in COLOR
 	void BuildFields()
 	{
-		fieldsMi?.QueueFree(); var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); var fl = new List<Transform3D>();
+		fieldsMi?.QueueFree(); foreach (var n in fenceNodes) n.QueueFree(); fenceNodes.Clear(); var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); var fl = new List<Transform3D>();
 		foreach (var f in F.Fields)
 		{
 			float c = MathF.Cos(f.A), s = MathF.Sin(f.A); int nu = Math.Max(2, (int)MathF.Ceiling(f.HX * 2 / 6)), nw = Math.Max(2, (int)MathF.Ceiling(f.HZ * 2 / 6));
@@ -59,8 +59,9 @@ void fragment() {
 					foreach (var (lx, lz) in new[] { (u0, w0), (u1, w0), (u1, w1), (u0, w0), (u1, w1), (u0, w1) }) { st.SetColor(col); st.SetUV(new Vector2(lx, lz)); st.SetUV2(new Vector2(f.HX, f.HZ)); st.SetNormal(Vector3.Up); st.AddVertex(P(lx, lz)); }
 				}
 			// a fence round each pasture, 1.5 m outside it, in 3 m lengths
-			if (f.Crop == 2 && fences != null)
+			if (f.Crop == 2 && fenceMesh != null)
 			{
+				fl.Clear();
 				float e = f.HX + 1.5f, q = f.HZ + 1.5f; var C = new[] { (-e, -q), (e, -q), (e, q), (-e, q) };
 				for (int k = 0; k < 4; k++)
 				{
@@ -72,11 +73,13 @@ void fragment() {
 						fl.Add(new Transform3D(new Basis(X, Vector3.Up, Zv), (p0 + p1) / 2 - new Vector3(0, 0.07f, 0)));
 					}
 				}
+				var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = fenceMesh, InstanceCount = fl.Count };
+				for (int i = 0; i < fl.Count; i++) { mm.SetInstanceTransform(i, fl[i]); mm.SetInstanceCustomData(i, new Color(0.5f, 0.5f, 16, 0)); }
+				var fn = new MultiMeshInstance3D { Multimesh = mm, VisibilityRangeEnd = 900 }; AddChild(fn); fenceNodes.Add(fn);
 			}
 		}
 		var mesh = st.Commit(); if (mesh.GetSurfaceCount() > 0) mesh.SurfaceSetMaterial(0, mat);
 		fieldsMi = new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(fieldsMi);
-		if (fences != null) { fences.InstanceCount = fl.Count; for (int i = 0; i < fl.Count; i++) { fences.SetInstanceTransform(i, fl[i]); fences.SetInstanceCustomData(i, new Color(0.5f, 0.5f, 16, 0)); } }
 		fieldCount = F.Fields.Count;
 	}
 

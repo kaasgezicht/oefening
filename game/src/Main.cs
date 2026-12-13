@@ -156,6 +156,7 @@ public partial class Main : Node3D
 		await loaded.Task;
 		ui.Loading(1, null);
 		if (save != null) ApplySave(save); else { StartView(); Clock = new GameClock(); }
+		World.Settle(Cam.Target);   // the villages and plants round where the game starts (big worlds)
 		Clock.Tick += dt => World.Trains?.Step(dt);
 		Clock.Tick += dt => World.Villages?.Step(dt);
 		Clock.Tick += dt => World.People?.Step((float)dt);
@@ -373,6 +374,18 @@ public partial class Main : Node3D
 		await Run("high", 10, u => { float x = W * (0.2f + 0.6f * u), z = W * 0.4f; Cam.Target = new Vector3(x, G(x, z), z); Cam.Dist = 3000; Cam.Pitch = 0.9f; Cam.Yaw = 0.5f; });
 		if (csv != null) System.IO.File.WriteAllLines(csv, lines.Concat(rep.Select(q => "# " + q)));
 		Log.Info(string.Join(" | ", rep));
+		int Cnt(Node n) { int c = 1; foreach (var ch in n.GetChildren()) c += Cnt(ch); return c; }
+		{   // triangles per view: hide each in turn and see what the frame loses
+			var parts = new List<string>(); double Tris() => Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame);
+			await Frames(3); double all = Tris();
+			foreach (var ch in World.GetChildren().OfType<Node3D>().Cast<Node3D>().Append(Props).Append(Sky))
+			{
+				bool v0 = ch.Visible; ch.Visible = false; await Frames(3); double t = Tris(); ch.Visible = v0; await Frames(1);
+				if (all - t > 20000) parts.Add($"{ch.GetType().Name} {(all - t) / 1000:0}k");
+			}
+			Log.Info($"triangles {all / 1000:0}k: " + string.Join(", ", parts));
+		}
+		Log.Info("nodes by view: " + string.Join(", ", World.GetChildren().Select(ch => (ch.GetType().Name, Cnt(ch))).Where(q => q.Item2 > 50).OrderByDescending(q => q.Item2).Select(q => $"{q.Item1} {q.Item2}")) + $", props {Cnt(Props)}");
 	}
 	async System.Threading.Tasks.Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
 
@@ -833,6 +846,10 @@ public partial class Main : Node3D
 			if (World.Plane != null)
 			{
 				var PL = World.Plane; PL.Spawn(World.T.W / 2, World.T.W / 2, 0, Plane.Stag); bool onField = PL.OnG > 0 || PL.Speed < 1; float g0 = PL.P.Y;
+				{   // face the longest gentle stretch of dry ground (rising ground ahead made the run a coin toss)
+					float best = -1, ba = 0; for (int q = 0; q < 24; q++) { float an = q / 24f * MathF.Tau; int run = 0; for (float d = 10; d < 600; d += 10) { float px = PL.P.X + MathF.Cos(an) * d, pz = PL.P.Z + MathF.Sin(an) * d; if (MathF.Abs(PL.Ground(px, pz) - PL.Ground(PL.P.X, PL.P.Z)) > 2 + d * 0.01f || PL.WaterY(px, pz) != null) break; run++; } if (run > best) { best = run; ba = an; } }
+					PL.Q = new Quaternion(Vector3.Up, -ba);
+				}
 				PL.Thr = 1; float maxAlt = 0, vr = 0; for (int i = 0; i < 6000 && !PL.Crashed; i++) { if (PL.Speed > 34) PL.Pitch = 0.35f; else PL.Pitch = 0; PL.Update(0.01f); float alt = PL.P.Y - PL.Ground(PL.P.X, PL.P.Z); maxAlt = Math.Max(maxAlt, alt); if (vr == 0 && PL.OnG == 0 && alt > 3) vr = PL.Speed * 3.6f; }
 				Check(!PL.Crashed && maxAlt > 30, $"plane: {(onField ? "from a field" : "in the air")} at full throttle it lifted off at {vr:0} km/h and climbed to {maxAlt:0} m ({(PL.Crashed ? PL.Why : "no crash")})");
 				PL.Spawn(World.T.W / 2, World.T.W / 2, 0, Plane.Stag); PL.Q = new Quaternion(Vector3.Up, 0.3f); PL.P = new Vector3(PL.P.X, PL.Ground(PL.P.X, PL.P.Z) + 400, PL.P.Z); PL.V = PL.Q * new Vector3(60, 0, 0); PL.Gear = 0; PL.GearPos = 0; PL.Brake = 0; PL.ParkBrake = false;

@@ -87,6 +87,7 @@ float crack(vec2 p) { vec2 i = floor(p), f = fract(p); float d1 = 9.0, d2 = 9.0;
 	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)); vec2 h = fract(sin(vec2(dot(i + o, vec2(127.1, 311.7)), dot(i + o, vec2(269.5, 183.3)))) * 43758.5453);
 		float d = length(o + h - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
 	return 1.0 - smoothstep(0.0, 0.05, d2 - d1); }
+uniform float fine_ground = 0.0;   // 1 where the coarse map's cells are bigger than the fine ground's (big worlds)
 float groundH(vec2 xz) { return texture(height_tex, xz / world_size).r; }
 
 void vertex() {
@@ -139,6 +140,7 @@ void fragment() {
 		float db = max((length(vp.xyz) - length(VERTEX)) * max(-Dr.y, 0.02), 0.0);
 		float nw = 1.0 - smoothstep(150.0, 400.0, dist);
 		float ag = 1.0 - smoothstep(1.0 + depthT * 0.6, 2.0 + depthT * 1.2, abs(db - depthT));
+		ag = max(ag, fine_ground);   // big worlds: the coarse ground misses the fine detail, the depth buffer has the real ground
 		depth = mix(depthT, db, nw * ag);
 	}
 	// the bottom's slope from the ground half a cell either way (screen derivatives of the bilinear height spiked at every texel

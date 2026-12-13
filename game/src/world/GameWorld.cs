@@ -132,6 +132,14 @@ public partial class GameWorld : Node3D
 			foreach (var l in Coast.L) main.Props.RemoveWhere(new Rect2(l.X - 12, l.Z - 12, 24, 24), q => true);
 			// plants: what the track, plots, fields, runways, sites, harbours and fires cleared stays clear when a tile is made again;
 			// the tiles in view are made now (on all workers), the rest as the camera comes near
+			// big worlds: villages are laid out near the camera (round the start now, then on the workers as it moves); each brings its
+			// fields, and the plants and grass on its ground go
+			Villages.LaidOut += v =>
+			{
+				int nf = Farms?.FieldsFor(v) ?? 0; float r = v.R + 320;
+				main.Props.RemoveWhere(new Rect2(v.X - r, v.Z - r, 2 * r, 2 * r), q => !KeepPlant(q.X, q.Z, 0)); Grass?.Reset();
+			};
+			{ var c0 = main.Cam.World; Villages.EnsureNow(c0.X, c0.Z, 3000); }
 			Veg.Keep = KeepPlant; var swp = System.Diagnostics.Stopwatch.StartNew(); main.Props.Prefill(main.Cam.World); Log.Info($"plants placed ({main.Props.Count} props in {main.Props.Tiles} tiles, {swp.ElapsedMilliseconds} ms)");
 			main.Cam.Ground = (x, z) => T.Surface(x, z);
 			Loaded?.Invoke(); Log.Info("world loaded");
@@ -144,6 +152,8 @@ public partial class GameWorld : Node3D
 		{ ("tree_spruce", 10.2f, 0.6f), ("tree_oak", 7.5f, 1f), ("bush", 1.4f, 0.5f), ("tree_pine", 9.7f, 0.8f), ("tree_birch", 9.0f, 1.2f) };
 
 	public Vegetation Veg;
+	/// the camera's first place is known: lay out the villages and make the plants round it now
+	public void Settle(Vector3 at) { var sw = System.Diagnostics.Stopwatch.StartNew(); Villages?.EnsureNow(at.X, at.Z, 3000); main.Props.Prefill(at); Log.Info($"settled round the start in {sw.ElapsedMilliseconds} ms ({main.Props.Count} props)"); }
 	Rect2? lastCarve;   // the ground the last track change touched
 	/// a tile's plants as props (worker thread): the generator gives each plant a height, so the model is scaled to it
 	List<(string m, Transform3D t, float rnd, float sway, float tint)> PlantsOf(int ti, int tj)
@@ -199,6 +209,7 @@ public partial class GameWorld : Node3D
 		if (T == null) return;
 		var cam = main.Cam.World;
 		using (Prof.S("Ground")) Ground.Update(cam);
+		using (Prof.S("VillageLayout")) Villages?.Ensure(cam.X, cam.Z);
 		using (Prof.S("Water")) Water.Update(cam);
 		using (Prof.S("Sky")) { main.Sky.Update(); Water.SetSky(main.Sky); }
 	}

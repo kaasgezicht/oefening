@@ -66,6 +66,7 @@ public class Village
 	public List<Vector4> Streets = new();   // every street segment x0, z0, x1, z1
 	public float Gp; public int Level, N0, Trans, IdleLanes, GenHouses, GenWays; public double NextTry;
 	public float ClearR;       // no trees within this of the middle (the square and the houses round it)
+	public bool Ready;         // laid out (big worlds lay a village out when the camera comes near)
 	public readonly List<float[]> Log = new();   // what grew after the village was laid out (ways and houses), replayed on load
 }
 
@@ -146,7 +147,7 @@ public class Villages
 	{
 		T = t; P = p; List.Clear(); Houses.Clear(); Clear.Clear(); Building.Clear(); vcells.Clear(); vreg.Clear(); hcells.Clear();
 		var rng = new Random(p.seed * 31 + 77); float Rnd() => (float)rng.NextDouble();
-		float W = T.W; int want = (int)MathF.Round(p.villages * MathF.Max(1, W / 4096)); Size = p.villageSize;
+		float W = T.W; int want = (int)MathF.Round(W <= 8192 ? p.villages * MathF.Max(1, W / 4096) : p.villages * 2 * (W / 8192) * (W / 8192)); Size = p.villageSize;   // over 8 km: as many per km² as an 8 km world
 		if (want <= 0) return;
 		// village sites: flat, low, dry, near water, apart
 		var cand = new List<(float x, float z, float s)>();
@@ -175,7 +176,8 @@ public class Villages
 			if (!near.TryGetValue((ci, cj), out var cell)) near[(ci, cj)] = cell = new();
 			List.Add(new Village { Id = List.Count + 1, X = c.x, Z = c.z, Dir = Rnd() * MathF.PI, Name = NameOf(List.Count, p.seed), R = (42 + Rnd() * 30) * Size }); cell.Add(List[^1]); Reg(List[^1]);
 		}
-		var swl = System.Diagnostics.Stopwatch.StartNew(); foreach (var v in List) LayOut(v, rng); Log.Info($"villages: {List.Count} sites from {cand.Count} candidates; layouts {swl.ElapsedMilliseconds} ms");
+		Lazy = List.Count > 64;   // big worlds: villages are laid out when the camera comes near (Ensure)
+		var swl = System.Diagnostics.Stopwatch.StartNew(); if (!Lazy) foreach (var v in List) LayOut(v, rng); Log.Info($"villages: {List.Count} sites from {cand.Count} candidates; layouts {swl.ElapsedMilliseconds} ms");
 		Log.Info($"villages: {List.Count} laid out ({Houses.Count} houses: {string.Join(", ", List.Select(v => $"{v.Name} {v.Plan} {v.Houses.Count}"))})");
 	}
 
@@ -263,7 +265,7 @@ public class Villages
 		v.N0 = got;
 		Clear.Add((v.X, v.Z, v.R * 0.55f)); v.ClearR = v.R * 0.55f;
 		v.R = MathF.Max(v.R, v.Houses.Count == 0 ? 0 : v.Houses.Max(h => new Vector2(h.X - v.X, h.Z - v.Z).Length() + h.R));
-		v.GenHouses = v.Houses.Count; v.GenWays = v.Ways.Count; Reg(v);
+		v.GenHouses = v.Houses.Count; v.GenWays = v.Ways.Count; v.Ready = true; Reg(v);
 	}
 
 	/// a street from p0 in steps of 10 m, turning a little toward the flattest way (and toward `toward`); stops at water, track,
@@ -453,6 +455,7 @@ public class Villages
 	/// the ground under a plot made level (generated and current heights, so the earthworks of track keep it)
 	void Level(House hs, float y)
 	{
+		if (deferred != null) { deferred.Add((hs, y)); return; }   // a layout on a worker: done when it is committed
 		var Q = hs.Rect; float inner = MathF.Max(1.5f, T.G.cs * 1.1f);
 		int N = T.G.N; float cs = T.G.cs, x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
 		foreach (var p in Q.Corners()) { x0 = MathF.Min(x0, p.X); x1 = MathF.Max(x1, p.X); z0 = MathF.Min(z0, p.Y); z1 = MathF.Max(z1, p.Y); }
@@ -509,7 +512,7 @@ public class Villages
 		}
 		growT -= dt; if (growT > 0 || List.Count == 0) return;
 		growI = (growI + 1) % List.Count; if (growI == 0) growT = 1.5;
-		var v = List[growI]; if (v.NextTry > now) return;
+		var v = List[growI]; if (!v.Ready || v.NextTry > now) return;
 		int n = v.Houses.Count(h => !h.Gone && !h.Fixed), want = WantHouses(v), nb = Building.Count(h => h.Vil == v);
 		if (n >= want || nb >= Math.Clamp((int)MathF.Ceiling((want - n) / 4f), 1, 4)) return;
 		var rng = new Random(unchecked(v.Id * 7919 + (int)(now * 10)));
@@ -537,6 +540,42 @@ public class Villages
 		return n;
 	}
 
+	// ---- big worlds: villages laid out when the camera comes near. On a worker, in a private instance holding a snapshot of the houses
+	// round the site and keeping its ground edits back; then committed here (houses indexed, plots levelled, the views told)
+	public bool Lazy; List<(House h, float y)> deferred; readonly HashSet<Village> laying = new();
+	public event Action<Village> LaidOut;
+	public int Laying => laying.Count;
+	Random RngOf(Village v) => new(unchecked(P.seed * 31 + 77 + v.Id * 7919));
+	/// lay out the villages within r of the camera now (while the world loads)
+	public void EnsureNow(float x, float z, float r)
+	{
+		if (!Lazy) return; int n = 0;
+		foreach (var v in VillagesNear(x, z, r)) if (!v.Ready && new Vector2(v.X - x, v.Z - z).Length() < r) { LayOut(v, RngOf(v)); LaidOut?.Invoke(v); n++; }
+		if (n > 0) { Log.Info($"villages: {n} laid out round the start"); Changed?.Invoke(); }
+	}
+	public void Ensure(float x, float z, float r = 4000)
+	{
+		if (!Lazy || laying.Count >= 2) return;
+		foreach (var v in VillagesNear(x, z, r))
+		{
+			if (v.Ready || laying.Contains(v) || new Vector2(v.X - x, v.Z - z).Length() > r) continue;
+			laying.Add(v); var s = new Villages { OnTrack = OnTrack, Attractors = Attractors, Size = Size, T = T, P = P, deferred = new() };
+			foreach (var h in HousesNear(v.X, v.Z, 900)) s.AddH(h);   // a snapshot: the neighbours' plots stay clear
+			var nv = new Village { Id = v.Id, X = v.X, Z = v.Z, Dir = v.Dir, Name = v.Name, R = v.R }; var rng = RngOf(v);
+			Jobs.Run(() => { try { s.List.Add(nv); s.Reg(nv); s.LayOut(nv, rng); return nv; } catch (Exception e) { Log.Warn($"village layout {v.Name}: {e.Message}"); return null; } },
+				r2 => { laying.Remove(v); if (r2 != null && !v.Ready) Commit(v, r2, s.deferred); });
+			if (laying.Count >= 2) break;
+		}
+	}
+	void Commit(Village v, Village nv, List<(House h, float y)> lv)
+	{
+		v.R = nv.R; v.R0 = nv.R0; v.Plan = nv.Plan; v.Plaza = nv.Plaza; v.Green = nv.Green; v.UpA = nv.UpA; v.Dir = nv.Dir; v.Streets = nv.Streets;
+		v.Ways.AddRange(nv.Ways); v.N0 = nv.N0; v.GenHouses = nv.GenHouses; v.GenWays = nv.GenWays; v.ClearR = nv.ClearR;
+		foreach (var h in nv.Houses) { h.Vil = v; v.Houses.Add(h); Houses.Add(h); AddH(h); }
+		Clear.Add((v.X, v.Z, v.ClearR)); foreach (var (h, y) in lv) Level(h, y);
+		v.Ready = true; Reg(v); AddGrowth(v, 0); LaidOut?.Invoke(v); Changed?.Invoke();
+	}
+
 	// ---- saving: the growth since the layout, replayed on the same generated villages
 	public class Saved { public int Id { get; set; } public float Gp { get; set; } public int Trans { get; set; } public List<float[]> Log { get; set; } public List<float> Prog { get; set; } public List<int> Gone { get; set; } }
 	public List<Saved> Save() => List.Select(v => new Saved
@@ -551,6 +590,7 @@ public class Villages
 		foreach (var s in d)
 		{
 			var v = List.Find(q => q.Id == s.Id); if (v == null) continue;
+			if (!v.Ready) { if (s.Gp == 0 && s.Trans == 0 && (s.Log == null || s.Log.Count == 0)) continue; LayOut(v, RngOf(v)); LaidOut?.Invoke(v); }   // a village with a history is laid out now
 			v.Gp = s.Gp; v.Trans = s.Trans; AddGrowth(v, 0);
 			foreach (var e in s.Log ?? new())
 			{

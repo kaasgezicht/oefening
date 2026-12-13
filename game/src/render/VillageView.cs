@@ -51,18 +51,33 @@ void fragment() {
 		V.HouseAdded += _ => dirty = true; V.HouseDone += _ => dirty = true;
 	}
 
+	// villages are drawn within ShowR of the camera (all of them in small worlds), each on its own: a change redraws only those shown
+	public float ShowR = 5000; readonly HashSet<Village> shown = new(); double look;
 	public override void _Process(double delta)
 	{
 		using var __prof = Prof.S("Villages");
 		if (V == null) return;
 		// building sites move on to their next stage
 		foreach (var h in V.Building) { int st = Math.Min(2, (int)(h.Prog * 3)); if (!sites.TryGetValue(h, out var s) || s.stage != st) { dirty = true; break; } }
-		if (dirty) { dirty = false; Sync(); }
+		look -= delta; var cam = GetViewport().GetCamera3D(); if (cam == null) return; var cp = cam.GlobalPosition + Origin.Shift;
+		if (look <= 0 || dirty)
+		{
+			look = 0.5;
+			foreach (var v in V.VillagesNear(cp.X, cp.Z, ShowR)) if (v.Ready && !shown.Contains(v) && new Vector2(v.X - cp.X, v.Z - cp.Z).Length() < ShowR) { shown.Add(v); Sync(v); }
+			foreach (var v in shown.Where(v => new Vector2(v.X - cp.X, v.Z - cp.Z).Length() > ShowR + 500).ToList()) { Drop(v); shown.Remove(v); }
+		}
+		if (dirty) { dirty = false; foreach (var v in shown.Where(v => !V.List.Contains(v)).ToList()) { Drop(v); shown.Remove(v); } foreach (var v in shown) Sync(v); LampCount = lamps.Values.Sum(l => l.Multimesh.InstanceCount); }
 	}
 
-	void Sync()
+	void Drop(Village v)
 	{
-		foreach (var h in V.Houses)
+		foreach (var h in v.Houses) { if (houses.Remove(h, out var n)) n.QueueFree(); if (sites.Remove(h, out var s)) s.mi?.QueueFree(); }
+		if (streets.Remove(v, out var st)) st.QueueFree(); if (lamps.Remove(v, out var lm)) lm.QueueFree(); if (labels.Remove(v, out var lb)) lb.QueueFree();
+	}
+
+	void Sync(Village v)
+	{
+		foreach (var h in v.Houses)
 		{
 			bool show = !h.Gone && h.Done;
 			if (show && !houses.ContainsKey(h)) { var n = WebModels.Building(Villages.Defs[h.V].Kit, h.Frame, h.Hash); AddChild(n); houses[h] = n; }
@@ -75,12 +90,11 @@ void fragment() {
 				var mi = WebModels.Place("site" + stage, f, new Color(h.Hash, 0.5f, 0, 0)); if (mi != null) AddChild(mi); sites[h] = (stage, mi);
 			}
 		}
-		foreach (var v in V.List)
 		{
 			if (streets.TryGetValue(v, out var old)) old.QueueFree();
 			var m = StreetMesh(v); var mi = new MeshInstance3D { Mesh = m, MaterialOverride = streetMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(mi); streets[v] = mi;
 			// street lamps (the web's lamp: kind 10, its glass lit at night by uMisc.x)
-			if (lamps.TryGetValue(v, out var ol)) ol.QueueFree();
+			if (lamps.TryGetValue(v, out var ol)) { ol.QueueFree(); lamps.Remove(v); }
 			var lp = V.Lamps(v); var lm = WebModels.Get("lamp");
 			if (lm != null && lp.Count > 0)
 			{

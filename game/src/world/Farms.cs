@@ -51,8 +51,10 @@ public class Farms
 			return true;
 		}
 		float kp = (1 - pastures) / 0.8f; (int c, float w)[] CROPS = { (0, 0.25f * kp), (1, 0.14f * kp), (2, pastures), (3, 0.15f * kp), (4, 0.12f * kp), (5, 0.14f * kp) };
+		Pastures = pastures; FieldsK = fieldsK; SizeK = sizeK; freeF = Free; seed0 = seed;
 		foreach (var v in Vil.List)
 		{
+			if (!v.Ready) continue;   // big worlds: fields come with the village's layout (FieldsFor)
 			int want = (int)MathF.Round((5 + Rn() * 8) * fieldsK), got = 0;
 			for (int at = 0; at < 80 && got < want && Fields.Count < 254; at++)
 			{
@@ -69,6 +71,27 @@ public class Farms
 			for (int i = 0; i < n; i++) { var (x, z) = InField(f, Rn(), Rn()); Animals.Add(new Animal { Kind = kind, F = f, X = x, Z = z, H = Rn() * 6.28f, T = Rn() * 10, Tx = x, Tz = z }); }
 		}
 		Log.Info($"farms: {Vil.List.Count} villages, refused {string.Join(", ", why.Select(q => q.Key + " " + q.Value))}; {Fields.Count} fields ({Fields.Count(f => f.Crop == 2)} pastures), {Animals.Count} farm animals");
+	}
+	float Pastures = 0.25f, FieldsK = 1, SizeK = 1; Func<Field, bool> freeF; int seed0;
+	/// a village laid out later (big worlds): its fields and herds, from its own random stream
+	public int FieldsFor(Village v)
+	{
+		if (freeF == null) return 0; var rng = new Random(unchecked(seed0 * 577 + 3 + v.Id * 104729)); float Rn() => (float)rng.NextDouble();
+		float kp = (1 - Pastures) / 0.8f; (int c, float w)[] CROPS = { (0, 0.25f * kp), (1, 0.14f * kp), (2, Pastures), (3, 0.15f * kp), (4, 0.12f * kp), (5, 0.14f * kp) };
+		int want = (int)MathF.Round((5 + Rn() * 8) * FieldsK), got = 0;
+		for (int at = 0; at < 80 && got < want; at++)
+		{
+			float ang = Rn() * 6.283f, dist = v.R + 30 + Rn() * 230;
+			var f = new Field { V = v, X = v.X + MathF.Cos(ang) * dist, Z = v.Z + MathF.Sin(ang) * dist, HX = (16 + Rn() * 26) * SizeK, HZ = (12 + Rn() * 18) * SizeK, A = v.Dir + (Rn() < 0.6f ? 0 : MathF.PI / 2) + (Rn() - 0.5f) * 0.3f, Seed = Rn() };
+			if (!freeF(f)) continue; float r = Rn(), acc = 0; f.Crop = 5; foreach (var (c, w) in CROPS) { acc += w; if (r < acc) { f.Crop = c; break; } }
+			Fields.Add(f); got++;
+			if (f.Crop == 2)
+			{
+				float r2 = Rn(); string kind = r2 < 0.4f ? "sheep" : r2 < 0.75f ? "cow" : "horse"; int n = (int)Math.Clamp(f.HX * f.HZ / (kind == "sheep" ? 70 : 140), 2, 14);
+				for (int i = 0; i < n; i++) { var (x, z) = InField(f, Rn(), Rn()); Animals.Add(new Animal { Kind = kind, F = f, X = x, Z = z, H = Rn() * 6.28f, T = Rn() * 10, Tx = x, Tz = z }); }
+			}
+		}
+		return got;
 	}
 	static (float, float) InField(Field f, float u, float w) { float lx = (u * 2 - 1) * (f.HX - 3), lz = (w * 2 - 1) * (f.HZ - 3), c = MathF.Cos(f.A), s = MathF.Sin(f.A); return (f.X + c * lx - s * lz, f.Z + s * lx + c * lz); }
 

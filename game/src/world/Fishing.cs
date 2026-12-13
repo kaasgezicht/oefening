@@ -31,6 +31,7 @@ public class Fishing
 	Coast C; Terrain T; float sea; readonly Random rnd = new(31); float R() => (float)rnd.NextDouble();
 
 	bool Sea(float x, float z, float d = 1.2f) => x < 0 || z < 0 || x > T.W || z > T.W || T.SampleH(x, z) < sea - d;
+	bool SeaC(float x, float z, float d) => x < 0 || z < 0 || x > T.W || z > T.W || T.SampleH(x, z, T.H) < sea - d;   // the coarse map: fishing grounds are placed at its scale
 	static float WrapPi(float a) { while (a > MathF.PI) a -= MathF.Tau; while (a < -MathF.PI) a += MathF.Tau; return a; }
 	public BoatState Of(Coast.Boat b) => S.TryGetValue(b, out var s) ? s : null;
 	Vector2 Gate(Coast.Harbour h) => new(h.X + MathF.Cos(h.Rot) * 60, h.Z + MathF.Sin(h.Rot) * 60);
@@ -46,9 +47,9 @@ public class Fishing
 			var gate = Gate(h); int made = 0;
 			for (int k = 0; k < 160 && made < 3; k++)
 			{
-				float a = h.Rot + (Rn() - 0.5f) * 2.4f, d = 400 + Rn() * 1600, x = gate.X + MathF.Cos(a) * d, z = gate.Y + MathF.Sin(a) * d; if (!Sea(x, z, 6)) continue;
-				bool ok = true; for (float tt = 0.05f; tt <= 1 && ok; tt += 0.05f) if (!Sea(gate.X + (x - gate.X) * tt, gate.Y + (z - gate.Y) * tt, 2.5f)) ok = false;
-				for (int j = 0; j < 8 && ok; j++) { float b = j / 8f * 6.283f; if (!Sea(x + MathF.Cos(b) * 90, z + MathF.Sin(b) * 90, 3)) ok = false; }
+				float a = h.Rot + (Rn() - 0.5f) * 2.4f, d = 400 + Rn() * 1600, x = gate.X + MathF.Cos(a) * d, z = gate.Y + MathF.Sin(a) * d; if (!SeaC(x, z, 6)) continue;
+				bool ok = true; for (float tt = 0.05f; tt <= 1 && ok; tt += 0.05f) if (!SeaC(gate.X + (x - gate.X) * tt, gate.Y + (z - gate.Y) * tt, 2.5f)) ok = false;
+				for (int j = 0; j < 8 && ok; j++) { float b = j / 8f * 6.283f; if (!SeaC(x + MathF.Cos(b) * 90, z + MathF.Sin(b) * 90, 3)) ok = false; }
 				if (!ok || G.Any(g => new Vector2(g.X - x, g.Z - z).Length() < 350)) continue;
 				int f = rng.Next(4); G.Add(new Ground { X = x, Z = z, Stock = 0.6f + Rn() * 0.4f, Fish = fish[f], Price = price[f], H = h }); made++;
 				for (int i = 0; i < 5; i++) c.Gulls.Add(new Coast.Gull { Cx = x, Cz = z, R = 30 + Rn() * 40, Y = 6 + Rn() * 10, A = Rn() * 6.283f, W = (Rn() < 0.5f ? -1 : 1) * (7 + Rn() * 3), Ph = Rn() * 20 });

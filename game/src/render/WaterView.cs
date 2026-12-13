@@ -33,7 +33,7 @@ public partial class WaterView : Node3D
 		int n = T.N; var hb = new byte[n * n * 2];
 		for (int k = 0; k < n * n; k++) BitConverter.TryWriteBytes(new Span<byte>(hb, k * 2, 2), (Half)T.H[k]);
 		InlandMat.SetShaderParameter("height_tex", ImageTexture.CreateFromImage(Image.CreateFromData(n, n, false, Image.Format.Rh, hb)));
-		InlandMat.SetShaderParameter("world_size", T.W); InlandMat.SetShaderParameter("cell", T.cs);
+		InlandMat.SetShaderParameter("world_size", T.W); InlandMat.SetShaderParameter("cell", T.cs); InlandMat.SetShaderParameter("fine_ground", T.cs > 8.01f ? 1f : 0f);
 		if (T.Sea != null)
 		{
 			SeaMat = (ShaderMaterial)InlandMat.Duplicate();

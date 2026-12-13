@@ -12,7 +12,8 @@ public partial class CoastView : Node3D
 {
 	Coast C; Main main; float sea;
 	readonly Dictionary<string, MultiMesh> mm = new(); readonly Dictionary<string, List<Transform3D>> buf = new();
-	readonly List<(Coast.Boat b, Node3D n)> boats = new();
+	readonly Dictionary<Coast.Harbour, Node3D> quays = new(); readonly Dictionary<Coast.Boat, Node3D> boats = new(); readonly Dictionary<Coast.Wreck, Node3D> wrecks = new(); double near0;   // made near the camera only (big worlds have thousands)
+	static readonly string[] BoatK = { "fishBoatA", "fishBoatB", "fishBoatC" };
 	MeshInstance3D beams; ImmediateMesh beamMesh; StandardMaterial3D beamMat;
 	float rot;   // the beams' turn (real time)
 	public float BeamSpeed = 1.2f, BeamBright = 1f, BeamWidth = 2.6f, BeamRange = 2600f, BeamDiverge = 3.5f;   // the web's defaults
@@ -30,13 +31,9 @@ public partial class CoastView : Node3D
 			AddChild(new MultiMeshInstance3D { Multimesh = WebModels.Multi(mod.Mesh, at, at.ConvertAll(_ => new Color(0.5f, 0.5f, 10, 0))) });
 		}
 		Static("lighthouse", c.L.ConvertAll(l => F(l.X, l.Y, l.Z, l.Rot)));
-		Static("quay", c.H.ConvertAll(h => F(h.X, sea, h.Z, h.Rot)));
+		// quays are made near the camera (Local): one MultiMesh of all of them drew 12 M triangles in a 128 km world
 		// the boats: kit models (hull by livery)
-		string[] K = { "fishBoatA", "fishBoatB", "fishBoatC" };
-		foreach (var h in c.H) foreach (var b in h.Boats) { var n = WebModels.Building(K[b.K % 3], Transform3D.Identity, 0.5f); if (n != null) { AddChild(n); boats.Add((b, n)); } }
-		// the wrecks on the sea floor: kit models, turned, tilted and half buried
-		foreach (var w in c.Wrecks) { float r = w.Rot; var bas = new Basis(new Vector3(MathF.Cos(r), 0, MathF.Sin(r)), Vector3.Up, new Vector3(-MathF.Sin(r), 0, MathF.Cos(r))) * new Basis(Vector3.Back, w.Pitch) * new Basis(Vector3.Right, w.Roll);
-			var n = WebModels.Building(w.Kind, new Transform3D(bas, new Vector3(w.X, w.Y, w.Z)), w.Hash); if (n != null) AddChild(n); }
+		// the boats and the wrecks on the sea floor (kit models) are made as the camera comes near (Local)
 		// moving: gulls, wings, whales, flukes, dolphins, shoals, fish
 		foreach (var k in new[] { "coast_gull", "coast_wing", "sea_whale", "sea_fluke", "sea_dolphin", "sea_shoal", "sea_fish" })
 		{
@@ -65,6 +62,34 @@ public partial class CoastView : Node3D
 	static Transform3D Mat(float x, float y, float z, float h, float pitch, float roll, float s) =>
 		new(new Basis(Vector3.Up, -h) * new Basis(Vector3.Back, pitch) * new Basis(Vector3.Right, roll) * Basis.FromScale(new Vector3(s, s, s)), new Vector3(x, y, z));
 
+	/// boats within 2.2 km and wrecks within 1.5 km get their nodes; farther ones are freed
+	void Local(Vector3 cp)
+	{
+		float D(float x, float z) => new Vector2(x - cp.X, z - cp.Z).Length();
+		foreach (var h in C.H)
+		{
+			float d = D(h.X, h.Z), r = h.Rot;
+			if (d < 4000 && !quays.ContainsKey(h)) { var n = WebModels.Place("quay", new Transform3D(new Basis(new Vector3(MathF.Cos(r), 0, MathF.Sin(r)), Vector3.Up, new Vector3(-MathF.Sin(r), 0, MathF.Cos(r))), new Vector3(h.X, sea, h.Z)), new Color(0.5f, 0.5f, 10, 0)); if (n != null) { AddChild(n); quays[h] = n; } }
+			else if (d > 4600 && quays.Remove(h, out var o)) o.QueueFree();
+		}
+		foreach (var h in C.H) foreach (var b in h.Boats)
+		{
+			float d = D(h.X, h.Z);
+			if (d < 2200 && !boats.ContainsKey(b)) { var n = WebModels.Building(BoatK[b.K % 3], Transform3D.Identity, 0.5f); if (n != null) { AddChild(n); boats[b] = n; } }
+			else if (d > 2600 && boats.Remove(b, out var o)) o.QueueFree();
+		}
+		foreach (var w in C.Wrecks)
+		{
+			float d = D(w.X, w.Z);
+			if (d < 1500 && !wrecks.ContainsKey(w))
+			{
+				float r = w.Rot; var bas = new Basis(new Vector3(MathF.Cos(r), 0, MathF.Sin(r)), Vector3.Up, new Vector3(-MathF.Sin(r), 0, MathF.Cos(r))) * new Basis(Vector3.Back, w.Pitch) * new Basis(Vector3.Right, w.Roll);
+				var n = WebModels.Building(w.Kind, new Transform3D(bas, new Vector3(w.X, w.Y, w.Z)), w.Hash); if (n != null) { AddChild(n); wrecks[w] = n; }
+			}
+			else if (d > 1800 && wrecks.Remove(w, out var o)) o.QueueFree();
+		}
+	}
+
 	public override void _Process(double delta)
 	{
 		using var __prof = Prof.S("Coast");
@@ -73,6 +98,7 @@ public partial class CoastView : Node3D
 		bool Near(float x, float z, float r) => new Vector2(x - cp.X, z - cp.Z).Length() < r;
 		foreach (var b in buf.Values) b.Clear();
 		// boats: kit frames (x along the hull), pitch and roll on the swell
+		near0 -= delta; if (near0 <= 0) { near0 = 0.5; Local(cp); }
 		foreach (var (b, n) in boats)
 		{
 			n.Visible = Near(b.X, b.Z, 1800); if (!n.Visible) continue; float r = b.Hd + MathF.PI / 2;
@@ -82,6 +108,7 @@ public partial class CoastView : Node3D
 		// gulls
 		foreach (var g in C.Gulls)
 		{
+			if (g.Sit != null ? !Near(g.Sit.X, g.Sit.Z, 760) : !Near(g.Cx, g.Cz, 700 + g.R)) continue;   // far: not worked out at all
 			float x, y, z, hd, bank = 0, fl;
 			if (g.Sit != null) { var h = g.Sit; float c = MathF.Cos(h.Rot), s = MathF.Sin(h.Rot), lz = g.Side * 2.1f; x = h.X + c * g.At - s * lz; z = h.Z + s * g.At + c * lz; y = sea + 1.62f; hd = h.Rot + g.Side * 1.4f + MathF.Sin(t * 0.2f + g.Ph) * 0.6f; fl = -1.3f; }
 			else { x = g.Cx + MathF.Cos(g.A) * g.R; z = g.Cz + MathF.Sin(g.A) * g.R; y = sea + g.Y + MathF.Sin(g.A * 2 + g.Ph) * 3; hd = g.A + (g.W > 0 ? MathF.PI / 2 : -MathF.PI / 2); bank = (g.W > 0 ? 1 : -1) * 0.35f; float cc = g.Ph % 9; fl = cc < 1.4f ? MathF.Sin(cc * 14) * 0.7f : 0.12f; }
