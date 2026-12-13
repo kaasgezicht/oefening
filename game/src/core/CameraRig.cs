@@ -58,6 +58,8 @@ public partial class CameraRig : Camera3D
 		}
 	}
 
+	public void TurnBy(Vector2 d) => Turn(d);
+	public void PanBy(Vector2 d) => Pan(d);
 	void Turn(Vector2 d)
 	{
 		if (Cab != null) { LookYaw = Mathf.Clamp(LookYaw - d.X * 0.006f, -2.6f, 2.6f); LookPitch = Mathf.Clamp(LookPitch + d.Y * 0.005f, -0.8f, 0.6f); return; }

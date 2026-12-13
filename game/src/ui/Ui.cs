@@ -156,7 +156,7 @@ public partial class Ui : CanvasLayer
 
 	Button Btn(string t, Action a, bool primary = false, bool small = false, bool wrap = true)
 	{
-		var b = new Button { Text = t, CustomMinimumSize = new Vector2(small ? 48 * S : 0, 48 * S), FocusMode = Control.FocusModeEnum.None };
+		var b = new Button { Text = t, CustomMinimumSize = new Vector2(small ? 48 * S : 0, 48 * S), FocusMode = Control.FocusModeEnum.All };
 		if (primary) { var bx = Box(new Color(0.95f, 0.66f, 0.25f), 10); b.AddThemeStyleboxOverride("normal", bx); b.AddThemeStyleboxOverride("hover", bx); }
 		if (small) b.AddThemeFontSizeOverride("font_size", (int)(14 * S));
 		// long labels wrap: a button never asks for more width than the sheet has (an unwrapped label made the whole sheet wider than a portrait screen)
@@ -169,21 +169,21 @@ public partial class Ui : CanvasLayer
 	{
 		var v = new VBoxContainer(); v.AddThemeConstantOverride("separation", (int)(2 * S));
 		var l = Text($"{name}: {show(value)}", 13); v.AddChild(l);
-		var s = new HSlider { MinValue = min, MaxValue = max, Step = step, Value = value, CustomMinimumSize = new Vector2(0, 34 * S), FocusMode = Control.FocusModeEnum.None };
+		var s = new HSlider { MinValue = min, MaxValue = max, Step = step, Value = value, CustomMinimumSize = new Vector2(0, 34 * S), FocusMode = Control.FocusModeEnum.All };
 		s.ValueChanged += x => { l.Text = $"{name}: {show((float)x)}"; set((float)x); };
 		v.AddChild(s); return v;
 	}
 
 	Control Check(string name, bool value, Action<bool> set)
 	{
-		var c = new CheckButton { Text = name, ButtonPressed = value, CustomMinimumSize = new Vector2(0, 44 * S), FocusMode = Control.FocusModeEnum.None, AutowrapMode = TextServer.AutowrapMode.WordSmart };
+		var c = new CheckButton { Text = name, ButtonPressed = value, CustomMinimumSize = new Vector2(0, 44 * S), FocusMode = Control.FocusModeEnum.All, AutowrapMode = TextServer.AutowrapMode.WordSmart };
 		c.Toggled += x => set(x); return c;
 	}
 
 	Control Choice(string name, string[] labels, int index, Action<int> set)
 	{
 		var h = new HBoxContainer(); var l = Text(name, 13); l.VerticalAlignment = VerticalAlignment.Center; l.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; h.AddChild(l);
-		var o = new OptionButton { CustomMinimumSize = new Vector2(150 * S, 44 * S), FocusMode = Control.FocusModeEnum.None };
+		var o = new OptionButton { CustomMinimumSize = new Vector2(150 * S, 44 * S), FocusMode = Control.FocusModeEnum.All };
 		foreach (var s in labels) o.AddItem(s);
 		o.Selected = index; o.ItemSelected += i => set((int)i); h.AddChild(o); return h;
 	}
@@ -221,7 +221,7 @@ public partial class Ui : CanvasLayer
 	}
 
 	public int SheetOverflow;   // sheets that came out wider than the screen (self-test, screenshots)
-	public void CloseSheet() { sheet?.QueueFree(); sheet = null; sheetBack = null; }
+	public void CloseSheet() { sheet?.QueueFree(); sheet = null; sheetBack = null; GetViewport()?.GuiReleaseFocus(); }
 	Action sheetBack;
 
 	/// Android's back gesture: close the open sheet, else leave building, else open the game menu. False: nothing to go back from.
@@ -235,6 +235,7 @@ public partial class Ui : CanvasLayer
 		return false;
 	}
 	public bool SheetOpen => sheet != null;
+	public Control SheetNode => sheet;
 
 	// ---- sheets
 
@@ -345,7 +346,7 @@ public partial class Ui : CanvasLayer
 		foreach (var (name, about, set) in WorldParams.Presets)
 		{
 			var pb = new Button { Text = $"{name}\n{about}", ToggleMode = true, ButtonGroup = group, ButtonPressed = name == npPreset, Alignment = HorizontalAlignment.Left,
-				AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(0, 56 * S), FocusMode = Control.FocusModeEnum.None };
+				AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(0, 56 * S), FocusMode = Control.FocusModeEnum.All };
 			pb.AddThemeFontSizeOverride("font_size", (int)(13 * S));
 			var n2 = name; var s2 = set;
 			pb.Pressed += () => { int seed = np.seed; np = new WorldParams(); s2(np); np.seed = seed; npPreset = n2; ShowNewGame(); };
@@ -359,7 +360,7 @@ public partial class Ui : CanvasLayer
 		seed.TextChanged += t => { if (int.TryParse(t, out var v) && v > 0) { np.seed = v; AskPreview(); } };
 		seedRow.AddChild(seed);
 		seedRow.AddChild(Btn("Random", () => { np.seed = (int)(GD.Randi() % 99999) + 1; seed.Text = np.seed.ToString(); AskPreview(); }, small: true));
-		int[] sizes = { 4096, 8192, 12288, 16384 }; string[] sl = { "4 × 4 km", "8 × 8 km", "12 × 12 km", "16 × 16 km (heavy)" };
+		int[] sizes = { 4096, 8192, 12288, 16384, 32768, 65536, 131072 }; string[] sl = { "4 × 4 km", "8 × 8 km", "12 × 12 km", "16 × 16 km", "32 × 32 km", "64 × 64 km", "128 × 128 km (about a minute to make)" };
 		b.AddChild(Choice("World size", sl, Math.Max(0, Array.IndexOf(sizes, (int)np.worldSize)), i => { np.worldSize = sizes[i]; AskPreview(); }));
 		b.AddChild(Slider("Island size (share of land)", 0.15f, 0.97f, 0.01f, np.landShare, v => $"{v * 100:0} %", v => { np.landShare = v; AskPreview(); }));
 		foreach (var cat in WorldMeta.Cats)
@@ -456,7 +457,7 @@ public partial class Ui : CanvasLayer
 
 	public void ShowHud(bool on) { hud.Visible = on; }
 
-	void RefreshSpeed()
+	public void RefreshSpeed()
 	{
 		for (int i = 0; i < speedBtns.Count; i++) speedBtns[i].SetPressedNoSignal(GameClock.Speeds[i] == main.Clock.Speed);
 		if (speedOne != null) speedOne.Text = main.Clock.Speed == 0 ? "II" : main.Clock.Speed + "×";

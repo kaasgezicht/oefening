@@ -40,5 +40,6 @@ public class WorldParams
 		("Scattered isles", "Many small islands far apart, lots of open sea", p => { p.mapStyle = "peaks"; p.worldSize = 8192; p.landShare = 0.25f; p.maxHeight = 380; p.bigMtnHeight = 850; p.reliefMix = 0.5f; p.plainsMix = 0.15f; p.bays = 1; p.shoreFlat = 0.9f; }),
 		("High peaks", "Steep volcanic peaks with deep bays and little flat land", p => { p.mapStyle = "peaks"; p.worldSize = 8192; p.landShare = 0.55f; p.maxHeight = 520; p.bigMtnHeight = 1700; p.bigMtnBase = 3600; p.reliefMix = 0.3f; p.plainsMix = 0.08f; p.bays = 1.5f; p.shoreFlat = 0.7f; }),
 		("Green isles", "Low, gentle islands with rolling hills and sandy shores", p => { p.mapStyle = "peaks"; p.worldSize = 8192; p.landShare = 0.6f; p.maxHeight = 260; p.bigMtnHeight = 450; p.reliefMix = 0.75f; p.plainsMix = 0.35f; p.hillHeight = 0.15f; p.bays = 1; p.shoreFlat = 1.2f; }),
+		("Vast lands (128 km)", "128 × 128 km: big islands with mountain chains, lakes and rivers, thousands of villages; about a minute to make", p => { p.mapStyle = "peaks"; p.worldSize = 131072; p.landShare = 0.8f; p.maxHeight = 420; p.bigMtnHeight = 1100; p.bigMtnBase = 4200; p.reliefMix = 0.5f; p.plainsMix = 0.25f; p.bays = 1; p.shoreFlat = 1; }),
 	};
 }

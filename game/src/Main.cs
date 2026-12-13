@@ -22,7 +22,7 @@ public partial class Main : Node3D
 	public bool InGame;
 	public DevTools Dev;   // the Mac's developer tools (null in the APK)
 	public string Preset = "";
-	Ui ui;
+	Ui ui; public Ui UiNode => ui; Pad pad;
 	Updater updater;
 	public BuildTool Builder;
 	public float UiScale => ui.S;
@@ -55,7 +55,8 @@ public partial class Main : Node3D
 		Props = new Props(); AddChild(Props);
 		Origin.Moved += OnOriginMoved;   // (static: removed again in _ExitTree, or a reloaded scene's old handler touches freed nodes)
 		ui = new Ui(this); AddChild(ui);
-		Builder = new BuildTool(this); AddChild(Builder);   // after the camera: it sees taps and strokes first
+		Builder = new BuildTool(this); AddChild(Builder);
+		pad = new Pad(); AddChild(pad); pad.Init(this);   // gamepad play (Steam Deck)   // after the camera: it sees taps and strokes first
 		Builder.Changed = () => ui.ShowBuild(Builder);
 		if (DevTools.Enabled) { Dev = new DevTools(); AddChild(Dev); Dev.Init(this); }   // on the Mac: F1 bar, F2 mark a problem, F5/F9 quick save/load
 		updater = new Updater(this, ui.Toast);
@@ -973,6 +974,18 @@ public partial class Main : Node3D
 				var d = Saves.FromJson(Saves.ToJson(Capture())); bool again = FA.Build(v, "farm") != null;
 				Check(FA.Fields.Count > 0 && fm != null && sm != null && gs.GetValueOrDefault("grain") > 0 && ws.GetValueOrDefault("wood") > 0 && again && d.Farms?.Count == FA.Sites.Count && FA.Accepts(new Vector2(v.X, v.Z), "produce"),
 					$"farms: {FA.Fields.Count} fields, {FA.Animals.Count} animals; farm for {v.Name} ({e1 ?? "built"}), sawmill ({e2 ?? "built"}); grain {gs.GetValueOrDefault("grain"):0.00}/s, timber {ws.GetValueOrDefault("wood"):0.00}/s at their stations; {d.Farms?.Count} sites saved");
+			}
+			// the gamepad (Steam Deck): Start opens the menu, B closes it, View opens the build tool and back, the left stick pans, a sheet's first control takes the focus
+			{
+				void PadB(JoyButton jb) { Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = jb, Pressed = true, Device = 0 }); Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = jb, Pressed = false, Device = 0 }); }
+				ui.CloseSheet(); if (Builder.Active) CloseBuild(); var sp0 = Clock.Speed; await Frames(2);
+				PadB(JoyButton.Start); await Frames(3); bool menu = ui.SheetOpen; bool focus = GetViewport().GuiGetFocusOwner() != null;
+				PadB(JoyButton.B); await Frames(3); bool closed = !ui.SheetOpen;
+				PadB(JoyButton.Back); await Frames(3); bool build = Builder.Active; PadB(JoyButton.Back); await Frames(3); bool unbuilt = !Builder.Active;
+				var t0p = Cam.Target; Input.ParseInputEvent(new InputEventJoypadMotion { Axis = JoyAxis.LeftX, AxisValue = 1, Device = 0 }); await Frames(20);
+				Input.ParseInputEvent(new InputEventJoypadMotion { Axis = JoyAxis.LeftX, AxisValue = 0, Device = 0 }); float moved = new Vector2(Cam.Target.X - t0p.X, Cam.Target.Z - t0p.Z).Length();
+				Clock.Speed = sp0; Pad.Active = false;
+				Check(menu && focus && closed && build && unbuilt && moved > 1, $"pad: Start opens the menu (focus {focus}), B closes it {closed}, View opens and closes building {build}/{unbuilt}, the left stick panned {moved:0} m");
 			}
 			// the developer tools (on the Mac): a problem marked in the middle of the screen makes a report with the game, the spot and a note
 			if (Dev != null)
