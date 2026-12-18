@@ -106,6 +106,9 @@ public partial class TrackNet
 		}
 	}
 
+	/// the most the ground may rise or fall across a station's footprint: the carve digs it level with banks (CarveStations)
+	public const float MaxRise = 25;
+
 	/// can it stand here? the footprint must be in the world, on land, not too steep, clear of other stations and other track
 	public (bool ok, string msg) CheckStation(Station st)
 	{
@@ -120,7 +123,8 @@ public partial class TrackNet
 				if (wp > 0 && ws > gy - 0.2f) return (false, "The water is in the way");
 				lo = Math.Min(lo, gy); hi = Math.Max(hi, gy);
 			}
-		if (hi - lo > 8) return (false, $"Too steep here ({hi - lo:0} m difference)");
+		float yr = F.Origin.Y - 0.25f; if (Math.Max(hi - yr, yr - lo) > MaxRise) return (false, $"Too steep here ({Math.Max(hi - yr, yr - lo):0} m above or below the line)");
+		if (hi - lo > MaxRise) return (false, $"Too steep here ({hi - lo:0} m difference; up to {MaxRise:0} m can be dug level)");
 		// the platform must not run onto a bridge or into a tunnel
 		foreach (float x in PlatformXs(st))
 		{
@@ -214,14 +218,15 @@ public partial class TrackNet
 		return true;
 	}
 
-	/// the ground under a station's platform back and building: level at the rail top − 0.25 m, sloping back to the land round it
+	/// the ground under a station's platform back and building: level at the rail top − 0.25 m, then banks back to the land round it
+	/// (a cutting into a hillside, an embankment over a dip: as wide as they need, up to MaxRise), bare earth where they changed it
 	void CarveStations(Terrain T)
 	{
 		var G = T.G; int N = G.N; float cs = G.cs;
 		foreach (var st in Stations)
 		{
 			var fr = StationFrame(st); if (fr == null) continue; var F = fr.Value; var inv = F.AffineInverse();
-			float hl = PlatformHalf(st), x0 = st.TwinOf != 0 ? -hl : Math.Min(-hl, st.Town ? -25 : -22), x1 = st.TwinOf != 0 ? hl : Math.Max(hl, st.Town ? 26 : 17), z0 = 1.6f, z1 = st.TwinOf != 0 ? 7 : st.Town ? 16 : 14.5f, yG = F.Origin.Y - 0.25f, blend = 14;
+			float hl = PlatformHalf(st), x0 = st.TwinOf != 0 ? -hl : Math.Min(-hl, st.Town ? -25 : -22), x1 = st.TwinOf != 0 ? hl : Math.Max(hl, st.Town ? 26 : 17), z0 = 1.6f, z1 = st.TwinOf != 0 ? 7 : st.Town ? 16 : 14.5f, yG = F.Origin.Y - 0.25f, blend = MaxRise / EmbSlope + 6;
 			float r = Math.Max(-x0, x1) + z1 + blend; var o = F.Origin;
 			int i0 = Math.Clamp((int)((o.X - r) / cs), 0, N - 1), i1 = Math.Clamp((int)((o.X + r) / cs), 0, N - 1), j0 = Math.Clamp((int)((o.Z - r) / cs), 0, N - 1), j1 = Math.Clamp((int)((o.Z + r) / cs), 0, N - 1);
 			for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
@@ -230,7 +235,9 @@ public partial class TrackNet
 					if (l.Z < z0) continue;   // the track's own side is the track carve's
 					float dx = Math.Max(0, Math.Max(x0 - l.X, l.X - x1)), dz = Math.Max(0, l.Z - z1), dd = MathF.Sqrt(dx * dx + dz * dz);
 					if (dd > blend) continue;
-					G.SetH(i, j, dd <= 0 ? yG : Math.Clamp(G.H(i, j), yG - dd * EmbSlope, yG + dd * CutSlope));
+					float h0 = G.H(i, j), nh = dd <= 0 ? yG : Math.Clamp(h0, yG - dd * EmbSlope, yG + dd * CutSlope); if (nh == h0) continue;
+					G.SetH(i, j, nh);
+					if (dd > 0 && MathF.Abs(nh - h0) > 0.4f) { byte m = (byte)MathF.Round(Math.Clamp(MathF.Abs(nh - h0) * 40, 30, 110)); if (m > G.Mask(i, j)) G.SetMask(i, j, m); }   // the banks: bare earth, no trees
 				}
 		}
 	}

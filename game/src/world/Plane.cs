@@ -160,14 +160,16 @@ public class Plane
 		float thr = Thr * Math.Min(K.Thr0, K.Power * 0.82f / Math.Max(Vv, 8)) * (rho / 1.225f);
 		var F = new Vector3(thr + lift.X - ux * D, lift.Y - uy * D, Y - uz * D);
 		float qw = qd + 0.5f * rho * MathF.Pow(Thr * 28, 2) * 0.6f, b = K.Span, ch = 1.5f;
-		float ail = Roll, ele = Pitch, rud = Yaw; if (Coord && Vv > 15) rud += Math.Clamp(beta * 2.5f, -0.6f, 0.6f) + ail * 0.15f;
+		// the rudder: with the assists it is softer, the turn coordinator gentler and the yaw damper strong (else the nose swings to
+		// and fro after every touch: a stiff weathercock with little damping)
+		float ail = Roll, ele = Pitch, rud = Easy ? Yaw * 0.6f : Yaw, yawDamp = Easy ? 1.6f : 0.18f; if (Coord && Vv > 15) rud += Math.Clamp(beta * (Easy ? 1.0f : 2.5f), -0.6f, 0.6f) + ail * 0.15f;
 		if (Easy)
 		{
 			var up = Q * Vector3.Up; var fw = Q * Vector3.Right; float bank = MathF.Atan2(-(Q * new Vector3(0, 0, 1)).Y, up.Y), pit = MathF.Asin(Math.Clamp(fw.Y, -1, 1));
 			if (MathF.Abs(bank) > 1.05f && MathF.Sign(ail) == MathF.Sign(-bank) * -1) ail *= 0.2f; ail += Math.Clamp(MathF.Abs(Roll) < 0.05f ? -bank * 1.2f : 0, -0.5f, 0.5f);
 			if (pit > 0.45f && ele > 0) ele *= 0.3f; if (pit < -0.6f && ele < 0) ele *= 0.3f; if (MathF.Abs(Pitch) < 0.05f && OnG == 0 && Vv > 20) ele += Math.Clamp(-V.Y * 0.07f - W.Z * 0.5f, -0.5f, 0.5f);
 		}
-		float Cl = -0.09f * beta + 0.17f * ail - 0.45f * W.X * b / (2 * Math.Max(Vv, 10)), Cm = 0.015f - 1.0f * ae + 0.42f * ele - fl * 0.05f - 20 * W.Z * ch / (2 * Math.Max(Vv, 10)), Cn = -0.11f * beta - 0.11f * rud - 0.18f * W.Y * b / (2 * Math.Max(Vv, 10));
+		float Cl = -0.09f * beta + 0.17f * ail - 0.45f * W.X * b / (2 * Math.Max(Vv, 10)), Cm = 0.015f - 1.0f * ae + 0.42f * ele - fl * 0.05f - 20 * W.Z * ch / (2 * Math.Max(Vv, 10)), Cn = -0.11f * beta - 0.11f * rud - yawDamp * W.Y * b / (2 * Math.Max(Vv, 10));
 		var M = new Vector3(qw * K.S * b * Cl, qw * K.S * b * Cn, qw * K.S * ch * Cm);
 		// the ground: the wheels (or the belly), springs and dampers, friction, brakes, tailwheel steering
 		int onG = 0; var Fw = Vector3.Zero; var G = GearPos > 0.95f ? K.Wheels : K.Belly;

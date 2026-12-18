@@ -5,7 +5,8 @@ using System.Collections.Generic;
 namespace Trein;
 
 // The orbit camera around a point on the ground, like the web version: one finger turns, two fingers pan, pinch zooms and
-// twist turns; mouse: left drag turns, right drag pans, wheel zooms. Ground(x, z) keeps the target on the land.
+// twist turns; mouse: left drag turns, right drag pans, wheel zooms, the mouse at the window's edge pans; macOS trackpad twist turns
+// round the middle of the screen (MacGestures); keys (when Free): WASD/arrows pan, Q/E turn, R/F zoom. Ground(x, z) keeps the target on the land.
 public partial class CameraRig : Camera3D
 {
 	public Vector3 Target = new(0, 0, 0);
@@ -16,11 +17,52 @@ public partial class CameraRig : Camera3D
 	public Func<Transform3D?> Cab;  // ride in a cab: the eye's place and frame (x forward); drags look around
 	public float LookYaw, LookPitch;
 	public Vector3? Goal;   // glide the target there (the build tool following the track end)
+	public Func<bool> Free;  // the map view is the player's (no sheet open, not flying or steering a boat): edge panning and keys work
+	float edgeT, edgeV;
+	bool mouseIn;   // set by real mouse motion over the window (not at start: the pointer may rest in a corner, or be headless)
 	readonly Dictionary<int, Vector2> touches = new();
 	Vector2 lastMid; float lastSpan, lastAngle;
 	bool rmb, lmb;
 
-	public override void _Ready() { Current = true; Near = 0.25f; Far = 20000f; }
+	public override void _Ready() { Current = true; Near = 0.25f; Far = 20000f; MacGestures.Start(); }
+
+	public override void _Notification(int what)
+	{
+		if (what == NotificationWMMouseExit || what == NotificationApplicationFocusOut) { mouseIn = false; edgeT = 0; edgeV = 0; }
+		else if (what == NotificationWMMouseEnter && DisplayServer.GetName() != "headless") mouseIn = true;
+	}
+
+	/// the player's own steering each frame: the trackpad twist, the mouse at the window's edge, the keys
+	void Steer(float dt)
+	{
+		float deg = MacGestures.Take();
+		if (deg != 0 && Cab == null) { Goal = null; Yaw -= Mathf.DegToRad(deg); }   // AppKit: counter-clockwise positive; turns the world with the fingers
+		if (Cab != null || Free?.Invoke() != true) { edgeT = 0; edgeV = 0; return; }
+		var mv = Vector2.Zero;
+		// the mouse resting at the edge of the window (a short wait first, so leaving the window past the edge does not pan)
+		var vp = GetViewport(); var size = vp.GetVisibleRect().Size; var m = vp.GetMousePosition();
+		float zone = 4 * Math.Max(1f, DisplayServer.ScreenGetScale());
+		bool edgeOk = mouseIn && !lmb && !rmb && touches.Count == 0 && !DisplayServer.IsTouchscreenAvailable() && DisplayServer.WindowIsFocused()
+			&& m.X >= -1 && m.Y >= -1 && m.X <= size.X + 1 && m.Y <= size.Y + 1;
+		var e = Vector2.Zero;
+		if (edgeOk) { if (m.X <= zone) e.X = -1; else if (m.X >= size.X - 1 - zone) e.X = 1; if (m.Y <= zone) e.Y = -1; else if (m.Y >= size.Y - 1 - zone) e.Y = 1; }
+		if (e != Vector2.Zero) { edgeT += dt; if (edgeT > 0.12f) edgeV = Math.Min(1, edgeV + dt * 2.5f); } else { edgeT = 0; edgeV = Math.Max(0, edgeV - dt * 6); }
+		if (e != Vector2.Zero) mv += e.Normalized() * edgeV;
+		// keys (not while typing in a text field)
+		var fo = vp.GuiGetFocusOwner(); bool typing = fo is LineEdit or TextEdit;
+		if (!typing && !Input.IsKeyPressed(Key.Meta) && !Input.IsKeyPressed(Key.Ctrl))
+		{
+			bool K(Key a, Key b) => Input.IsKeyPressed(a) || Input.IsKeyPressed(b);
+			var k = new Vector2((K(Key.D, Key.Right) ? 1 : 0) - (K(Key.A, Key.Left) ? 1 : 0), (K(Key.S, Key.Down) ? 1 : 0) - (K(Key.W, Key.Up) ? 1 : 0));
+			if (k != Vector2.Zero) mv += k.Normalized() * (Input.IsKeyPressed(Key.Shift) ? 2.2f : 1);
+			float turn = (Input.IsKeyPressed(Key.E) ? 1 : 0) - (Input.IsKeyPressed(Key.Q) ? 1 : 0);
+			if (turn != 0) { Goal = null; Yaw -= turn * dt * 1.6f; }
+			float zoom = (Input.IsKeyPressed(Key.F) || Input.IsKeyPressed(Key.Minus) ? 1 : 0) - (Input.IsKeyPressed(Key.R) || Input.IsKeyPressed(Key.Equal) ? 1 : 0);
+			if (zoom != 0) Dist *= MathF.Exp(zoom * dt * 1.8f);
+		}
+		// screen pixels a second (Pan scales them by the distance): the mouse pushes into the view (up the screen = forwards)
+		if (mv != Vector2.Zero) Pan(new Vector2(-mv.X, -mv.Y) * dt * 650);
+	}
 
 	public override void _UnhandledInput(InputEvent e)
 	{
@@ -52,6 +94,7 @@ public partial class CameraRig : Camera3D
 			case InputEventMagnifyGesture mg:
 				if (mg.Factor > 0.01f) Dist /= mg.Factor; GetViewport().SetInputAsHandled(); break;
 			case InputEventMouseMotion m when m.Device != -1 || !DisplayServer.IsTouchscreenAvailable():
+				if (m.Relative != Vector2.Zero && DisplayServer.GetName() != "headless") mouseIn = true;
 				if (lmb) Turn(m.Relative / S);
 				else if (rmb) Pan(m.Relative / S);
 				break;
@@ -98,7 +141,7 @@ public partial class CameraRig : Camera3D
 	public Vector3 RayFrom(Vector2 sp) => ProjectRayOrigin(sp) + Origin.Shift;
 	public override void _Process(double delta)
 	{
-		Position += Origin.Shift; Step(delta);
+		Steer((float)Math.Min(delta, 0.05)); Position += Origin.Shift; Step(delta);
 		var w = Position; if (MathF.Abs(w.X - Origin.Shift.X) > Origin.Step || MathF.Abs(w.Z - Origin.Shift.Z) > Origin.Step) Origin.Move(new Vector3(MathF.Round(w.X / Origin.Step) * Origin.Step, 0, MathF.Round(w.Z / Origin.Step) * Origin.Step));
 		Position -= Origin.Shift;
 	}

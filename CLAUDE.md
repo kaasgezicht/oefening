@@ -48,7 +48,7 @@ phone (the Deck has more headroom; keep the budgets). Always `python3 art/build.
 export DOTNET_ROOT=$SP/tc/dotnet PATH=$SP/tc/dotnet:$PATH
 G=$SP/tc/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64
 cd game && dotnet build Trein.csproj 2>&1 | grep -E " error |Build succeeded" | sort -u
-timeout 300 $G --headless -- --selftest 2>&1 | grep -E "^FAIL|SELFTEST"          # must print SELFTEST OK
+timeout 300 $G --headless -- --selftest 2>&1 | grep -E "^FAIL|SELFTEST"          # must print SELFTEST OK; the world is random: --seed=N to compare
 $G --headless --import                                                         # after new/changed .glb
 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json timeout 500 xvfb-run -a -s "-screen 0 1280x720x24" $G \
   --rendering-driver vulkan --rendering-method mobile --resolution 1100x700 -- --uiscale=1.3 --build=<kind> --shot=<png>,<yaw|keep>,<pitch>,<dist>
@@ -73,7 +73,7 @@ adb logcat -d 'godot:*' '*:S' | tail -40      # phone log (quote it in zsh)
 ~/.local/trein-bpy/bin/python tools/flicker.py <dir>   # after --build=<kind> --flicker=<dir> --shot=x.png: z-fight/speckle map per view
 ~/.local/trein-bpy/bin/python -c "from PIL import Image ..."     # PIL for combined pictures; Mac log: ~/Library/Application Support/Godot/app_userdata/Trein/logs
 ```
-Scenario kinds: pieces, draw, junction, signals, route, bridges, station, grand, webmodels, trains, village, people, water, sea, grass, wild, harbour, lighthouse, whale, boat, plane, airstrip, beaver, heli, rescue, fire, farm (`--site=sawmill`) (`--time=20.6` dusk, `--season=autumn|winter`, `--weather=rain|snow|storm|mist`). Log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.
+Scenario kinds: pieces, draw, junction, signals, route, bridges, station, hillstation, grand, webmodels, trains, village, people, water, sea, grass, wild, harbour, lighthouse, whale, boat, plane, airstrip, beaver, heli, rescue, fire, farm (`--site=sawmill`) (`--time=20.6` dusk, `--season=autumn|winter`, `--weather=rain|snow|storm|mist`). Log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.
 CI (`.github/workflows/game.yml`) builds models → C# → APK → self-test → release `game-latest` on every push.
 
 ## Habits that keep sessions cheap

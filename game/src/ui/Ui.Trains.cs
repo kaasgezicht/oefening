@@ -69,7 +69,17 @@ public partial class Ui
 	}
 
 	/// the leading vehicle's position (for following)
-	Vector3? Lead(Train t) => main.World?.Trains?.List.Contains(t) == true && t.Pose.Length > 0 ? t.Pose[0].Origin + Vector3.Up * 2 : null;
+	/// the front of the train, between its last two simulation steps (they are 0.1 s apart: without this a followed train judders)
+	Vector3? Lead(Train t)
+	{
+		if (main.World?.Trains?.List.Contains(t) != true || t.Pose.Length == 0) return null;
+		var p = t.Pose[0].Origin; if (t.Prev.Length > 0 && t.Prev[0].Basis.X.LengthSquared() > 0.5f) p = t.Prev[0].Origin.Lerp(p, Math.Clamp(main.Clock.Alpha, 0, 1));
+		return p + Vector3.Up * 2;
+	}
+	/// a train picked (clicked, Tab, the list): its card, and the camera rides along until it is panned away or the card closed
+	public void SelectTrain(Train tr) { if (InCab) LeaveCab(); ShowCard(tr); main.Cam.Follow = () => Lead(tr); if (main.Cam.Dist > 160) main.Cam.Dist = 70; }
+	/// the card closed by the player: the camera stays where it is
+	void DismissCard() { if (cardTrain != null && !InCab) main.Cam.Follow = null; CloseCard(); }
 
 	static string Line(Train t)
 	{
@@ -115,7 +125,7 @@ public partial class Ui
 			tapDown = false;
 			if (Time.GetTicksMsec() - tapMs < 350 && up.Value.DistanceTo(tapAt) < 14 * S && (main.Builder == null || !main.Builder.Active))
 			{
-				var tr = PickTrain(up.Value); if (tr != null) { ShowCard(tr); GetViewport().SetInputAsHandled(); }
+				var tr = PickTrain(up.Value); if (tr != null) { SelectTrain(tr); GetViewport().SetInputAsHandled(); }
 				else { var v = PickVillage(up.Value); if (v != null) { ShowVillage(v); GetViewport().SetInputAsHandled(); } }
 			}
 		}
@@ -185,7 +195,7 @@ public partial class Ui
 		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", (int)(4 * S)); panel.AddChild(col);
 		var head = new HBoxContainer(); col.AddChild(head);
 		var name = Text($"{tr.Name} · {Consist(tr)}", 16, true); name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; name.AutowrapMode = TextServer.AutowrapMode.Off; name.ClipText = true; head.AddChild(name);
-		head.AddChild(Btn("✕", CloseCard, small: true));
+		head.AddChild(Btn("✕", DismissCard, small: true));
 		cardStatus = Text(Line(tr), 14); col.AddChild(cardStatus);
 		cardInfo = Text("", 14); col.AddChild(cardInfo);
 		var r = Flow(col);

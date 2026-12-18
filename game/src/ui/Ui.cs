@@ -229,7 +229,7 @@ public partial class Ui : CanvasLayer
 	{
 		if (sheet != null) { if (sheetBack == null) return true; sheetBack(); return true; }
 		if (InCab) { LeaveCab(); if (cardTrain != null) ShowCard(cardTrain); return true; }
-		if (card != null) { CloseCard(); return true; }
+		if (card != null) { DismissCard(); return true; }
 		if (main.Builder != null && main.Builder.Active) { main.CloseBuild(); return true; }
 		if (main.InGame) { ShowGameMenu(); return true; }
 		return false;

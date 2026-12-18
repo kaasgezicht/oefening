@@ -52,6 +52,7 @@ public partial class Main : Node3D
 		Sky = new Sky3D(); AddChild(Sky);
 		Audio = new Audio(); AddChild(Audio); Audio.Init(this);   // music and the sound of the world (audio/)
 		Cam = new CameraRig(); AddChild(Cam);
+		Cam.Free = () => InGame && ui != null && !ui.SheetOpen && World?.Plane?.On != true && World?.Fishing?.Drv == null;
 		Props = new Props(); AddChild(Props);
 		Origin.Moved += OnOriginMoved;   // (static: removed again in _ExitTree, or a reloaded scene's old handler touches freed nodes)
 		ui = new Ui(this); AddChild(ui);
@@ -98,6 +99,7 @@ public partial class Main : Node3D
 		{
 			var p = new WorldParams(); WorldParams.Presets[0].set(p); p.worldSize = 4096;   // smaller and quicker for the checks
 			var sz = args.FirstOrDefault(a => a.StartsWith("--size=")); if (sz != null) p.worldSize = int.Parse(sz[7..]);   // --size=8192: a full-size world
+			var sd = args.FirstOrDefault(a => a.StartsWith("--seed=")); if (sd != null) p.seed = int.Parse(sd[7..]);   // --seed=N: the same world every run (the preset picks a random one)
 			await StartGame(p, WorldParams.Presets[0].name, null);
 			Clock.Speed = 0;   // pictures and checks: the clock stands still
 			var wa = args.FirstOrDefault(a => a.StartsWith("--weather="));   // --weather=rain|storm|snow|mist…: that weather at once
@@ -742,6 +744,26 @@ public partial class Main : Node3D
 					else Check(false, "second track: " + tmsg);
 					while (net.UndoCount > u0) net.Undo();
 					Check(net.Stations.Count == 0, "station: undo removes it");
+					// on a hillside (more than the old 8 m limit across the footprint): accepted, the ground dug level, banks without cliffs
+					{
+						Station hill = null; float rise = 0;
+						foreach (var hs in net.Segs.ToList()) for (float ht = 30; ht < hs.L - 30 && hill == null; ht += 15) foreach (int hsd in new[] { 1, -1 })
+							{
+								var hg = new Station { Seg = hs.Id, T = ht, Side = hsd, Len = 44 }; net.FitPlatform(hg); if (!net.CheckStation(hg).ok) continue;
+								var hf = net.StationFrame(hg).Value; float hlo = 1e9f, hhi = -1e9f; float hl2 = TrackNet.PlatformHalf(hg);
+								foreach (float a2 in new[] { -hl2, 0, hl2 }) foreach (float b2 in new[] { 0f, 8, 15 }) { var w2 = hf * new Vector3(a2, 0, b2); float gy = TrackGeo.Ground0(w2.X, w2.Z); hlo = Math.Min(hlo, gy); hhi = Math.Max(hhi, gy); }
+								if (hhi - hlo > 8.5f) { hill = hg; rise = hhi - hlo; break; }
+							}
+						if (hill == null) Check(true, "station on a hillside: no steep enough place along this line (skipped)");
+						else
+						{
+							int u1 = net.UndoCount; var hst = net.PlaceStation(hill); var hf = net.StationFrame(hst).Value; float yG = hf.Origin.Y - 0.25f, flat = 0, cliff = 0;
+							for (float a2 = -15; a2 <= 15; a2 += 3) for (float b2 = 4; b2 <= 12; b2 += 2) { var w2 = hf * new Vector3(a2, 0, b2); flat = Math.Max(flat, MathF.Abs(T.SampleH(w2.X, w2.Z) - yG)); }
+							for (float a2 = -15; a2 <= 15; a2 += 5) { float prev = float.NaN; for (float b2 = 16; b2 <= 70; b2 += 4) { var w2 = hf * new Vector3(a2, 0, b2); float h2 = T.SampleH(w2.X, w2.Z); if (!float.IsNaN(prev)) cliff = Math.Max(cliff, MathF.Abs(h2 - prev) / 4); prev = h2; } }
+							Check(flat < 0.9f && cliff < 1.5f, $"station on a hillside ({rise:0} m across its footprint): built, the ground under it level to {flat:0.00} m, the steepest bank behind {cliff:0.00} m/m");
+							while (net.UndoCount > u1) net.Undo();
+						}
+					}
 				}
 				// undo all of it
 				while (net.UndoCount > undo0) net.Undo();
@@ -878,7 +900,13 @@ public partial class Main : Node3D
 				PL.Spawn(World.T.W / 2, World.T.W / 2, 0, Plane.Stag); PL.Q = new Quaternion(Vector3.Up, 0.3f); PL.P = new Vector3(PL.P.X, PL.Ground(PL.P.X, PL.P.Z) + 400, PL.P.Z); PL.V = PL.Q * new Vector3(60, 0, 0); PL.Gear = 0; PL.GearPos = 0; PL.Brake = 0; PL.ParkBrake = false;
 				PL.Thr = 0.7f; PL.Pitch = 0; PL.Roll = 0; for (int i = 0; i < 6000 && !PL.Crashed; i++) PL.Update(0.01f);
 				Check(!PL.Crashed && PL.P.Y - PL.Ground(PL.P.X, PL.P.Z) > 50 && PL.Speed > 30, $"plane: hands off with the assists it keeps flying ({PL.Speed * 3.6f:0} km/h, {PL.P.Y - PL.Ground(PL.P.X, PL.P.Z):0} m up after a minute)");
-				PL.On = false;
+				// rudder: 1.5 s of full right rudder, then let go; the nose settles without swinging back and forth
+				PL.Spawn(World.T.W / 2, World.T.W / 2, 0, Plane.Stag); PL.Q = new Quaternion(Vector3.Up, 0.3f); PL.P = new Vector3(PL.P.X, PL.Ground(PL.P.X, PL.P.Z) + 400, PL.P.Z); PL.V = PL.Q * new Vector3(60, 0, 0); PL.Gear = 0; PL.GearPos = 0; PL.Brake = 0; PL.ParkBrake = false;
+				PL.Thr = 0.7f; PL.Pitch = 0; PL.Roll = 0; PL.Yaw = 1; for (int i = 0; i < 150; i++) PL.Update(0.01f);
+				float yr0 = PL.W.Y; PL.Yaw = 0; int flips = 0; float lastBig = 0, swing = 0;
+				for (int i = 0; i < 800 && !PL.Crashed; i++) { PL.Update(0.01f); float w = PL.W.Y; if (MathF.Abs(w) > 0.02f) { if (lastBig != 0 && MathF.Sign(w) != MathF.Sign(lastBig)) { flips++; swing = Math.Max(swing, MathF.Abs(w)); } lastBig = w; } }
+				Check(!PL.Crashed && yr0 < -0.05f && flips <= 1 && swing < 0.12f, $"plane: rudder turns it ({yr0:0.00} rad/s) and after letting go the nose settles ({flips} swings, largest back-swing {swing:0.00} rad/s)");
+				PL.Yaw = 0; PL.On = false;
 			}
 			// the Beaver: floats at rest on open water, then takes off from it
 			if (World.Plane != null && World.T.Sea != null)
@@ -1178,11 +1206,12 @@ public partial class Main : Node3D
 			b.RtB = new Route.End { X = t.X, Z = t.Y, Y = TrackGeo.Ground0(t.X, t.Y) + TrackGeo.FormationDrop }; b.RunRoute();
 			while (b.Busy) await Frames(5);
 		}
-		else if (kind == "station" || kind == "grand" || kind == "trains")
+		else if (kind == "station" || kind == "grand" || kind == "trains" || kind == "hillstation")
 		{
-			// flat land near the view: a 140 m line there, a station on it
+			// flat land near the view (hillstation: a hillside, ~15 m across the footprint, to see the cutting and banks): a 140 m line there, a station on it
 			var T = World.T; var c = Cam.Target; Vector2 best = default; float bh = 0, bs = 1e9f;
-			for (float r = 0; r < 2000 && bs > 2.5f; r += 40)
+			bool hillK = kind == "hillstation";
+			for (float r = 0; r < 2000 && bs > (hillK ? 1.5f : 2.5f); r += 40)
 				for (int k = 0; k < Math.Max(1, (int)(r / 20)); k++)
 				{
 					float a = k * Mathf.Tau / Math.Max(1, (int)(r / 20)); var p = new Vector2(c.X, c.Z) + new Vector2(MathF.Cos(a), MathF.Sin(a)) * r;
@@ -1194,7 +1223,7 @@ public partial class Main : Node3D
 								var w = p + f * u + sd * v; if (w.X < 100 || w.Y < 100 || w.X > T.W - 100 || w.Y > T.W - 100) { wet = true; continue; }
 								float g = TrackGeo.Ground0(w.X, w.Y); lo = Math.Min(lo, g); up = Math.Max(up, g); if (TrackGeo.Water0(w.X, w.Y).presence > 0 || g < (T.Sea ?? -1e9f) + 2) wet = true;
 							}
-						if (!wet && up - lo < bs) { bs = up - lo; best = p; bh = h; }
+						float sc = hillK ? MathF.Abs(up - lo - 15) : up - lo; if (!wet && sc < bs) { bs = sc; best = p; bh = h; }
 					}
 				}
 			var d0 = new Vector2(MathF.Cos(bh), MathF.Sin(bh)); var a0 = best - d0 * 70;
