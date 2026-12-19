@@ -1,0 +1,54 @@
+# Trein — developer reference (read the part you need; CLAUDE.md has the rules)
+
+## Commands, Linux container (`SP` = the session's scratchpad; toolchain in `$SP/tc`, reinstall in a new container)
+```
+export DOTNET_ROOT=$SP/tc/dotnet PATH=$SP/tc/dotnet:$PATH
+G=$SP/tc/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64
+cd game && dotnet build Trein.csproj 2>&1 | grep -E " error |Build succeeded" | sort -u
+timeout 300 $G --headless -- --selftest 2>&1 | grep -E "^FAIL|SELFTEST"          # all (2–3 min); must print SELFTEST OK (same world every run: seed 39536)
+timeout 60 $G --headless -- --selftest=plane,building 2>&1 | grep -E "^FAIL|SELFTEST"  # only the sections you touched (~5 s each; names: Want() in Main.Test.cs)
+$G --headless --import                                                         # after new/changed .glb
+VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json timeout 500 xvfb-run -a -s "-screen 0 1280x720x24" $G \
+  --rendering-driver vulkan --rendering-method mobile --resolution 1100x700 -- --uiscale=1.3 --build=<kind> --shot=<png>,<yaw|keep>,<pitch>,<dist>
+# ultra lighting: --rendering-method forward_plus ... -- --quality=ultra (slow on the software GPU: run it in the background)
+python3 art/build.py <model ...> --samples 16      # from the repo root; build only the models you changed
+```
+
+## Mac (M1, the user's machine)
+Installed: .NET 9 (`~/.dotnet`), Godot 4.7.2 .NET (`/Applications/Godot_mono.app`), export templates
+(`~/Library/Application Support/Godot/export_templates/4.7.2.stable.mono`), JDK 17 (`brew openjdk@17`), Android SDK
+(`/opt/homebrew/share/android-commandlinetools`: platform-tools, build-tools 35/36, android-35/36; set in the editor settings),
+bpy 5.2.5 in `~/.local/trein-bpy` (Python 3.13), `gtimeout` (coreutils), node + playwright.
+Models are not committed: bake `game/models` with `~/.local/trein-bpy/bin/python art/build.py --nopreview`; `game/webmodels`:
+`node tools/export-models.js` (~1 min). macOS disks ignore case: web model files are case-safe (`farmHouse` → `farm+house.wm`, `WebModels.FileOf`).
+```
+G=/Applications/Godot_mono.app/Contents/MacOS/Godot; export DOTNET_ROOT=~/.dotnet PATH=~/.dotnet:$PATH   # then the commands above, with gtimeout -k 5
+tools/mac-play.sh [--report=reports/<dir>] [--load=<slot>]   # play with dev tools: F1 bar, F2 mark a problem → reports/<dir>, F3 sound chooser
+                                                # (note.md, shot.png with a red ring, save.json, mark.json); --mark=<note> after --build makes one
+tools/deck-build.sh [deck@<ip>]                 # Steam Deck build (game/build/linux, trein-deck.tar.gz); with an address: rsync + start
+tools/bench.sh [--set] [--quick]                # benchmark at game speeds (8 + 128 km; --quick 8 km) vs bench/BASELINE.md; run after every feature
+tools/bench.sh --quick --renderer=forward_plus --quality=ultra --opt=VolFog=false --name=nofog   # one lighting part; prints the lighting really used
+tools/mac-run.sh [--selftest] [--no-install]    # C# build, import, (self-test), signed APK, install + start on the phone (on hold)
+$G --rendering-method mobile --resolution 1100x700 -- --build=<kind> --shot=<png>,<yaw|keep>,<pitch>,<dist>  # real GPU: fast pictures
+adb logcat -d 'godot:*' '*:S' | tail -40        # phone log (quote it in zsh)
+~/.local/trein-bpy/bin/python tools/flicker.py <dir>   # after --build=<kind> --flicker=<dir> --shot=x.png: z-fight/speckle map per view
+```
+PIL: `~/.local/trein-bpy/bin/python -c "from PIL import Image ..."` (combined pictures). Mac log: `~/Library/Application Support/Godot/app_userdata/Trein/logs`;
+Linux log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.
+
+## Scenarios (`--build=<kind>`)
+pieces, draw, junction, signals, route, bridges, station, hillstation, grand, webmodels, trains, village, people, water, sea, grass, wild,
+harbour, lighthouse, whale, boat, plane, airstrip, beaver, heli, rescue, fire, farm (`--site=sawmill`).
+Options: `--time=20.6` dusk, `--season=autumn|winter`, `--weather=rain|snow|storm|mist`.
+CI (`.github/workflows/game.yml`): models → C# → APK → self-test → release `game-latest` on every push.
+
+## Lessons in full (the one-line versions are in CLAUDE.md)
+- The first station was 1.35 M triangles, then 270k raw: all the detail was geometry. The causes were in shared helpers, not the
+  model: `box` beveled every edge in 3 steps (now 1 below 1 m, 2 above); `cyl` put rounded ends on 2 cm rods (none below
+  r 0.08 now); `tube` ignored `verts` and made 16 sides × 12 rings per point (now `verts` sides, `res` rings); `tile_row` used 6
+  strips per tile with 2-step bevels; the valance was hundreds of separate pieces (now one zigzag plate). Same model after: 67k.
+- 19 Dec 2026 session: a 9-item request (every read paid again on each step); full self-test on a random world as the only check
+  (4 runs + a git-stash baseline to tell a bug from the world; now fixed seed + `--selftest=<sections>` with `needs`); benchmarks
+  without a harness (stray headless game ignoring TERM, hangs on exit, zsh passing two options as one → half of ~10 runs of 5–15 min
+  invalid; now bench.sh); a check written before understanding the 4 m ground cells (bilinear blending reaches ~1.5 cells) needed
+  4 rewrites; full-size 2880×1800 screenshots and 200–400-char lines read whole.

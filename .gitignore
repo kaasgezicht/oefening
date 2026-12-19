@@ -7,3 +7,4 @@ game/webmodels/
 package-lock.json
 reports/
 bench/runs/
+.DS_Store
