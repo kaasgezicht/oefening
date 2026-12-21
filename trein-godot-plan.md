@@ -11,17 +11,22 @@ This file is the source of truth for the port. With every commit: update "Next u
 
 
 ## Next up (in order; update with every commit, one line each)
-1. **Uncommitted 19 Dec work** (free building, town badges, lighting presets, cut fixes, test split): fix OPEN (a) self-test `cuttings`
-   fails (cells > 11.5 m from track lowered up to 4.9 m) and (b) `farms` alone needs fire/heli/airstrip in `needs`; check reports (e); commit.
-2. **Token-saving tools** (19 Dec handover, rest): `tools/check.sh <sections>` (build + selftest, FAIL lines only); `--shot` ~960 px +
+1. **Commit the uncommitted work** (19–21 Dec: free building, town badges, lighting presets, cut fixes, test split; fishing: click a boat
+   to take the helm, upgrades at the quay, sonar). Blocker: self-test `cuttings` fails (cells > 11.5 m from track lowered up to 4.9 m:
+   log the worst cell — nearest track, H0, H, mask; suspects another carve path). Also `farms` alone needs fire/heli/airstrip in `needs`;
+   check reports 20261219-003926 (stripes) and -004148 (buried track). Full `--selftest`, then one commit.
+2. **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
+   (point size, colours, pulse speed). Fix what is marked.
+3. **Token-saving tools** (19 Dec handover, rest): `tools/check.sh <sections>` (build + selftest, FAIL lines only); `--shot` ~960 px +
    `tools/look.sh <png> [x,y,r]` (crop/shrink); `tools/index.sh` → `docs/index.txt` (file, class, method, line) to grep before reading.
-3. **Lighting tuning** (OPEN c): measure each part with `bench.sh --opt`, then set `Settings.LightPreset` (High 26–34 fps, Ultra 15–18 on M1).
-4. **Big worlds**: W2b prop hitches · W6 streamed water · W7 villages/fields/coast/wildlife per region · W8 128 km bench on Mac + Deck.
-5. Then: Roads (D) · Mines + coal/iron/steel goods (G) · shell (map, exploration mode, fleet) · CI screenshot sheet.
+4. **Lighting tuning**: measure each part with `bench.sh --opt`, then set `Settings.LightPreset` (High 26–34 fps, Ultra 15–18 on M1).
+5. **Big worlds**: W2b prop hitches · W6 streamed water · W7 villages/fields/coast/wildlife per region · W8 128 km bench on Mac + Deck.
+6. Then: Roads (D) · Mines + coal/iron/steel goods (G) · shell (map, exploration mode, fleet) · CI screenshot sheet.
+   Fishing later: shoals on the sonar, depth readout, more to do with the sonar (user: "add stuff later").
 
 ## Open by area (☐ not started, ◐ partly; full history of each area: `trein-godot-log.md` → Checklist detail)
 Done areas (✔/◐, see the detail): foundations, jobs/clock, world gen, sky + weather, water, trains, stations, villages, store/stats,
-goods (farms, sawmill), air, coast, fishing, rescue, fires, settings, Mac controls, Deck pad controls, music + ambience.
+goods (farms, sawmill), air, coast, fishing (click a boat, upgrades, sonar), rescue, fires, settings, Mac controls, Deck pad controls, music + ambience.
 - Pipeline: preview sheet in CI ☐; Blender train models ☐ (later); exporter: road vehicles, harbour cranes, mine props, valve gear ☐
 - Camera: cameras for vehicles other than trains ☐
 - World: streamed 8 m detail beyond the 2048 grid → big-world steps W6–W8 below ◐
