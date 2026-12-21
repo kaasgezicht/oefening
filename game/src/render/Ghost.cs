@@ -6,11 +6,14 @@ namespace Trein;
 
 // What the build tool shows over the world: the planned track as a see-through band at its own height (green: can be built, amber:
 // deep cuttings or high banks, red: cannot be built; bridges lighter, tunnels darker), gold rings at the free track ends, the finger's
-// trail while drawing, and a marker at the next piece's start. Drawn over everything so it shows through hills.
+// trail while drawing, and a marker at the next piece's start. Drawn over everything so it shows through hills. A label at the
+// plan's end says what it costs and what it is (length, tightest curve, steepest grade, bridges, tunnels) or why it cannot be built;
+// the ring under the mouse is drawn white and a little bigger.
 public partial class Ghost : Node3D
 {
 	ImmediateMesh band, trail; MeshInstance3D bandNode, trailNode;
-	MultiMeshInstance3D rings; MeshInstance3D marker;
+	MultiMeshInstance3D rings; MeshInstance3D marker; Label3D label;
+	public TNode Hover;   // the ring under the mouse
 
 	static StandardMaterial3D Mat(bool depth) => new()
 	{
@@ -22,10 +25,10 @@ public partial class Ghost : Node3D
 	{
 		band = new ImmediateMesh(); bandNode = new MeshInstance3D { Mesh = band, MaterialOverride = Mat(false), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(bandNode);
 		trail = new ImmediateMesh(); trailNode = new MeshInstance3D { Mesh = trail, MaterialOverride = Mat(false), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(trailNode);
-		var ringMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1f, 0.8f, 0.2f), NoDepthTest = true, RenderPriority = 11 };
+		var ringMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, NoDepthTest = true, RenderPriority = 11 };
 		rings = new MultiMeshInstance3D
 		{
-			Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = new TorusMesh { InnerRadius = 0.78f, OuterRadius = 1f, Rings = 24, RingSegments = 6 } },
+			Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = new TorusMesh { InnerRadius = 0.78f, OuterRadius = 1f, Rings = 24, RingSegments = 6 } },
 			MaterialOverride = ringMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
 		};
 		AddChild(rings);
@@ -36,7 +39,25 @@ public partial class Ghost : Node3D
 			CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false,
 		};
 		AddChild(marker);
+		label = new Label3D
+		{
+			Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FixedSize = true, PixelSize = 0.0011f, FontSize = 30, OutlineSize = 10, NoDepthTest = true,
+			RenderPriority = 13, OutlineRenderPriority = 12, OutlineModulate = new Color(0.1f, 0.08f, 0.06f, 0.85f), Width = 520,
+			AutowrapMode = TextServer.AutowrapMode.WordSmart, VerticalAlignment = VerticalAlignment.Bottom, Visible = false,
+		};
+		AddChild(label);
 	}
+
+	/// the label over the plan's end (null or empty hides it)
+	public void ShowLabel(string text, Plan p)
+	{
+		label.Visible = !string.IsNullOrEmpty(text) && p?.Pieces != null && p.Pieces.Count > 0;
+		if (!label.Visible) return;
+		label.Text = text;
+		label.Modulate = !p.Ok ? new Color(1f, 0.55f, 0.5f) : p.Warn ? new Color(1f, 0.85f, 0.45f) : new Color(0.8f, 1f, 0.82f);
+		label.Position = p.End + new Vector3(0, 3, 0);
+	}
+	public string LabelText => label.Visible ? label.Text : "";
 
 	/// the plan as a band; null hides it
 	public void ShowPlan(Plan p, float camDist)
@@ -92,10 +113,14 @@ public partial class Ghost : Node3D
 		var list = new List<TNode>(ends); float s = Math.Clamp(camDist * 0.012f, 2.2f, 40f);
 		var mm = rings.Multimesh; mm.InstanceCount = list.Count;
 		for (int i = 0; i < list.Count; i++)
-			mm.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(new Vector3(s, s, s)), new Vector3(list[i].X, list[i].Y + 0.4f, list[i].Z)));
+		{
+			bool h = list[i] == Hover; float k = h ? s * 1.3f : s;
+			mm.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(new Vector3(k, k, k)), new Vector3(list[i].X, list[i].Y + 0.4f, list[i].Z)));
+			mm.SetInstanceColor(i, h ? new Color(1f, 1f, 0.92f) : new Color(1f, 0.8f, 0.2f));
+		}
 		marker.Visible = start != null;
 		if (start != null) marker.Transform = new Transform3D(Basis.Identity.Scaled(Vector3.One * s * 0.9f), start.Value + new Vector3(0, s * 0.9f * 0.6f + 0.4f, 0));
 	}
 
-	public void Clear() { band.ClearSurfaces(); trail.ClearSurfaces(); rings.Multimesh.InstanceCount = 0; marker.Visible = false; }
+	public void Clear() { band.ClearSurfaces(); trail.ClearSurfaces(); rings.Multimesh.InstanceCount = 0; marker.Visible = false; label.Visible = false; Hover = null; }
 }

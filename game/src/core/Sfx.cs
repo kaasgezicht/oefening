@@ -9,7 +9,8 @@ namespace Trein;
 // nothing plays when the setting is off or the place is far from the camera.
 public partial class Sfx : Node3D
 {
-	public AudioStreamWav Chuff, Whistle, Clack;
+	public AudioStreamWav Chuff, Whistle, Clack, Place, Reject, Undo;   // the last three: the build tool (not in the world)
+	AudioStreamPlayer ui;
 	readonly List<AudioStreamPlayer3D> pool = new(); int next;
 	const int Rate = 22050;
 
@@ -26,6 +27,15 @@ public partial class Sfx : Node3D
 			float a = t < 0.03f ? MathF.Exp(-t * 180) : 0, b = t > 0.09f ? MathF.Exp(-(t - 0.09f) * 180) : 0;
 			return (a + b * 0.8f) * (0.6f * MathF.Sin(2 * MathF.PI * 1900 * t) + 0.4f * (float)(rnd.NextDouble() * 2 - 1));
 		}, 1f);
+		// build tool: a soft wooden tock (placed), two low muffled buzzes (cannot), a falling blip (undo)
+		Place = Make(0.2f, (t, rnd) => MathF.Exp(-t * 32) * (0.7f * MathF.Sin(2 * MathF.PI * 190 * t) + 0.3f * MathF.Sin(2 * MathF.PI * 520 * t)) + (t < 0.012f ? 0.5f * (float)(rnd.NextDouble() * 2 - 1) : 0), 0.6f);
+		Reject = Make(0.3f, (t, rnd) =>
+		{
+			float u = t < 0.11f ? t : t > 0.16f && t < 0.27f ? t - 0.16f : -1; if (u < 0) return 0;
+			return MathF.Min(1, u * 200) * MathF.Min(1, (0.11f - u) * 60) * 0.55f * MathF.Sign(MathF.Sin(2 * MathF.PI * 130 * t));
+		}, 0.12f);
+		Undo = Make(0.14f, (t, rnd) => { float f = 760 - 2200 * t; return MathF.Min(1, t * 400) * MathF.Exp(-t * 22) * 0.6f * MathF.Sin(2 * MathF.PI * f * t); }, 0.7f);
+		ui = new AudioStreamPlayer { VolumeDb = -8 }; AddChild(ui);
 		for (int i = 0; i < 14; i++) { var p = new AudioStreamPlayer3D { UnitSize = 18, MaxDistance = 450, AttenuationFilterCutoffHz = 9000 }; AddChild(p); pool.Add(p); }
 	}
 
@@ -40,6 +50,9 @@ public partial class Sfx : Node3D
 		}
 		return new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = Rate, Stereo = false, Data = data };
 	}
+
+	/// a sound of the interface, not placed in the world
+	public void PlayUi(AudioStream s, float db = -8) { if (!Settings.D.SoundFx || s == null) return; ui.Stream = s; ui.VolumeDb = db; ui.Play(); }
 
 	public bool Play(AudioStream s, Vector3 at, float db = 0, float pitch = 1)
 	{

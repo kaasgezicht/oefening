@@ -280,6 +280,15 @@ public partial class Main
 				var pr = Planner.Pieces(net, BuildStart.Of(e1), 1, 30, ProfileMode.Fixed, 0.02f);
 				Check(pr.Ok && pr.Pieces[0].K > 0 && Math.Abs(pr.Pieces[0].K * pr.Pieces[0].L - Planner.Turn) < 1e-3f && Math.Abs((pr.Pieces[0].Y1 - pr.Pieces[0].Y0) / pr.Length - 0.02f) < 0.002f,
 					$"build: a gentle right curve turns 22.5° and climbs 2 % ({pr.Msg})");
+				// the ghost label: price (the same as what building it costs), length, curve radius and grade; a bad plan says why
+				{
+					string lab = Builder.LabelFor(pr); double pc = Money.PlanCost(pr), segC = pr.Pieces.Sum(q => Money.Cost(q.L, q.Spans));
+					Check(lab.Contains("€ " + Money.F(pc)) || lab.StartsWith("Free"), $"build label: shows the price ({lab.Replace("\n", " | ")})");
+					Check(lab.Contains($"{pr.Length:0} m") && lab.Contains("radius") && lab.Contains("%") && Math.Abs(pc - segC) < 1 && pc >= 30 * 110, $"build label: length, curve, grade; price € {pc:0}");
+					Check(pr.MinR < 1e8f && pr.Steep > 0.015f, $"build label: plan stats (R {pr.MinR:0} m, {pr.Steep * 100:0.0} %)");
+					var badSt = new BuildStart { X = 2, Z = 2, Y = 0, H = 0 }; var bad = Planner.Pieces(net, badSt, 0, 30, ProfileMode.Follow, 0);
+					Check(!bad.Ok && Builder.LabelFor(bad).StartsWith("Cannot build"), $"build label: a plan off the world's edge says why ({Builder.LabelFor(bad).Replace("\n", " | ")})");
+				}
 				var e2 = net.AddPieces(e1, pr.Pieces, pr.Snap);
 				// a second line off to the side, its free end facing back: draw an S-curve over to it, it must join up
 				var outDir = new Vector2(MathF.Cos(e2.H), MathF.Sin(e2.H)); var side = new Vector2(-outDir.Y, outDir.X);

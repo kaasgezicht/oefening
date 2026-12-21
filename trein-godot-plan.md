@@ -11,11 +11,11 @@ This file is the source of truth for the port. With every commit: update "Next u
 
 
 ## Next up (in order; update with every commit, one line each)
-Handover 22 Dec: done = web-vs-port comparison (section below, adapted for Mac/Deck) · open = user Mac check (item 1) · next = item 2, F1.
+Handover 22 Dec: done = comparison (below) + F1 ghost label/sounds/hover · open = user Mac check (item 1), F2 answer · next = item 2: F2, then T1/T2.
 1. **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). Fix what is marked.
 2. **Track & trains polish** (user, 21 Dec: "make the track building and train part really good and polished"; all T, R and F
-   items below go in, order free; one or two per session, each with a self-test check + `--build` scenario). Start with F1.
+   items below go in, order free; one or two per session, each with a self-test check + `--build` scenario). Next: F2, T1, T2.
 3. **Token-saving tools** (19 Dec handover, rest): `tools/check.sh <sections>` (build + selftest, FAIL lines only); `--shot` ~960 px +
    `tools/look.sh <png> [x,y,r]` (crop/shrink); `tools/index.sh` → `docs/index.txt` (file, class, method, line) to grep before reading.
 4. **Lighting tuning**: measure each part with `bench.sh --opt`, then set `Settings.LightPreset` (High 26–34 fps, Ultra 15–18 on M1).
@@ -28,7 +28,13 @@ Made for Mac (mouse, trackpad, keyboard) and the Steam Deck (pad, 1280×800), no
 (user, 22 Dec): no long-press as the main way, keys + pad buttons for every action, hover feedback with the mouse, rumble on the Deck.
 Feel pass (user: yes, 22 Dec):
 - F1 Label next to the ghost (price, gradient %, tightest radius, length; bridge/tunnel metres), clear warning text in red/amber,
-  sounds for place / reject / undo, Deck rumble on a reject; hover highlight of the ring or piece under the mouse ☐
+  sounds for place / reject / undo, Deck rumble on a reject; hover highlight of the ring under the mouse ✔ (22 Dec,
+  `checks/port-build-label.png`; BuildTool.LabelFor, Sfx.PlayUi). Left: the label for the station ghost, hover with the Deck cursor ☐
+- F2 Realistic limits? The web defaults are a toy: max grade 100 %, min radius 20 m (RailSettings), so the ghost happily shows
+  "85,6 %" and 20 m curves. Ask the user: defaults ~4 % / 150 m (the old values a setting away)? Also numbers use the Dutch
+  comma ("11,3 %") in English text ☐
+- F3 The build bar takes two thirds of a 1100×700 window (phone sizes): a compact one-row bar for Mac/Deck, keys shown in the
+  buttons (1–5 curves, Enter place, Backspace undo …) ☐
 Track building (js/build.js, js/network.js):
 - T1 Route to the cursor: in Route mode the planned route follows the mouse after a short pause (Deck: hold A), click to keep
   (web: press-and-hold ring, `holdBegin/holdRoute`) ☐

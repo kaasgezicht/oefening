@@ -125,7 +125,7 @@ public partial class BuildTool : Node
 	/// puts the ghost on the track near the ground point (keeps its side if the player chose one)
 	void StationAt(Vector3 h)
 	{
-		var q = Net.NearestOnTrack(h.X, h.Z, Math.Max(12, Cam.Dist * 0.06f)); if (q == null) { if (SG == null) main.Toast("Tap on a track to put a station there"); return; }
+		var q = Net.NearestOnTrack(h.X, h.Z, Math.Max(12, Cam.Dist * 0.06f)); if (q == null) { if (SG == null) Nope("Tap on a track to put a station there"); return; }
 		var (seg, t, _) = q.Value;
 		var g = SG ?? new Station { Len = 44 }; int keep = g.Side; g.Seg = seg.Id; g.T = t;
 		int cs = TrackNet.CurveSide(seg);
@@ -144,7 +144,7 @@ public partial class BuildTool : Node
 	public void StationFlip()
 	{
 		if (SG == null) return; var s = Net.SegById(SG.Seg); int cs = s == null ? 0 : TrackNet.CurveSide(s);
-		if (cs != 0 && -SG.Side != cs) { main.Toast("The curve is too tight here for the building on the inside: it stays on the outside"); return; }
+		if (cs != 0 && -SG.Side != cs) { Nope("The curve is too tight here for the building on the inside: it stays on the outside"); return; }
 		SG.Side = -SG.Side; sgSideSet = true; Net.FitPlatform(SG); StationCheck();
 	}
 
@@ -169,14 +169,15 @@ public partial class BuildTool : Node
 	{
 		var st = TwinCandidate(); if (st == null) return;
 		var (tw, msg) = Net.AddTwin(st);
-		if (tw == null) { main.Toast(msg); return; }
+		if (tw == null) { Nope(msg); return; }
 		Info = $"A second track and platform at {st.Name}. Join its two gold ends to your line with switches."; Changed?.Invoke();
 	}
 
 	void StationBuild()
 	{
-		if (SG == null || !SGOk) return;
-		var st = Net.PlaceStation(SG); StationClear();
+		if (SG == null) return;
+		if (!SGOk) { Nope(Info); return; }
+		var st = Net.PlaceStation(SG); StationClear(); Fx(s => s.Place);
 		Info = $"Station {st.Name} built. Build it near a village and people will come and ride."; Changed?.Invoke();
 	}
 
@@ -224,10 +225,11 @@ public partial class BuildTool : Node
 	/// builds the ghost (pieces: and moves on to its end)
 	public void Confirm()
 	{
-		if (main.World?.Money?.CanBuild == false) { main.Toast("Out of money: the bank will not lend more. Trains earn it back."); return; }
+		if (main.World?.Money?.CanBuild == false) { Nope("Out of money: the bank will not lend more. Trains earn it back."); return; }
 		if (Tool == Mode.Station) { StationBuild(); return; }
-		if (Plan == null || !Plan.Ok) return;
-		var st = Plan.Start; TNode start = st.Node; Net.PushUndo();
+		if (Plan == null) return;
+		if (!Plan.Ok) { Nope("Cannot build: " + Plan.Msg); return; }
+		var st = Plan.Start; Fx(s => s.Place); TNode start = st.Node; Net.PushUndo();
 		if (st.JuncSeg != null)
 		{
 			if (!Net.Segs.Contains(st.JuncSeg)) { Discard(); return; }
@@ -254,7 +256,8 @@ public partial class BuildTool : Node
 	public void UndoLast()
 	{
 		Discard();
-		if (!Net.Undo()) { main.Toast("Nothing to undo"); return; }
+		if (!Net.Undo()) { Nope("Nothing to undo"); return; }
+		Fx(s => s.Undo);
 		if (Cur?.Node != null && !Net.Nodes.Contains(Cur.Node)) Cur = null;
 		if (Cur == null && Tool == Mode.Pieces) { var e = Net.FreeEnds().LastOrDefault(); if (e != null) Cur = BuildStart.Of(e); }
 		Refresh(); Hint();
@@ -271,6 +274,7 @@ public partial class BuildTool : Node
 		if (ghost == null) return;
 		if (!Active) { ghost.Clear(); return; }
 		ghost.ShowPlan(Plan, Cam.Dist);
+		ghost.ShowLabel(LabelFor(Plan), Plan);
 		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, MarkerAt());
 		Changed?.Invoke();
 	}
@@ -282,6 +286,34 @@ public partial class BuildTool : Node
 		if (Busy) { var t = $"Looking for a route… {Route.Progress * 100:0} %"; if (t != Info) { Info = t; Changed?.Invoke(); } }
 		// rings scale with the zoom
 		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, MarkerAt());
+	}
+
+	// ---- feedback: the label at the ghost, sounds, the Deck's rumble
+
+	/// what the ghost label says: the price and what the plan is, or why it cannot be built
+	public string LabelFor(Plan p)
+	{
+		if (p?.Pieces == null || p.Pieces.Count == 0) return "";
+		if (!p.Ok) return "Cannot build\n" + p.Msg;
+		var M = main.World?.Money; double c = Money.PlanCost(p);
+		string price = M?.Free == true ? "Free" : "€ " + Money.F(c) + (M != null && !M.Has(c) ? " (on loan)" : "");
+		return price + "\n" + p.Msg.Replace(", ", " · ");
+	}
+	Sfx S_ => main.World?.TrainsView?.Sfx;
+	void Fx(Func<Sfx, AudioStream> f) { var s = S_; if (s != null) s.PlayUi(f(s)); }
+	/// a refusal: a low double buzz, a short rumble on the pad, and the reason
+	void Nope(string why)
+	{
+		var s = S_; if (s != null) s.PlayUi(s.Reject, -10);
+		foreach (var id in Input.GetConnectedJoypads()) Input.StartJoyVibration(id, 0.25f, 0.55f, 0.16f);
+		if (!string.IsNullOrEmpty(why)) main.Toast(why);
+	}
+	/// the mouse over a gold ring: it lights up (Pieces: start there; Route: start or end there)
+	void HoverAt(Vector2 sp)
+	{
+		TNode n = null;
+		if (!Remove && !Branch && (Tool == Mode.Pieces || (Tool == Mode.Route && !Busy))) n = EndNear(sp, Tool == Mode.Route ? RtA?.Node : null);
+		ghost.Hover = n;
 	}
 
 	Vector3? MarkerAt()
@@ -379,6 +411,8 @@ public partial class BuildTool : Node
 				{ var h = Pick(sm.Position); if (h != null) StationAt(h.Value); GetViewport().SetInputAsHandled(); break; }
 			case InputEventMouseMotion mm when mouseStroke && mm.Device != -1:
 				MoveStroke(mm.Position); GetViewport().SetInputAsHandled(); break;
+			case InputEventMouseMotion hm when hm.Device != -1:
+				HoverAt(hm.Position); break;
 		}
 	}
 	bool mouseStroke;
@@ -392,7 +426,7 @@ public partial class BuildTool : Node
 		var g = Net.SignalNear(h.X, h.Z, reach);
 		if (g != null) { Net.RemoveSignal(g); Info = $"Signal taken away. {Net.Signals.Count} on the network."; Show(); return; }
 		var q = Net.NearestOnTrack(h.X, h.Z, reach);
-		if (q == null) { main.Toast("Tap closer to the track"); return; }
+		if (q == null) { Nope("Tap closer to the track"); return; }
 		Net.AddSignal(q.Value.seg, q.Value.t);
 		Info = $"Signal placed. {Net.Signals.Count} signal{(Net.Signals.Count > 1 ? "s" : "")} on the network."; Show();
 	}
@@ -403,7 +437,7 @@ public partial class BuildTool : Node
 		if (Tool == Mode.Station)
 		{
 			if (h == null) return;
-			if (Remove) { if (!Net.RemoveStationNear(h.Value.X, h.Value.Z, Math.Max(25, Cam.Dist * 0.05f))) main.Toast("Tap a station to remove it"); return; }
+			if (Remove) { if (!Net.RemoveStationNear(h.Value.X, h.Value.Z, Math.Max(25, Cam.Dist * 0.05f))) Nope("Tap a station to remove it"); return; }
 			StationAt(h.Value); return;
 		}
 		if (Tool == Mode.Signal && !Remove) { if (h != null) SignalTap(h.Value); return; }
@@ -411,8 +445,8 @@ public partial class BuildTool : Node
 		{
 			if (h == null) return;
 			var q = Net.NearestOnTrack(h.Value.X, h.Value.Z, Math.Max(6, Cam.Dist * 0.03f));
-			if (q == null) { main.Toast("Tap on a track to remove it"); return; }
-			Net.RemoveSeg(q.Value.seg.Id);
+			if (q == null) { Nope("Tap on a track to remove it"); return; }
+			Net.RemoveSeg(q.Value.seg.Id); Fx(s => s.Undo);
 			if (Cur?.Node != null && !Net.Nodes.Contains(Cur.Node)) Cur = null;
 			Refresh(); return;
 		}
@@ -431,9 +465,9 @@ public partial class BuildTool : Node
 		if (Branch)
 		{
 			var q = Net.NearestOnTrack(h.Value.X, h.Value.Z, Math.Max(6, Cam.Dist * 0.03f));
-			if (q == null) { main.Toast("Tap on a track to branch off it"); return; }
+			if (q == null) { Nope("Tap on a track to branch off it"); return; }
 			var (seg, t, _) = q.Value;
-			if (t < 4 || t > seg.L - 4) { main.Toast("Too close to the end of a piece: tap a little further along"); return; }
+			if (t < 4 || t > seg.L - 4) { Nope("Too close to the end of a piece: tap a little further along"); return; }
 			var p = TrackGeo.Point(seg, t); float hd = p.h;
 			// the branch leaves in the direction the camera looks along the track
 			var f = -Cam.GlobalTransform.Basis.Z; if (MathF.Cos(hd) * f.X + MathF.Sin(hd) * f.Z < 0) hd += Mathf.Pi;

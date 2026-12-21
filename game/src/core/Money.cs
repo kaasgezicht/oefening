@@ -44,12 +44,15 @@ public class Money
 
 	// ---- building costs (the web's segCost: €110 a metre, bridges by style, tunnels €1400 a metre)
 	static readonly double[] BridgePerM = { 900, 850, 1150, 950, 1000, 520 };
-	public static double SegCost(Seg q)
+	public static double SegCost(Seg q) => Cost(q.L, q.Spans);
+	public static double Cost(float len, List<Span> spans)
 	{
-		double c = q.L * 110;
-		if (q.Spans != null) foreach (var sp in q.Spans) { double L = sp.T1 - sp.T0; c += sp.Type == 't' ? L * 1400 : L * BridgePerM[Math.Clamp(sp.Style, 0, 5)]; }
+		double c = len * 110;
+		if (spans != null) foreach (var sp in spans) { double L = sp.T1 - sp.T0; c += sp.Type == 't' ? L * 1400 : L * BridgePerM[Math.Clamp(sp.Style, 0, 5)]; }
 		return c;
 	}
+	/// what building a plan costs (the ghost label)
+	public static double PlanCost(Plan p) => p?.Pieces == null ? 0 : p.Pieces.Sum(q => Cost(q.L, q.Spans));
 	public const double StationCost = 25000, TrainCost = 40000, CarCost = 15000;
 	public static double TrainPrice(int vehicles) => TrainCost + vehicles * CarCost;
 

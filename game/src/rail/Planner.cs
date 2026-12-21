@@ -20,6 +20,7 @@ public class Plan
 {
 	public List<Piece> Pieces; public BuildStart Start; public TNode Snap;
 	public bool Ok; public bool Warn; public string Msg = "";
+	public float MinR = 1e9f, Steep, Bridge, Tunnel;   // the ghost label: tightest curve, steepest grade, structure metres
 	public Vector3 End; public float EndH;
 	public float Length => Pieces?.Sum(p => p.L) ?? 0;
 }
@@ -85,7 +86,7 @@ public static class Planner
 		if (snap != null) parts.Add("joins up");
 		return new Plan
 		{
-			Pieces = pieces, Start = st, Snap = snap, Ok = bad == "", Warn = stt.MaxCut > 7 || stt.MaxFill > 7, Msg = bad != "" ? bad : string.Join(", ", parts),
+			Pieces = pieces, Start = st, Snap = snap, Ok = bad == "", Warn = stt.MaxCut > 7 || stt.MaxFill > 7, Msg = bad != "" ? bad : string.Join(", ", parts), MinR = minR, Steep = steep, Bridge = stt.Bridge, Tunnel = stt.Tunnel,
 			End = new Vector3(end.x, TrackGeo.Y(last, last.L), end.z), EndH = end.h,
 		};
 	}
