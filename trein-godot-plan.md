@@ -11,14 +11,41 @@ This file is the source of truth for the port. With every commit: update "Next u
 
 
 ## Next up (in order; update with every commit, one line each)
+Handover 21 Dec: done = web-vs-port comparison (section below) · open = user Mac check (item 1) · next = item 2, after the user picks.
 1. **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). Fix what is marked.
-2. **Token-saving tools** (19 Dec handover, rest): `tools/check.sh <sections>` (build + selftest, FAIL lines only); `--shot` ~960 px +
+2. **Track & trains polish** (user, 21 Dec: "make the track building and train part really good and polished"): the T and R items
+   in "Web features not yet in the port" below, in the order the user picks; each with a self-test check + `--build` scenario.
+3. **Token-saving tools** (19 Dec handover, rest): `tools/check.sh <sections>` (build + selftest, FAIL lines only); `--shot` ~960 px +
    `tools/look.sh <png> [x,y,r]` (crop/shrink); `tools/index.sh` → `docs/index.txt` (file, class, method, line) to grep before reading.
-3. **Lighting tuning**: measure each part with `bench.sh --opt`, then set `Settings.LightPreset` (High 26–34 fps, Ultra 15–18 on M1).
-4. **Big worlds**: W2b prop hitches · W6 streamed water · W7 villages/fields/coast/wildlife per region · W8 128 km bench on Mac + Deck.
-5. Then: Roads (D, no buses/lorries) · Mines + coal/iron/steel goods (G) · shell (map, exploration mode, fleet) · CI screenshot sheet.
+4. **Lighting tuning**: measure each part with `bench.sh --opt`, then set `Settings.LightPreset` (High 26–34 fps, Ultra 15–18 on M1).
+5. **Big worlds**: W2b prop hitches · W6 streamed water · W7 villages/fields/coast/wildlife per region · W8 128 km bench on Mac + Deck.
+6. Then: Roads (D, no buses/lorries) · Mines + coal/iron/steel goods (G) · shell (map, exploration mode, fleet) · CI screenshot sheet.
    Fishing later: shoals on the sonar, depth readout, more to do with the sonar (user: "add stuff later").
+
+## Web features not yet in the port (compared 21 Dec 2026; web function in brackets, grep it)
+Track building (js/build.js, js/network.js):
+- T1 Hold to route: press and hold in Route mode, a ring fills, the route is planned to the finger (`holdBegin/holdRoute`) ☐
+- T2 Remove the last piece at a gold ring / a whole line end (`demolish`) ☐ (port: Remove deletes whole pieces only)
+- T3 Station placed away from the track gets a straight 70 m siding with two free ends (`makeSiding`) ☐
+- T4 Raise/lower a junction or end node, the pieces regraded (`Net.regrade`) ☐
+- T5 Parallel track along an existing line (plan item; web has it only as the grand station's twin, `addTwin` ✔ in the port) ☐
+- T6 Track profile setting (follow ground ↔ smooth) in the build bar (`setProfile`, P.trackProfile) ☐; haptic buzz on a bad piece ☐
+Trains (js/train.js, js/upkeep.js, js/fleet.js):
+- R1 Second locomotive: the green tank-style loco + tender (`LOCOS.std`, models `loco`/`tender` already exported), choice in
+  the Store / train card, "no room for the longer loco" check (`setLoco`) ☐
+- R2 Derailment on curves taken too fast (setting, off by default; `P.derail`, `derailAccel`), crash sound, Rerail button ☐
+- R3 Coal and water: fuel used by pull, "out of coal and water", Refuel in the train list for a price (`P.trainFuel`, `refuel`) ☐
+- R4 Breakdowns (setting): hot axle box etc., the crew mends it after `repairTime` or Repair for €1500 (`P.breakdowns`) ☐
+- R5 Steam from the drain cocks when starting, a whistle puff of steam (`Particles.drain/whistle`) ☐
+- R6 Goods trains wait until full or the supply is drained once (web 4.64) ☐
+- R7 Rail maintenance Unimog: drive to a track, Repair → it renews ballast with the excavator, welding sparks, whole line;
+  Store upgrade: automatic (js/upkeep.js) ☐ (port has wear + instant repair)
+- R8 Per-vehicle statistics: age, distance, earnings rate, chart (js/fleet.js `levels/chart`); Store 3D turntable preview (`spin`) ☐
+Rest of the game (already in "Open by area" unless marked new):
+- Roads, road planner, Unimog (road + rail) · mines, steam drill, underground mine game · coal staithe, freight harbour, colliers
+  you run (js/harbor.js, ships.js) · processing factories, Victorian set (new) · exploration mode, map, fleet, facts, UI layout
+- Compass (new) · seaplane jetties for the Beaver (new) · bioluminescent algae · daily-life scenes (js/life.js)
 
 ## Open by area (☐ not started, ◐ partly; full history of each area: `trein-godot-log.md` → Checklist detail)
 Done areas (✔/◐, see the detail): foundations, jobs/clock, world gen, sky + weather, water, trains, stations, villages, store/stats,
