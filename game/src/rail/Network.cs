@@ -20,7 +20,7 @@ public partial class TrackNet
 	public event Action PointsChanged;   // points thrown by a train (lighter than Changed: no rebuild)
 	public void PointsMoved() => PointsChanged?.Invoke();
 	readonly Stack<(List<TNode>, List<Seg>, int, List<Station>, List<Signal>)> undo = new();
-	public static float FormationWidth = 5f, EmbSlope = 0.65f, CutSlope = 1.2f;
+	public static float FormationWidth = 5f, EmbSlope = 0.65f, CutSlope = 1.2f, TrackCutSlope = 2.6f;   // the line cuts in steeply: only its own width, the scenery stays (stations keep CutSlope)
 
 	public TNode Node(int id) => Nodes.Find(n => n.Id == id);
 	public int Links(int id) { int c = 0; foreach (var s in Segs) if (s.A == id || s.B == id) c++; return c; }
@@ -122,7 +122,7 @@ public partial class TrackNet
 	public Rect2I Carve(Terrain T)
 	{
 		var G = T.G; int N = G.N; float cs = G.cs;
-		float hw = FormationWidth / 2 + cs * 1.05f, emb = EmbSlope, cut = CutSlope, reach = 70;
+		float hw = FormationWidth / 2 + cs * 1.05f, emb = EmbSlope, cut = TrackCutSlope, reach = 70;
 		var area = new List<(int i0, int i1, int j0, int j1)>();
 		foreach (var s in Segs)
 		{
@@ -167,7 +167,7 @@ public partial class TrackNet
 					if (d <= hw) { G.SetH(i, j, yF); G.SetMask(i, j, 255); }
 					else
 					{
-						float dd = d - hw; float nh = Math.Clamp(h, yF - dd * emb, yF + dd * cut); if (nh != h) G.SetH(i, j, nh);
+						float dd = d - hw; float nh = Math.Clamp(h, yF - dd * emb, dd <= cs ? yF + dd * cut : float.MaxValue); if (nh != h) G.SetH(i, j, nh);   // cuts: one cell past the bed at most (the scenery stays; deep ones get steep sides)
 						byte m = (byte)MathF.Round(255 * Math.Clamp(1 - dd / 3, 0, 1)); if (m > G.Mask(i, j)) G.SetMask(i, j, m);
 					}
 				}

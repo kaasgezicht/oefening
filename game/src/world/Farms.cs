@@ -166,7 +166,7 @@ public class Farms
 	public string Build(Village v, string kind)
 	{
 		var why = Offer(v, kind); if (why == null) return kind == "farm" ? "It farms already" : "It has a sawmill already"; if (why != "") return $"Not yet: {why}";
-		double cost = kind == "farm" ? FarmCost : SawCost; if (Money != null && Money.Cash < cost) return "Not enough money";
+		double cost = kind == "farm" ? FarmCost : SawCost; if (Money != null && !Money.Has(cost)) return "Not enough money";
 		float r = kind == "farm" ? 24 : 18; var sp = Spot(v, kind, r); if (sp == null) return kind == "farm" ? "No flat plot near its fields" : "No flat spot in the woods by a brook";
 		Money?.Spend(cost, kind == "farm" ? $"farming at {v.Name}" : $"a sawmill for {v.Name}");
 		var s = new Site { Kind = kind, V = v, X = sp.Value.x, Z = sp.Value.z, Rot = sp.Value.rot }; Level(s.X, s.Z, r); s.Y = T.SampleH(s.X, s.Z); Sites.Add(s);

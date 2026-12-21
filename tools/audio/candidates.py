@@ -18,6 +18,9 @@ SLOTS = {
 }
 PER = int(next((a.split('=')[1] for a in sys.argv if a.startswith('--per=')), 4))
 
+REJECTED = {'File:20090610 0 ambience.ogg'}   # recordings the user turned down: never offered again
+
+
 def api(params):
     url = 'https://commons.wikimedia.org/w/api.php?' + urllib.parse.urlencode({**params, 'format': 'json'})
     for attempt in range(5):
@@ -53,7 +56,7 @@ def main():
         for q in SLOTS[slot]:
             for c in search(q):
                 if len(got) >= PER: break
-                if c['title'] in seen: continue
+                if c['title'] in seen or c['title'] in REJECTED: continue
                 seen.add(c['title']); ext = os.path.splitext(c['url'])[1]; raw = os.path.join(RAW, f'{slot}_{len(seen)}{ext}')
                 try:
                     with urllib.request.urlopen(urllib.request.Request(c['url'], headers=UA), timeout=120) as r, open(raw, 'wb') as fo: fo.write(r.read())

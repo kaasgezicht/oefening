@@ -101,7 +101,7 @@ public partial class Ui
 	{
 		if ((trainsT -= delta) > 0) return; trainsT = 0.5;
 		if (sheet != null) { var body = sheet.FindChild("TrainsBody", true, false); if (body != null) RefreshTrains(body); }
-		if (moneyPill != null && main.World?.Money != null) { var m = main.World.Money; moneyPill.Text = $"€ {Money.F(m.Cash)}" + (m.Loan > 0 ? $"  (loan {Money.F(m.Loan)})" : ""); }
+		if (moneyPill != null && main.World?.Money != null) { var m = main.World.Money; moneyPill.Text = $"€ {Money.F(m.Cash)}" + (m.Loan > 0 ? $"  (loan {Money.F(m.Loan)})" : "") + (m.Free ? "  · free building" : ""); }
 		if (card != null && cardTrain != null)
 		{
 			if (main.World?.Trains?.List.Contains(cardTrain) != true) { CloseCard(); return; }
@@ -126,6 +126,7 @@ public partial class Ui
 			if (Time.GetTicksMsec() - tapMs < 350 && up.Value.DistanceTo(tapAt) < 14 * S && (main.Builder == null || !main.Builder.Active))
 			{
 				var tr = PickTrain(up.Value); if (tr != null) { SelectTrain(tr); GetViewport().SetInputAsHandled(); }
+				else if (PickBoat(up.Value)) GetViewport().SetInputAsHandled();
 				else { var v = PickVillage(up.Value); if (v != null) { ShowVillage(v); GetViewport().SetInputAsHandled(); } }
 			}
 		}
@@ -309,6 +310,7 @@ public partial class Ui
 		var r = Flow(b);
 		r.AddChild(Btn($"Borrow € {Money.F(Money.Step)}", () => { var e = m.Borrow(); if (e != null) Toast(e); ShowMoney(); }, small: true));
 		r.AddChild(Btn($"Repay € {Money.F(Money.Step)}", () => { var e = m.Repay(); if (e != null) Toast(e); ShowMoney(); }, small: true));
+		b.AddChild(Check("Free building: everything costs € 0 (track, stations, trains, the store)", m.Free, v => { m.Free = v; Toast(v ? "Everything is free now" : "Prices are back"); }));
 		if (m.Recent.Count > 0) { b.AddChild(new HSeparator()); b.AddChild(Text("Latest", 15, true)); }
 		for (int i = m.Recent.Count - 1; i >= 0; i--) { var (v, why) = m.Recent[i]; b.AddChild(Text(v == 0 ? why : $"{(v > 0 ? "+" : "−")} € {Money.F(Math.Abs(v))}  {why}", 14)); }
 		b.AddChild(Text("Track costs € 110 a metre (bridges and tunnels more), a station € 25.000, a train € 40.000 and € 15.000 a vehicle. Passengers pay by distance, less when the trip was slow; goods by the ton and kilometre.", 13));

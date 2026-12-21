@@ -413,14 +413,28 @@ public partial class Ui : CanvasLayer
 			qb.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; qb.CustomMinimumSize = new Vector2(96 * S, qb.CustomMinimumSize.Y); qrow.AddChild(qb);
 		}
 		if (D.Quality == "custom") b.AddChild(Text("Custom (changed by hand)", 12));
-		b.AddChild(Check("Best lighting (ultra): bounced light, soft shadows, sun rays, reflections", D.BestLight, v => { D.BestLight = v; Changed(false); ShowSettings(back); }));
+		b.AddChild(Text("Lighting", 15, true));
+		var lrow = new HFlowContainer(); lrow.AddThemeConstantOverride("h_separation", (int)(8 * S)); lrow.AddThemeConstantOverride("v_separation", (int)(8 * S)); b.AddChild(lrow);
+		for (int li = 0; li < Settings.LightNames.Length; li++)
+		{
+			int l = li; var lb = Btn(Settings.LightNames[l], () => { Settings.LightPreset(l); D.Quality = "custom"; Settings.Save(); main.ApplySettings(); ShowSettings(back); }, primary: D.Lighting == l);
+			lb.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; lb.CustomMinimumSize = new Vector2(96 * S, lb.CustomMinimumSize.Y); lrow.AddChild(lb);
+		}
+		b.AddChild(Text(D.Lighting switch { 0 => "Low: plain shadows, the fastest.", 1 => "Medium: sharper shadows.", 2 => "High: soft shadows and shade in corners (ambient occlusion).", 3 => "Ultra: also bounced light, sun rays, reflections and smooth edges.", _ => "Custom (changed by hand)" }, 12));
+		void Light(Action set) { set(); D.Lighting = -1; D.Quality = "custom"; Settings.SyncRenderer(); Settings.Save(); main.ApplySettings(); ShowSettings(back); }
+		b.AddChild(Choice("Shadow quality", new[] { "Low", "Medium", "High", "Ultra" }, Math.Clamp(D.ShadowQuality, 0, 3), i => Light(() => D.ShadowQuality = i)));
+		b.AddChild(Check("Ambient occlusion (shade in corners and under things)", D.Ssao, v => Light(() => D.Ssao = v)));
+		b.AddChild(Check("Bounced light, screen space (SSIL)", D.Ssil, v => Light(() => D.Ssil = v)));
+		b.AddChild(Check("Bounced light, whole world (SDFGI: heavy)", D.Sdfgi, v => Light(() => D.Sdfgi = v)));
+		b.AddChild(Check("Sun rays in the haze (volumetric fog)", D.VolFog, v => Light(() => D.VolFog = v)));
+		b.AddChild(Check("Reflections (water, wet ground)", D.Ssr, v => Light(() => D.Ssr = v)));
+		b.AddChild(Check("Smooth edges (FSR 2: no shimmer, a little soft)", D.Fsr2, v => Light(() => D.Fsr2 = v)));
 		if (Settings.NeedsRestart)
 		{
-			b.AddChild(Text(D.BestLight ? "Best lighting needs a different renderer: it starts after a restart. It is slower on a phone (about 20–40 frames a second)."
-				: "The normal renderer comes back after a restart.", 13));
+			b.AddChild(Text(D.BestLight ? "These lighting parts need a different renderer: they start after a restart."
+				: "The faster renderer comes back after a restart.", 13));
 			b.AddChild(Btn("Restart now", () => { main.Autosave(); Settings.Restart(GetTree()); }, primary: true));
 		}
-		else if (D.BestLight) b.AddChild(Text("Best lighting is on.", 12));
 		b.AddChild(Slider("Rendering resolution", 0.4f, 1f, 0.01f, D.RenderScale, v => $"{v * 100:0} % of the screen", v => { D.RenderScale = v; Changed(true); }));
 		b.AddChild(Check("Shadows", D.Shadows, v => { D.Shadows = v; Changed(true); }));
 		b.AddChild(Slider("Shadow distance", 80, 1000, 10, D.ShadowDistance, v => $"{v:0} m", v => { D.ShadowDistance = v; Changed(true); }));
@@ -429,6 +443,14 @@ public partial class Ui : CanvasLayer
 		b.AddChild(Check("Clouds", D.Clouds, v => { D.Clouds = v; Changed(true); }));
 		b.AddChild(Check("Volumetric clouds (off: simple puffs)", D.VolClouds, v => { D.VolClouds = v; Changed(true); }));
 		b.AddChild(Choice("Tall grass", new[] { "Off", "Low", "Medium", "High" }, D.TallGrass, i => { D.TallGrass = i; Changed(true); if (main.World?.Grass != null) { main.World.Grass.Level = i; main.World.Grass.Reset(); } }));
+		b.AddChild(Text("Town badges", 15, true));
+		b.AddChild(Check("Town names", D.TownNames, v => { D.TownNames = v; Settings.Save(); }));
+		b.AddChild(Slider("Badge size", 0.2f, 1.5f, 0.05f, D.TownLabelSize, v => $"{v * 100:0} %", v => { D.TownLabelSize = v; Settings.Save(); }));
+		b.AddChild(Slider("Badges shown up to", 300, 8000, 100, D.TownLabelRange, v => $"{v / 1000:0.0} km", v => { D.TownLabelRange = v; Settings.Save(); }));
+		b.AddChild(Check("Size (hamlet, village, town)", D.TownShowLevel, v => { D.TownShowLevel = v; Settings.Save(); }));
+		b.AddChild(Check("Number of houses", D.TownShowHouses, v => { D.TownShowHouses = v; Settings.Save(); }));
+		b.AddChild(Check("Growth points (toward the next size)", D.TownShowGrowth, v => { D.TownShowGrowth = v; Settings.Save(); }));
+		b.AddChild(Check("People carried by train", D.TownShowRiders, v => { D.TownShowRiders = v; Settings.Save(); }));
 		b.AddChild(Text("Sound", 15, true));
 		b.AddChild(Slider("Volume", 0, 1, 0.01f, D.Volume, v => $"{v * 100:0} %", v => { D.Volume = v; Settings.Save(); }));
 		b.AddChild(Check("Music (Chopin)", D.MusicOn, v => { D.MusicOn = v; Settings.Save(); }));

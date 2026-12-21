@@ -9,13 +9,13 @@ namespace Trein;
 // (arrows / WASD) and a gamepad's left stick steer too (the Steam Deck). From a harbour village's sheet: "Take a fishing boat out".
 public partial class Ui
 {
-	PanelContainer boatCard; Label boatHud; HSlider thrS, helmS; string boatCam = "chase"; bool keySteer;
+	PanelContainer boatCard; Label boatHud; HSlider thrS, helmS; string boatCam = "chase"; bool keySteer; Control sonarScr;
 
 	public Coast.Harbour HarbourOf(Village v) => main.World?.Coast?.H.FirstOrDefault(h => h.V == v);
 
-	public void TakeBoat(Coast.Harbour h)
+	public void TakeBoat(Coast.Harbour h, Coast.Boat pick = null)
 	{
-		var F = main.World?.Fishing; if (F == null || !F.Take(h)) return;
+		var F = main.World?.Fishing; if (F == null || !F.Take(h, pick)) return;
 		CloseSheet(); CloseCard(); LeaveCab(); boatCam = "chase"; ShowBoatCard();
 	}
 
@@ -43,9 +43,65 @@ public partial class Ui
 		r.AddChild(Btn("Nets", () => F.NetButton(), small: true));
 		r.AddChild(Btn("Sell catch", () => F.Sell(), small: true));
 		r.AddChild(Btn("Lights", () => { var s = F.Of(F.Drv); s.Lights = !s.Lights; }, small: true));
+		r.AddChild(Btn("Upgrades", ShowBoatUpgrades, small: true));
+		if (F.Owns("sonar")) r.AddChild(Btn("Sonar", () => F.SonarOn = !F.SonarOn, small: true));
 		r.AddChild(Btn("Camera", () => { boatCam = boatCam == "chase" ? "bridge" : boatCam == "bridge" ? "free" : "chase"; if (boatCam != "bridge") main.Cam.Cab = null; if (boatCam == "free") { main.Cam.Follow = null; main.Cam.Dist = 40; } }, small: true));
 	}
-	void CloseBoatCard() { if (boatCard != null && IsInstanceValid(boatCard)) boatCard.QueueFree(); boatCard = null; }
+	/// a click on a fishing boat (moored or at sea), else on a harbour's quay: take that boat / one of that harbour's
+	public bool PickBoat(Vector2 at)
+	{
+		var F = main.World?.Fishing; var C = main.World?.Coast; var cam = GetViewport().GetCamera3D(); if (F == null || C == null || cam == null || !C.On) return false;
+		Coast.Boat best = null; Coast.Harbour bh = null, quay = null; float bd = 45 * S, qd = 45 * S; float sea = main.World.T.Sea ?? 0;
+		float Px(Vector3 w) => cam.IsPositionBehind(w - Origin.Shift) ? 1e9f : cam.UnprojectPosition(w - Origin.Shift).DistanceTo(at);
+		foreach (var h in C.H)
+		{
+			foreach (var b in h.Boats)
+			{
+				if (b == F.Drv) continue; var s = F.Of(b); float y = s != null && !float.IsNaN(s.Py) ? s.Py : b.Y;
+				foreach (float o in new[] { -4f, 0f, 4f })
+				{
+					float d = Px(new Vector3(b.X + MathF.Cos(b.Hd) * o, y + 2, b.Z + MathF.Sin(b.Hd) * o)); if (d < bd) { bd = d; best = b; bh = h; }
+				}
+			}
+			float dq = Px(new Vector3(h.X, sea + 1.5f, h.Z)); if (dq < qd) { qd = dq; quay = h; }
+		}
+		if (best != null) { TakeBoat(bh, best); return true; }
+		if (quay != null) { TakeBoat(quay); return true; }
+		return false;
+	}
+
+	void CloseBoatCard() { if (boatCard != null && IsInstanceValid(boatCard)) boatCard.QueueFree(); boatCard = null; CloseSonar(); }
+	void CloseSonar() { if (sonarScr != null && IsInstanceValid(sonarScr)) sonarScr.QueueFree(); sonarScr = null; }
+
+	/// nets, engine and sonar: fitted at a harbour quay, for every boat you take out (kept with the store, so saved)
+	void ShowBoatUpgrades()
+	{
+		var F = main.World.Fishing; var b = Sheet("Boat upgrades");
+		b.AddChild(Text($"Fitted at a harbour quay; every boat you take out gets them. Now: hold {F.HoldKg:0} kg, top speed {F.SpeedMax * 1.944f:0} kn.", 14));
+		foreach (var u in Fishing.Upgrades)
+		{
+			var id = u.id; var why = F.UpgradeBlock(id);
+			b.AddChild(Text($"{u.name} · € {Money.F(u.price)}", 14, true)); b.AddChild(Text(u.what, 13));
+			var bt = Btn(why == "owned" ? "Fitted ✔" : why != null ? $"Buy ({why})" : "Buy", () => { if (F.BuyUpgrade(id)) { CloseBoatCard(); ShowBoatUpgrades(); } });
+			bt.Disabled = why != null; b.AddChild(bt);
+		}
+	}
+
+	/// the sonar's round screen at the right edge while the sonar is on
+	void SonarTick()
+	{
+		var F = main.World?.Fishing; var sv = main.World?.SonarView;
+		if (F?.SonarShown != true || sv == null) { if (sonarScr != null) CloseSonar(); return; }
+		if (sonarScr == null || !IsInstanceValid(sonarScr))
+		{
+			sonarScr = sv.SonarScreen(); sonarScr.SetAnchorsPreset(Control.LayoutPreset.TopRight); hud.AddChild(sonarScr);
+		}
+		// right edge, just above the boat card, up to 220 (scaled) across; smaller when the window is short
+		var safe = SafeInsets(); float bottom = boatCard != null && IsInstanceValid(boatCard) ? boatCard.GetGlobalRect().Position.Y - 10 * S : GetViewport().GetVisibleRect().Size.Y - 10 * S;
+		float sz = Math.Clamp(bottom - 10 * S - safe.Position.Y, 90 * S, 220 * S);
+		sonarScr.OffsetRight = -12 * S - safe.Size.X; sonarScr.OffsetLeft = sonarScr.OffsetRight - sz; sonarScr.OffsetBottom = bottom; sonarScr.OffsetTop = bottom - sz;
+		sv.UpdateScreen(sonarScr);
+	}
 
 	/// every frame while at the helm: keys and the stick, the card's text, the camera
 	void BoatTick(double delta)
@@ -63,6 +119,7 @@ public partial class Ui
 		else if (keySteer) { keySteer = false; F.InSteer = 0; helmS?.SetValueNoSignal(0); }   // the helm comes back to the middle when let go
 		if (thr != 0) { F.InThr = Math.Clamp(F.InThr + thr * (float)delta * 0.8f, -1, 1); thrS?.SetValueNoSignal(F.InThr); }
 		if (boatHud != null) boatHud.Text = F.Hud();
+		SonarTick();
 		// the camera: behind the boat (eased), on the bridge, or free round it
 		var s = F.Of(b); float y = float.IsNaN(s.Py) ? b.Y : s.Py;
 		if (boatCam == "bridge")

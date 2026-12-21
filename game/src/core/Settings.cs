@@ -27,7 +27,25 @@ public class SettingsData
 	public bool ShowFps { get; set; } = false;
 	public bool SoundFx { get; set; } = true;            // train sounds
 	public bool TrackWear { get; set; } = false;         // trains wear the track (repair costs money)
-	public bool BestLight { get; set; } = false;         // ultra lighting: the Forward+ renderer (after a restart) with GI, AO, fog, reflections
+	// town badges (render/VillageView.Badge)
+	public bool TownNames { get; set; } = true;
+	public float TownLabelSize { get; set; } = 0.55f;     // × the old size (it was too big)
+	public float TownLabelRange { get; set; } = 2500f;    // shown up to (m)
+	public bool TownShowLevel { get; set; } = true;       // hamlet, village, town
+	public bool TownShowHouses { get; set; } = false;
+	public bool TownShowGrowth { get; set; } = false;     // growth points toward the next level
+	public bool TownShowRiders { get; set; } = false;     // people carried by train
+	// lighting (Settings.LightPreset: low, medium, high, ultra); each part can be changed by hand. The screen-space parts need the
+	// Forward+ renderer (BestLight: chosen at start-up, so a restart)
+	public int Lighting { get; set; } = 1;               // 0 low, 1 medium, 2 high, 3 ultra, -1 custom
+	public int ShadowQuality { get; set; } = 1;          // 0 low (2 splits, 2048, hard-ish), 1 medium (4096), 2 high (4 splits, soft), 3 ultra (softer, 8192)
+	public bool Ssao { get; set; } = false;              // ambient occlusion (contact shade in corners)
+	public bool Ssil { get; set; } = false;              // bounced light from nearby surfaces (screen space)
+	public bool Sdfgi { get; set; } = false;             // world-space bounced light (heavy; little gain over open land)
+	public bool VolFog { get; set; } = false;            // sun rays in a light haze
+	public bool Ssr { get; set; } = false;               // reflections on water and wet ground (screen space)
+	public bool Fsr2 { get; set; } = false;              // temporal upscaling (smooth edges, no shimmer; a little blur)
+	public bool BestLight { get; set; } = false;         // the Forward+ renderer is wanted (any of the parts above): written by SyncRenderer
 }
 
 public static class Settings
@@ -36,11 +54,22 @@ public static class Settings
 	const string Path = "user://settings.json";
 
 	public static readonly string[] Qualities = { "low", "medium", "high", "ultra" };
+	public static readonly string[] LightNames = { "Low", "Medium", "High", "Ultra" };
+
+	/// the lighting parts of a level (tuned with tools/bench.sh on the M1 and the Deck: see the plan's log of 19 Dec 2026)
+	public static void LightPreset(int l)
+	{
+		D.Lighting = l; D.ShadowQuality = l;
+		D.Ssao = l >= 2; D.Fsr2 = l >= 3; D.Ssil = l >= 3; D.VolFog = l >= 3; D.Ssr = l >= 3; D.Sdfgi = false;
+		SyncRenderer();
+	}
+	/// BestLight follows the parts: any screen-space effect needs Forward+
+	public static void SyncRenderer() => D.BestLight = D.Ssao || D.Ssil || D.Sdfgi || D.VolFog || D.Ssr || D.Fsr2;
 
 	/// sets the drawing settings of a quality preset
 	public static void Preset(string q)
 	{
-		D.Quality = q; D.BestLight = q == "ultra";
+		D.Quality = q; LightPreset(Math.Max(0, Array.IndexOf(Qualities, q)));
 		switch (q)
 		{
 			case "low": D.RenderScale = 0.55f; D.Shadows = true; D.ShadowDistance = 160; D.TreeDistance = 1800; D.Detail = 0.7f; D.Clouds = true; break;
@@ -101,11 +130,11 @@ public static class Settings
 	{
 		// FSR needs the Forward+ renderer; the Mobile renderer (phones) scales bilinearly
 		bool fplus = RenderingServer.GetCurrentRenderingMethod() == "forward_plus";
-		bool ultra = fplus && D.BestLight;
-		// ultra: FSR 2 (temporal: it also smooths edges and the flicker of fine detail), else FSR 1 / bilinear
-		vp.Scaling3DMode = ultra ? Viewport.Scaling3DModeEnum.Fsr2 : fplus ? Viewport.Scaling3DModeEnum.Fsr : Viewport.Scaling3DModeEnum.Bilinear;
-		vp.UseDebanding = ultra;
-		sky?.SetUltra(ultra); WaterView.Ssr = ultra; WaterView.Current?.UseSsr(ultra);
+		// FSR 2 (temporal: it also smooths edges and the flicker of fine detail), else FSR 1 / bilinear; the screen-space parts only with Forward+
+		vp.Scaling3DMode = fplus && D.Fsr2 ? Viewport.Scaling3DModeEnum.Fsr2 : fplus ? Viewport.Scaling3DModeEnum.Fsr : Viewport.Scaling3DModeEnum.Bilinear;
+		vp.UseDebanding = fplus && D.BestLight;
+		bool ssr = fplus && D.Ssr;
+		sky?.SetLighting(fplus, D); WaterView.Ssr = ssr; WaterView.Current?.UseSsr(ssr);
 		vp.Scaling3DScale = Math.Clamp(D.RenderScale, 0.4f, 1f);
 		if (sky?.Sun != null) { sky.Sun.ShadowEnabled = D.Shadows; sky.Sun.DirectionalShadowMaxDistance = Math.Clamp(D.ShadowDistance, 80, 1000); }
 		if (props != null) { props.ViewDistance = Math.Clamp(D.TreeDistance, 600, 8000); props.DetailScale = Math.Clamp(D.Detail, 0.4f, 2f); }

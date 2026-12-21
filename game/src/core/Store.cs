@@ -25,7 +25,7 @@ public class Store
 	public bool Buy(string id)
 	{
 		var it = Items.FirstOrDefault(q => q.Id == id); if (it == null || Owned.Contains(id)) return false;
-		if (Money != null && Money.Cash < it.Price) { Say($"Not enough money: {it.Name} costs € {Money.F(it.Price)}"); return false; }
+		if (Money != null && !Money.Has(it.Price)) { Say($"Not enough money: {it.Name} costs € {Money.F(it.Price)}"); return false; }
 		Money?.Spend(it.Price, it.Name); Owned.Add(id); Say($"Bought: {it.Name}. It is in the menu now"); return true;
 	}
 	public void Load(List<string> o) { Owned.Clear(); if (o != null) foreach (var s in o) Owned.Add(s); }

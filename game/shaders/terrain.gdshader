@@ -39,7 +39,9 @@ void vertex() {
 	wp = node.xy + half_cell + g * sp; h = hgt(g) - VERTEX.y * sp * 2.0;
 	wpos = vec3(wp.x, h, wp.y);
 	VERTEX = wpos;   // the node sits under the shifted world node: its model space is world space
-	NORMAL = vec3(0.0, 1.0, 0.0);
+	// the real slope normal (the fragment's own is finer): the shadow's normal-offset bias pushes along it, so slopes
+	// no longer shadow themselves in stripes (acne) when it pointed straight up
+	NORMAL = normalize(vec3(hgt(g - vec2(1.0, 0.0)) - hgt(g + vec2(1.0, 0.0)), 2.0 * sp, hgt(g - vec2(0.0, 1.0)) - hgt(g + vec2(0.0, 1.0))));
 }
 
 vec3 srgb(vec3 c) { return c * c * (c * 0.31 + 0.69); }   // palette written as on screen → linear (as the web version's L())

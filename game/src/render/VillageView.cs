@@ -53,10 +53,30 @@ void fragment() {
 
 	// villages are drawn within ShowR of the camera (all of them in small worlds), each on its own: a change redraws only those shown
 	public float ShowR = 5000; readonly HashSet<Village> shown = new(); double look;
+	/// a village's badge as the settings ask: the name (size, on/off, how far) and a smaller line under it (level, houses,
+	/// growth, people carried by train)
+	void Badge(Village v, Label3D lb)
+	{
+		var D = Settings.D; var info = lb.GetNodeOrNull<Label3D>("info");
+		lb.Visible = D.TownNames; float px = 0.0012f * Math.Clamp(D.TownLabelSize, 0.2f, 2f), far = Math.Clamp(D.TownLabelRange, 300, 8000);
+		lb.PixelSize = px; lb.VisibilityRangeEnd = far; lb.Text = v.Name;
+		if (info == null) return;
+		var parts = new List<string>();
+		if (D.TownShowLevel) parts.Add(Villages.Levels[v.Level].name);
+		if (D.TownShowHouses) parts.Add($"{v.Houses.Count(h => !h.Gone && h.Done)} houses");
+		if (D.TownShowGrowth) parts.Add(v.Level + 1 < Villages.Levels.Length ? $"growth {v.Gp:0}/{Villages.Levels[v.Level + 1].need:0}" : $"growth {v.Gp:0}");
+		if (D.TownShowRiders) parts.Add($"{v.Trans} by train");
+		info.Text = string.Join(" · ", parts); info.Visible = parts.Count > 0; info.PixelSize = px; info.VisibilityRangeEnd = far;
+	}
+	double badgeT;
+	/// the badge's two lines as shown now (for the self-test)
+	public (string name, string info, float px)? BadgeOf(Village v) { if (!labels.TryGetValue(v, out var lb)) return null; Badge(v, lb); var i = lb.GetNodeOrNull<Label3D>("info"); return (lb.Text, i?.Visible == true ? i.Text : "", lb.PixelSize); }
+
 	public override void _Process(double delta)
 	{
 		using var __prof = Prof.S("Villages");
 		if (V == null) return;
+		badgeT -= delta; if (badgeT <= 0) { badgeT = 1; foreach (var (v, lb) in labels) Badge(v, lb); }   // growth and settings change while playing
 		// building sites move on to their next stage
 		foreach (var h in V.Building) { int st = Math.Min(2, (int)(h.Prog * 3)); if (!sites.TryGetValue(h, out var s) || s.stage != st) { dirty = true; break; } }
 		look -= delta; var cam = GetViewport().GetCamera3D(); if (cam == null) return; var cp = cam.GlobalPosition + Origin.Shift;
@@ -105,13 +125,13 @@ void fragment() {
 			LampCount = lamps.Values.Sum(l => l.Multimesh.InstanceCount);
 			if (!labels.TryGetValue(v, out var lb))
 			{
-				lb = new Label3D { Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FixedSize = true, PixelSize = 0.0012f, FontSize = 40, OutlineSize = 12, NoDepthTest = false,
+				Label3D L(int font, int outline) => new() { Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FixedSize = true, FontSize = font, OutlineSize = outline, NoDepthTest = false,
 					Modulate = new Color(1, 1, 1), OutlineModulate = new Color(0.1f, 0.12f, 0.1f, 0.85f), VisibilityRangeBegin = 160,
-					VisibilityRangeEnd = 2500, VisibilityRangeEndMargin = 400, VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self };   // (names showed through hills and at any distance: report 12 Dec)
+					VisibilityRangeEndMargin = 400, VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self };   // (names showed through hills and at any distance: report 12 Dec)
+				lb = L(40, 12); var info = L(26, 9); info.Name = "info"; info.Offset = new Vector2(0, -38); info.Modulate = new Color(1, 0.97f, 0.86f); lb.AddChild(info);
 				AddChild(lb); labels[v] = lb;
 			}
-			lb.Text = v.Name + (v.Level > 0 ? $" · {Villages.Levels[v.Level].name.ToLower()}" : "");
-			lb.Position = new Vector3(v.X, T.SampleH(v.X, v.Z) + 38, v.Z);
+			lb.Position = new Vector3(v.X, T.SampleH(v.X, v.Z) + 38, v.Z); Badge(v, lb);
 		}
 	}
 

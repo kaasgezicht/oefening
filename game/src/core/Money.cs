@@ -17,11 +17,14 @@ public class Money
 	public event Action<double, string> Changed;    // amount (+ earned, − spent), what for
 	double trackValue = -1; readonly HashSet<int> paidSt = new(), paidTr = new();
 
-	public bool CanBuild => Cash > 0 || Loan < MaxLoan;
+	public bool Free;   // everything costs € 0 (a switch in the money sheet): nothing is paid, taking track up gives nothing back
+	public bool CanBuild => Free || Cash > 0 || Loan < MaxLoan;
+	/// enough cash for a price (always, while building is free)
+	public bool Has(double price) => Free || Cash >= price;
 
 	public void Spend(double c, string why)
 	{
-		if (c <= 0) return;
+		if (c <= 0 || Free) return;
 		Cash -= c; ExpToday += c;
 		if (Cash < 0 && Loan < MaxLoan) { double b = Math.Min(MaxLoan - Loan, Math.Ceiling(-Cash / Step) * Step); Loan += b; Cash += b; Note(0, $"borrowed € {F(b)} to pay for {why}"); }
 		Note(-c, why);
@@ -56,7 +59,7 @@ public class Money
 		double v = net.Segs.Where(s => !s.Pend).Sum(SegCost);
 		if (trackValue < 0) { Baseline(net, trains); return; }
 		if (v > trackValue + 1) Spend(Math.Round(v - trackValue), "track");
-		else if (v < trackValue - 1) Earn(Math.Round((trackValue - v) * 0.5), "track taken up (half back)");
+		else if (v < trackValue - 1 && !Free) Earn(Math.Round((trackValue - v) * 0.5), "track taken up (half back)");
 		trackValue = v;
 		foreach (var st in net.Stations) if (paidSt.Add(st.Id)) Spend(StationCost, $"station {st.Name}");
 		foreach (var t in trains.List) if (paidTr.Add(t.Id)) Spend(TrainPrice(t.Veh.Count), t.Name);
@@ -72,7 +75,7 @@ public class Money
 
 	public static string F(double v) => Math.Round(v).ToString("#,0", System.Globalization.CultureInfo.GetCultureInfo("nl-NL"));
 
-	public class Saved { public double Cash { get; set; } = 200000; public double Loan { get; set; } }
-	public Saved Save() => new() { Cash = Cash, Loan = Loan };
-	public void Load(Saved s) { if (s == null) return; Cash = s.Cash; Loan = s.Loan; trackValue = -1; }
+	public class Saved { public double Cash { get; set; } = 200000; public double Loan { get; set; } public bool Free { get; set; } }
+	public Saved Save() => new() { Cash = Cash, Loan = Loan, Free = Free };
+	public void Load(Saved s) { if (s == null) return; Cash = s.Cash; Loan = s.Loan; Free = s.Free; trackValue = -1; }
 }

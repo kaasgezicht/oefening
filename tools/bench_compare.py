@@ -3,7 +3,8 @@
 each phase, and the change against bench/baseline.json; --set stores this run as the baseline and rewrites bench/BASELINE.md."""
 import csv, json, os, sys, glob, datetime, platform
 
-run = sys.argv[1]; set_ = '--set' in sys.argv; rev = sys.argv[sys.argv.index('--rev') + 1] if '--rev' in sys.argv else '?'
+run = sys.argv[1]; set_ = '--set' in sys.argv; nobase = '--nobase' in sys.argv;   # --nobase: another renderer or settings, no comparison
+rev = sys.argv[sys.argv.index('--rev') + 1] if '--rev' in sys.argv else '?'
 root = os.path.join(os.path.dirname(__file__), '..', 'bench'); base_f = os.path.join(root, 'baseline.json')
 
 def stats(path):
@@ -19,12 +20,12 @@ def stats(path):
     out = {}
     for k, p in ph.items():
         ms = sorted(p['ms'], reverse=True); n = len(ms); low = sum(ms[:max(1, n // 100)]) / max(1, n // 100)
-        out[k] = {'fps': round(1000 / (sum(ms) / n), 1), 'low': round(1000 / low, 1), 'worst': round(ms[0], 1), 'over33': sum(1 for m in ms if m > 33),
+        out[k] = {'fps': round(1000 / max(1e-3, sum(ms) / n), 1), 'low': round(1000 / max(1e-3, low), 1), 'worst': round(ms[0], 1), 'over33': sum(1 for m in ms if m > 33),
                   'frames': n, 'sys': {s: round(v / n, 2) for s, v in sorted(p['sys'].items(), key=lambda q: -q[1])[:6]}}
     return out
 
 cur = {os.path.basename(f)[6:-4]: stats(f) for f in sorted(glob.glob(os.path.join(run, 'bench-*.csv')))}
-base = json.load(open(base_f)) if os.path.exists(base_f) else None
+base = json.load(open(base_f)) if os.path.exists(base_f) and not nobase else None
 for size, phases in cur.items():
     print(f'\n{int(size) // 1024} km world')
     for ph, s in phases.items():

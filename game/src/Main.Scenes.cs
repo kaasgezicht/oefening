@@ -1,0 +1,285 @@
+using Godot;
+using System;
+using System.Linq;
+using System.Collections.Generic;
+
+namespace Trein;
+
+// The picture scenarios (--build=<kind>): a world set up to show one feature, for --shot pictures and dev reports.
+public partial class Main
+{
+	async System.Threading.Tasks.Task BuildScenario(string kind)
+	{
+		ui.Visible = true; ShowHudForShot(); await Frames(3);
+		if (kind == "webmodels")
+		{
+			// the web version's models (tools/export-models.js) in two rows on the ground in front of the camera: buildings behind, vehicles in front
+			var c = Cam.Target; var holder = new Node3D { Name = "WebModelsShow" }; World.AddChild(holder);
+			Props.RemoveWhere(new Rect2(c.X - 110, c.Z - 50, 220, 80), _ => true);
+			string[] bld = { "cottage", "shop", "farmhouse", "tavern", "church", "station" }, veh = { "loco01", "tender01", "coachRed", "coachGreen", "hopper", "plane_body", "heli_body" };
+			int placed = 0, tris = 0;
+			void Put(Node3D n, float x, float z) { if (n == null) return; float y = TrackGeo.Ground0(c.X + x, c.Z + z); n.Position = new Vector3(c.X + x, y, c.Z + z); holder.AddChild(n); placed++; }
+			for (int i = 0; i < bld.Length; i++) { Put(WebModels.Building(bld[i], Transform3D.Identity, 0.3f + 0.1f * i), (i - 2.5f) * 26, -22); tris += WebModels.Get(bld[i] + "@0")?.Tris ?? 0; }
+			float vx = -48;
+			foreach (var v in veh) { var m = WebModels.Get(v); if (m == null) continue; float w = m.Box.Size.X; Put(WebModels.Place(v, Transform3D.Identity, new Color(0, 0.0f, 0.6f, 0)), vx + w / 2 - m.Box.GetCenter().X, 4); vx += w + 3; tris += m.Tris; }
+			Log.Info($"web models: {placed} placed, {tris} triangles at full detail");
+			await Frames(30); return;
+		}
+		if (kind == "water" || kind == "sea")
+		{
+			// water close up, like the web's reference pictures: low over the deepest lake water (or the sea), looking across it
+			var T = World.T; Vector3 best = default; float bd = -1;
+			for (int j = 8; j < T.N - 8; j += 4) for (int i = 8; i < T.N - 8; i += 4)
+			{
+				float x = (i + 0.5f) * T.cs, z = (j + 0.5f) * T.cs; var w = T.SampleWater(x, z); if (w.presence <= 0) continue;
+				bool sea = T.Sea is float sl && MathF.Abs(w.surface - sl) < 0.5f; if (sea != (kind == "sea")) continue;
+				float dep = w.surface - T.SampleH(x, z); if (dep > bd) { bd = dep; best = new Vector3(x, w.surface, z); }
+			}
+			if (bd < 0) { Log.Warn($"{kind} scenario: no such water"); return; }
+			Cam.Follow = null; Cam.Target = best; Cam.Dist = 40; Cam.Pitch = 0.15f; Log.Info($"{kind} scenario: {bd:0.0} m deep at {best}");
+			await Frames(30); return;
+		}
+		if (kind == "fire")
+		{
+			// a forest fire burning for a while, the CL-415 flying toward it, seen from beside it
+			ui.Visible = true; ui.Fly(Plane.CL415); var PL = World.Plane; var f = World.Fires.Start(null); if (f == null) { Log.Warn("fire scenario: no wood"); return; }
+			for (int i = 0; i < 120; i++) World.Fires.Step(1);
+			var dir = new Vector3(1, 0, 0.3f).Normalized(); PL.P = new Vector3(f.X, PL.Ground(f.X, f.Z) + 70, f.Z) - dir * 300; PL.Q = new Quaternion(Vector3.Up, -MathF.Atan2(dir.Z, dir.X)); PL.V = dir * 55; PL.Gear = 0; PL.GearPos = 0; PL.Thr = 0.7f; PL.WaterKg = 6137;
+			ui.PlaneCamera("free"); Clock.Speed = 1; for (int i = 0; i < 3; i++) await Frames(10); Cam.Dist = 90; Cam.Pitch = 0.2f; Cam.Yaw = MathF.Atan2(dir.X, dir.Z) + 2.4f;
+			for (int i = 0; i < 6; i++) await Frames(10);
+			Log.Info($"fire scenario: fire above {f.Place}, {f.Cells.Count} cells, strength {f.H:0.00}"); return;
+		}
+		if (kind == "rescue")
+		{
+			// a hiker mission: the helicopter hovering over the slope with the hook down, the smoke over the site
+			World.Money.Cash += 200000; foreach (var v in World.Villages.List.OrderByDescending(q => q.Houses.Count)) if (World.Air.Build(v) == null) break;
+			ui.Visible = true; ui.Fly(Plane.Heli); var PL = World.Plane; var RS = World.Rescue; var pd = PL.Pad(PL.P); if (pd == null) { Log.Warn("rescue scenario: no helipad"); return; }
+			var pv = new Vector3(pd.Value.x, World.T.SampleH(pd.Value.x, pd.Value.z), pd.Value.z); var hk = RS.Offer(pv).FirstOrDefault(m => m.Type == "hiker"); if (hk == null) { Log.Warn("rescue scenario: no hiker"); return; }
+			RS.Accept(hk, pv, pd.Value.h); PL.RotorUp = 1; PL.Thr = 0.5f; PL.P = new Vector3(hk.X - 6, PL.Ground(hk.X, hk.Z) + 16, hk.Z); PL.V = Vector3.Zero; PL.AnDoor = 1; RS.WL = 10; RS.DoorLatched = true; Clock.Speed = 1;
+			ui.PlaneCamera("free"); for (int i = 0; i < 4; i++) await Frames(10); Cam.Dist = 40; Cam.Pitch = 0.25f;
+			for (int i = 0; i < 6; i++) await Frames(10);
+			Log.Info($"rescue scenario: {Rescue.Title(hk)}"); return;
+		}
+		if (kind == "heli")
+		{
+			// the rescue helicopter hovering 12 m up beside the chase camera
+			ui.Visible = true; ui.Fly(Plane.Heli); var PL = World.Plane; PL.RotorUp = 1; PL.P += Vector3.Up * 12; PL.Thr = 0.5f; Clock.Speed = 1;
+			for (int i = 0; i < 12; i++) await Frames(10);
+			Log.Info($"heli scenario: {PL.P.Y - PL.Ground(PL.P.X, PL.P.Z):0} m up, crashed {PL.Crashed}"); return;
+		}
+		if (kind == "beaver")
+		{
+			// the Beaver on the water, taxiing, seen from the chase camera
+			ui.Visible = true; ui.Fly(Plane.Beaver); var PL = World.Plane; PL.Thr = 0.3f; Clock.Speed = 1;
+			for (int i = 0; i < 12; i++) await Frames(10);
+			Log.Info($"beaver scenario: on the water {PL.OnWater}, {PL.Speed * 3.6f:0} km/h"); return;
+		}
+		if (kind == "airstrip")
+		{
+			// an airstrip built at a village, the Staggerwing on its runway, seen from the side
+			World.Money.Cash += 200000; string err = "no village"; foreach (var v in World.Villages.List.OrderByDescending(q => q.Houses.Count)) { err = World.Air.Build(v); if (err == null) break; }
+			if (World.Air.List.Count == 0) { Log.Warn("airstrip scenario: " + err); return; }
+			var s1 = World.Air.List[0]; ui.Visible = true; ui.Fly(); ui.PlaneCamera("free"); if (OS.GetCmdlineUserArgs().Contains("--top")) ui.Visible = false;
+			Cam.Dist = 70; Cam.Pitch = 0.32f; Cam.Yaw = -s1.H + 2.2f; if (OS.GetCmdlineUserArgs().Contains("--top")) { Cam.Target = new Vector3(s1.X, s1.C, s1.Z); Cam.Dist = 700; Cam.Pitch = 1.3f; }
+			for (int i = 0; i < 6; i++) await Frames(10);
+			Log.Info($"airstrip scenario: strip {s1.N} at {s1.V?.Name}; view nodes {World.AirView.GetChildCount()}; ground at centre {World.T.SampleH(s1.X, s1.Z):0.00} vs line {s1.C:0.00}; ends {World.T.SampleH(s1.X + MathF.Cos(s1.H) * 280, s1.Z + MathF.Sin(s1.H) * 280):0.00}/{s1.C + s1.M * 280:0.00}"); return;
+		}
+		if (kind == "plane")
+		{
+			// the Staggerwing in the air over the land, the chase camera behind it, gear up
+			ui.Visible = true; ui.Fly(); var PL = World.Plane; if (PL.OnG > 0) { PL.P += Vector3.Up * 120; PL.V = PL.Q * new Vector3(55, 0, 0); }
+			PL.Gear = 0; PL.Thr = 0.75f; Clock.Speed = 1; for (int i = 0; i < 10; i++) await Frames(10);
+			Log.Info($"plane scenario: {PL.Speed * 3.6f:0} km/h, {PL.P.Y - PL.Ground(PL.P.X, PL.P.Z):0} m up, crashed {PL.Crashed}"); return;
+		}
+		if (kind == "boat" || kind == "sonar")
+		{
+			// at the helm of a fishing boat 150 m off its harbour, under way, the chase camera behind it
+			var FI = World.Fishing; var hb = World.Coast.H.FirstOrDefault(); if (hb == null || FI == null) { Log.Warn("boat scenario: no harbour"); return; }
+			if (kind == "sonar") { World.Store.Owned.Add("sonar"); FI.SonarOn = true; }   // the sonar fitted: point cloud in the water + the round screen
+			ui.Visible = true; ui.TakeBoat(hb); var bt = FI.Drv; if (bt == null) return;
+			var gr = FI.G.OrderBy(g => new Vector2(g.X - hb.X, g.Z - hb.Z).Length()).FirstOrDefault(); if (gr != null) { bt.X = gr.X; bt.Z = gr.Z; } bt.Hd = 0.5f; FI.Of(bt).V = 6; FI.InThr = 0.7f; Clock.Speed = 1;   // out on the fishing ground (open water)
+			for (int i = 0; i < 12; i++) await Frames(10);
+			Log.Info($"boat scenario: {FI.Hud()}"); return;
+		}
+		if (kind == "harbour" || kind == "lighthouse" || kind == "whale")
+		{
+			// the coast: a fishing harbour with its boats and gulls / a lighthouse (at night with --time=21: its beam) / whales and dolphins at sea
+			var CO = World.Coast; Vector3 at; float dist = 60, pitch = 0.28f;
+			if (kind == "harbour" && CO.H.Count > 0) { var h = CO.H[0]; at = new Vector3(h.X + MathF.Cos(h.Rot) * 14, World.T.Sea.Value, h.Z + MathF.Sin(h.Rot) * 14); }
+			else if (kind == "lighthouse" && CO.L.Count > 0) { var l = CO.L[0]; at = new Vector3(l.X, l.Y + 8, l.Z); dist = 140; pitch = 0.18f; Cam.Yaw = -l.Rot + 2.2f; }
+			else if (CO.Whales.Count > 0) { var w = CO.Whales[0]; w.St = "surface"; w.T = 30; w.Y = -0.85f; at = new Vector3(w.X, World.T.Sea.Value, w.Z); dist = 45; pitch = 0.22f; if (CO.Pods.Count > 0) { CO.Pods[0].X = w.X + 25; CO.Pods[0].Z = w.Z + 10; } }
+			else { Log.Warn($"{kind} scenario: nothing on this coast"); return; }
+			Cam.Follow = null; Cam.Target = at; Cam.Dist = dist; Cam.Pitch = pitch;
+			for (int i = 0; i < 6; i++) await Frames(10);
+			Log.Info($"{kind} scenario: {CO.L.Count} lighthouses, {CO.H.Count} harbours ({CO.H.Sum(h => h.Boats.Count)} boats), {CO.Gulls.Count} gulls, {CO.Whales.Count} whales, {World.CoastView.Drawn} drawn"); return;
+		}
+		if (kind == "wild")
+		{
+			// a herd of deer at the edge of a wood (with a stag when there is one), seen from close by
+			var WL = World.Wild; var a0 = WL.L.Where(q => q.K == "deer").OrderByDescending(q => q.Stag).FirstOrDefault() ?? WL.L.FirstOrDefault();
+			if (a0 == null) { Log.Warn("wild scenario: no animals"); return; }
+			Cam.Follow = null; Cam.Target = new Vector3(a0.Hx, World.T.SampleH(a0.Hx, a0.Hz) + 1, a0.Hz); Cam.Dist = 16; Cam.Pitch = 0.3f;
+			for (int i = 0; i < 6; i++) await Frames(10);
+			Log.Info($"wild scenario: {WL.L.Count} animals, {WL.Flocks.Count} flocks, {World.WildView.Drawn} drawn"); return;
+		}
+		if (kind == "grass")
+		{
+			// low over the tall grass: the densest spot within 400 m of the biggest village, looking across it
+			var v = World.Villages.List.OrderByDescending(q => q.Houses.Count).FirstOrDefault(); var c = v != null ? new Vector2(v.X, v.Z) : new Vector2(World.T.W / 2, World.T.W / 2);
+			Vector2 best = c; float bd = -1; var rng = new Random(5);
+			for (int i = 0; i < 4000; i++) { var p = c + new Vector2((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f) * 800; float d = World.Grass.Dens(p.X, p.Y); if (d > bd) { bd = d; best = p; } }
+			Cam.Follow = null; Cam.Target = new Vector3(best.X, World.T.SampleH(best.X, best.Y) + 0.5f, best.Y); Cam.Dist = 9; Cam.Pitch = 0.16f;
+			for (int i = 0; i < 6; i++) await Frames(10);
+			Log.Info($"grass scenario: density {bd:0.00} at {best}, {World.Grass.Shown} tufts within {World.Grass.Radius:0} m"); return;
+		}
+		if (kind == "people")
+		{
+			// the biggest village's square close up with its people out (strollers, a few minutes of game time) and its lamps;
+			// with --time=20.6 at dusk: lamps and windows lit
+			var VL = World.Villages; var v = VL.List.OrderByDescending(q => q.Houses.Count).FirstOrDefault();
+			if (v == null) { Log.Warn("people scenario: no villages"); return; }
+			var c = v.Plaza is Vector3 pz ? new Vector2(pz.X, pz.Y) : new Vector2(v.X, v.Z);
+			World.People.Night = () => 0; for (int i = 0; i < 1500; i++) World.People.Step(0.1f); World.People.Night = () => Sky.Night;
+			Cam.Follow = null; Cam.Target = new Vector3(c.X, World.T.SampleH(c.X, c.Y), c.Y); Cam.Dist = 55; Cam.Pitch = 0.42f;
+			Log.Info($"people scenario: {v.Name}, {World.People.Count(WState.Stroll)} strolling, {World.VillagesView.LampCount} lamps");
+			Clock.Speed = 1; await Frames(40); Log.Info($"people scenario: {World.PeopleView.Drawn} figures drawn, {World.Grass?.Shown} grass tufts within {World.Grass?.Radius:0} m"); return;
+		}
+		if (kind == "farm")
+		{
+			// the farm (or with --site=sawmill the sawmill) bought for the biggest village, seen at an angle from above
+			bool saw = OS.GetCmdlineUserArgs().Contains("--site=sawmill"); var FA = World.Farms; string err = "no village"; Farms.Site s1 = null;
+			foreach (var v in World.Villages.List.OrderByDescending(q => q.Houses.Count)) { v.Level = Math.Max(v.Level, 1); v.Trans = Math.Max(v.Trans, 100); err = FA.Build(v, saw ? "sawmill" : "farm"); if (err == null) { s1 = FA.Sites[^1]; break; } }
+			if (s1 == null) { Log.Warn("farm scenario: " + err); return; }
+			Cam.Follow = null; Cam.Target = new Vector3(s1.X, s1.Y, s1.Z); Cam.Dist = 75; Cam.Pitch = 0.5f; Cam.Yaw = s1.Rot + 0.8f; Clock.Speed = 0;
+			for (int i = 0; i < 4; i++) await Frames(10);
+			Log.Info($"farm scenario: {s1.Kind} for {s1.V.Name} at {s1.X:0},{s1.Z:0}; {FA.Fields.Count} fields, {FA.Animals.Count} animals"); return;
+		}
+		if (kind == "village")
+		{
+			// the biggest village from above at an angle, with houses going up (growth points given, a few minutes of game time)
+			var VL = World.Villages; var v = VL.List.OrderByDescending(q => q.Houses.Count).FirstOrDefault();
+			if (v == null) { Log.Warn("village scenario: no villages"); return; }
+			VL.AddGrowth(v, 140); for (int i = 0; i < 1200; i++) VL.Step(0.1);
+			Cam.Follow = null; Cam.Target = new Vector3(v.X, World.T.SampleH(v.X, v.Z), v.Z); Cam.Dist = 150; Cam.Pitch = 0.55f;
+			Log.Info($"village scenario: {v.Name} ({v.Plan}), {v.Houses.Count(h => !h.Gone)} houses, {VL.Building.Count} building sites, level {v.Level}");
+			Clock.Speed = 0; await Frames(30); return;
+		}
+		OpenBuild(); var b = Builder; var mid = GetViewport().GetVisibleRect().Size / 2;
+		b.ToggleNewLine(); b.Tap(mid);
+		foreach (var d in new[] { 0, 1, 1, 0, -1, 0 }) { b.SetDir(d); b.Confirm(); }
+		b.SetDir(-2);
+		if (kind == "draw")
+		{
+			b.SetTool(BuildTool.Mode.Draw);
+			var e = World.Net.FreeEnds().OrderBy(n => n.Id).Last(); var pts = new List<Vector2>(); var p = new Vector2(e.X, e.Z); float h = e.H;
+			for (int i = 0; i < 90; i++) { h += MathF.Sin(i * 0.07f) * 0.035f; p += new Vector2(MathF.Cos(h), MathF.Sin(h)) * 4; pts.Add(p); }
+			b.TestStroke(pts, e);
+		}
+		else if (kind == "route")
+		{
+			b.SetTool(BuildTool.Mode.Route); await Frames(2);
+			var e = World.Net.FreeEnds().OrderBy(n => n.Id).Last();
+			b.Tap(Cam.Unproject(new Vector3(e.X, e.Y, e.Z)));
+			var dir = new Vector2(MathF.Cos(e.H), MathF.Sin(e.H)).Rotated(0.5f); var t = new Vector2(e.X, e.Z) + dir * 600;
+			b.RtB = new Route.End { X = t.X, Z = t.Y, Y = TrackGeo.Ground0(t.X, t.Y) + TrackGeo.FormationDrop }; b.RunRoute();
+			while (b.Busy) await Frames(5);
+		}
+		else if (kind == "station" || kind == "grand" || kind == "trains" || kind == "hillstation")
+		{
+			// flat land near the view (hillstation: a hillside, ~15 m across the footprint, to see the cutting and banks): a 140 m line there, a station on it
+			var T = World.T; var c = Cam.Target; Vector2 best = default; float bh = 0, bs = 1e9f;
+			bool hillK = kind == "hillstation";
+			for (float r = 0; r < 2000 && bs > (hillK ? 1.5f : 2.5f); r += 40)
+				for (int k = 0; k < Math.Max(1, (int)(r / 20)); k++)
+				{
+					float a = k * Mathf.Tau / Math.Max(1, (int)(r / 20)); var p = new Vector2(c.X, c.Z) + new Vector2(MathF.Cos(a), MathF.Sin(a)) * r;
+					for (int hi = 0; hi < 4; hi++)
+					{
+						float h = hi * Mathf.Pi / 4; var f = new Vector2(MathF.Cos(h), MathF.Sin(h)); var sd = new Vector2(-f.Y, f.X); float lo = 1e9f, up = -1e9f; bool wet = false;
+						for (float u = -70; u <= 70; u += 14) foreach (float v in new[] { -18f, 0, 18 })
+							{
+								var w = p + f * u + sd * v; if (w.X < 100 || w.Y < 100 || w.X > T.W - 100 || w.Y > T.W - 100) { wet = true; continue; }
+								float g = TrackGeo.Ground0(w.X, w.Y); lo = Math.Min(lo, g); up = Math.Max(up, g); if (TrackGeo.Water0(w.X, w.Y).presence > 0 || g < (T.Sea ?? -1e9f) + 2) wet = true;
+							}
+						float sc = hillK ? MathF.Abs(up - lo - 15) : up - lo; if (!wet && sc < bs) { bs = sc; best = p; bh = h; }
+					}
+				}
+			var d0 = new Vector2(MathF.Cos(bh), MathF.Sin(bh)); var a0 = best - d0 * 70;
+			var st0 = new BuildStart { X = a0.X, Z = a0.Y, Y = TrackGeo.Ground0(a0.X, a0.Y) + TrackGeo.FormationDrop, H = bh };
+			var pl = Planner.Make(st0, new List<Piece> { Planner.PieceGeom(st0, 0, 140) }, null, ProfileMode.Follow);
+			World.Net.AddPieces(null, pl.Pieces); var sg = World.Net.Segs.Last();
+			Log.Info($"station scenario: flat place {bs:0.0} m, line {pl.Msg}");
+			Cam.Goal = null; Cam.Target = new Vector3(best.X, TrackGeo.Ground0(best.X, best.Y), best.Y); await Frames(5);
+			b.SetTool(BuildTool.Mode.Station); await Frames(2);
+			var q = TrackGeo.Point(sg, sg.L * 0.5f); b.Tap(Cam.Unproject(new Vector3(q.x, TrackGeo.Y(sg, sg.L * 0.5f), q.z)));
+			if (kind == "grand") b.StationGrand();
+			Log.Info($"station ghost: {b.Info}"); b.Confirm(); await Frames(10);
+			if (kind == "grand" && World.Net.Stations.Count > 0) { b.StationTwin(); Log.Info($"second track: {b.Info}"); await Frames(10); }
+			if (World.Net.Stations.Count > 0)
+			{
+				var f = World.Net.StationFrame(World.Net.Stations.First()).Value; Cam.Target = f * new Vector3(kind == "grand" ? 4 : -2, 3, kind == "grand" ? 0 : 6);
+				// --at=x,y,z: look at that point of the station frame instead (e.g. the roof)
+				var at = OS.GetCmdlineUserArgs().FirstOrDefault(x => x.StartsWith("--at="))?.Substring(5).Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+				if (at?.Length == 3) Cam.Target = f * new Vector3(at[0], at[1], at[2]);
+				Cam.Yaw = MathF.Atan2(-f.Basis.Z.X, -f.Basis.Z.Z) + 0.6f;   // from the far side of the track, a little along it
+				if (kind == "trains")
+				{
+					// a steam train arriving: put it on the line, let it run until it stands at the platform, look at the loco
+					b.Close(); var s0 = World.Net.SegById(World.Net.Stations.First().Seg); var q0 = TrackGeo.Point(s0, 3);
+					var tr = World.Trains.Add(new Vector3(q0.x, 0, q0.z), 3);
+					for (int i = 0; i < 3000 && tr != null && !tr.Status.StartsWith("At "); i++) { World.Trains.Step(0.1); if (i % 100 == 0) Log.Info($"train scenario {i / 10} s: {tr.Status}, {tr.Kmh:0} km/h, rev {tr.Rev}, head {tr.Head.Sid}/{tr.Head.T:0}"); }
+					for (int i = 0; i < 40 && tr != null; i++) World.Trains.Step(0.1);
+					if (tr != null) { tr.Throttle = 0.6f; Cam.Target = tr.Pose[0].Origin + Vector3.Up * 2; Cam.Dist = 55; Cam.Pitch = 0.8f; Cam.Yaw = MathF.Atan2(-tr.Pose[0].Basis.Z.X, -tr.Pose[0].Basis.Z.Z) - 0.5f; Log.Info($"train scenario: {tr.Status}"); ui.ShowCard(tr); }
+					Clock.Speed = 1; await Frames(60); Clock.Speed = 0;
+				}
+			}
+			await Frames(30);
+		}
+		else if (kind == "bridges")
+		{
+			// six level lines side by side, 10 m above the highest ground along them, one in each bridge style
+			var e = World.Net.FreeEnds().OrderBy(n => n.Id).Last(); var f = new Vector2(MathF.Cos(e.H), MathF.Sin(e.H)); var side = new Vector2(-f.Y, f.X);
+			var c0 = new Vector2(e.X, e.Z) + f * 60;
+			for (int k = 0; k < 6; k++)
+			{
+				var c = c0 + side * (k - 2.5f) * 22; float y = 0; for (int i = 0; i <= 18; i++) { var w = c + f * i * 5; y = MathF.Max(y, TrackGeo.Ground0(w.X, w.Y) + 10); }
+				var st = new BuildStart { X = c.X, Z = c.Y, Y = y, H = e.H };
+				RailSettings.BridgeType = k;
+				var pl = Planner.Make(st, new List<Piece> { Planner.PieceGeom(st, 0, 90) }, null, ProfileMode.Fixed, 0);
+				World.Net.AddPieces(null, pl.Pieces); Log.Info($"bridge style {k}: {pl.Msg}");
+			}
+			RailSettings.BridgeType = 0; b.Discard(); await Frames(30);
+			var cc = c0 + f * 45; Cam.Goal = null; Cam.Target = new Vector3(cc.X, TrackGeo.Ground0(cc.X, cc.Y) + 6, cc.Y);
+		}
+		else if (kind == "junction" || kind == "signals")
+		{
+			var s0 = World.Net.Segs[0]; var q = TrackGeo.Point(s0, s0.L * 0.6f); await Frames(2);
+			b.ToggleBranch(); b.Tap(Cam.Unproject(new Vector3(q.x, TrackGeo.Y(s0, s0.L * 0.6f), q.z))); b.SetDir(-2);
+			if (kind == "signals")
+			{
+				// build the branch, put a signal on each of the three tracks near the junction, throw the points to the branch
+				b.Confirm(); await Frames(2);
+				if (!World.Net.Junctions().Any())
+				{   // the tapped branch was refused here: split the piece and branch off directly
+					var net = World.Net; var jn0 = net.Split(s0, s0.L * 0.6f);
+					var jp = Planner.Pieces(net, new BuildStart { Node = jn0, X = jn0.X, Z = jn0.Z, Y = jn0.Y, H = jn0.H, G = jn0.G }, 2, 30, ProfileMode.Follow, 0);
+					net.AddPieces(jn0, jp.Pieces, jp.Snap);
+				}
+				b.SetTool(BuildTool.Mode.Signal);
+				var jn = World.Net.Junctions().First(); var J = World.Net.Junction(jn.Id);
+				Cam.Goal = null; Cam.Target = new Vector3(jn.X, jn.Y, jn.Z); Cam.Dist = 40; Cam.Pitch = 0.45f; await Frames(2);   // (the taps use this view; the picture is closer, below)
+				foreach (var sg in new[] { J.Trunk, J.Branches[0], J.Branches[1] })
+				{
+					bool fromA = sg.A == jn.Id; var a = World.Net.Advance(sg, fromA ? 0 : sg.L, fromA ? 1 : -1, 22);
+					var p = TrackGeo.Point(a.seg, a.t); b.SignalTap(new Vector3(p.x, TrackGeo.Y(a.seg, a.t), p.z));
+				}
+				if (World.Net.Junction(jn.Id).Branches[jn.Sw] == J.Branches[0]) b.SignalTap(new Vector3(jn.X, jn.Y, jn.Z));
+				Log.Info($"signals scenario: {World.Net.Signals.Count} signals, {World.SignalsView.Count} drawn, points {jn.Sw}; {b.Info}");
+				Cam.Yaw = MathF.Atan2(-MathF.Cos(J.Trunk.H0), -MathF.Sin(J.Trunk.H0)); Cam.Dist = 16; Cam.Pitch = 1.15f;
+				{ var tb = J.Branches.OrderBy(x => TrackView.Turns(x, World.Net).Any(u => u.Div) ? 1 : 0).First(); int te = tb.A == jn.Id ? 0 : 1; var pc = TrackGeo.Point(tb, TrackView.AtD(tb, te, Math.Min(5, tb.L))); Cam.Target = new Vector3(pc.x, jn.Y, pc.z); }
+			}
+		}
+		await Frames(20);
+		Log.Info($"build scenario: {World.Net.Segs.Count} pieces ({string.Join(",", World.Net.Segs.Select(q => $"{q.Id}:{q.L:0}{(q.Spans != null ? "*" : "")}"))}), drawn {World.Rails.Shown} ({World.Rails.ShownIds}), jobs {Jobs.Pending}");
+	}
+}

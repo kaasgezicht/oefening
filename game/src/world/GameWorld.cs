@@ -21,7 +21,7 @@ public partial class GameWorld : Node3D
 	readonly Main main;
 	public bool Ready => T != null;
 	public bool UseCache = true, WithVillages = true;
-	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView; public Rescue Rescue; public RescueView RescueView; public Fires Fires; public FireView FireView; public Ledger Ledger = new(); public Store Store = new(); public Farms Farms; public FarmView FarmView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
+	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView; public Rescue Rescue; public RescueView RescueView; public Fires Fires; public FireView FireView; public Ledger Ledger = new(); public Store Store = new(); public SonarView SonarView; public Farms Farms; public FarmView FarmView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
 	public event Action Loaded;
 
 	public GameWorld(Main m) { main = m; }
@@ -92,7 +92,8 @@ public partial class GameWorld : Node3D
 			Wild.Init(T, Villages, P.seed); WildView = new WildView(); AddChild(WildView); WildView.Init(Wild, T);
 			// the coast and the sea (island maps): lighthouses, fishing harbours, gulls, whales, dolphins, fish
 			Coast = new Coast(); Coast.Init(T, Villages, P, P.oceanSwell * 0.25f); CoastView = new CoastView(); AddChild(CoastView); CoastView.Init(main, Coast);
-			Fishing = new Fishing { Money = Money, Say = main.Toast, Night = () => main.Sky.Night > 0.35f }; Fishing.Init(Coast, T, P.seed);
+			Fishing = new Fishing { Money = Money, Gear = Store, Say = main.Toast, Night = () => main.Sky.Night > 0.35f }; Fishing.Init(Coast, T, P.seed);
+			if (T.Sea is float seaLv) { SonarView = new SonarView(); AddChild(SonarView); SonarView.Init(Fishing, seaLv); }   // the boat's sonar point cloud
 			// the plane: on the ground or the water surface, bridges from the track's bridge spans (every 6 m along the deck)
 			Plane = new Plane { T = T, Money = Money, Say = main.Toast,
 				Ground = (x, z) => { float g = T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)); var w = T.SampleWater(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)); return w.presence > 0 ? Math.Max(g, w.surface) : (T.Sea is float sl && (x < 0 || z < 0 || x > T.W || z > T.W) ? Math.Max(g, sl) : g); },

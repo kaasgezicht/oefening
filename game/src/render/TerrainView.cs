@@ -122,11 +122,22 @@ public partial class TerrainView : Node3D
 		for (int b = 0; b < TN; b++) for (int a = 0; a < TN; a++)
 			{
 				float hc = G.cs * 0.5f, px = Math.Clamp(x0 + hc + (a - 1) * sp, 0, T.W), pz = Math.Clamp(z0 + hc + (b - 1) * sp, 0, T.W);
-				float v = fine ? G.Sample(px, pz) : T.Height(px, pz, 2 * sp); h[b * TN + a] = v;
+				float v = fine ? G.Sample(px, pz) : T.Height(px, pz, 2 * sp);
+				if (fine && sp > G.cs * 1.01f) v = Math.Min(v, BedLow(G, px, pz, sp));   // coarser near nodes: a 5 m cutting falls between 8–16 m samples
+				h[b * TN + a] = v;
 				if (a >= 1 && b >= 1 && a <= Q + 1 && b <= Q + 1) { mn = Math.Min(mn, v); mx = Math.Max(mx, v); }
 				if (fine) { byte k = G.MaskAt(px, pz); if (k > 0) (m ??= new byte[TN * TN])[b * TN + a] = k; }
 			}
 		return (h, m, mn, mx);
+	}
+	/// the lowest ground of the track bed (mask ≥ 128) within a coarse sample's cell, or +∞: points 8–16 m apart miss a cutting
+	/// (the hill closed over the line in the distance and where the near ground morphs into its parent)
+	static float BedLow(Grid G, float px, float pz, float sp)
+	{
+		float r = sp * 0.5f, low = float.PositiveInfinity;
+		for (float dz = -r; dz <= r + 0.01f; dz += G.cs) for (float dx = -r; dx <= r + 0.01f; dx += G.cs)
+			if (G.MaskAt(px + dx, pz + dz) >= 128) low = Math.Min(low, G.Sample(px + dx, pz + dz));
+		return low;
 	}
 	void Fill(Node n, (float[] h, byte[] m, float mn, float mx) d)
 	{

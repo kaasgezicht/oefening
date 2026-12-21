@@ -40,7 +40,7 @@ public partial class Pad : CanvasLayer
 		if (e is InputEventJoypadButton || (e is InputEventJoypadMotion jm && MathF.Abs(jm.AxisValue) > 0.4f)) Active = true;
 		else if (e is InputEventMouseMotion mm && mm.Relative.Length() > 2 || e is InputEventScreenTouch) Active = false;
 		// a mouse or touch press leaves no focus behind (Space or Enter would press that button again; Space drops water in the plane)
-		if (!Active && (e is InputEventMouseButton { Pressed: false } || e is InputEventScreenTouch { Pressed: false })) Callable.From(() => GetViewport()?.GuiReleaseFocus()).CallDeferred();
+		if (!Active && (e is InputEventMouseButton { Pressed: false } || e is InputEventScreenTouch { Pressed: false })) Callable.From(() => { var vp = GetViewport(); if (vp != null && vp.GuiGetFocusOwner() is not (LineEdit or TextEdit)) vp.GuiReleaseFocus(); }).CallDeferred();   // text fields keep it: typing (the F2 report note)
 		if (e is not InputEventJoypadButton b || !main.InGame) return;
 		var ui = main.UiNode;
 		if (b.Pressed)

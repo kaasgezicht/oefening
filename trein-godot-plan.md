@@ -11,17 +11,13 @@ This file is the source of truth for the port. With every commit: update "Next u
 
 
 ## Next up (in order; update with every commit, one line each)
-1. **Commit the uncommitted work** (19–21 Dec: free building, town badges, lighting presets, cut fixes, test split; fishing: click a boat
-   to take the helm, upgrades at the quay, sonar). Blocker: self-test `cuttings` fails (cells > 11.5 m from track lowered up to 4.9 m:
-   log the worst cell — nearest track, H0, H, mask; suspects another carve path). Also `farms` alone needs fire/heli/airstrip in `needs`;
-   check reports 20261219-003926 (stripes) and -004148 (buried track). Full `--selftest`, then one commit.
-2. **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
+1. **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). Fix what is marked.
-3. **Token-saving tools** (19 Dec handover, rest): `tools/check.sh <sections>` (build + selftest, FAIL lines only); `--shot` ~960 px +
+2. **Token-saving tools** (19 Dec handover, rest): `tools/check.sh <sections>` (build + selftest, FAIL lines only); `--shot` ~960 px +
    `tools/look.sh <png> [x,y,r]` (crop/shrink); `tools/index.sh` → `docs/index.txt` (file, class, method, line) to grep before reading.
-4. **Lighting tuning**: measure each part with `bench.sh --opt`, then set `Settings.LightPreset` (High 26–34 fps, Ultra 15–18 on M1).
-5. **Big worlds**: W2b prop hitches · W6 streamed water · W7 villages/fields/coast/wildlife per region · W8 128 km bench on Mac + Deck.
-6. Then: Roads (D) · Mines + coal/iron/steel goods (G) · shell (map, exploration mode, fleet) · CI screenshot sheet.
+3. **Lighting tuning**: measure each part with `bench.sh --opt`, then set `Settings.LightPreset` (High 26–34 fps, Ultra 15–18 on M1).
+4. **Big worlds**: W2b prop hitches · W6 streamed water · W7 villages/fields/coast/wildlife per region · W8 128 km bench on Mac + Deck.
+5. Then: Roads (D, no buses/lorries) · Mines + coal/iron/steel goods (G) · shell (map, exploration mode, fleet) · CI screenshot sheet.
    Fishing later: shoals on the sonar, depth readout, more to do with the sonar (user: "add stuff later").
 
 ## Open by area (☐ not started, ◐ partly; full history of each area: `trein-godot-log.md` → Checklist detail)
@@ -34,7 +30,7 @@ goods (farms, sawmill), air, coast, fishing (click a boat, upgrades, sonar), res
 - Vegetation: grass pressed by vehicles ☐
 - Track: parallel track ☐; retaining walls at station banks ☐
 - Villages: lamp light pools on the ground (LampMap) ☐, daily-life scenes (gardeners, postman, children, inn crowd) ☐, roads between villages ☐
-- Roads ☐: planner, road building, bridges; buses, lorries, Unimog (rail Unimog, excavator)
+- Roads ☐: planner, road building, bridges; Unimog (rail Unimog, excavator). No buses or lorries (user, 21 Dec 2026)
 - Mines ☐: complexes, steam drill, underground mine game (tunnels, carts, cave-ins, pumps, finds)
 - Shell ◐: exploration mode ☐, map (3D + painted 2D) ☐, fleet ☐, facts ☐, UI layout editor ☐
 - QA ◐: self-test in CI ✔; screenshot sheet of fixed views in CI ☐
@@ -83,7 +79,7 @@ W8 128 km preset, bench at 128 km on the Mac and the Deck ☐. Then goods: mines
   routing), `Trains`, `Villages` (growth, houses, people, goods), `Roads` + `Vehicles`, `Economy`, `Air` (airstrips, planes),
   `Sea` (harbours, boats, ships, wrecks), `Mines`, `Weather`, `Wildlife`, `Missions`. Fixed-step update at 10 Hz game time with
   interpolation for drawing; deterministic from the seed; saved as one versioned binary/JSON file.
-- **Threads**: world generation, terrain chunk meshes, tree/vegetation placement, route finding (trains, buses, road planner),
+- **Threads**: world generation, terrain chunk meshes, tree/vegetation placement, route finding (trains, road planner),
   village growth planning and building placement all run as background jobs (`Jobs` queue on a few worker threads, results
   applied on the main thread). The frame never waits for them.
 - **Rendering** (Godot Mobile renderer on Android, Forward+ on desktop): terrain as clipmap-style chunk LODs with a splat shader
@@ -107,7 +103,7 @@ Cute, cartoon, soft — **not low poly**: rounded bevelled edges, curved roofs a
 large roofs/windows/doors), saturated but warm palette, baked AO, gentle rim light, smooth-shaded trees with clustered round
 canopies, glossy stylised water. Buildings follow the web game's approved designs (cottage, tavern, farmhouse, shop, church,
 Victorian stations, farm with grain tower, sawmill, harbour works, factories, lighthouse, mine), vehicles the user's reference
-models (steam locos + coaches, DB01, Opel Blitz lorry, double-decker bus, Unimog, Staggerwing, DHC-2 Beaver, coast-guard
+models (steam locos + coaches, DB01, Unimog, Staggerwing, DHC-2 Beaver, coast-guard
 helicopter, CL-415, trawler, collier).
 
 ## Steps (agreed 4 Dec 2026)
@@ -122,7 +118,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
    passengers and goods loading; track wear + repair, sparks.
 4. **Villages and economy** — the house kit as Blender models; village growth; people walking; farms, sawmill, factories and
    goods chains; money, loans, store, statistics, notifications.
-5. **Roads and road vehicles** — country road planner, road building with bridges/tunnels; buses, lorries, Unimog + rail
+5. **Roads and road vehicles** — country road planner, road building with bridges/tunnels; Unimog + rail
    Unimog; fleet and route planner.
 6. **Living world** — weather (rain/snow/fog/storm), cloud shadows, overcast deck, seasons on land and trees, more species,
    tall grass and flowers, wildlife and sea life, lake ice, algae, god rays, sounds and music.

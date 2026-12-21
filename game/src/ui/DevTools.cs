@@ -9,8 +9,8 @@ namespace Trein;
 // Developer tools for playing on the Mac (only when the game runs from the project, never in the APK):
 //   F1  the dev bar (these keys, fps, camera, the point under the mouse)
 //   F2  mark a problem: click the place, type what is wrong, Enter → a report folder in reports/ at the repo root:
-//       note.md (the note, the clicked point, what is near it, camera, perf, log tail), shot.png (with a red ring where
-//       you clicked), clean.png, save.json (the game), mark.json (point, ray, pixel, camera). Reopen it exactly with
+//       note.md (the note, the clicked point, what is near it, camera, perf, log tail), shot.png (≤ 1280 px wide, with a red ring where
+//       you clicked), clean.png (full size), save.json (the game), mark.json (point, ray, pixel, camera). Reopen it exactly with
 //       tools/mac-play.sh --report=reports/<folder> (the ring stands on the spot; add --shot=x.png for a picture).
 //   F3  the sound chooser (ui/SoundChooser.cs): hear the candidate ambience loops in their situation and pick one
 //   F5  quick save (slot dev-quick)   F9 quick load   F6 pause/run   F7/F8 slower/faster time
@@ -168,7 +168,8 @@ public partial class DevTools : CanvasLayer
 		if (shotClean != null)
 		{
 			var im = (Image)shotClean.Duplicate(); int cx = (int)markPx.X, cy = (int)markPx.Y;
-			for (int r = 18; r <= 22; r++) for (int a = 0; a < 720; a++) { int x = cx + (int)(MathF.Cos(a * MathF.PI / 360) * r), y = cy + (int)(MathF.Sin(a * MathF.PI / 360) * r); if (x >= 0 && y >= 0 && x < im.GetWidth() && y < im.GetHeight()) im.SetPixel(x, y, new Color(1, 0, 0)); }
+			for (int r = 16; r <= 25; r++) for (int a = 0; a < 720; a++) { int x = cx + (int)(MathF.Cos(a * MathF.PI / 360) * r), y = cy + (int)(MathF.Sin(a * MathF.PI / 360) * r); if (x >= 0 && y >= 0 && x < im.GetWidth() && y < im.GetHeight()) im.SetPixel(x, y, new Color(1, 0, 0)); }
+			if (im.GetWidth() > 1280) im.Resize(1280, im.GetHeight() * 1280 / im.GetWidth(), Image.Interpolation.Lanczos);   // small enough to look at cheaply (clean.png keeps the detail)
 			im.SavePng($"{dir}/shot.png");
 		}
 		if (main.InGame) using (var f = FileAccess.Open($"{dir}/save.json", FileAccess.ModeFlags.Write)) f?.StoreString(Saves.ToJson(main.Capture()));

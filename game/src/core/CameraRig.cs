@@ -81,17 +81,19 @@ public partial class CameraRig : Camera3D
 			case InputEventMouseButton b:
 				if (b.ButtonIndex == MouseButton.Left) lmb = b.Pressed;
 				if (b.ButtonIndex == MouseButton.Right) rmb = b.Pressed;
-				if (b.Pressed && b.ButtonIndex == MouseButton.WheelUp) Dist *= 0.88f;
-				if (b.Pressed && b.ButtonIndex == MouseButton.WheelDown) Dist /= 0.88f;
+				if (b.Pressed && b.ButtonIndex == MouseButton.WheelUp && !OverUi()) Dist *= 0.88f;
+				if (b.Pressed && b.ButtonIndex == MouseButton.WheelDown && !OverUi()) Dist /= 0.88f;
 				break;
 			// trackpad (macOS sends gestures for it; a mouse wheel still comes as wheel steps):
 			// two-finger scroll pans the map; with ⌥ it turns and tilts; with ⇧ it zooms; pinch zooms
 			case InputEventPanGesture pg:
+				if (OverUi()) break;   // scrolling a list (even past its end) never moves the map
 				if (pg.AltPressed) Turn(pg.Delta * 9);
 				else if (pg.ShiftPressed) Dist *= MathF.Exp(pg.Delta.Y * 0.04f);
 				else Pan(-pg.Delta * 9);
 				GetViewport().SetInputAsHandled(); break;
 			case InputEventMagnifyGesture mg:
+				if (OverUi()) break;
 				if (mg.Factor > 0.01f) Dist /= mg.Factor; GetViewport().SetInputAsHandled(); break;
 			case InputEventMouseMotion m when m.Device != -1 || !DisplayServer.IsTouchscreenAvailable():
 				if (m.Relative != Vector2.Zero && DisplayServer.GetName() != "headless") mouseIn = true;
@@ -100,6 +102,9 @@ public partial class CameraRig : Camera3D
 				break;
 		}
 	}
+
+	/// the pointer is over a sheet, card or button (the HUD's own containers let the mouse through, so this is real UI)
+	bool OverUi() => GetViewport().GuiGetHoveredControl() != null;
 
 	public void TurnBy(Vector2 d) => Turn(d);
 	public void PanBy(Vector2 d) => Pan(d);

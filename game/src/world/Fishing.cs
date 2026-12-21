@@ -61,6 +61,7 @@ public class Fishing
 	}
 
 	(Ground g, float d)? NearestG(float x, float z) { Ground b = null; float bd = 1e18f; foreach (var g in G) { float d = new Vector2(g.X - x, g.Z - z).Length(); if (d < bd) { bd = d; b = g; } } return b == null ? null : (b, bd); }
+	public Coast.Harbour HarbourOf(Coast.Boat b) => C?.H.FirstOrDefault(h => h.Boats.Contains(b));
 	public (Coast.Harbour h, float d)? NearestH(float x, float z) { Coast.Harbour b = null; float bd = 1e18f; foreach (var h in C.H) { float d = new Vector2(h.X - x, h.Z - z).Length(); if (d < bd) { bd = d; b = h; } } return b == null ? null : (b, bd); }
 
 	// ---- steering toward a point, keeping off the land: probe ahead and turn toward open water when the way is blocked
@@ -152,6 +153,7 @@ public class Fishing
 	{
 		if (C == null || !C.On) return; dt = Math.Min(dt, 0.5f); double now = Coast.ShaderTime;
 		foreach (var g in G) g.Stock = Math.Min(1, g.Stock + dt * 0.0015f);
+		SonarScan();
 		foreach (var h in C.H)
 		{
 			// boats of harbours far from the camera wait (nobody sees them; 1 785 harbours in a 128 km world took 7 ms a frame)
@@ -183,10 +185,13 @@ public class Fishing
 	}
 
 	// ---- the player's boat
-	public bool Take(Coast.Harbour h)
+	/// take a boat of this harbour: the one clicked (moored or out at work: you take over where it is), else the first one in
+	public bool Take(Coast.Harbour h, Coast.Boat pick = null)
 	{
-		var b = h.Boats.FirstOrDefault(q => Of(q)?.St == "moor"); if (b == null) { Say("All boats of this harbour are out fishing: wait for one to come back"); return false; }
-		var s = Of(b); Drv = b; DrvH = h; s.St = "player"; s.V = 0; s.Net = 0; s.NetSt = null; s.Lights = Night(); InSteer = InThr = 0;
+		if (pick != null && pick == Drv) return true;
+		var b = pick ?? h.Boats.FirstOrDefault(q => Of(q)?.St == "moor"); if (b == null) { Say("All boats of this harbour are out fishing: click one at sea to take it over"); return false; }
+		if (Drv != null) Leave();
+		var s = Of(b); s.Nav = null; s.NavKey = null; s.G = null; s.Leg = 0; s.Fill = 0; Drv = b; DrvH = h; s.St = "player"; s.V = 0; s.Net = 0; s.NetSt = null; s.Lights = Night(); InSteer = InThr = 0;
 		Say($"Your boat at {h.V?.Name ?? "the harbour"}: throttle ahead, helm to steer. Gulls over the water show the fishing grounds"); return true;
 	}
 	public void Leave()
@@ -196,19 +201,19 @@ public class Fishing
 	}
 	void Drive(Coast.Boat b, BoatState s, float dt)
 	{
-		float vmax = s.Net > 0 ? NetV : Speed, tv = InThr >= 0 ? InThr * vmax : InThr * 3; s.V += Math.Clamp(tv - s.V, -dt * 1.2f, dt * 0.9f);
+		float vmax = s.Net > 0 ? NetV : SpeedMax, tv = InThr >= 0 ? InThr * vmax : InThr * 3; s.V += Math.Clamp(tv - s.V, -dt * 1.2f, dt * Accel);
 		b.Hd = WrapPi(b.Hd + InSteer * Math.Clamp(MathF.Abs(s.V) / 3, 0.15f, 1) * MathF.Sign(s.V == 0 ? 1 : s.V) * 0.32f * dt);
 		float nx = b.X + MathF.Cos(b.Hd) * s.V * dt, nz = b.Z + MathF.Sin(b.Hd) * s.V * dt, sg = MathF.Sign(s.V == 0 ? 1 : s.V);
 		if (!Sea(nx + MathF.Cos(b.Hd) * Half * sg, nz + MathF.Sin(b.Hd) * Half * sg, 0.6f)) { if (MathF.Abs(s.V) > 1.5f) Say("Aground! Back off with the throttle astern"); s.V = 0; }
 		else { b.X = nx; b.Z = nz; }
-		if (s.NetSt == "out") { s.Net = Math.Min(1, s.Net + dt / 12); var ng = NearestG(b.X, b.Z); if (ng is { } q && q.d < q.g.R) { s.Fill += dt * q.g.Stock * 4; s.G = q.g; } }
+		if (s.NetSt == "out") { s.Net = Math.Min(1, s.Net + dt / 12); var ng = NearestG(b.X, b.Z); if (ng is { } q && q.d < q.g.R) { s.Fill += dt * q.g.Stock * 4 * NetMul; s.G = q.g; } }
 		else if (s.NetSt == "haul")
 		{
 			s.Net = Math.Max(0, s.Net - dt / 15);
 			if (s.Net <= 0)
 			{
-				s.NetSt = null; int kg = (int)Math.Min(Hold - s.Kg, MathF.Round(s.Fill)); s.Kg += kg; if (s.G != null) { s.G.Stock = Math.Max(0, s.G.Stock - kg / 900f); s.FishName = s.G.Fish; s.Price = s.G.Price; }
-				Say(kg > 0 ? $"{kg} kg of {s.FishName} in the hold ({s.Kg:0} / {Hold:0} kg){(s.Kg >= Hold ? " — full: back to a harbour to sell" : "")}" : "The nets came up empty: set them where the gulls circle"); s.Fill = 0;
+				s.NetSt = null; int kg = (int)Math.Min(HoldKg - s.Kg, MathF.Round(s.Fill)); s.Kg += kg; if (s.G != null) { s.G.Stock = Math.Max(0, s.G.Stock - kg / 900f); s.FishName = s.G.Fish; s.Price = s.G.Price; }
+				Say(kg > 0 ? $"{kg} kg of {s.FishName} in the hold ({s.Kg:0} / {HoldKg:0} kg){(s.Kg >= HoldKg ? " — full: back to a harbour to sell" : "")}" : "The nets came up empty: set them where the gulls circle"); s.Fill = 0;
 			}
 		}
 	}
@@ -217,7 +222,7 @@ public class Fishing
 		var b = Drv; if (b == null) return; var s = Of(b);
 		if (s.NetSt == "out") { s.NetSt = "haul"; Say("Hauling the nets in…"); return; }
 		if (s.NetSt != null) return;
-		if (s.Kg >= Hold) { Say("The hold is full: sell the catch at a harbour first"); return; }
+		if (s.Kg >= HoldKg) { Say("The hold is full: sell the catch at a harbour first"); return; }
 		if (MathF.Abs(s.V) > NetV + 0.3f) { Say("Slow down to set the nets"); return; }
 		s.NetSt = "out"; s.Fill = 0; var g = NearestG(b.X, b.Z);
 		Say(g is { } q && q.d < q.g.R ? $"Nets out over a shoal of {q.g.Fish}: drift slowly, then haul" : "Nets out, but there are no fish here: look for circling gulls");
@@ -230,12 +235,63 @@ public class Fishing
 		double pay = Math.Round(s.Kg * s.Price / 10) * 10; Money?.Earn(pay, $"{s.Kg:0} kg of {s.FishName ?? "fish"}"); Ledger.Current?.Add("boat", "Fishing boat", "boat", "inc", pay); Ledger.Current?.Add("boat", "Fishing boat", "boat", "fish", s.Kg);
 		Say($"Sold {s.Kg:0} kg of {s.FishName ?? "fish"} at {hh.Value.h.V?.Name ?? "the harbour"} for € {Trein.Money.F(pay)}"); s.Kg = 0;
 	}
+	// ---- gear for every boat you take out (bought at a harbour quay; kept as Store ids, so it is saved with the store)
+	public Store Gear;
+	public static readonly (string id, string name, string what, double price)[] Upgrades =
+	{
+		("nets1", "Better nets", "Nets fill 1.5× faster, hold 900 kg", 40000), ("nets2", "Trawl nets", "Nets fill 2.2× faster, hold 1 200 kg", 120000),
+		("engine1", "Bigger engine", "12 m/s (23 kn), quicker to speed", 60000), ("engine2", "Twin diesel", "15 m/s (29 kn), quicker still", 150000),
+		("sonar", "Sonar", "Shows the seabed round the boat (in the water and on a round screen)", 200000),
+	};
+	public bool Owns(string id) => Gear?.Has(id) == true;
+	public int NetsLv => Owns("nets2") ? 2 : Owns("nets1") ? 1 : 0;
+	public int EngineLv => Owns("engine2") ? 2 : Owns("engine1") ? 1 : 0;
+	public float HoldKg => Hold + 300 * NetsLv;
+	public float NetMul => NetsLv switch { 2 => 2.2f, 1 => 1.5f, _ => 1 };
+	public float SpeedMax => Speed + 3 * EngineLv;
+	public float Accel => 0.9f + 0.35f * EngineLv;
+	/// can it be bought now: owned, the level below missing, or the boat not at a quay
+	public string UpgradeBlock(string id)
+	{
+		if (Owns(id)) return "owned";
+		if (id.EndsWith("2") && !Owns(id[..^1] + "1")) return "needs the first level";
+		var b = Drv; if (b == null) return "take a boat out"; var hh = NearestH(b.X, b.Z);
+		if (hh == null || hh.Value.d > SellR || MathF.Abs(Of(b).V) > 1) return "stop beside a quay";
+		return null;
+	}
+	public bool BuyUpgrade(string id)
+	{
+		var u = Array.Find(Upgrades, q => q.id == id); if (u.id == null || Gear == null) return false;
+		var why = UpgradeBlock(id); if (why != null) { Say($"{u.name}: {why}"); return false; }
+		if (Money != null && !Money.Has(u.price)) { Say($"Not enough money: {u.name} costs € {Trein.Money.F(u.price)}"); return false; }
+		Money?.Spend(u.price, u.name); Gear.Owned.Add(id); Say($"Fitted: {u.name} — {u.what}"); if (id == "sonar") SonarOn = true; return true;
+	}
+
+	// ---- sonar: the seabed depth on a grid round the player's boat (snapped to the grid, so the points stay put as the boat moves)
+	public const int SonarN = 96; public const float SonarStep = 3f, SonarR = SonarN / 2 * SonarStep;   // 144 m radius
+	public bool SonarOn; public readonly float[] SonarDepth = new float[SonarN * SonarN];   // metres below the sea; < 0 = land
+	public float SonarX, SonarZ; public int SonarVer; float sonarT;
+	public bool SonarShown => SonarOn && Drv != null && Owns("sonar");
+	void SonarScan()
+	{
+		if (!SonarShown) return; var b = Drv; float now = (float)Coast.ShaderTime;
+		float cx = MathF.Round(b.X / SonarStep) * SonarStep, cz = MathF.Round(b.Z / SonarStep) * SonarStep;
+		if (now - sonarT < 0.25f && cx == SonarX && cz == SonarZ && SonarVer > 0) return;
+		sonarT = now; SonarX = cx; SonarZ = cz;
+		for (int j = 0; j < SonarN; j++) for (int i = 0; i < SonarN; i++)
+			{
+				float x = cx + (i - SonarN / 2 + 0.5f) * SonarStep, z = cz + (j - SonarN / 2 + 0.5f) * SonarStep;
+				SonarDepth[j * SonarN + i] = sea - T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W));
+			}
+		SonarVer++;
+	}
+
 	/// for the boat card: speed, hold, the nearest ground and harbour
 	public string Hud()
 	{
 		var b = Drv; if (b == null) return ""; var s = Of(b); var g = NearestG(b.X, b.Z); var h = NearestH(b.X, b.Z); float kn = MathF.Abs(s.V) * 1.944f;
 		string D(float d) => d < 1000 ? $"{d:0} m" : $"{d / 1000:0.0} km";
-		return $"{kn:0.0} kn · hold {s.Kg:0}/{Hold:0} kg" + (s.NetSt == "out" ? $" · nets out{(s.Fill > 1 ? $" (~{Math.Min(s.Fill, Hold - s.Kg):0} kg)" : "")}" : s.NetSt == "haul" ? " · hauling" : "") +
+		return $"{kn:0.0} kn · hold {s.Kg:0}/{HoldKg:0} kg" + (s.NetSt == "out" ? $" · nets out{(s.Fill > 1 ? $" (~{Math.Min(s.Fill, HoldKg - s.Kg):0} kg)" : "")}" : s.NetSt == "haul" ? " · hauling" : "") +
 			(g is { } q ? $" · ⚑ {q.g.Fish} {(q.d < q.g.R ? "here" : D(q.d))}" : "") + (h is { } r && s.Kg > 0 ? $" · ⚓ {r.h.V?.Name} {D(r.d)}" : "");
 	}
 }

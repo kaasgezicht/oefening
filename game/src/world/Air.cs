@@ -84,7 +84,7 @@ public class Air
 
 	public string Build(Village v)
 	{
-		if (Money != null && Money.Cash < Price) return "Not enough money (an airstrip costs € 60.000)";
+		if (Money != null && !Money.Has(Price)) return "Not enough money (an airstrip costs € 60.000)";
 		var sp = BestSpot(v); if (sp == null) return $"No room for a 600 m runway within a kilometre of {v.Name}";
 		var s = new Strip { X = sp.Value.x, Z = sp.Value.z, H = sp.Value.h, V = v, N = List.Count == 0 ? 1 : List.Max(q => q.N) + 1 };
 		Money?.Spend(Price, $"airstrip {s.N} at {v.Name}"); List.Add(s); Grade(s); Log.Info($"airstrip {s.N} at {v.Name}: {s.X:0},{s.Z:0} heading {s.H:0.00}");   // in the list first: the tree clearing looks it up
