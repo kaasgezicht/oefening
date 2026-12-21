@@ -1,9 +1,13 @@
 # Trein — developer reference (read the part you need; CLAUDE.md has the rules)
 
-## Commands, Linux container (`SP` = the session's scratchpad; toolchain in `$SP/tc`, reinstall in a new container)
+## Commands, Linux container (cloud sessions)
+A new container sets itself up: the SessionStart hook (`.claude/settings.json`) runs `tools/cloud-setup.sh` in the background
+(apt for pictures, .NET 9, Godot 4.7.2 .NET in `~/trein-tc`, the models from the `game-latest` release's `game-assets.tar.gz`, C# build,
+import; 5–10 min). Wait for `~/trein-tc/READY` (`~/trein-tc/FAILED` + `setup.log` if not), then `. ~/trein-tc/env.sh` (sets `$G`).
+The model pack is from the last CI run (`game/assets-commit.txt`): after changing `art/` or the web models, rebuild those models here.
+No benchmarks in the cloud (software GPU): `tools/bench.sh` runs on the Mac.
 ```
-export DOTNET_ROOT=$SP/tc/dotnet PATH=$SP/tc/dotnet:$PATH
-G=$SP/tc/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64
+. ~/trein-tc/env.sh
 cd game && dotnet build Trein.csproj 2>&1 | grep -E " error |Build succeeded" | sort -u
 timeout 300 $G --headless -- --selftest 2>&1 | grep -E "^FAIL|SELFTEST"          # all (2–3 min); must print SELFTEST OK (same world every run: seed 39536)
 timeout 60 $G --headless -- --selftest=plane,building 2>&1 | grep -E "^FAIL|SELFTEST"  # only the sections you touched (~5 s each; names: Want() in Main.Test.cs)

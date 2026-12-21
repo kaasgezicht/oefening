@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ \"$(uname -s)\" = Linux ] || exit 0; mkdir -p ~/trein-tc; if [ -f ~/trein-tc/READY ]; then echo 'Trein toolchain ready: . ~/trein-tc/env.sh (gives $G)'; else nohup bash \"$CLAUDE_PROJECT_DIR/tools/cloud-setup.sh\" > ~/trein-tc/setup.log 2>&1 & echo 'Trein cloud setup started in the background (tools/cloud-setup.sh): log ~/trein-tc/setup.log, done when ~/trein-tc/READY exists (FAILED if not); then . ~/trein-tc/env.sh'; fi"
+          }
+        ]
+      }
+    ]
+  }
+}

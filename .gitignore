@@ -8,3 +8,5 @@ package-lock.json
 reports/
 bench/runs/
 .DS_Store
+game/assets-commit.txt
+game-assets.tar.gz

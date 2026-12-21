@@ -6,6 +6,7 @@ Porting the web train game (`trein.html`, `js/`, `buildings/`; frozen, bug fixes
 - **`trein-godot-plan.md`** is the source of truth: its "Next up" list says what to do; "continue" = its first item. With every commit
   update "Next up" and append one line to `trein-godot-log.md` (history; grep it, never read it whole).
 - **`docs/dev.md`**: all commands (Linux + Mac), Mac setup, scenario kinds, lessons in full. Read the section you need.
+- Cloud session: setup runs by itself (SessionStart → `tools/cloud-setup.sh`); wait for `~/trein-tc/READY`, then `. ~/trein-tc/env.sh`.
 - Web code is the behaviour reference: `grep -n` the function (e.g. `addTwin` in js/build.js), read only that range. `trein-handoff.md`: grep only.
 
 ## Rules

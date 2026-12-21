@@ -122,5 +122,9 @@ jobs:
           gh release view game-latest >/dev/null 2>&1 || gh release create game-latest --prerelease --target "$GITHUB_SHA" --title "Trein for Android (newest build)" --notes "Newest build of the Godot version."
           echo "$BUILD" > version.txt
           gh release upload game-latest game/build/trein.apk --clobber
+          # the models (not in git) for cloud sessions: tools/cloud-setup.sh downloads this pack
+          echo "${GITHUB_SHA::7}" > game/assets-commit.txt
+          tar -czf game-assets.tar.gz -C game --exclude='*.import' models webmodels assets-commit.txt
+          gh release upload game-latest game-assets.tar.gz --clobber
           gh release upload game-latest version.txt --clobber
           gh release edit game-latest --notes "Build $BUILD from ${GITHUB_SHA::7} ($(date -u +%Y-%m-%d\ %H:%M) UTC). Install: open trein.apk on the phone. Later builds: the Update button in the game."

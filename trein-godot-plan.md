@@ -12,9 +12,9 @@ This file is the source of truth for the port. With every commit: update "Next u
 
 ## Next up (in order; update with every commit, one line each)
 Handover 22 Dec:
-- Done: web-vs-port comparison (section below, for Mac/Deck); F1 build feedback (ghost label with price/length/curve/grade, sounds, rumble, ring hover); self-test building OK.
-- Open: user Mac check (item 1); user's answer on F2 (default limits ~4 % / 150 m?); F1 rest (station ghost label, Deck cursor hover).
-- Next: item 2 — F2 once answered, F3 compact build bar, then T1 route to the cursor + T2 remove the last piece.
+- Done: comparison (below), F1 build feedback; cloud setup (tools/cloud-setup.sh via the SessionStart hook, models from the release).
+- Open: user Mac check (item 1); F1 rest (station ghost label, Deck cursor hover); first cloud run of the setup not yet seen working.
+- Next (works in the cloud): item 2 — F2 (agreed), F3 compact build bar, then T1 route to the cursor + T2 remove the last piece.
 1. **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). Fix what is marked.
 2. **Track & trains polish** (user, 21 Dec: "make the track building and train part really good and polished"; all T, R and F
@@ -33,9 +33,9 @@ Feel pass (user: yes, 22 Dec):
 - F1 Label next to the ghost (price, gradient %, tightest radius, length; bridge/tunnel metres), clear warning text in red/amber,
   sounds for place / reject / undo, Deck rumble on a reject; hover highlight of the ring under the mouse ✔ (22 Dec,
   `checks/port-build-label.png`; BuildTool.LabelFor, Sfx.PlayUi). Left: the label for the station ghost, hover with the Deck cursor ☐
-- F2 Realistic limits? The web defaults are a toy: max grade 100 %, min radius 20 m (RailSettings), so the ghost happily shows
-  "85,6 %" and 20 m curves. Ask the user: defaults ~4 % / 150 m (the old values a setting away)? Also numbers use the Dutch
-  comma ("11,3 %") in English text ☐
+- F2 Realistic limits (user agreed 22 Dec): new games default to max grade 4 %, min radius 150 m (RailSettings; the web's
+  100 % / 20 m stay possible in Settings); check Follow/Route/Draw keep to them and the self-test worlds still build. Numbers use the
+  Dutch comma ("11,3 %") in English text: format with the invariant culture (money keeps "€ 19.282") ☐
 - F3 The build bar takes two thirds of a 1100×700 window (phone sizes): a compact one-row bar for Mac/Deck, keys shown in the
   buttons (1–5 curves, Enter place, Backspace undo …) ☐
 Track building (js/build.js, js/network.js):
