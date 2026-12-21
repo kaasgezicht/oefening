@@ -11,11 +11,11 @@ This file is the source of truth for the port. With every commit: update "Next u
 
 
 ## Next up (in order; update with every commit, one line each)
-Handover 21 Dec: done = web-vs-port comparison (section below) · open = user Mac check (item 1) · next = item 2, after the user picks.
+Handover 22 Dec: done = web-vs-port comparison (section below, adapted for Mac/Deck) · open = user Mac check (item 1) · next = item 2, F1.
 1. **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). Fix what is marked.
-2. **Track & trains polish** (user, 21 Dec: "make the track building and train part really good and polished"): the T and R items
-   in "Web features not yet in the port" below, in the order the user picks; each with a self-test check + `--build` scenario.
+2. **Track & trains polish** (user, 21 Dec: "make the track building and train part really good and polished"; all T, R and F
+   items below go in, order free; one or two per session, each with a self-test check + `--build` scenario). Start with F1.
 3. **Token-saving tools** (19 Dec handover, rest): `tools/check.sh <sections>` (build + selftest, FAIL lines only); `--shot` ~960 px +
    `tools/look.sh <png> [x,y,r]` (crop/shrink); `tools/index.sh` → `docs/index.txt` (file, class, method, line) to grep before reading.
 4. **Lighting tuning**: measure each part with `bench.sh --opt`, then set `Settings.LightPreset` (High 26–34 fps, Ultra 15–18 on M1).
@@ -24,13 +24,20 @@ Handover 21 Dec: done = web-vs-port comparison (section below) · open = user Ma
    Fishing later: shoals on the sonar, depth readout, more to do with the sonar (user: "add stuff later").
 
 ## Web features not yet in the port (compared 21 Dec 2026; web function in brackets, grep it)
+Made for Mac (mouse, trackpad, keyboard) and the Steam Deck (pad, 1280×800), not the phone the web version was made for
+(user, 22 Dec): no long-press as the main way, keys + pad buttons for every action, hover feedback with the mouse, rumble on the Deck.
+Feel pass (user: yes, 22 Dec):
+- F1 Label next to the ghost (price, gradient %, tightest radius, length; bridge/tunnel metres), clear warning text in red/amber,
+  sounds for place / reject / undo, Deck rumble on a reject; hover highlight of the ring or piece under the mouse ☐
 Track building (js/build.js, js/network.js):
-- T1 Hold to route: press and hold in Route mode, a ring fills, the route is planned to the finger (`holdBegin/holdRoute`) ☐
-- T2 Remove the last piece at a gold ring / a whole line end (`demolish`) ☐ (port: Remove deletes whole pieces only)
-- T3 Station placed away from the track gets a straight 70 m siding with two free ends (`makeSiding`) ☐
-- T4 Raise/lower a junction or end node, the pieces regraded (`Net.regrade`) ☐
-- T5 Parallel track along an existing line (plan item; web has it only as the grand station's twin, `addTwin` ✔ in the port) ☐
-- T6 Track profile setting (follow ground ↔ smooth) in the build bar (`setProfile`, P.trackProfile) ☐; haptic buzz on a bad piece ☐
+- T1 Route to the cursor: in Route mode the planned route follows the mouse after a short pause (Deck: hold A), click to keep
+  (web: press-and-hold ring, `holdBegin/holdRoute`) ☐
+- T2 Remove the last piece at a gold ring (Backspace / Deck B on a ring) (`demolish`) ☐ (port: Remove deletes whole pieces only)
+- T3 A station placed away from the track gets a straight 70 m siding with two free ends (`makeSiding`) ☐
+- T4 Raise/lower a junction or end node, the pieces regraded (PgUp/PgDn or scroll with a modifier; Deck d-pad) (`Net.regrade`) ☐
+- T5 Parallel track along an existing line, chosen side and spacing, joins at crossovers (web: only the grand station's twin,
+  `addTwin` ✔ in the port) ☐
+- T6 Track profile setting (follow ground ↔ smooth) in the build bar (`setProfile`, P.trackProfile) ☐
 Trains (js/train.js, js/upkeep.js, js/fleet.js):
 - R1 Second locomotive: the green tank-style loco + tender (`LOCOS.std`, models `loco`/`tender` already exported), choice in
   the Store / train card, "no room for the longer loco" check (`setLoco`) ☐
