@@ -11,7 +11,10 @@ This file is the source of truth for the port. With every commit: update "Next u
 
 
 ## Next up (in order; update with every commit, one line each)
-Handover 22 Dec: done = comparison (below) + F1 ghost label/sounds/hover · open = user Mac check (item 1), F2 answer · next = item 2: F2, then T1/T2.
+Handover 22 Dec:
+- Done: web-vs-port comparison (section below, for Mac/Deck); F1 build feedback (ghost label with price/length/curve/grade, sounds, rumble, ring hover); self-test building OK.
+- Open: user Mac check (item 1); user's answer on F2 (default limits ~4 % / 150 m?); F1 rest (station ghost label, Deck cursor hover).
+- Next: item 2 — F2 once answered, F3 compact build bar, then T1 route to the cursor + T2 remove the last piece.
 1. **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). Fix what is marked.
 2. **Track & trains polish** (user, 21 Dec: "make the track building and train part really good and polished"; all T, R and F
