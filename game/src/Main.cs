@@ -105,6 +105,7 @@ public partial class Main : Node3D
 		if (test)
 		{
 			var p = new WorldParams(); WorldParams.Presets[0].set(p); p.worldSize = 4096;   // smaller and quicker for the checks
+			var pr = args.FirstOrDefault(a => a.StartsWith("--preset=")); if (pr != null) WorldParams.Presets.First(q => q.name.StartsWith(pr[9..], StringComparison.OrdinalIgnoreCase)).set(p);   // --preset=green: that kind of world, at its full size
 			var sz = args.FirstOrDefault(a => a.StartsWith("--size=")); if (sz != null) p.worldSize = int.Parse(sz[7..]);   // --size=8192: a full-size world
 			// the same world every run (the preset picks a random one, and some checks depend on the land): 39536 passes them all; --seed=N for another
 			var sd = args.FirstOrDefault(a => a.StartsWith("--seed=")); p.seed = sd != null ? int.Parse(sd[7..]) : 39536;
@@ -169,6 +170,7 @@ public partial class Main : Node3D
 	async System.Threading.Tasks.Task StartGame(WorldParams p, string preset, SaveData save)
 	{
 		Origin.Move(Vector3.Zero);   // a new world starts unshifted
+		if (save == null) p.shoreGen = OS.GetCmdlineUserArgs().Contains("--oldshore") ? null : 1;   // a new game gets sloping beaches; a saved one keeps its land (--oldshore: as before, to compare)
 		InGame = true; Preset = preset ?? ""; TrackLimits(save); ui.CloseSheet(); ui.ShowHud(false);
 		World = new GameWorld(this); AddChild(World); World.Position = -Origin.Shift;
 		var loaded = new System.Threading.Tasks.TaskCompletionSource();

@@ -138,6 +138,7 @@ public static partial class WorldGen
 	static void GenWater(WorldParams p, Terrain T, Action<float, string> y)
 	{
 		int N = T.N, NN = N * N; float cs = T.cs; var H = T.H;
+		if (p.shoreGen >= 1) { float f0 = FlatCoast(T); int nb = ShapeBeaches(T); Log.Info($"beaches: {nb} cells shaped, nearly level coast {f0:P1} -> {FlatCoast(T):P1}"); }
 		if (T.Sea != null) SetRim(H, N, T.Sea.Value);
 		y(0, "Finding lakes");
 		// 1) every basin keeps a lake of at most "max lake depth" and gets an outlet gorge carved to lower ground

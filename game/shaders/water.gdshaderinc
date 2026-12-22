@@ -93,7 +93,7 @@ const float SW_LEN[5] = { 330.0, 240.9, 175.86, 128.38, 93.71 };
 const float SW_SH[5] = { 0.42, 0.27, 0.17, 0.09, 0.05 };
 const float SW_DA[5] = { 0.0, 0.32, -0.41, 0.75, -0.9 };
 vec3 swell_d(vec2 p, float dep, out vec3 sg) {
-	vec3 d = vec3(0.0); sg = vec3(0.0); float fd = clamp(dep / 16.0, 0.0, 1.0), wa = atan(wind.y, wind.x);
+	vec3 d = vec3(0.0); sg = vec3(0.0); float fd = clamp((dep - 0.2) / 16.0, 0.0, 1.0), wa = atan(wind.y, wind.x);
 	for (int i = 0; i < 5; i++) {
 		float k = 6.2831853 / SW_LEN[i], A = swell * 0.625 * SW_SH[i] * fd, Q = min(0.16 / max(k * A, 1e-4), 1.0);
 		vec2 dir = vec2(cos(wa + SW_DA[i]), sin(wa + SW_DA[i])); float ph = k * dot(dir, p) - swell_ph[i], c = cos(ph), s = sin(ph);
@@ -140,7 +140,7 @@ void vertex() {
 	// FFT waves move the vertices: the sea's fine rings near the camera, low-passed to what the mesh spacing can carry (the web's waveD)
 	if (wave_on > 0.5) {
 		float spc = is_sea ? max(1.25, dc * 0.0625) : cell;   // the mesh's spacing here (WaterView.SeaMesh)
-		float fd = clamp(dep / 2.0, 0.0, 1.0) * (1.0 - smoothstep(500.0, 1100.0, dc)) * (1.0 - fallf) * wave_k;
+		float fd = smoothstep(0.1, 2.2, dep) * (1.0 - smoothstep(500.0, 1100.0, dc)) * (1.0 - fallf) * wave_k;
 		vec3 d = vec3(0.0);
 		for (int c = 0; c < 3; c++) { float lod = log2(max(spc * 2.0 / (wave_L[c] / wave_L.w), 1.0)); d += textureLod(wave_disp, vec3(wp0 / wave_L[c], float(c)), lod).xyz; }
 		d *= fd; VERTEX += d; wpos += d; wH += d.y;
@@ -240,20 +240,21 @@ void fragment() {
 	// metres to the waterline: the refined depth only right at the shore (its steps drew dashed foam lines out on deep water)
 	float dsh = mix(depth, depthT, smoothstep(1.0, 3.0, depthT)) / max(dsl, 0.012);
 	float fo = smoothstep(1.6, 0.3, dsh + (n1 - 0.5) * 0.8) * smoothstep(0.45, 0.7, lace) * 0.75 + smoothstep(0.35, 0.0, dsh) * 0.45;
+	fo *= smoothstep(0.006, 0.03, dsl);   // on nearly level ground a film of water is no waterline: all of it turned white
 	fo = max(fo, smoothstep(0.6, 0.95, n1 + v * 0.06 - 0.2) * smoothstep(1.2, 3.0, v) * 0.7);
 	fo = max(fo, fallf * smoothstep(0.3, 0.7, n1) * 0.95);
 	if (is_sea && depthT < 4.5 && dist < 900.0) {
 		// (metres to the waterline from the ground averaged over two cells: the single cells' edges put corners in the lines)
 		vec4 gh = vec4(groundH(W.xz + vec2(cell, 0.0)), groundH(W.xz - vec2(cell, 0.0)), groundH(W.xz + vec2(0.0, cell)), groundH(W.xz - vec2(0.0, cell)));
-		float dsh = max(surf - (dot(gh, vec4(0.125)) + (surf - depthT) * 0.5), 0.0) / max(length(vec2(gh.x - gh.y, gh.z - gh.w)) / (2.0 * cell), 0.03); if (od > 0.0) dsh = 99.0;
+		float bsl = length(vec2(gh.x - gh.y, gh.z - gh.w)) / (2.0 * cell), dsh = max(surf - (dot(gh, vec4(0.125)) + (surf - depthT) * 0.5), 0.0) / max(bsl, 0.03); if (od > 0.0) dsh = 99.0;
 		// surf: lines of foam roll in over the last 28 m (9 m apart, 7 s between two), each a white front with lace behind it and its own
 		// strength along the beach; the last one runs up the sand and drains away
 		float sk = clamp(0.35 + swell * 0.13, 0.0, 1.0), ph = dsh / 9.0 + t / 7.0 + vnoise(W.xz * 0.025) * 2.0, ln = floor(ph), f = ph - ln;
 		float str = smoothstep(0.25, 0.6, vnoise(W.xz * 0.035 + ln * 7.3)), env = smoothstep(28.0, 7.0, dsh) * smoothstep(3.6, 1.6, depthT) * smoothstep(0.0, 1.5, dsh);
 		float front = smoothstep(0.0, 0.05, f) * (1.0 - smoothstep(0.1, 0.26, f)), tail = (1.0 - f) * (1.0 - f) * smoothstep(0.5, 0.72, lace);
-		fo = max(fo, (front * (0.55 + 0.45 * lace) + tail * 0.55) * str * env * sk);
+		fo = max(fo, (front * (0.55 + 0.45 * lace) + tail * 0.55) * str * env * sk * smoothstep(0.004, 0.02, bsl));
 		float run = fract(t / 7.0 + vnoise(W.xz * 0.025) * 2.0), reach = 0.8 + 4.2 * sk * (1.0 - run) * (1.0 - run);
-		fo = max(fo, smoothstep(reach, reach * 0.55, dsh + (n1 - 0.5) * 1.4) * smoothstep(0.35, 0.62, lace) * 0.8 * (1.0 - run * 0.6) * smoothstep(0.6, 0.3, depthT));
+		fo = max(fo, smoothstep(reach, reach * 0.55, dsh + (n1 - 0.5) * 1.4) * smoothstep(0.35, 0.62, lace) * 0.8 * (1.0 - run * 0.6) * smoothstep(0.6, 0.3, depthT) * smoothstep(0.006, 0.03, bsl));
 	}
 	if (is_sea && gale > 0.0) {
 		// a gale blows the foam into long streaks down the wind

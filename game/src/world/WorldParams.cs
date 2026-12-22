@@ -11,6 +11,7 @@ public class WorldParams
 	public float worldSize = 8192;
 	public string mapStyle = "peaks";   // land, island, islands, peaks (Mountain islands)
 	public int islandGen = 2, mtnGen = 2;
+	public int? shoreGen;                // 1: beaches with a slope through the waterline (new games); null: a game from before them, its land stays as it was
 	public float landShare = 0.5f, mapRes = 0, maxHeight = 420, featureScale = 1100;
 	public int octaves = 7;
 	public float roughness = 0.48f, lacunarity = 2f, warp = 0.55f;

@@ -8,6 +8,19 @@ namespace Trein;
 // The picture scenarios (--build=<kind>): a world set up to show one feature, for --shot pictures and dev reports.
 public partial class Main
 {
+	/// the place on the sea shore with the most ground close to sea level round it (at least a fifth of it wet, a fifth dry)
+	(float x, float z, float flat) FlatShore()
+	{
+		var T = World.T; float sl = T.Sea.Value; (float, float, float) best = (T.W / 2, T.W / 2, 0); int R = (int)MathF.Ceiling(60 / T.cs);
+		for (int j = R + 4; j < T.N - R - 4; j += 2) for (int i = R + 4; i < T.N - R - 4; i += 2)
+			{
+				if (MathF.Abs(T.H[j * T.N + i] - sl) > 0.6f) continue; int n = 0, flat = 0, wet = 0;
+				for (int b = -R; b <= R; b++) for (int a = -R; a <= R; a++) { float h = T.H[(j + b) * T.N + i + a] - sl; n++; if (MathF.Abs(h) < 0.6f) flat++; if (h < 0) wet++; }
+				if (wet < n / 5 || wet > n * 4 / 5) continue; if (flat / (float)n > best.Item3) best = ((i + 0.5f) * T.cs, (j + 0.5f) * T.cs, flat / (float)n);
+			}
+		return best;
+	}
+
 	async System.Threading.Tasks.Task BuildScenario(string kind)
 	{
 		ui.Visible = true; ShowHudForShot(); await Frames(3);
@@ -37,6 +50,15 @@ public partial class Main
 			}
 			if (bd < 0) { Log.Warn($"{kind} scenario: no such water"); return; }
 			Cam.Follow = null; Cam.Target = best; Cam.Dist = 40; Cam.Pitch = 0.15f; Log.Info($"{kind} scenario: {bd:0.0} m deep at {best}");
+			await Frames(30); return;
+		}
+		if (kind == "flatshore")
+		{
+			// the flattest sea shore of the world, where a small wave moves the waterline far (tides, swash, the water mesh against the ground)
+			var T = World.T; if (T.Sea is not float sl) { Log.Warn("flatshore scenario: no sea"); return; }
+			var s = FlatShore(); Vector3 at = new(s.x, sl, s.z); Vector2 toSea = Vector2.Zero;
+			for (int q = 0; q < 24; q++) { var d = Vector2.FromAngle(q / 24f * MathF.Tau); foreach (float r in new[] { 60f, 120f, 200f }) toSea += d * Math.Clamp(sl - T.SampleH(at.X + d.X * r, at.Z + d.Y * r), -4, 4); }
+			Cam.Follow = null; Cam.Target = at; Cam.Dist = 90; Cam.Pitch = 0.45f; Cam.Yaw = MathF.Atan2(-toSea.X, -toSea.Y); Log.Info($"flatshore scenario: {at}, {s.flat * 100:0.0} % of the ground within 60 m lies under 0.6 m from sea level; nearly level coast {WorldGen.FlatCoast(T):P1}");
 			await Frames(30); return;
 		}
 		if (kind == "fire")

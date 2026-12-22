@@ -51,7 +51,7 @@ public class Coast
 		if (T?.Sea == null) return 0; if (Swell <= 0 && Wind == null) return sea; Phases(time); float px = x, pz = z, y = 0, wa = Mathf.DegToRad(WindDir);
 		for (int it = 0; it < 4; it++)
 		{
-			float dep = px < 0 || pz < 0 || px > T.W || pz > T.W ? 40 : sea - Hc(px, pz), fd = Math.Clamp(dep / 16, 0, 1), dx = 0, dz = 0; y = 0; if (dep <= 0) return sea;
+			float dep = px < 0 || pz < 0 || px > T.W || pz > T.W ? 40 : sea - Hc(px, pz), fd = Math.Clamp((dep - 0.2f) / 16, 0, 1), dx = 0, dz = 0; y = 0; if (dep <= 0) return sea;
 			float dc = new Vector2(px - Cam.X, pz - Cam.Z).Length(), u = Math.Clamp((dc - 1500) / 1500, 0, 1);
 			float fade = 1 - u * u * (3 - 2 * u);
 			for (int i = 0; i < 5; i++)
@@ -60,11 +60,13 @@ public class Coast
 				var (s, c) = MathF.SinCos(k * (cx * px + cz * pz) - ph[i]); dx -= Q * A * cx * s; dz -= Q * A * cz * s; y += A * c;
 			}
 			y *= fade; dx *= fade; dz *= fade;
-			if (Wind != null && dc < 500) { var w = Wind(px, pz) * Math.Clamp(dep / 2, 0, 1); y += w.Y; dx += w.X; dz += w.Z; }
+			if (Wind != null && dc < 500) { var w = Wind(px, pz) * Shallow(dep); y += w.Y; dx += w.X; dz += w.Z; }
 			if (it < 3) { px = x - dx; pz = z - dz; }
 		}
 		return sea + y;
 	}
+	/// how much of the wind waves is left at a depth (m): none in the last 10 cm, so the waterline does not jump over flat ground (the shader's wave_fade)
+	public static float Shallow(float dep) { float u = Math.Clamp((dep - 0.1f) / 2.1f, 0, 1); return u * u * (3 - 2 * u); }
 	public static double ShaderTime => Time.GetTicksMsec() / 1000.0;
 
 	public void Init(Terrain t, Villages vil, WorldParams p, float swell)

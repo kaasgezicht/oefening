@@ -42,6 +42,11 @@ the web's FFT waves (`render/Waves.cs`), but with the web's *lake* values and mo
   whales, rescue float on it). The mesh near the camera fine enough to carry the 6–24 m waves (web: 1.25 m quads over ±70 m; our rings
   are 2.4 m at 20 m and coarser beyond). Careful: the swell's slopes in the sky reflection were the "sheen" the user disliked (13 Dec log): bring
   shading back from the wave shape, not as broad re-forming bands; compare a `--frames` series.
+- S3 Flat shores ✔ 22 Dec (user: "the water looks glitchy at very flat areas, you see the polygons"; `checks/port-flat-shore.png`: before · old save now · new game · storm;
+  `--build=flatshore --preset=green --size=4096`, `--oldshore` = the old land): new games get a beach profile at the sea (`WorldGen.Shore.cs`: ≥ 6 % slope through
+  the waterline, smoothed coastline); all worlds: waves and foam end before the last 10 cm of water. Old saves keep their land (`WorldParams.shoreGen` null), so their coast can stay blocky.
+- S4 Tides ☐ (user, 22 Dec: "cool to add later"; not in the loop run): the sea's level goes up and down ±0.6 m, twice a game day. Ready: the beaches (a tide moves the waterline
+  ~10 m). Needs one level (`Terrain.Sea` + tide) for the sea mesh, `Coast.Height`, boats at the quay, the shore's wet sand, sonar and bridges; old saves: ±0.15 m only.
 - S2 Foam, surf and colour ✔ 22 Dec (`checks/port-sea-foam.png`: harbour before / after, sea, storm): whitecaps on breaking crests that linger and stretch with the wind, more in a storm; surf at beaches
   (lines of foam that roll in and wash back, `sw` in FS_WATER), foam round rocks, quays and piers; light through the crests; the web's
   darker slate-blue deep water with turquoise shallows. Same number of texture lookups, or nearly (cost checked on the Mac/Deck later).

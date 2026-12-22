@@ -558,6 +558,15 @@ public partial class Main
 				float calm = Span(Coast.Amp(4, 0.4f, 0)), storm = Span(Coast.Amp(4, 0.8f, 1)); CO.Wind = wind; CO.Swell = sw0; CO.Cam = cam0;
 				float lo = 0, hi = 0; for (int i = 0; i < 400; i++) { float y = World.Water.WaveAt(i * 1.3f, i * 0.7f).Y; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y); }
 				Check(same && calm > 1.5f && calm < 5 && storm > calm * 1.5f && storm < 11 && hi - lo > 0.4f, $"sea: swell {calm:0.0} m in fair weather, {storm:0.0} m in a storm, wind waves {hi - lo:0.0} m, shader and boats {(same ? "agree" : "DIFFER")}");
+				// beaches: a plain that rises 0.3 % through the sea's level gets a sloping beach (a 0.6 m tide moves the waterline metres, not half the
+				// plain), a cliff stays; new worlds have hardly any level coast, a save from before keeps its land; waves die before the waterline
+				{
+					Terrain Flat() { int n = 96; var q = new Terrain { N = n, W = n * 8, cs = 8, H = new float[n * n], Sea = 40 }; for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { float d = (i - 48) * 8; q.H[j * n + i] = i < 2 ? 10 : j > 60 ? (i < 48 ? 20 : 70) : 40 + d * 0.003f + 0.15f * MathF.Sin(i * 1.7f + j * 2.3f); } return q; }
+					float Reach(Terrain q) { int a = 0; for (int i = 0; i < q.N; i++) for (int j = 20; j < 40; j++) if (MathF.Abs(q.H[j * q.N + i] - 40) < 0.6f) a++; return a / 20f * 8; }   // width of the strip a tide of +-0.6 m wets and dries
+					var q0 = Flat(); var q1 = Flat(); WorldGen.ShapeBeaches(q1); float r0 = Reach(q0), r1 = Reach(q1); bool cliff = q1.H[80 * 96 + 60] == 70 && q1.H[80 * 96 + 30] == 20;
+					var old = Saves.FromJson(Saves.ToJson(Capture()).Replace("\"shoreGen\":1", "\"other\":1")); bool kept = World.P.shoreGen == 1 && old.World.shoreGen == null; float level = WorldGen.FlatCoast(World.T);
+					Check(r0 > 250 && r1 < 45 && cliff && level < 0.01f && kept && Coast.Shallow(0.08f) == 0 && Coast.Shallow(2.5f) == 1, $"beaches: a +-0.6 m tide reaches over {r1:0} m of a flat plain (was {r0:0} m), cliffs stay ({cliff}), {level:P1} of this world's coast is nearly level, old saves keep their land ({kept})");
+				}
 				// whitecaps: hardly any in a breeze, a good part of the sea in a gale; the streaks only in the gale
 				float Caps(float u) { var w = new Waves { Chop = 1.1f, FoamTh = 0.62f }; w.Init(u, 40000, 1, 1.7f); int L = Waves.NC * Waves.N * Waves.N * 4; var d = new float[L]; var dv = new float[L]; for (int i = 0; i < 60; i++) w.Step(i / 30.0, 1 / 30f, d, dv); int n = 0; for (int o = 3; o < Waves.N * Waves.N * 4; o += 4) if (d[o] > 0.3f) n++; return n / (float)(Waves.N * Waves.N); }
 				float c0 = Caps(3.5f), c1 = Caps(12); float u0 = World.Water.WindSpeed; World.Water.SetWind(6); float g0 = (float)World.Water.SeaMat.GetShaderParameter("gale"); World.Water.SetWind(16); float g1 = (float)World.Water.SeaMat.GetShaderParameter("gale"); World.Water.SetWind(u0);
@@ -633,7 +642,7 @@ public partial class Main
 			// fishing: a boat goes out to a ground, fishes, hauls and comes home over the water only; your boat nets fish there and sells them
 			if (World.Fishing != null && World.Coast?.H.Count > 0 && World.Fishing.G.Count > 0)
 			{
-				var FI = World.Fishing; var hb = World.Coast.H.First(h => FI.G.Any(g => g.H == h)); var bt = hb.Boats[0]; var st = FI.Of(bt); st.Wait = 0;
+				var FI = World.Fishing; var hb = World.Coast.H.Where(h => FI.G.Any(g => g.H == h)).OrderByDescending(h => h.Boats.Count > 1).First(); var bt = hb.Boats[0]; var st = FI.Of(bt); st.Wait = 0;
 				var seen = new HashSet<string>(); bool dry = true; float sl = World.T.Sea.Value;
 				for (int i = 0; i < 40000 && !(seen.Contains("haul") && st.St == "moor"); i++)
 				{
@@ -648,9 +657,10 @@ public partial class Main
 					bool clicked = ui.PickBoat(Cam.Unproject(new Vector3(mb.X, my + 2, mb.Z))); var took = FI.Drv; string tst = took != null ? FI.Of(took).St : "-"; FI.Leave(); ui.Visible = true;
 					st.Wait = 0; for (int i = 0; i < 4000 && st.St != "fish"; i++) FI.Step(0.1f, new Vector3(bt.X, 0, bt.Z));
 					float x0 = bt.X, z0 = bt.Z; bool atSea = st.St == "fish"; FI.Take(hb, bt); bool over = FI.Drv == bt && st.St == "player" && bt.X == x0 && bt.Z == z0; FI.Leave();
-					Check(clicked && took == mb && tst == "player" && atSea && over && st.St == "back", $"fishing: a click on a moored boat takes it ({tst}); a boat at work taken over where it was ({over}), sent home when left ({st.St})");
+					Check(clicked && took == mb && tst == "player" && atSea && over && st.St == "back", $"fishing: a click on a moored boat takes it ({tst}, clicked {clicked}, same boat {took == mb}); a boat at work ({atSea}) taken over where it was ({over}), sent home when left ({st.St})");
 				}
-				var gr = FI.G.First(g => g.H == hb); st.Wait = 1e9f; FI.Take(hb); var me = FI.Drv; var ms = FI.Of(me);
+				var gr = FI.G.First(g => g.H == hb); foreach (var hq in hb.Boats) if (FI.Of(hq) is { St: "back" } bk) { bk.St = "moor"; bk.Wait = 1e9f; }   // both home again (a harbour of two has none left to take otherwise)
+				st.Wait = 1e9f; FI.Take(hb); var me = FI.Drv; var ms = FI.Of(me);
 				if (me != null)
 				{
 					me.X = gr.X; me.Z = gr.Z; ms.V = 0; FI.NetButton(); for (int i = 0; i < 1200; i++) FI.Step(0.1f, new Vector3(me.X, 0, me.Z)); FI.NetButton(); for (int i = 0; i < 300; i++) FI.Step(0.1f, new Vector3(me.X, 0, me.Z));
