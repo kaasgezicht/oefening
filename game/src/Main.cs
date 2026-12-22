@@ -512,6 +512,7 @@ public partial class Main : Node3D
 		if (pl != null) { var pq = pl[7..].Split(','); if (pq[0] == "rail") await PlayRail(pq.Length > 1 ? pq[1] : null); Quit(playFails == 0 ? 0 : 1); return; }
 		var bn = args.FirstOrDefault(x => x == "--bench" || x.StartsWith("--bench="));   // --bench[=<csv>]: frame times while the camera zooms and flies (vsync off)
 		if (args.FirstOrDefault(x => x == "--stalls" || x.StartsWith("--stalls=")) is { } st0) { await Stalls(st0.Length > 9 ? st0[9..] : null); Quit(0); return; }   // the slowest frame of each system on the benchmark's flights
+		if (args.FirstOrDefault(x => x.StartsWith("--views=")) is { } vw) { await Views(vw[8..]); Quit(0); return; }   // six fixed views to compare (Main.Views.cs)
 		if (args.Contains("--measure")) { await MeasureAll(); Quit(0); return; }   // what each system costs here (Main.Busy.cs)
 		if (bn != null) { await Bench(bn.Length > 8 ? bn[8..] : null); Quit(0); return; }
 		var mkArg = args.FirstOrDefault(x => x.StartsWith("--mark="));   // --mark=<note>: a dev report of the screen's middle after the scenario

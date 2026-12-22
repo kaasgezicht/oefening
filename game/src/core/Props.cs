@@ -15,6 +15,9 @@ public partial class Props : Node3D
 	public const float Cell = 64f;
 	class Group
 	{
+		public float Big = 1;   // the biggest plant against its model (Godot does not look at the size of each)
+		public float[] Shade;   // the same for its shadows
+		public float[] Bias;   // per level: how much nearer its nearest plant is than the far corner
 		public Model M;
 		public readonly List<Transform3D> T;
 		public readonly List<Color> C;
@@ -31,7 +34,7 @@ public partial class Props : Node3D
 	// the coarsest level of all cells in a block of Block×Block cells is drawn together: one draw per model per block instead of
 	// per cell (an 8 km world has 16 000 cells; that many separate draws brought phone GPU drivers down)
 	public const int Block = 8;
-	class Region { public readonly Dictionary<string, MultiMeshInstance3D> Nodes = new(); public readonly List<CellData> Cells = new(); public readonly HashSet<string> Dirty = new(); public readonly HashSet<string> On = new(); public Vector3 Centre; public bool Far; }
+	class Region { public readonly Dictionary<string, float> Bias = new(), Big = new(); public readonly Dictionary<string, MultiMeshInstance3D> Nodes = new(); public readonly List<CellData> Cells = new(); public readonly HashSet<string> Dirty = new(); public readonly HashSet<string> On = new(); public Vector3 Centre; public bool Far; }
 	readonly Dictionary<(int, int), CellData> cells = new();
 	readonly Dictionary<(int, int), Region> regions = new();
 	static bool Within(Vector3 a, Vector3 b, float d) => a.DistanceSquaredTo(b) < d * d;
@@ -93,7 +96,7 @@ public partial class Props : Node3D
 	public static List<Plant> Rent() { if (spare.TryTake(out var l)) return l; System.Threading.Interlocked.Increment(ref lists); return new List<Plant>(2048); }
 	static void GiveBack(List<Plant> l) { l.Clear(); if (spare.Count < 96) spare.Add(l); }
 	public event Action<Rect2> Cleared;
-	readonly HashSet<(int, int)> loaded = new(), pending = new(); int rulesVer; Vector2 lastStream = new(1e9f, 0); float lastView;
+	readonly HashSet<(int, int)> loaded = new(), pending = new(); int rulesVer; Vector2 lastStream = new(1e9f, 0); float lastView; bool asked;   // every tile in view has been asked for (when the last few all came in one frame it stopped there: bare patches until the camera moved)
 	public int Tiles => loaded.Count;
 	public int Pending => pending.Count;
 	public int Visited { get; private set; }   // cells looked at so far (their detail levels)
@@ -139,14 +142,14 @@ public partial class Props : Node3D
 		if (Source == null) return; var c2 = new Vector2(cam.X, cam.Z); float R = ViewDistance + TileSize, R2 = R + 2 * TileSize;
 		bool Off((int, int) k) => MathF.Abs((k.Item1 + 0.5f) * TileSize - cam.X) > R2 || MathF.Abs((k.Item2 + 0.5f) * TileSize - cam.Z) > R2;
 		for (int n = 0; n < 4 && drop.Count > 0; n++) { var k = drop.Dequeue(); if (loaded.Contains(k) && Off(k)) Unload(k); }   // a few a frame: after a jump a hundred go at once
-		if (c2.DistanceTo(lastStream) < 24 && pending.Count == 0 && ViewDistance == lastView) return; lastStream = c2; lastView = ViewDistance;
+		if (c2.DistanceTo(lastStream) < 24 && pending.Count == 0 && asked && ViewDistance == lastView) return; lastStream = c2; lastView = ViewDistance; asked = true;
 		int cap = 12;   // tiles made at once; more while tiles close by are missing (the camera jumped)
 		foreach (var (k, _) in InView(cam, R))
 		{
 			if (!loaded.Contains(k) && !pending.Contains(k) && MathF.Abs((k.Item1 + 0.5f) * TileSize - cam.X) < 700 && MathF.Abs((k.Item2 + 0.5f) * TileSize - cam.Z) < 700) cap = 48;
-			if (pending.Count >= cap) break; if (loaded.Contains(k) || pending.Contains(k)) continue;
+			if (pending.Count >= cap) { asked = false; break; } if (loaded.Contains(k) || pending.Contains(k)) continue;
 			pending.Add(k); int ver = rulesVer;
-			Jobs.Run(() => { try { return Source(k.Item1, k.Item2); } catch (Exception) { return null; } }, list =>
+			Jobs.Run(() => { try { return Source(k.Item1, k.Item2); } catch (Exception e) { Failed(k, e); return null; } }, list =>
 			{
 				if (list == null || ver != rulesVer) { if (list != null) GiveBack(list); pending.Remove(k); lastStream = new(1e9f, 0); return; }   // failed or the rules changed meanwhile: again
 				if (loaded.Contains(k)) { GiveBack(list); pending.Remove(k); return; } filling.Enqueue((k, list));   // still pending until it is all in
@@ -166,6 +169,8 @@ public partial class Props : Node3D
 		}
 		return best;
 	}
+	static int fails;
+	static void Failed((int, int) k, Exception e) { if (System.Threading.Interlocked.Increment(ref fails) <= 20) Log.Warn($"plants of tile {k} failed, again: {e.GetType().Name} {e.Message} {e.StackTrace?.Split('\n').FirstOrDefault()?.Trim()}"); }
 	readonly Queue<(int, int)> drop = new();
 	void Unload((int, int) k)
 	{
@@ -234,7 +239,7 @@ public partial class Props : Node3D
 				if (g.Lod.Length != n) { g.Lod = new byte[n]; Array.Fill(g.Lod, (byte)(g.M.Lods.Length - 1)); g.Dirty = true; }
 				if (near || c.Near != near)
 				{
-					int last = g.M.Lods.Length - 1;
+					int last = g.M.Lods.Length - 1; Span<float> dn = stackalloc float[last + 1]; dn.Fill(1e9f);
 					for (int i = 0; i < n; i++)
 					{
 						float di = g.T[i].Origin.DistanceTo(cam);
@@ -243,12 +248,13 @@ public partial class Props : Node3D
 						if (want != cur)
 						{
 							// a margin of 8 %: switch to coarser only once clearly past the border
-							if (want > cur && di < End(g.M, cur) * 1.08f) continue;
-							g.Lod[i] = (byte)want; g.Dirty = true;
+							if (want > cur && di < End(g.M, cur) * 1.08f) want = cur; else { g.Lod[i] = (byte)want; g.Dirty = true; }
 						}
+						if (di < dn[want]) dn[want] = di;
 					}
+					Lean(g, c.Centre, cam, dn);
 				}
-				if (g.Dirty) Rebuild(g);
+				if (g.Dirty) { Rebuild(g); if (g.Bias != null) for (int l = 0; l < g.Nodes.Length; l++) if (g.Nodes[l] is { } nb && l % g.M.Lods.Length < g.Bias.Length) nb.LodBias = l < g.M.Lods.Length ? g.Bias[l] : g.Shade[l - g.M.Lods.Length]; }
 				if (g.Nodes != null && c.Far != far) foreach (var nd in g.Nodes) if (nd != null) nd.Visible = !far;
 			}
 			c.Near = near; c.Far = far;
@@ -264,9 +270,24 @@ public partial class Props : Node3D
 				// small things (rocks, bushes) end long before the trees: past a few hundred metres they are below a pixel
 				bool show = !r.Far && d < SmallEnd(name) + rh;
 				if (show ? r.On.Add(name) : r.On.Remove(name)) nd.Visible = show;   // (asking the node itself costs a call into the engine each)
+				if (show) { var m = Models.Get(name); float b = r.Big.GetValueOrDefault(name, 1) * (d + rh) / MathF.Max(MathF.Max(d - rh, m.Lods.Length < 2 ? 1 : End(m, m.Lods.Length - 2) - m.Radius), 1), was = r.Bias.GetValueOrDefault(name); if (b > was || b < was * 0.85f) nd.LodBias = r.Bias[name] = b * 1.05f; }
 			}
 		}
 	}
+
+	/// the automatic levels (Detail) go by the plant that is nearest, not by the far corner of the group
+	void Lean(Group g, Vector3 centre, Vector3 cam, Span<float> dn)
+	{
+		int L = dn.Length; g.Bias ??= new float[L]; g.Shade ??= new float[L]; float far = (new Vector3(centre.X, g.T.Count > 0 ? g.T[0].Origin.Y : 0, centre.Z) - cam).Length() + Cell * 0.8f;
+		for (int l = 0; l < L - 1; l++)
+		{
+			if (dn[l] > 1e8f) continue; float near = MathF.Max(dn[l] - g.M.Radius - 2, 0.5f), b = g.Big * MathF.Max(1, far / near);
+			if (b > g.Bias[l] || b < g.Bias[l] * 0.85f) { g.Bias[l] = b * 1.05f; if (g.Nodes?[l] is { } nd) nd.LodBias = g.Bias[l]; }
+			// a shadow may be off by ShadeOff m, further away by four pixels
+			b = g.Big * far * Detail.PixelOff / MathF.Max(ShadeOff, ShadePx * Detail.PixelOff * near); if (b > g.Shade[l] || b < g.Shade[l] * 0.85f) { g.Shade[l] = b * 1.05f; if (g.Nodes?[l + L] is { } ns) ns.LodBias = g.Shade[l]; }
+		}
+	}
+	const float ShadeOff = 0.06f, ShadePx = 4;
 
 	/// one number for what is drawn now: every plant's detail level and which blocks show (self-test: is there anything left to do?)
 	public ulong Digest()
@@ -299,11 +320,17 @@ public partial class Props : Node3D
 
 	/// the coarsest level of one model over a whole block
 	static void SizeLod(Group g) { int n = g.T.Count; if (g.Lod.Length == n) return; var o = g.Lod; g.Lod = new byte[n]; int last = (byte)(g.M.Lods.Length - 1); for (int i = 0; i < n; i++) g.Lod[i] = i < o.Length ? o[i] : (byte)last; g.Dirty = true; }   // plants added before the cell's slice came round
+	/// the box round plants whose feet stand between lo and hi (Godot need not work it out from the buffer each time)
+	static Aabb Round(Vector3 lo, Vector3 hi, Model m, float big)
+	{
+		var b = m.Box; float r = MathF.Max(MathF.Max(MathF.Abs(b.Position.X), b.End.X), MathF.Max(MathF.Abs(b.Position.Z), b.End.Z)) * big * 1.1f + 0.3f;   // (they sway)
+		lo += new Vector3(-r, MathF.Min(0, b.Position.Y) * big - 0.5f, -r); return new Aabb(lo, hi + new Vector3(r, b.End.Y * big + 0.5f, r) - lo);
+	}
 	void RebuildRegion(Region r, string name)
 	{
 		int n = 0, last = 0; Model m = null;
 		foreach (var c in r.Cells)
-			if (c.Groups.TryGetValue(name, out var g)) { SizeLod(g); m = g.M; last = g.M.Lods.Length - 1; for (int i = 0; i < g.T.Count; i++) if (g.Lod[i] == last) n++; }
+			if (c.Groups.TryGetValue(name, out var g)) { SizeLod(g); m = g.M; last = g.M.Lods.Length - 1; r.Big[name] = MathF.Max(r.Big.GetValueOrDefault(name), g.Big); for (int i = 0; i < g.T.Count; i++) if (g.Lod[i] == last) n++; }
 		r.Nodes.TryGetValue(name, out var node);
 		if (n == 0) { if (node != null) node.Multimesh.InstanceCount = 0; return; }
 		if (node == null)
@@ -315,11 +342,11 @@ public partial class Props : Node3D
 			};
 			AddChild(node);
 		}
-		var buf = Scratch(n * 20); int o = 0;
+		var buf = Scratch(n * 20); int o = 0; Vector3 lo = new(1e9f, 1e9f, 1e9f), hi = -lo;
 		foreach (var c in r.Cells)
 			if (c.Groups.TryGetValue(name, out var g))
-				for (int i = 0; i < g.T.Count; i++) if (g.Lod[i] == last) Put(buf, ref o, g.T[i], g.C[i]);
-		node.Multimesh.InstanceCount = n; RenderingServer.MultimeshSetBuffer(node.Multimesh.GetRid(), buf.AsSpan(0, n * 20));
+				for (int i = 0; i < g.T.Count; i++) if (g.Lod[i] == last) { Put(buf, ref o, g.T[i], g.C[i]); lo = lo.Min(g.T[i].Origin); hi = hi.Max(g.T[i].Origin); }
+		node.CustomAabb = Round(lo, hi, m, r.Big[name]); node.Multimesh.InstanceCount = n; RenderingServer.MultimeshSetBuffer(node.Multimesh.GetRid(), buf.AsSpan(0, n * 20));
 	}
 
 	static float[] scratch = new float[1 << 16];   // what goes to the renderer is written here first, always the same array
@@ -338,30 +365,35 @@ public partial class Props : Node3D
 	{
 		SizeLod(g); g.Dirty = false;
 		int L = g.M.Lods.Length;
-		g.Nodes ??= new MultiMeshInstance3D[L];
+		g.Nodes ??= new MultiMeshInstance3D[L * 2];   // per level the picture, then per level its shadow
 		Span<int> counts = stackalloc int[L];
-		for (int i = 0; i < g.T.Count; i++) counts[g.Lod[i]]++;
+		float big = 0; for (int i = 0; i < g.T.Count; i++) { counts[g.Lod[i]]++; var bs = g.T[i].Basis; big = MathF.Max(big, MathF.Max(bs.Column0.LengthSquared(), bs.Column1.LengthSquared())); } g.Big = MathF.Sqrt(big);
 		g.Cell.Reg.Dirty.Add(g.Name); regionsDirty = true;   // the coarsest level lives in the block
 		for (int l = 0; l < L - 1; l++)
 		{
-			var node = g.Nodes[l];
-			if (counts[l] == 0) { if (node != null) node.Multimesh.InstanceCount = 0; continue; }
-			if (node == null)
-			{
-				node = g.Nodes[l] = new MultiMeshInstance3D
-				{
-					Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, UseColors = true, Mesh = g.M.Lods[l] },
-					CastShadow = l >= 3 ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On,
-				};
-				AddChild(node);
-			}
-			var buf = Scratch(counts[l] * 20); int o = 0;
+			if (counts[l] == 0) { foreach (int q in stackalloc[] { l, l + L }) if (g.Nodes[q] != null) g.Nodes[q].Multimesh.InstanceCount = 0; continue; }
+			var buf = Scratch(counts[l] * 20); int o = 0; Vector3 lo = new(1e9f, 1e9f, 1e9f), hi = -lo;
 			for (int i = 0; i < g.T.Count; i++)
 			{
 				if (g.Lod[i] != l) continue;
-				Put(buf, ref o, g.T[i], g.C[i]);
+				Put(buf, ref o, g.T[i], g.C[i]); lo = lo.Min(g.T[i].Origin); hi = hi.Max(g.T[i].Origin);
 			}
-			node.Multimesh.InstanceCount = counts[l]; RenderingServer.MultimeshSetBuffer(node.Multimesh.GetRid(), buf.AsSpan(0, counts[l] * 20));
+			var box = Round(lo, hi, g.M, g.Big);
+			// the shadow: the same model, drawn at an automatic level that is off by some centimetres, less than a point of the shadow map (Lean).
+			// (From the model one level coarser a bush shaded itself in other places than before: seen from 40 m)
+			foreach (int q in stackalloc[] { l, l + L })
+			{
+				if (g.Nodes[q] == null)
+				{
+					g.Nodes[q] = new MultiMeshInstance3D
+					{
+						Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, UseColors = true, Mesh = g.M.Lods[l] },
+						CastShadow = q < L ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.ShadowsOnly,
+					};
+					AddChild(g.Nodes[q]);
+				}
+				g.Nodes[q].CustomAabb = box; g.Nodes[q].Multimesh.InstanceCount = counts[l]; RenderingServer.MultimeshSetBuffer(g.Nodes[q].Multimesh.GetRid(), buf.AsSpan(0, counts[l] * 20));
+			}
 		}
 	}
 }

@@ -76,7 +76,7 @@ public partial class SignalView : Node3D
 			if (m != null)
 				for (int l = 0; l < m.Lods.Length; l++)
 				{
-					var mi = new MeshInstance3D { Mesh = m.Lods[l], Transform = fr, VisibilityRangeBegin = l == 0 ? 0 : Ends[l - 1], VisibilityRangeEnd = Ends[Math.Min(l, Ends.Length - 1)] };
+					var mi = new MeshInstance3D { Mesh = m.Lods[l], Transform = fr, LodBias = 1e6f, VisibilityRangeBegin = l == 0 ? 0 : Ends[l - 1], VisibilityRangeEnd = Ends[Math.Min(l, Ends.Length - 1)] };
 					if (l >= 2) mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
 					built.AddChild(mi);
 				}

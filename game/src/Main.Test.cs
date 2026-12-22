@@ -46,6 +46,7 @@ public partial class Main
 			Check(T.Stats.GetValueOrDefault("lakes") + T.Stats.GetValueOrDefault("river cells") > 0, $"water: {T.Stats.GetValueOrDefault("lakes")} lakes, {T.Stats.GetValueOrDefault("river cells")} river cells, {T.Streams.Count} streams");
 			Log.Info("generation times (ms, cumulative): " + string.Join(", ", T.Stats.Where(kv => kv.Key.EndsWith(" ms")).Select(kv => $"{kv.Key[..^3]} {kv.Value:0}")));
 
+			if (Want("tris")) await TestTris(Check);   // (first: its budgets are for the world as it was made)
 			if (Want("clock")) {
 			// the clock: fixed steps, speed, pause, the day turning over
 			var ck = new GameClock { Speed = 4, TimeOfDay = 23.99f }; int ticks = 0, days = 0; ck.Tick += _ => ticks++; ck.NewDay += () => days++;

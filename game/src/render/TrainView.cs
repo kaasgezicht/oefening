@@ -70,7 +70,7 @@ public partial class TrainView : Node3D
 	Shown Make(Train tr)
 	{
 		var s = new Shown { T = tr };
-		foreach (var v in tr.Veh) { var mi = WebModels.Place(v.Model, Transform3D.Identity, new Color(0, 0, 0.5f, 0)); if (mi != null) AddChild(mi); s.Cars.Add(mi); s.Mm.Add(mi?.Multimesh); }
+		foreach (var v in tr.Veh) { var mi = WebModels.Place(v.Model, Transform3D.Identity, new Color(0, 0, 0.5f, 0), moves: true); if (mi != null) AddChild(mi); s.Cars.Add(mi); s.Mm.Add(mi?.Multimesh); }
 		s.X = new Transform3D[s.Cars.Count]; s.C = new Color[s.Cars.Count]; Array.Fill(s.C, new Color(-1, 0, 0, 0));
 		s.Smoke = new GpuParticles3D { Amount = 90, Lifetime = 4.5, ProcessMaterial = smokeProc, DrawPass1 = smokeQuad, LocalCoords = false, Emitting = true,
 			VisibilityAabb = new Aabb(new Vector3(-40, -10, -40), new Vector3(80, 60, 80)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };

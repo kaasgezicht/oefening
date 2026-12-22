@@ -24,7 +24,7 @@ public partial class PeopleView : Node3D
 			buf[i] = new();
 			var model = WebModels.Get("pp_" + Vars[i]); if (model == null) continue;
 			mm[i] = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = model.Mesh };
-			AddChild(new MultiMeshInstance3D { Multimesh = mm[i], CastShadow = i == 4 ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On });
+			AddChild(Detail.Whole(new MultiMeshInstance3D { Multimesh = mm[i], CastShadow = i == 4 ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On }));
 		}
 	}
 

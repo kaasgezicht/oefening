@@ -32,7 +32,7 @@ project/assembly_name="Trein"
 scene={
 "meshes/ensure_tangents": false,
 "meshes/force_disable_compression": true,
-"meshes/generate_lods": false,
+"meshes/generate_lods": true,
 "meshes/light_baking": 0
 }
 

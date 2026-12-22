@@ -11,7 +11,7 @@ This file is the source of truth for the port. With every commit: update "Next u
 
 
 ## Next up (in order; update with every commit, one line each)
-Handover 22 Dec (loop run 3 is running: steps 1–3 done):
+Handover 22 Dec (loop run 3 is running: steps 1–4 done):
 - Done: loop runs 1 and 2, 8 of 8 each (details: `trein-godot-log.md` → "Loop runs 1 and 2"). CI green on tides (`a8e77fd`).
 - Open: nothing of both runs has been seen on a real GPU: measure and try the list in item 1. A lowered line leaves a village square's paving over it; a grown village's street shows gaps from 250 m away (`--build=busy --size=8192 --seed=7`, older than P1: the ribbon lies right on the ground data, so look at the coarser ground drawn at a distance); some harbours are silted up (see S4).
 - Next: loop run 3 (item 0; running since 22 Dec), or item 1 when the user is at the Mac or the Deck.
@@ -19,7 +19,7 @@ Handover 22 Dec (loop run 3 is running: steps 1–3 done):
    One step per iteration, mark ✔ + date or ✖ + why. A step too big for one go: split it here into a/b/c, one iteration each. The order lets you stop after any step with a good game.
    What to build and the "Accept" lines: the section named with each step. Done means: every "Accept" line is a self-test check or was seen in a picture.
    Part A, base:
-   1 ✔ 22 Dec **X1** signals and passing trains put right (`rail/Dispatch.cs`, `--build=passing`, self-test `passing [--rnd=N]`, `checks/port-passing.png`) · 2 ✔ 22 Dec **P1** no work when nothing changes (`--build=busy [--measure]`, `tools/bench.sh --busy`, self-test `idle`, `checks/port-busy.png`) · 3 ✔ 22 Dec **P2** no stalls (`--stalls[=drag,…]`, `tools/bench.sh --stalls`, self-test `stalls`, `checks/port-stalls.png`) · 4 ☐ **P3** fewer triangles, same picture · 5 ☐ **P4** speed settings (looks a little less, player's choice)
+   1 ✔ 22 Dec **X1** signals and passing trains put right (`rail/Dispatch.cs`, `--build=passing`, self-test `passing [--rnd=N]`, `checks/port-passing.png`) · 2 ✔ 22 Dec **P1** no work when nothing changes (`--build=busy [--measure]`, `tools/bench.sh --busy`, self-test `idle`, `checks/port-busy.png`) · 3 ✔ 22 Dec **P2** no stalls (`--stalls[=drag,…]`, `tools/bench.sh --stalls`, self-test `stalls`, `checks/port-stalls.png`) · 4 ✔ 22 Dec **P3** fewer triangles, same picture (`core/Detail.cs`, `--views=<dir>`, `tools/views.py`, self-test `tris`, `checks/port-views.png`) · 5 ☐ **P4** speed settings (looks a little less, player's choice)
    Part B, interface (see "Interface"):
    6 ☐ **I1** frame: top bar, short menu, Vehicles, Company, settings in tabs · 7 ☐ **I2** stations answer a click, money you can see · 8 ☐ **I3** train list and "what needs me" · 9 ☐ **I4** map · 10 ☐ **I5** goals, clock panel, new-game screen
    Part C, under water (see "Submarine" and "Sea monsters while fishing"):
@@ -34,6 +34,7 @@ Handover 22 Dec (loop run 3 is running: steps 1–3 done):
    triggers, fishing pace (strain, prices), sonar sway and pulse speed, raising track with the D-pad (▲▼), the Parallel tool with the crosshair, two trains passing in a loop (Parallel tool, joined at both ends: signals come by themselves), steam at the cylinders and the whistle (look, fps with many trains), the crash sound, help and first steps on the Deck (readable? L3/R3 to change tools, View twice to leave an aircraft), derailing by hand (Settings > Trains; tolerance 3 m/s² right?), the highlight under the crosshair (size, calm enough? cost of a look in a big network), route preview speed in mountains (hold A on the Deck), Backspace / B on a gold ring.
    Speed (loop run 3): `tools/bench.sh --busy --quick`, on the commit before P1 (`897efa9`: only by eye, it has no busy scene) and now: ms standing still, at 1x and 8x, flying; does anything stay behind (a plant, a street, a wave) when you move after standing still; the game in the background and back.
    Slow frames (P2): `tools/bench.sh --stalls --quick` on the Mac and the Deck: is any system above 8 ms, how long are the collector's pauses; the first station, the first village and the first flight of a new game: no hitch; the first seconds after loading while the last models are read; a new piece of music starting.
+   Triangles (P3): `tools/bench.sh --busy --quick` and the six `--views` before (`521f019`) and now: ms on the Mac and the Deck; does anything visibly change shape when you come closer (houses, trees, trains, viaducts at 600 m), any shadow that jumps; the first start after an update makes the levels once (a few seconds longer?).
    Tides (Settings > Tides): fps with them on against off, the look of wet sand, wrack line and quay weed, is ±0.6 m twice a day right, a boat trip at low water.
    **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?
@@ -211,7 +212,7 @@ Advice, by what it gives a player for the work it costs:
   Accept: in `busy`, still camera and paused: 0 village rebuilds, 0 plant cells visited, waves stopped, < 60 KB of garbage a frame (now 3 000); moving again gives the same picture as before; before and after in ms in the log.
 - **P2 no stalls.** Grass, plants, coast, weather and farm pieces are made in slices or on a worker and handed over a few at a time; models loaded ahead; big arrays kept instead of made anew.
   Accept: the bench flight on seed 7 has no system above 8 ms in one frame after the first second (3 runs); nothing pops in nearer than before (a `--frames` flight compared).
-- **P3 fewer triangles, same picture.** (a) House shadows from level 2 (13k triangles), not level 1 (62k). (b) The distance where a finer model starts follows the rows of pixels really drawn: it is set for the web's phone (1150), the Deck on
+- **P3 fewer triangles, same picture.** ✔ 22 Dec ((b) and (c) by automatic levels, see the log.) (a) House shadows from level 2 (13k triangles), not level 1 (62k). (b) The distance where a finer model starts follows the rows of pixels really drawn: it is set for the web's phone (1150), the Deck on
   Medium draws 575, so the finest houses (85k) are kept twice as far as anyone can see. (c) Plant shadows one level coarser. (d) The sea's mesh hidden when no sea is in view, coarser from high up. (e) MSAA off while FSR 2 is on (it smooths
   already). (f) Automatic levels (`ImporterMesh.GenerateLods`) for models that have one only: helicopter 99k, locomotives, coaches, planes, animals.
   Accept: six fixed views (village, harbour, station with trains, forest, mountain, plane): mean difference ≤ 1/255 and no 16 × 16 block with a visible one; village view ≥ 40 % fewer triangles (picture + shadow); a self-test keeps triangle budgets per view.

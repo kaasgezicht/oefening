@@ -22,7 +22,7 @@ public static class Models
 	static readonly HashSet<string> asked = new();
 	static string PathOf(string name) => $"res://models/{name}.glb";
 	/// starts reading these in the background (Get waits for one that is not there yet)
-	public static void Ahead(params string[] names) { foreach (var n in names) if (!cache.ContainsKey(n) && !asked.Contains(n) && ResourceLoader.LoadThreadedRequest(PathOf(n)) == Error.Ok) asked.Add(n); }
+	public static void Ahead(params string[] names) { if (Jobs.Alone) foreach (var n in names) Jobs.Later(() => Get(n)); else foreach (var n in names) if (!cache.ContainsKey(n) && !asked.Contains(n) && ResourceLoader.LoadThreadedRequest(PathOf(n)) == Error.Ok) asked.Add(n); }
 
 	public static Model Get(string name)
 	{

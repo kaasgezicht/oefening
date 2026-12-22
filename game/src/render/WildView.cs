@@ -22,7 +22,7 @@ public partial class WildView : Node3D
 		{
 			buf[k] = new(); var m = WebModels.Get("wild_" + k); if (m == null) continue;
 			var multi = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = m.Mesh };
-			mm[k] = multi; AddChild(new MultiMeshInstance3D { Multimesh = multi });
+			mm[k] = multi; AddChild(Detail.Whole(new MultiMeshInstance3D { Multimesh = multi }));
 		}
 	}
 

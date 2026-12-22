@@ -211,11 +211,13 @@ public partial class TerrainView : Node3D
 	public (long made, long now) MadeAt(float x, float z) { foreach (var n in draw) { float s = Size(n.L); if (x >= n.X * s && x < (n.X + 1) * s && z >= n.Z * s && z < (n.Z + 1) * s) return (n.MadeF, frame); } return (-1, frame); }
 	/// the ground changed in these fine cells (earthworks): the near nodes over them are made again (the old ones show until then).
 	/// Each node remembers it until it is made: a second edit elsewhere in the same frame used to wipe that out (streets that stopped halfway)
+	public Action<Rect2> Changed;   // where (m)
 	public void Refresh(Rect2I cells)
 	{
 		if (T == null || (cells.Size.X <= 0 && cells.Size.Y <= 0)) return;
 		float cs = T.G.cs; var r = new Rect2((cells.Position.X - 2) * cs, (cells.Position.Y - 2) * cs, (cells.Size.X + 4) * cs, (cells.Size.Y + 4) * cs);
 		foreach (var n in nodes.Values) { float s = Size(n.L); if ((n.Layer >= 0 || n.Pending) && new Rect2(n.X * s, n.Z * s, s, s).Intersects(r)) n.Want = 1; }
+		Changed?.Invoke(r);
 	}
 	public void Rebuild(Rect2 area) => Refresh(new Rect2I((int)(area.Position.X / T.G.cs), (int)(area.Position.Y / T.G.cs), (int)(area.Size.X / T.G.cs) + 1, (int)(area.Size.Y / T.G.cs) + 1));
 }

@@ -42,9 +42,16 @@ public static class Jobs
 	/// raised when the scene is replaced (new game, load, back to the menu): results of older jobs are dropped, not delivered
 	public static int Epoch;
 
-	public static void Run<T>(Func<T> work, Action<T> done = null)
+	/// without a screen (self-test, CI) Godot has a stand-in renderer that breaks when two threads make a mesh at the same moment: once in twenty
+	/// runs a model stayed empty. Meshes are then made on the main thread only, a few a frame (the real renderers take them from any thread)
+	public static readonly bool Alone = Godot.DisplayServer.GetName() == "headless";
+	/// something for the main thread to do when it has time (Pump)
+	public static void Later(Action a) => finished.Enqueue(a);
+
+	/// meshes: the work makes meshes
+	public static void Run<T>(Func<T> work, Action<T> done = null, bool meshes = false)
 	{
-		Start(); int ep = Epoch;
+		Start(); int ep = Epoch; if (meshes && Alone) { Later(() => { if (ep != Epoch) return; var r = work(); done?.Invoke(r); }); return; }
 		queue.Add(() =>
 		{
 			if (ep != Epoch) return;

@@ -95,7 +95,8 @@ public class Coast
 	}
 	/// how much of the wind waves is left at a depth (m): none in the last 10 cm, so the waterline does not jump over flat ground (the shader's wave_fade)
 	public static float Shallow(float dep) { float u = Math.Clamp((dep - 0.1f) / 2.1f, 0, 1); return u * u * (3 - 2 * u); }
-	public static double ShaderTime => Time.GetTicksMsec() / 1000.0;
+	public static double? Still;   // the moment the sea stands still at (pictures to compare)
+	public static double ShaderTime => Still ?? Time.GetTicksMsec() / 1000.0;
 
 	public void Init(Terrain t, Villages vil, WorldParams p, float swell)
 	{

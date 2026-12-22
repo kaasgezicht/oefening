@@ -133,7 +133,7 @@ public partial class Clouds : Node3D
 		var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = mesh, InstanceCount = n, VisibleInstanceCount = 0 };
 		var mi = new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 		mi.CustomAabb = new Aabb(new Vector3(-1e5f, -1e4f, -1e5f), new Vector3(2e5f, 2e4f, 2e5f));
-		AddChild(mi); return mi;
+		AddChild(Detail.Whole(mi)); return mi;   // (puffs all over the sky)
 	}
 
 	float[] bn = Array.Empty<float>(), bf = Array.Empty<float>();

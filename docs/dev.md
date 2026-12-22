@@ -35,6 +35,8 @@ tools/mac-play.sh [--report=reports/<dir>] [--load=<slot>]   # play with dev too
                                                 # (note.md, shot.png with a red ring, save.json, mark.json); --mark=<note> after --build makes one
 tools/deck-build.sh [deck@<ip>]                 # Steam Deck build (game/build/linux, trein-deck.tar.gz); with an address: rsync + start
 tools/bench.sh --busy --quick                   # first the busy game (--build=busy --measure: 40 trains, 60 km, grown villages): ms and garbage per system, standing still, 1x, 8x, flying, riding along
+$G … -- --size=8192 --seed=7 --shot=/tmp/x.png,keep --views=<dir>[,village,harbour,station,forest,mountain,plane]   # six fixed views with waves and wind stopped, each with its triangles;
+                                                # python3 tools/views.py <before> <after> [sheet.png]: mean difference and 16 x 16 blocks that visibly differ (same names in the same order in both runs)
 tools/bench.sh --stalls --quick                 # first the single slow frames on the bench flights: per system its slowest frame, the garbage collector's pauses, models waited for, how near plants and houses were missing
 tools/bench.sh [--set] [--quick]                # benchmark at game speeds (8 + 128 km; --quick 8 km) vs bench/BASELINE.md; run after every feature
 tools/bench.sh --quick --renderer=forward_plus --quality=ultra --opt=VolFog=false --name=nofog   # one lighting part; prints the lighting really used
@@ -61,6 +63,12 @@ CI (`.github/workflows/game.yml`): models → C# → APK → self-test → relea
   the garbage first (`--stalls`). Most of it came from one line: a lambda inside `Grid.Get` that captures its arguments makes an object on *every*
   call, also when the lambda is never used; keep such lambdas in a function of their own on hot paths. Models: throwing away the last standard
   material makes the renderer build its shader again for the next file (0.4 s each). And a check can pass for the wrong reason: take the fix out once and see it fail.
+- 22 Dec 2026, fewer triangles (P3). Godot picks an automatic level by the distance to the FAR corner of a thing's box: beside a long or grouped thing it is too
+  coarse; `core/Detail.cs` corrects that with `LodBias` (`Detail.Follow`; a crowd over the whole map: `Detail.Whole`). The renderer's own triangle count
+  leaves out how many there are of a group with levels: compare only "counted" with "counted" (`CountTris`), never with the renderer's number. Never read a
+  mesh back on a worker (it waits for the main thread, which may be waiting for the worker). Without a screen (self-test, CI) the window is 64 × 64, so what
+  depends on pixels needs `win.Size` first; and the stand-in renderer breaks when two threads make a mesh at once (a model stays empty, once in twenty runs):
+  work that makes meshes gets `Jobs.Run(…, meshes: true)`.
 - 19 Dec 2026 session: a 9-item request (every read paid again on each step); full self-test on a random world as the only check
   (4 runs + a git-stash baseline to tell a bug from the world; now fixed seed + `--selftest=<sections>` with `needs`); benchmarks
   without a harness (stray headless game ignoring TERM, hangs on exit, zsh passing two options as one → half of ~10 runs of 5–15 min

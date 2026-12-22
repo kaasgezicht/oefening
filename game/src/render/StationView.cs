@@ -67,7 +67,7 @@ public partial class StationView : Node3D
 					mi.VisibilityRangeBegin = l == 0 ? 0 : ends[l - 1]; mi.VisibilityRangeEnd = ends[Math.Min(l, ends.Length - 1)];
 					if (l >= 2) mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
 				}
-				root.AddChild(mi);
+				root.AddChild(Detail.Whole(mi));   // (three levels of its own; an automatic one drops the white corner stones)
 			}
 		}
 		if (st.TwinOf == 0) Add(st.Town ? "stationT" : "station", fr.Value, BuildingEnds);

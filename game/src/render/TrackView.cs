@@ -13,7 +13,7 @@ public partial class TrackView : Node3D
 {
 	TrackNet net;
 	ShaderMaterial mat;
-	readonly Dictionary<int, (MeshInstance3D near, MeshInstance3D far, MeshInstance3D st, int ver)> shown = new();
+	readonly Dictionary<int, (MeshInstance3D near, MeshInstance3D far, Node3D st, int ver)> shown = new();
 	readonly Dictionary<int, int> versions = new();
 	public float NearEnd = 450f;
 	public int Shown => shown.Count;
@@ -39,15 +39,16 @@ public partial class TrackView : Node3D
 			if (versions.TryGetValue(s.Id, out var v) && v == h) continue;
 			versions[s.Id] = h;
 			var seg = s; var T = TrackGeo.T; var all = net; snap ??= net.Segs.ToArray(); var snapL = snap;
-			Jobs.Run(() => (Build(seg, true, all, tu, zs), Build(seg, false, all, tu, zs), BuildStructs(seg, all, snapL)), r =>
+			Jobs.Run(() => (Build(seg, true, all, tu, zs), Build(seg, false, all, tu, zs), BuildStructs(seg, all, snapL, false), BuildStructs(seg, all, snapL, true)), r =>
 			{
 				if (!versions.TryGetValue(seg.Id, out var cur) || cur != h) return;   // changed again meanwhile
 				if (shown.TryGetValue(seg.Id, out var old)) { old.near.QueueFree(); old.far.QueueFree(); old.st?.QueueFree(); }
 				var near = new MeshInstance3D { Mesh = r.Item1, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = NearEnd, VisibilityRangeEndMargin = 20, VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled };
 				var far = new MeshInstance3D { Mesh = r.Item2, MaterialOverride = mat, VisibilityRangeBegin = NearEnd, VisibilityRangeBeginMargin = 20, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-				var st = r.Item3 == null ? null : new MeshInstance3D { Mesh = r.Item3, MaterialOverride = mat };   // viaducts and portals cast shadows
+				// viaducts and portals cast shadows; in pieces, and a simpler one from StFar on (all of them together were a sixth of the picture's triangles from a mountain)
+				Node3D st = null; if (r.Item3 != null) { st = new Node3D(); foreach (var (l, isFar) in new[] { (r.Item3, false), (r.Item4, true) }) foreach (var q in l) st.AddChild(new MeshInstance3D { Mesh = q, MaterialOverride = mat, VisibilityRangeBegin = isFar ? StFar : 0, VisibilityRangeEnd = isFar ? 0 : StFar }); }
 				AddChild(near); AddChild(far); if (st != null) AddChild(st); shown[seg.Id] = (near, far, st, h);
-			});
+			}, meshes: true);
 		}
 		foreach (var id in new List<int>(shown.Keys)) if (!live.Contains(id)) { shown[id].near.QueueFree(); shown[id].far.QueueFree(); shown[id].st?.QueueFree(); shown.Remove(id); versions.Remove(id); }
 	}
@@ -78,6 +79,17 @@ public partial class TrackView : Node3D
 			for (int k = 0; k < b.Length; k++) { V.Add(b[k]); N.Add(nb[k]); C.Add(col); UV.Add(new Vector2(k, tb)); }
 			int m = a.Length;
 			for (int k = 0; k < m - 1; k++) { I.Add(o + k); I.Add(o + m + k + 1); I.Add(o + k + 1); I.Add(o + k); I.Add(o + m + k); I.Add(o + m + k + 1); }
+		}
+		/// in pieces of about `size` metres (a viaduct of a kilometre was drawn from end to end)
+		public List<ArrayMesh> Pieces(float size)
+		{
+			var by = new SortedDictionary<(int, int), Buf>(); var map = new Dictionary<((int, int), int), int>();
+			for (int t = 0; t + 2 < I.Count; t += 3)
+			{
+				var c = (V[I[t]] + V[I[t + 1]] + V[I[t + 2]]) / 3; var k = ((int)MathF.Floor(c.X / size), (int)MathF.Floor(c.Z / size)); if (!by.TryGetValue(k, out var b)) by[k] = b = new Buf();
+				for (int q = 0; q < 3; q++) { int o = I[t + q]; if (!map.TryGetValue((k, o), out int n)) { map[(k, o)] = n = b.V.Count; b.V.Add(V[o]); b.N.Add(N[o]); b.C.Add(C[o]); b.UV.Add(UV[o]); } b.I.Add(n); }
+			}
+			return by.Values.Select(b => b.Mesh()).ToList();
 		}
 		public ArrayMesh Mesh()
 		{
@@ -256,20 +268,22 @@ public partial class TrackView : Node3D
 	}
 
 	/// the structures of a piece (viaducts, tunnel portals): their own mesh, so they can cast shadows while the bed does not
-	static ArrayMesh BuildStructs(Seg s, TrackNet net, Seg[] all)
+	/// triangles of a piece's bridges and portals, near or far (self-test)
+	public static int StructTris(Seg s, TrackNet net, bool far) => BuildStructs(s, net, net.Segs.ToArray(), far)?.Sum(m => m.SurfaceGetArrayIndexLen(0) / 3) ?? 0;
+	static List<ArrayMesh> BuildStructs(Seg s, TrackNet net, Seg[] all, bool far)
 	{
 		var B = new Buf();
 		if (s.Spans != null) foreach (var sp in s.Spans)
 			{
-				if (sp.Type == 'b') Bridge(B, s, sp, all);
+				if (sp.Type == 'b') Bridge(B, s, sp, all, far);
 				if (sp.Type == 't')
 				{
 					// a portal where the tube meets daylight (not where the tunnel runs on into the next piece)
-					if (sp.T0 > 0.01f || !net.TunnelContinues(s, false)) Portal(B, s, sp.T0, -1, true);
-					if (sp.T1 < s.L - 0.01f || !net.TunnelContinues(s, true)) Portal(B, s, sp.T1, 1, true);
+					if (sp.T0 > 0.01f || !net.TunnelContinues(s, false)) Portal(B, s, sp.T0, -1, !far);
+					if (sp.T1 < s.L - 0.01f || !net.TunnelContinues(s, true)) Portal(B, s, sp.T1, 1, !far);
 				}
 			}
-		return B.V.Count > 0 ? B.Mesh() : null;
+		return B.V.Count > 0 ? B.Pieces(128) : null;
 	}
 
 	/// a tunnel portal: a stone face across the track with the horseshoe opening, a ring of lighter voussoirs round it,
@@ -407,8 +421,11 @@ public partial class TrackView : Node3D
 		if (h > 3) Box(B, new Vector3(q.x, gy + 0.3f, q.z), q, hl * kb + 0.35f, hw * kb + 0.35f, 0.5f, col);
 	}
 
-	static void Bridge(Buf B, Seg s, Span sp, Seg[] all)
+	/// far: seen from more than StFar metres: longer steps, and without parts of a few centimetres (a tenth of a pixel there)
+	public const float StFar = 600;
+	static void Bridge(Buf B, Seg s, Span sp, Seg[] all, bool far)
 	{
+		float St(float near) => far ? 9 : near;
 		var T = TrackGeo.T; float len = sp.T1 - sp.T0;
 		var mid = At(s, (sp.T0 + sp.T1) / 2); float hMid = mid.y - T.SampleH(mid.x, mid.z);
 		(int n, float l) Split(float target) { int n = Math.Max(1, (int)MathF.Round(len / target)); return (n, len / n); }
@@ -421,7 +438,7 @@ public partial class TrackView : Node3D
 			var (nSp, spanL) = Split(brick ? Math.Clamp(hMid * 0.65f, 7, 15) : Math.Clamp(hMid * 0.9f, 9, 22));
 			float rise = Math.Min(spanL * (brick ? 0.48f : 0.32f), Math.Max(0, hMid - 3) * 0.6f);
 			float Under(float t) { float f = (t - sp.T0) / spanL; float u = Math.Clamp(f - MathF.Floor(Math.Min(f, nSp - 1e-6f)), 0, 1); return -1.6f - rise * (2 * u - 1) * (2 * u - 1); }
-			int m = Math.Max(4, (int)MathF.Ceiling(len / 1.0f));
+			int m = far ? nSp * Math.Clamp((int)MathF.Round(spanL / 2.5f), 4, 8) : Math.Max(4, (int)MathF.Ceiling(len / 1.0f));
 			for (int i = 0; i < m; i++)
 			{
 				var a = At(s, sp.T0 + len * i / m); var b = At(s, sp.T0 + len * (i + 1) / m); float ua = Under(a.t), ub = Under(b.t);
@@ -429,14 +446,14 @@ public partial class TrackView : Node3D
 				{
 					float o = e * 2.75f;
 					B.Quad4(Wp(a, o, 0.65f), Wp(a, o, ua), Wp(b, o, ub), Wp(b, o, 0.65f), Lat(a, e), wm, new(a.t, 0), new(a.t, 0), new(b.t, 0), new(b.t, 0));
-					B.Quad4(Wp(a, o - e * 0.4f, 0.65f), Wp(a, o - e * 0.4f, -0.36f), Wp(b, o - e * 0.4f, -0.36f), Wp(b, o - e * 0.4f, 0.65f), Lat(a, -e), wm, new(a.t, 0), new(a.t, 0), new(b.t, 0), new(b.t, 0));
+					if (!far) B.Quad4(Wp(a, o - e * 0.4f, 0.65f), Wp(a, o - e * 0.4f, -0.36f), Wp(b, o - e * 0.4f, -0.36f), Wp(b, o - e * 0.4f, 0.65f), Lat(a, -e), wm, new(a.t, 0), new(a.t, 0), new(b.t, 0), new(b.t, 0));
 					// the arch ring: a band of dressed voussoirs along the intrados on both faces
 					float o2 = e * 2.76f;
 					B.Quad4(Wp(a, o2, ua), Wp(a, o2, ua + 0.55f), Wp(b, o2, ub + 0.55f), Wp(b, o2, ub), Lat(a, e), cm, new(a.t * 1.8f, 0), new(a.t * 1.8f, 0), new(b.t * 1.8f, 0), new(b.t * 1.8f, 0));
 				}
 				B.Quad4(Wp(a, -2.75f, ua), Wp(a, 2.75f, ua), Wp(b, 2.75f, ub), Wp(b, -2.75f, ub), Vector3.Down, wm, new(-1.4f, a.t), new(1.4f, a.t), new(1.4f, b.t), new(-1.4f, b.t));
 			}
-			foreach (int e in new[] { -1, 1 }) { Along(B, s, sp.T0, sp.T1, e * 2.62f, 0.72f, 0.3f, 0.08f, cm, 3); Along(B, s, sp.T0, sp.T1, e * 2.86f, -0.25f, 0.14f, 0.14f, cm, 3); }
+			foreach (int e in new[] { -1, 1 }) { Along(B, s, sp.T0, sp.T1, e * 2.62f, 0.72f, 0.3f, 0.08f, cm, St(3)); if (!far) Along(B, s, sp.T0, sp.T1, e * 2.86f, -0.25f, 0.14f, 0.14f, cm, 3); }
 			for (int k = 0; k <= nSp; k++)
 			{
 				var q = At(s, Math.Clamp(sp.T0 + k * spanL, sp.T0 + 1.1f, sp.T1 - 1.1f)); float top = q.y - 1.6f - rise;
@@ -447,7 +464,7 @@ public partial class TrackView : Node3D
 		{
 			// steel through truss (Warren with verticals) on stone piers
 			var (nSp, spanL) = Split(Math.Clamp(len, 24, 48)); const float H = 5.4f; var sm = SteelC;
-			Along(B, s, sp.T0, sp.T1, 0, -0.78f, 2.65f, 0.16f, sm, 3);
+			Along(B, s, sp.T0, sp.T1, 0, -0.78f, 2.65f, 0.16f, sm, St(3));
 			for (int k = 0; k < nSp; k++)
 			{
 				float t0 = sp.T0 + k * spanL + 0.4f, t1 = t0 + spanL - 0.8f; int np = Math.Max(3, (int)MathF.Round((t1 - t0) / 4.8f)); float pl = (t1 - t0) / np;
@@ -462,7 +479,7 @@ public partial class TrackView : Node3D
 				for (int i = 0; i < np; i++)
 				{
 					var q = At(s, t0 + (i + 0.5f) * pl); Bar(B, Wp(q, -2.8f, H), Wp(q, 2.8f, H), 0.08f, sm);
-					if (i < np - 1) { var q2 = At(s, t0 + (i + 1.5f) * pl); Bar(B, Wp(q, -2.8f, H), Wp(q2, 2.8f, H), 0.05f, sm); }
+					if (i < np - 1 && !far) { var q2 = At(s, t0 + (i + 1.5f) * pl); Bar(B, Wp(q, -2.8f, H), Wp(q2, 2.8f, H), 0.05f, sm); }
 				}
 				foreach (float tt in new[] { t0, t1 }) { var q = At(s, tt); Pier(B, s, all, q, q.y - 0.95f, 3.3f, 1.3f + (q.y - Gy(q)) * 0.015f, StoneC, 0.02f, ConcreteC); }
 			}
@@ -477,20 +494,20 @@ public partial class TrackView : Node3D
 				foreach (int e in new[] { -1, 1 })
 				{
 					float o = e * 1.25f;
-					Along(B, s, t0, t1, o, -0.4f - D / 2, 0.06f, D / 2, sm, 3); Along(B, s, t0, t1, o, -0.43f, 0.28f, 0.04f, sm, 3); Along(B, s, t0, t1, o, -0.38f - D, 0.28f, 0.04f, sm, 3);
-					for (float u = t0 + 0.9f; u < t1 - 0.5f; u += 1.8f)
+					Along(B, s, t0, t1, o, -0.4f - D / 2, 0.06f, D / 2, sm, St(3)); Along(B, s, t0, t1, o, -0.43f, 0.28f, 0.04f, sm, St(3)); Along(B, s, t0, t1, o, -0.38f - D, 0.28f, 0.04f, sm, St(3));
+					if (!far) for (float u = t0 + 0.9f; u < t1 - 0.5f; u += 1.8f)
 					{ var q = At(s, u); Box(B, Wp(q, o + e * 0.1f, -0.4f - D / 2), q, 0.04f, 0.06f, D / 2 - 0.05f, sm); Box(B, Wp(q, o - e * 0.1f, -0.4f - D / 2), q, 0.04f, 0.06f, D / 2 - 0.05f, sm); }
-					Along(B, s, t0, t1, e * 2.05f, -0.44f, 0.55f, 0.035f, sm, 3); Along(B, s, t0, t1, e * 2.55f, 0.95f, 0.03f, 0.03f, sm, 3); Along(B, s, t0, t1, e * 2.55f, 0.5f, 0.025f, 0.025f, sm, 3);
+					Along(B, s, t0, t1, e * 2.05f, -0.44f, 0.55f, 0.035f, sm, St(3)); if (far) continue; Along(B, s, t0, t1, e * 2.55f, 0.95f, 0.03f, 0.03f, sm, 3); Along(B, s, t0, t1, e * 2.55f, 0.5f, 0.025f, 0.025f, sm, 3);
 					for (float u = t0; u <= t1; u += 2.4f) { var q = At(s, u); Bar(B, Wp(q, e * 2.55f, -0.44f), Wp(q, e * 2.55f, 0.98f), 0.03f, sm); Bar(B, Wp(q, o, -0.4f - D * 0.9f), Wp(q, e * 2.5f, -0.44f), 0.03f, sm); }
 				}
-				for (float u = t0 + 1.5f; u < t1; u += 3) { var q = At(s, u); Bar(B, Wp(q, -1.2f, -0.5f), Wp(q, 1.2f, -0.3f - D), 0.04f, sm); Bar(B, Wp(q, 1.2f, -0.5f), Wp(q, -1.2f, -0.3f - D), 0.04f, sm); }
+				if (!far) for (float u = t0 + 1.5f; u < t1; u += 3) { var q = At(s, u); Bar(B, Wp(q, -1.2f, -0.5f), Wp(q, 1.2f, -0.3f - D), 0.04f, sm); Bar(B, Wp(q, 1.2f, -0.5f), Wp(q, -1.2f, -0.3f - D), 0.04f, sm); }
 				foreach (float tt in new[] { t0 - 0.25f, t1 + 0.25f }) { var q = At(s, tt); Pier(B, s, all, q, q.y - 0.42f - D - 0.05f, 2.0f, 1.0f + (q.y - Gy(q)) * 0.02f, StoneC, 0.025f, ConcreteC); }
 			}
 		}
 		else if (bt == 4)
 		{
 			// concrete box girder on single columns with hammerhead caps, concrete parapets
-			var (nSp, spanL) = Split(Math.Clamp(len, 20, 40)); float D = Math.Max(1.6f, spanL / 16); var cm = ConcreteC; int m = Math.Max(2, (int)MathF.Ceiling(len / 2));
+			var (nSp, spanL) = Split(Math.Clamp(len, 20, 40)); float D = Math.Max(1.6f, spanL / 16); var cm = ConcreteC; int m = Math.Max(2, (int)MathF.Ceiling(len / St(2)));
 			for (int i = 0; i < m; i++)
 			{
 				var a = At(s, sp.T0 + len * i / m); var b = At(s, sp.T0 + len * (i + 1) / m); float top = -0.45f, bot = top - D;
@@ -501,7 +518,7 @@ public partial class TrackView : Node3D
 					B.Quad4(A0, B0, B1, A1, Nrm(A0, B0, B1), cm, new(a.t, 0), new(b.t, 0), new(b.t, 0), new(a.t, 0));
 				}
 			}
-			foreach (int e in new[] { -1, 1 }) Along(B, s, sp.T0, sp.T1, e * 2.95f, 0.15f, 0.13f, 0.6f, cm, 3);
+			foreach (int e in new[] { -1, 1 }) Along(B, s, sp.T0, sp.T1, e * 2.95f, 0.15f, 0.13f, 0.6f, cm, St(3));
 			for (int k = 0; k <= nSp; k++)
 			{
 				var q = At(s, Math.Clamp(sp.T0 + k * spanL, sp.T0 + 1.5f, sp.T1 - 1.5f)); float top = q.y - 0.45f - D - 0.9f;
@@ -512,7 +529,7 @@ public partial class TrackView : Node3D
 		{
 			// timber trestle: framed bents every 4.5 m (battered posts, caps, girts, X-bracing), stringers, guard timbers
 			var wm = TimberC;
-			foreach (int e in new[] { -1, 1 }) { Along(B, s, sp.T0, sp.T1, e * 0.85f, -0.75f, 0.17f, 0.24f, wm, 2.25f); Along(B, s, sp.T0, sp.T1, e * 1.9f, -0.3f, 0.12f, 0.12f, wm, 2.25f); }
+			foreach (int e in new[] { -1, 1 }) { Along(B, s, sp.T0, sp.T1, e * 0.85f, -0.75f, 0.17f, 0.24f, wm, St(2.25f)); Along(B, s, sp.T0, sp.T1, e * 1.9f, -0.3f, 0.12f, 0.12f, wm, St(2.25f)); }
 			int nb = Math.Max(1, (int)MathF.Round(len / 4.5f));
 			for (int k = 0; k <= nb; k++)
 			{

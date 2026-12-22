@@ -133,6 +133,8 @@ public static class Settings
 	}
 
 	/// puts the settings into effect (Main passes what it owns)
+	/// how edges are smoothed and how many of the screen's pixels a coarser level may be off. FSR 2 smooths the edges itself, so no MSAA with it
+	public static (Viewport.Msaa msaa, float off) Edges(bool fsr2, float scale) => fsr2 ? (Viewport.Msaa.Disabled, 1) : (Viewport.Msaa.Msaa2X, 1 / scale);
 	public static void Apply(Viewport vp, Sky3D sky, Props props, Clouds clouds)
 	{
 		// FSR needs the Forward+ renderer; the Mobile renderer (phones) scales bilinearly
@@ -142,7 +144,10 @@ public static class Settings
 		vp.UseDebanding = fplus && D.BestLight;
 		bool ssr = fplus && D.Ssr;
 		sky?.SetLighting(fplus, D); WaterView.Ssr = ssr; WaterView.Current?.UseSsr(ssr);
-		vp.Scaling3DScale = Math.Clamp(D.RenderScale, 0.4f, 1f);
+		vp.Scaling3DScale = Math.Clamp(D.RenderScale, 0.4f, 1f); bool fsr2 = vp.Scaling3DMode == Viewport.Scaling3DModeEnum.Fsr2;
+		// coarser levels (Detail) may be off by one pixel as it is drawn, not by one of the screen. FSR 2 builds the screen's own pixels up from several pictures
+		(vp.Msaa3D, vp.MeshLodThreshold) = Edges(fsr2, vp.Scaling3DScale);
+		Detail.Fit(vp);
 		if (sky?.Sun != null) { sky.Sun.ShadowEnabled = D.Shadows; sky.Sun.DirectionalShadowMaxDistance = Math.Clamp(D.ShadowDistance, 80, 1000); }
 		if (props != null) { props.ViewDistance = Math.Clamp(D.TreeDistance, 600, 8000); props.DetailScale = Math.Clamp(D.Detail, 0.4f, 2f); }
 		if (clouds != null) { clouds.Visible = D.Clouds; clouds.Volumetric = D.VolClouds; clouds.Steps = D.Quality switch { "low" => 12, "high" => 28, "ultra" => 40, _ => 18 }; }

@@ -19,7 +19,7 @@ public partial class WaterView : Node3D
 		var sh = GD.Load<Shader>(on ? "res://shaders/water_ssr.gdshader" : "res://shaders/water.gdshader");
 		if (InlandMat != null) InlandMat.Shader = sh; if (SeaMat != null) SeaMat.Shader = sh;
 	}
-	MeshInstance3D sea;
+	Node3D sea, seaFine, seaHigh;   // the sea: fine near the camera; from high up a coarser one
 	public const float FlowScale = 6f;   // the flow is stored ×6 in the vertex colour (8 bits): the shader divides it back
 	readonly List<MeshInstance3D> inland = new();
 
@@ -41,8 +41,8 @@ public partial class WaterView : Node3D
 			SeaMat.SetShaderParameter("is_sea", true);
 			// an ocean: a long fetch, bigger and choppier waves, more whitecaps; its lakes keep 0.3 of them (the web: core.js mapStyle, lakeCalm)
 			Fetch = 40000; WaveSize = 1.7f; Chop = 1.1f; Foam = 1.4f; InlandMat.SetShaderParameter("wave_k", 0.3f);
-			sea = new MeshInstance3D { Mesh = SeaMesh(), MaterialOverride = SeaMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-			sea.ExtraCullMargin = 50; AddChild(sea);
+			sea = new Node3D(); sea.AddChild(seaFine = SeaParts(SeaQuad, SeaNear)); sea.AddChild(seaHigh = SeaParts(5, 160)); seaHigh.Visible = false; AddChild(sea);
+			int bn = (int)MathF.Ceiling(T.W / Block); blocks = new byte[bn * bn]; blockN = bn;
 		}
 		else { Fetch = 15000; WaveSize = 1; Chop = 0.9f; Foam = 1; }
 		foreach (var m in new[] { InlandMat, SeaMat }) if (m != null) { m.SetShaderParameter("foam_k", 1 + 0.8f * Foam); m.SetShaderParameter("wind", new Vector2(MathF.Cos(Mathf.DegToRad(WindDir)), MathF.Sin(Mathf.DegToRad(WindDir)))); }
@@ -79,13 +79,13 @@ public partial class WaterView : Node3D
 	/// nested squares of quads round the camera: 1.25 m quads to 80 m out (they carry the 6–24 m waves), then rings with twice the reach
 	/// and quads of a 32nd of it, to 41 km. The outer vertices of each square stand on the next ring's vertices, so no slit can open
 	public const float SeaQuad = 1.25f, SeaNear = 80;
-	public static (Vector3[] v, int[] idx) SeaGrid()
+	public static (Vector3[] v, int[] idx) SeaGrid(float quad = SeaQuad, float near = SeaNear)
 	{
 		var v = new List<Vector3>(); var idx = new List<int>(); var map = new Dictionary<(int, int), int>();
-		int At(int x, int z) { if (map.TryGetValue((x, z), out int i)) return i; v.Add(new Vector3(x * SeaQuad, 0, z * SeaQuad)); return map[(x, z)] = v.Count - 1; }   // in units of 1.25 m
+		int At(int x, int z) { if (map.TryGetValue((x, z), out int i)) return i; v.Add(new Vector3(x * quad, 0, z * quad)); return map[(x, z)] = v.Count - 1; }   // in units of a quad
 		void Tri(int a, int b, int c) { if (a != b && b != c && a != c) { idx.Add(a); idx.Add(b); idx.Add(c); } }
-		int half = (int)(SeaNear / SeaQuad), st = 1, hole = 0;
-		while (half * SeaQuad < 42000)
+		int half = (int)(near / quad), st = 1, hole = 0;
+		while (half * quad < 42000)
 		{
 			int next = half * 2 / 32, H = half, Q = st;   // the next ring's quads
 			int V(int x, int z)
@@ -102,14 +102,70 @@ public partial class WaterView : Node3D
 		}
 		return (v.ToArray(), idx.ToArray());
 	}
-	static Mesh SeaMesh()
+	/// the grid in eight parts, the near square and the rings by quarter, so what lies behind the camera is not drawn
+	Node3D SeaParts(float quad, float near)
 	{
-		var (v, idx) = SeaGrid(); var nrm = new Vector3[v.Length]; Array.Fill(nrm, Vector3.Up);
-		var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = v; arr[(int)Mesh.ArrayType.Normal] = nrm; arr[(int)Mesh.ArrayType.Index] = idx;
-		var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
-		m.CustomAabb = new Aabb(new Vector3(-42000, -30, -42000), new Vector3(84000, 60, 84000));
-		return m;
+		var (v, idx) = SeaGrid(quad, near); var o = new Node3D(); var part = new List<int>[8]; for (int i = 0; i < 8; i++) part[i] = new();
+		for (int i = 0; i < idx.Length; i += 3)
+		{
+			var c = (v[idx[i]] + v[idx[i + 1]] + v[idx[i + 2]]) / 3; int k = (c.X > 0 ? 1 : 0) + (c.Z > 0 ? 2 : 0) + (MathF.Max(MathF.Abs(c.X), MathF.Abs(c.Z)) < near ? 0 : 4);
+			part[k].Add(idx[i]); part[k].Add(idx[i + 1]); part[k].Add(idx[i + 2]);
+		}
+		foreach (var l in part)
+		{
+			var map = new Dictionary<int, int>(); var pv = new List<Vector3>(); var pi = new int[l.Count]; for (int i = 0; i < pi.Length; i++) { if (!map.TryGetValue(l[i], out int q)) { map[l[i]] = q = pv.Count; pv.Add(v[l[i]]); } pi[i] = q; }
+			var nrm = new Vector3[pv.Count]; Array.Fill(nrm, Vector3.Up); var box = new Aabb(pv[0], Vector3.Zero); foreach (var q in pv) box = box.Expand(q);
+			var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = pv.ToArray(); arr[(int)Mesh.ArrayType.Normal] = nrm; arr[(int)Mesh.ArrayType.Index] = pi;
+			var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); m.CustomAabb = new Aabb(box.Position - new Vector3(20, 30, 20), box.Size + new Vector3(40, 60, 40));   // (the waves move the points)
+			o.AddChild(new MeshInstance3D { Mesh = m, MaterialOverride = SeaMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+		}
+		return o;
 	}
+
+	// ---- is there any sea in view? Between hills the whole surface lay hidden under the ground, and was drawn all the same
+	const float Block = 32, Above = 5, Below = 12;   // ground less than 5 m above the sea counts as sea (tide, waves on the shore); wave troughs and low water down to -12 m
+	byte[] blocks; int blockN;   // per 32 m of ground: 0 not looked at, 1 sea, 2 dry
+	/// the ground changed here: looked at again
+	public void GroundMoved(Rect2 r)
+	{
+		if (blocks == null) return;
+		for (int z = Math.Max(0, (int)(r.Position.Y / Block) - 1); z <= Math.Min(blockN - 1, (int)(r.End.Y / Block) + 1); z++) for (int x = Math.Max(0, (int)(r.Position.X / Block) - 1); x <= Math.Min(blockN - 1, (int)(r.End.X / Block) + 1); x++) blocks[z * blockN + x] = 0;
+	}
+	/// on the safe side: true when unsure. cam: where the camera is; b: how it looks; tan: half the view's width and height at 1 m
+	public bool SeaInView(Vector3 cam, Basis b, Vector2 tan, int look = 40)
+	{
+		float level = T.Sea.Value; if (blocks == null || cam.Y < level + Above + 4) return true;
+		float x0 = cam.X, x1 = cam.X, z0 = cam.Z, z1 = cam.Z;
+		for (int k = 0; k < 4; k++)
+		{
+			var d = b * new Vector3((k & 1) == 0 ? -tan.X : tan.X, (k & 2) == 0 ? -tan.Y : tan.Y, -1); if (d.Y > -0.02f) return true;   // the horizon: always sea
+			float t = (cam.Y - level + Below) / -d.Y, x = cam.X + d.X * t, z = cam.Z + d.Z * t; x0 = MathF.Min(x0, x); x1 = MathF.Max(x1, x); z0 = MathF.Min(z0, z); z1 = MathF.Max(z1, z);
+		}
+		if (x0 < 0 || z0 < 0 || x1 >= T.W || z1 >= T.W) return true;
+		// a block of low ground counts when its box is in the picture
+		var side = new[] { new Vector3(-1, 0, -tan.X), new Vector3(1, 0, -tan.X), new Vector3(0, -1, -tan.Y), new Vector3(0, 1, -tan.Y) }; for (int k = 0; k < 4; k++) side[k] = b * side[k];
+		bool In(int x, int z)
+		{
+			foreach (var n in side) if (n.X * ((n.X > 0 ? x + 1 : x) * Block - cam.X) + n.Y * ((n.Y > 0 ? level + Above : level - Below) - cam.Y) + n.Z * ((n.Z > 0 ? z + 1 : z) * Block - cam.Z) < 0) return false;
+			return true;
+		}
+		bool unsure = false;
+		for (int z = (int)(z0 / Block); z <= Math.Min(blockN - 1, (int)(z1 / Block)); z++) for (int x = (int)(x0 / Block); x <= Math.Min(blockN - 1, (int)(x1 / Block)); x++)
+			{
+				ref byte q = ref blocks[z * blockN + x]; if (q == 2 || !In(x, z)) continue; if (q == 0) { if (look-- <= 0) { unsure = true; continue; } q = Dry(x, z) ? (byte)2 : (byte)1; }
+				if (q == 1) return true;
+			}
+		return unsure;
+	}
+	bool Dry(int bx, int bz)
+	{
+		float lim = T.Sea.Value + Above;
+		for (float z = 0; z <= Block; z += 8) for (float x = 0; x <= Block; x += 8) if (T.SampleH(MathF.Min(bx * Block + x, T.W - 1), MathF.Min(bz * Block + z, T.W - 1)) < lim) return false;
+		return true;
+	}
+	/// half the width and height of what a camera sees at 1 m away
+	public static Vector2 HalfView(Camera3D c) { var v = c.GetViewport().GetVisibleRect().Size; float t = MathF.Tan(Mathf.DegToRad(c.Fov / 2)), a = v.X / Math.Max(1, v.Y); return c.KeepAspect == Camera3D.KeepAspectEnum.Height ? new(t * a, t) : new(t, t / a); }
+	public (bool shown, bool high) SeaState => (sea?.Visible == true, seaHigh?.Visible == true);
 
 	// ---- the rivers' shallow streams over the bare sand at low water (Terrain.TideStreams): made the first time the tide goes out, hidden without tides
 	MeshInstance3D streams; bool streamsAsked; public int StreamCells { get; private set; }
@@ -220,8 +276,18 @@ public partial class WaterView : Node3D
 			m.SetShaderParameter("wave_L", new Vector4(Waves.L[0], Waves.L[1], Waves.L[2], Waves.N)); m.SetShaderParameter("wave_on", OS.GetCmdlineUserArgs().Contains("--waterdebug=nofft") ? 0f : 1f);
 		}
 	}
+	bool frozen, stood;
+	/// the wind waves stand still at a fixed moment, the same in every run (pictures to compare: Main.Views.cs)
+	public bool Freeze()
+	{
+		frozen = true; if (stood || waves == null || wDisp == null) return true; if (waveBusy) return false; stood = true; waves = new Waves { Chop = Chop, FoamTh = 0.2f + 0.3f * Foam }; waves.Init(WindSpeed, Fetch, WindDir * Mathf.Pi / 180, WaveSize);
+		for (int i = 0; i < 60; i++) waves.Step(100 + i / 30.0, 1 / 30f, dispBuf, derivBuf); var (a, b) = (Layers(dispBuf), Layers(derivBuf));
+		for (int c = 0; c < Waves.NC; c++) { RenderingServer.Texture2DUpdate(wDisp.GetRid(), a[c], c); RenderingServer.Texture2DUpdate(wDeriv.GetRid(), b[c], c); }
+		return true;
+	}
 	void StepWaves(Vector3 cam)
 	{
+		if (frozen) return;
 		if (waves == null) InitWaves();
 		double now = Time.GetTicksMsec() / 1000.0; if (waveBusy || now - waveLast < 1.0 / 30) return;
 		if (WavesResting = WaveSteps > 5 && !WavesNeeded(cam)) return;
@@ -269,7 +335,11 @@ public partial class WaterView : Node3D
 		// the swell as everything that floats knows it (Coast), so the water and the boats never drift apart
 		if (Coast != null && !NoSwell) { SeaMat.SetShaderParameter("swell", Coast.Swell); SeaMat.SetShaderParameter("swell_ph", Coast.Phases(Coast.ShaderTime)); Coast.Cam = cam; }
 		if (Coast != null) { InlandMat.SetShaderParameter("tide", Coast.Tide); StepStreams(); }   // the river mouths follow the sea (the vertices' share: Terrain.TideShare)
-		float g = 5f;   // snap so the wave grid does not swim: a whole number of quads near the camera
+		// what is drawn of it: nothing when there is only land in view, a coarser one from high up (the rings have the same quads at that distance)
+		if (GetViewport()?.GetCamera3D() is { } eye) { bool on = SeaInView(cam, eye.GlobalBasis, HalfView(eye) * 1.2f);   // (a bit wider: the camera may still turn this frame)
+			 if (sea.Visible != on) sea.Visible = on; }
+		float up = cam.Y - T.Sea.Value; bool hi = up > (seaHigh.Visible ? 320 : 380); if (hi != seaHigh.Visible) { seaHigh.Visible = hi; seaFine.Visible = !hi; }
+		float g = hi ? 10f : 5f;   // snap so the wave grid does not swim: a whole number of quads near the camera
 		sea.Position = new Vector3(Mathf.Round(cam.X / g) * g, Coast?.On == true ? Coast.Level : T.Sea.Value, Mathf.Round(cam.Z / g) * g);
 	}
 }

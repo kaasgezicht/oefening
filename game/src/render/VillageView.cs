@@ -151,7 +151,7 @@ void fragment() {
 			{
 				var mm = WebModels.Multi(lm.Mesh, lp.Select(q => new Transform3D(new Basis(Vector3.Up, q.Y * 6.28f), new Vector3(q.X, T.SampleH(q.X, q.Z) - 0.05f, q.Z))).ToList(),
 					lp.Select(q => new Color(q.Y, 0.5f, 10, 0)).ToList());
-				var li = new MultiMeshInstance3D { Multimesh = mm, VisibilityRangeEnd = 1200 }; AddChild(li); lamps[v] = li;
+				var li = Detail.Whole(new MultiMeshInstance3D { Multimesh = mm, VisibilityRangeEnd = 1200 }); AddChild(li); lamps[v] = li;
 			}
 			LampCount = lamps.Values.Sum(l => l.Multimesh.InstanceCount);
 			if (!labels.TryGetValue(v, out var lb))

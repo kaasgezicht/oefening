@@ -72,8 +72,15 @@ public static class WebModels
 	// ---- read ahead: the first house, train or farm in view read its model from disk in the middle of a frame (a village's five kinds of
 	// houses: most of a second). A thread of its own reads them one after another while the world is made; Get waits for one that is not there yet
 	static readonly Dictionary<string, Lazy<Model>> coming = new();
-	static readonly System.Collections.Concurrent.BlockingCollection<Lazy<Model>> line = new(); static Thread reader;
-	static volatile bool leaving;
+	static readonly System.Collections.Concurrent.BlockingCollection<Action> line = new(); static Thread reader;
+	/// something to be read on the reader's thread, after what was asked before
+	public static void Read(Action a)
+	{
+		if (leaving) return; if (Jobs.Alone) { Jobs.Later(a); return; }
+		if (reader == null) { reader = new Thread(() => { foreach (var q in line.GetConsumingEnumerable()) if (!leaving) try { q(); } catch (Exception e) { Log.Error("model reader: " + e); } }) { IsBackground = true, Name = "models", Priority = ThreadPriority.BelowNormal }; reader.Start(); }
+		line.Add(a);
+	}
+	static volatile bool leaving; static readonly int home = Thread.CurrentThread.ManagedThreadId; public static int Elsewhere;   // models made off the main thread where that is not allowed (self-test)
 	/// the game closes: not in the middle of a model (Godot takes the renderer down)
 	public static void Leave() { leaving = true; line.CompleteAdding(); reader?.Join(500); reader = null; }
 	public static int Coming => coming.Count; public static int Reading => coming.Values.Count(l => !l.IsValueCreated);   // asked for and not used yet; not read yet
@@ -82,10 +89,9 @@ public static class WebModels
 	{
 		var todo = new List<Lazy<Model>>();
 		_ = (ObjMat, VehMat, VehGlass, KitMat);   // made here: the reader only looks at them
-		if (reader == null) { reader = new Thread(() => { foreach (var l in line.GetConsumingEnumerable()) if (!leaving) try { _ = l.Value; } catch (Exception e) { Log.Error("model reader: " + e); } }) { IsBackground = true, Name = "models", Priority = ThreadPriority.BelowNormal }; reader.Start(); }
 		foreach (var n in names)
 		{
-			if (cache.ContainsKey(n)) continue; if (!coming.TryGetValue(n, out var l)) { l = new Lazy<Model>(() => Load(n)); coming[n] = l; if (!leaving) line.Add(l); }
+			if (cache.ContainsKey(n)) continue; if (!coming.TryGetValue(n, out var l)) { l = new Lazy<Model>(() => Load(n)); coming[n] = l; Read(() => _ = l.Value); }
 			todo.Add(l);
 		}
 		return todo;
@@ -128,7 +134,7 @@ public static class WebModels
 		int io = 16 + nv * S; var all = new int[ni];
 		// the web's front faces turn counter-clockwise, Godot's clockwise: swap two corners of every triangle
 		for (int t = 0; t + 2 < ni; t += 3) { all[t] = (int)BitConverter.ToUInt32(b, io + t * 4); all[t + 1] = (int)BitConverter.ToUInt32(b, io + (t + 2) * 4); all[t + 2] = (int)BitConverter.ToUInt32(b, io + (t + 1) * 4); }
-		var mesh = new ArrayMesh();
+		if (Jobs.Alone && Thread.CurrentThread.ManagedThreadId != home) Interlocked.Increment(ref Elsewhere); var mesh = new ArrayMesh();
 		var fmt = (Mesh.ArrayFormat)((int)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift);
 		if (c1 != null) fmt |= (Mesh.ArrayFormat)((int)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom1Shift);
 		void Surface(int[] idx, Material m)
@@ -138,7 +144,9 @@ public static class WebModels
 			arr[(int)Mesh.ArrayType.Vertex] = v; arr[(int)Mesh.ArrayType.Normal] = nr; arr[(int)Mesh.ArrayType.Custom0] = c0; arr[(int)Mesh.ArrayType.Index] = idx;
 			if (c1 != null) arr[(int)Mesh.ArrayType.Custom1] = c1;
 			if (uv != null) arr[(int)Mesh.ArrayType.TexUV] = uv;
-			mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr, null, null, fmt); mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
+			// (a node that shows a crowd of it: Detail.Whole)
+			if (idx.Length > 1800) Detail.AddSurface(mesh, arr, v, idx, fmt, name + (mesh.GetSurfaceCount() > 0 ? "_glass" : "")); else mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr, null, null, fmt);
+			mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
 		}
 		if (kind == Kind.Veh)
 		{
@@ -152,11 +160,11 @@ public static class WebModels
 	}
 
 	/// one instance of a model as a node (a MultiMesh of one: the shaders read INSTANCE_CUSTOM). custom: x hash, y tint, z kind of object (obj shader)
-	public static MultiMeshInstance3D Place(string name, Transform3D at, Color custom = default)
+	public static MultiMeshInstance3D Place(string name, Transform3D at, Color custom = default, bool moves = false)
 	{
 		var m = Get(name); if (m == null) return null;
-		var mm = Multi(m.Mesh, new[] { at }, new[] { custom });
-		return new MultiMeshInstance3D { Multimesh = mm, Name = name };
+		var mm = Multi(m.Mesh, new[] { at }, new[] { custom }); var mi = new MultiMeshInstance3D { Multimesh = mm, Name = name, CustomAabb = at * m.Box };
+		return m.Tris <= 600 ? mi : Detail.Follow(mi, at * m.Box, moves);
 	}
 
 	public static MultiMesh Multi(Mesh mesh, IList<Transform3D> at, IList<Color> custom = null)
@@ -173,20 +181,20 @@ public static class WebModels
 		var root = new Node3D { Name = type, Transform = at };
 		var m0 = Get(type + "@0"); if (m0 == null) return root;
 		float r = Math.Clamp(m0.Box.Size.Length() / 2, 8, 16); float[] TH = { 150, 93, 29 };
-		float prev = 0;
+		float prev = 0, first = 0, near = 0;
 		for (int l = 0; l < 4; l++)
 		{
 			var m = Get(type + "@" + l); if (m == null) continue;
 			float end = l < 3 ? r * pxScale / TH[l] : 0;
-			var mi = new MultiMeshInstance3D { Multimesh = Multi(m.Mesh, new[] { Transform3D.Identity }, new[] { new Color(hash, 0.5f, 0, 0) }), Name = "lod" + l,
+			var mi = new MultiMeshInstance3D { Multimesh = Multi(m.Mesh, new[] { Transform3D.Identity }, new[] { new Color(hash, 0.5f, 0, 0) }), Name = "lod" + l, CustomAabb = m.Box,
 				VisibilityRangeBegin = prev, VisibilityRangeEnd = end, VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
 				VisibilityRangeBeginMargin = prev * 0.1f, VisibilityRangeEndMargin = end * 0.1f };
-			if (l == 0) mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;   // the shadow comes from one level coarser, as in the web version
-			root.AddChild(mi); prev = end;
+			if (l < 2) mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+			root.AddChild(Detail.Follow(mi, m.Box, part: 0.4f)); if (l == 0) first = end; prev = end; if (l == 1) near = end;   // (four levels of its own; between them an automatic one, off by less than half a pixel: with a whole one the flowers in the garden go)
 		}
-		// shadows: level 1 drawn shadow-only near (cheaper and the same outline)
-		var ms = Get(type + "@1");
-		if (ms != null) root.AddChild(new MultiMeshInstance3D { Multimesh = Multi(ms.Mesh, new[] { Transform3D.Identity }), CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, VisibilityRangeEnd = r * pxScale / TH[0], Name = "shadow" });
+		// shadows on their own: from level 1 while the picture shows level 0 (as the web does), from level 2 while it shows level 1 (13k triangles for 62k)
+		foreach (var (sl, from, to) in new[] { (1, 0f, first), (2, first, near) })
+			if (Get(type + "@" + sl) is { } ms) root.AddChild(Detail.Follow(new MultiMeshInstance3D { Multimesh = Multi(ms.Mesh, new[] { Transform3D.Identity }), CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, VisibilityRangeBegin = from, VisibilityRangeEnd = to, Name = "shadow" + sl, CustomAabb = ms.Box }, ms.Box, off: 0.2f));
 		return root;
 	}
 }

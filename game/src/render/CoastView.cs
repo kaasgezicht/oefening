@@ -29,8 +29,8 @@ public partial class CoastView : Node3D
 		Transform3D F(float x, float y, float z, float r) => new(new Basis(new Vector3(MathF.Cos(r), 0, MathF.Sin(r)), Vector3.Up, new Vector3(-MathF.Sin(r), 0, MathF.Cos(r))), new Vector3(x, y, z));
 		void Static(string model, List<Transform3D> at)
 		{
-			var mod = WebModels.Get(model); if (mod == null || at.Count == 0) return;
-			AddChild(new MultiMeshInstance3D { Multimesh = WebModels.Multi(mod.Mesh, at, at.ConvertAll(_ => new Color(0.5f, 0.5f, 10, 0))) });
+			// each on its own: the ones out of view or far away cost next to nothing
+			foreach (var x in at) if (WebModels.Place(model, x, new Color(0.5f, 0.5f, 10, 0)) is { } mi) AddChild(mi);
 		}
 		Static("lighthouse", c.L.ConvertAll(l => F(l.X, l.Y, l.Z, l.Rot)));
 		// quays are made near the camera (Local): one MultiMesh of all of them drew 12 M triangles in a 128 km world
@@ -43,7 +43,7 @@ public partial class CoastView : Node3D
 		foreach (var k in new[] { "coast_gull", "coast_wing", "sea_whale", "sea_fluke", "sea_dolphin", "sea_shoal", "sea_fish" })
 		{
 			buf[k] = new(); var mod = WebModels.Get(k); if (mod == null) continue;
-			var multi = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = mod.Mesh }; mm[k] = multi; AddChild(new MultiMeshInstance3D { Multimesh = multi });
+			var multi = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = mod.Mesh }; mm[k] = multi; AddChild(Detail.Whole(new MultiMeshInstance3D { Multimesh = multi }));
 		}
 		// the nets' floats and the marker buoy at the end (the web's: orange balls, a stick with a flag)
 		{
@@ -52,7 +52,7 @@ public partial class CoastView : Node3D
 			var bu = new ArrayMesh(); foreach (var (part, at, mt) in new (Mesh, Vector3, Material)[] { (Ball(0.5f), Vector3.Zero, orange), (new BoxMesh { Size = new Vector3(0.07f, 1.7f, 0.07f) }, new Vector3(0, 1.1f, 0), dark), (new BoxMesh { Size = new Vector3(0.05f, 0.4f, 0.6f) }, new Vector3(0, 1.75f, 0.3f), orange) })
 			{ var t = new SurfaceTool(); t.AppendFrom(part, 0, new Transform3D(Basis.Identity, at)); t.SetMaterial(mt); t.Commit(bu); }
 			foreach (var (k, ms) in new (string, Mesh)[] { ("net_float", Ball(0.32f)), ("net_buoy", bu) })
-			{ buf[k] = new(); var multi = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = ms }; mm[k] = multi; AddChild(new MultiMeshInstance3D { Multimesh = multi }); }
+			{ buf[k] = new(); var multi = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = ms }; mm[k] = multi; AddChild(Detail.Whole(new MultiMeshInstance3D { Multimesh = multi })); }
 		}
 		// the beams
 		beamMesh = new ImmediateMesh();

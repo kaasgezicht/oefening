@@ -22,17 +22,17 @@ public partial class PlaneView : Node3D
 		string pre = kind == "beaver" ? "beaver_" : kind == "cl415" ? "cl415_" : "plane_", key = kind == "beaver" ? "beaver" : kind == "cl415" ? "cl415" : "plane";
 		if (kind == "heli")
 		{
-			void Add(string key2, string model) { var mi = WebModels.Place("heli_" + model, Transform3D.Identity, new Color(0, 0, 0.6f, 0)); if (mi == null) return; mi.Visible = false; AddChild(mi); parts[key2] = mi; }
+			void Add(string key2, string model) { var mi = WebModels.Place("heli_" + model, Transform3D.Identity, new Color(0, 0, 0.6f, 0), moves: true); if (mi == null) return; mi.Visible = false; AddChild(mi); parts[key2] = mi; }
 			foreach (var n in new[] { "body", "pilot", "glass", "hub", "swash", "noseFork", "noseWheel", "door", "beacon" }) Add(n, n);
 			for (int k = 0; k < 4; k++) Add("blade" + k, "blade"); for (int k = 0; k < 10; k++) Add("fanB" + k, "fanB"); Add("mainWheel0", "mainWheel"); Add("mainWheel1", "mainWheel");
 			return;
 		}
 		foreach (var n in new[] { "body", "prop", "pilot", "pax", "gearL", "gearR", "tailw", "noseL", "noseR", "mainL", "mainR", "elev", "rud", "ailL", "ailR", "flapL", "flapR" })
 		{
-			if (!WebModels.Has(pre + n)) continue; var mi = WebModels.Place(pre + n, Transform3D.Identity, new Color(0, 0, 0.6f, 0)); if (mi == null) continue; mi.Visible = false; AddChild(mi); parts[n] = mi;
+			if (!WebModels.Has(pre + n)) continue; var mi = WebModels.Place(pre + n, Transform3D.Identity, new Color(0, 0, 0.6f, 0), moves: true); if (mi == null) continue; mi.Visible = false; AddChild(mi); parts[n] = mi;
 		}
 		if (kind == "cl415") foreach (var (key2, model) in new[] { ("prop1", "prop"), ("probe1", "probe"), ("noseG", "noseG"), ("probe", "probe"), ("glass", "glass") })
-			{ if (parts.ContainsKey(key2)) continue; var mi = WebModels.Place("cl415_" + model, Transform3D.Identity, new Color(0, 0, 0.6f, 0)); if (mi == null) continue; mi.Visible = false; AddChild(mi); parts[key2] = mi; }
+			{ if (parts.ContainsKey(key2)) continue; var mi = WebModels.Place("cl415_" + model, Transform3D.Identity, new Color(0, 0, 0.6f, 0), moves: true); if (mi == null) continue; mi.Visible = false; AddChild(mi); parts[key2] = mi; }
 		try
 		{
 			var js = Godot.FileAccess.GetFileAsString(WebModels.Dir + "parts.json");

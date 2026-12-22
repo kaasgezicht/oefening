@@ -33,7 +33,7 @@ public partial class GrassView : Node3D
 			var mod = WebModels.Get(model); if (mod == null) return null;
 			var mesh = (ArrayMesh)mod.Mesh.Duplicate(); for (int i = 0; i < mesh.GetSurfaceCount(); i++) mesh.SurfaceSetMaterial(i, mat);
 			var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = mesh };
-			AddChild(new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); return mm;
+			AddChild(Detail.Whole(new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off })); return mm;
 		}
 		near = Make("grassN"); far = Make("grassF");
 	}

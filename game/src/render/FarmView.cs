@@ -41,7 +41,7 @@ void fragment() {
 	{
 		F = f; T = t; mat = new ShaderMaterial { Shader = new Shader { Code = FieldShader } };
 		fenceMesh = WebModels.Get("fence")?.Mesh;
-		foreach (var k in new[] { "cow", "sheep", "horse" }) { var m = WebModels.Get(k); if (m == null) continue; var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = m.Mesh }; beasts[k] = mm; AddChild(new MultiMeshInstance3D { Multimesh = mm }); }
+		foreach (var k in new[] { "cow", "sheep", "horse" }) { var m = WebModels.Get(k); if (m == null) continue; var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = m.Mesh }; beasts[k] = mm; AddChild(Detail.Whole(new MultiMeshInstance3D { Multimesh = mm })); }
 	}
 
 	/// the fields as one mesh: each a grid of 6 m cells laid on the ground, local coordinates in UV, half sizes in UV2, crop and seed in COLOR
@@ -101,7 +101,7 @@ void fragment() {
 		if (fieldCount > F.Fields.Count) fieldCount = F.Fields.Count; if (fieldCount == F.Fields.Count || making) return;
 		bool first = fieldCount == 0; var l = F.Fields.GetRange(fieldCount, F.Fields.Count - fieldCount).ToArray(); fieldCount = F.Fields.Count;
 		if (first) { var (m, f) = FieldMesh(l); ShowFields(m, f); return; }
-		making = true; Jobs.Run(() => { try { return FieldMesh(l); } catch (Exception e) { Log.Error("fields: " + e.Message); return (null, null); } }, r => { making = false; if (r.mesh != null) ShowFields(r.mesh, r.fences); });
+		making = true; Jobs.Run(() => { try { return FieldMesh(l); } catch (Exception e) { Log.Error("fields: " + e.Message); return (null, null); } }, r => { making = false; if (r.mesh != null) ShowFields(r.mesh, r.fences); }, meshes: true);
 	}
 	bool making;
 	readonly Queue<Action> soon = new();   // buildings and fences still to put down: a few a frame

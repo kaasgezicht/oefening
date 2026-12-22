@@ -51,14 +51,14 @@ public partial class GameWorld : Node3D
 			}
 			// the villages: laid out on the generated land (the same every time for the same world), plots levelled
 			if (WithVillages) { progress?.Invoke(0.97f, "Laying out the villages"); var t0 = Time.GetTicksMsec(); Villages.Generate(g, p); Log.Info($"villages laid out in {Time.GetTicksMsec() - t0} ms"); }
-			if (WithVillages && homes.Exists(l => !l.IsValueCreated)) { progress?.Invoke(0.98f, "Building the houses"); var t0 = Time.GetTicksMsec(); Jobs.For(homes.Count, i => { _ = homes[i].Value; }); Log.Info($"house models read in {Time.GetTicksMsec() - t0} ms"); }
+			if (WithVillages && !Jobs.Alone && homes.Exists(l => !l.IsValueCreated)) { progress?.Invoke(0.98f, "Building the houses"); var t0 = Time.GetTicksMsec(); Jobs.For(homes.Count, i => { _ = homes[i].Value; }); Log.Info($"house models read in {Time.GetTicksMsec() - t0} ms"); }
 			return g;
 		}, t =>
 		{
 			T = t;
 			Log.Info("world: " + string.Join(", ", T.Stats.Select(kv => $"{kv.Key} {kv.Value:0}")));
 			Ground = new TerrainView(); AddChild(Ground); Ground.Build(T, P); Log.Info($"ground built ({T.N}² cells)");
-			Water = new WaterView(); AddChild(Water); Water.Build(T, P); Log.Info("water built");
+			Water = new WaterView(); AddChild(Water); Water.Build(T, P); Ground.Changed = Water.GroundMoved; Log.Info("water built");
 			Clouds = new Clouds { SunDir = () => main.Sky.SunState().sun, Flying = () => Plane?.On == true }; AddChild(Clouds); Clouds.Build(T.W, Math.Max(1300f, 900f + 0.5f * (P.mapStyle == "peaks" ? P.bigMtnHeight : P.maxHeight)), P.seed);   // cumulus base 1.3–1.8 km: over the peaks, and the map view stays clear Log.Info("clouds built");
 			Veg = new Vegetation(T, P); main.Props.Kinds = PlantModels; main.Props.Source = PlantsOf; main.Props.Cleared += r => Veg.ForgetIn(r);   // plants per tile, made as the camera comes near
 			TrackGeo.T = T;
@@ -228,6 +228,7 @@ public partial class GameWorld : Node3D
 		using var __prof = Prof.S("World");
 		if (T == null) return;
 		var cam = main.Cam.World;
+		using (Prof.S("Detail")) Detail.Fit(GetViewport()); Detail.Step(cam);
 		using (Prof.S("Ground")) Ground.Update(cam);
 		using (Prof.S("VillageLayout")) Villages?.Ensure(cam.X, cam.Z);
 		using (Prof.S("Water")) Water.Update(cam);
