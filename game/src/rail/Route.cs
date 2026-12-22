@@ -24,25 +24,29 @@ public static class Route
 		float gy = b.Node != null ? b.Node.Y : TrackGeo.Ground0(b.X, b.Z) + TrackGeo.FormationDrop, dy = Math.Abs(gy - a.Y);
 		float rg = Math.Clamp(RouteGrade, 0.01f, 0.1f);
 		float dist = new Vector2(b.X - a.X, b.Z - a.Z).Length(); int L0 = (int)MathF.Round(Math.Min(160000, 60000 + dist * 25));
+		bool strict = RailSettings.MaxGrade <= rg;
 		var tries = new[]
 		{
 			new Opt { Gc = rg, GwF = 1, Lim = (int)MathF.Round(L0 + Math.Min(110000, dy * 300)) },
 			new Opt { Gc = rg * 2.25f, GwF = 0.7f, TunF = 0.6f, Lim = L0 },
 			new Opt { Gc = rg * 1.5f, Cap = 0.15f, GwF = 0.6f, Tun = true, TunX = 3, Lim = L0 },
 			new Opt { Gc = rg * 1.5f, Cap = 0.12f, GwF = 0.6f, Tun = true, TunX = 10, TunF = 0.5f, Lim = L0 },
-			new Opt { Gc = 1e9f, Cap = 0.3f, GwF = 0, Lim = 90000 },
+			// the last try: a line that follows the ground steeply; where the limits forbid that, cheap tunnels and a longer search (it finds
+			// most of what the scenic tries miss: 10 → 23 of 24 random pairs at 4 % and 150 m on the default world)
+			strict && prefer != Prefer.Surface ? new Opt { Gc = rg, Tun = true, TunX = 10, As = Prefer.Tunnel, Lim = L0 * 4 } : new Opt { Gc = 1e9f, Cap = 0.3f, GwF = 0, Lim = 90000 },
 		};
 		for (int i = 0; i < tries.Length; i++)
 		{
+			if (strict && i == 1) continue;   // the limit is the easy grade already: this would search the same lines again
 			int ii = i;
-			var res = Once(a, b, prefer, tries[i], f => Progress = (ii + f) / tries.Length, cancelled);
+			var res = Once(a, b, tries[i].As ?? prefer, tries[i], f => Progress = (ii + f) / tries.Length, cancelled);
 			if (cancelled()) return null;
-			if (res != null) { res.Steep = i; res.SteepWarn = i == tries.Length - 1; return res; }
+			if (res != null) { res.Steep = i; res.SteepWarn = i == tries.Length - 1 && !strict; return res; }
 		}
 		return null;
 	}
 
-	class Opt { public float Gc, GwF = 1, TunF = 0, Cap = 1, TunX = 1; public bool Tun; public int Lim; }
+	class Opt { public float Gc, GwF = 1, TunF = 0, Cap = 1, TunX = 1; public bool Tun; public int Lim; public Prefer? As; }
 	struct N { public float X, Z, H, Y, G, K, Tr, Br; public int P; public bool Closed; }
 
 	static Result Once(End a, End b, Prefer prefer, Opt opt, Action<float> progress, Func<bool> cancelled)
@@ -88,16 +92,18 @@ public static class Route
 			foreach (var q in bb) { if (Math.Abs(q.K) > 1 / Rmin * 1.02f || Math.Abs(q.K * q.L) >= 2.2f) return false; s += q.L; }
 			return s < d * 1.6f + 20;
 		}
+		// how close the search must come before one last curve reaches the end: gentle curves need more room to line up
+		float reach = Rmin * 0.6f, slack = gmax < 0.3f ? 1 : 6;
 		var ys = new float[3];
 		while (heap.Count > 0 && exp < opt.Lim)
 		{
 			int id = heap.Dequeue(); var n = nodes[id]; if (n.Closed) continue; n.Closed = true; nodes[id] = n; exp++;
 			if ((exp & 4095) == 0) { progress(exp / (float)opt.Lim); if (cancelled()) return null; }
 			float d = Hd(n.X, n.Z);
-			if (d < STEP * 2.2f && exp > 1 && Math.Abs(n.Y - gy) <= 6 + gmax * d)   // close, and the height can still be met
+			if (d < Math.Max(STEP * 2.2f, reach) && exp > 1 && Math.Abs(n.Y - gy) <= slack + gmax * d)   // close, and the height can still be met
 			{
 				if (gh != null) { var bb = TrackGeo.Biarc(n.X, n.Z, n.H, gx, gz, gh.Value); if (OkJoin(bb, d)) { found = id; join = bb; break; } }
-				else if (d < STEP * 1.05f) { var ac = TrackGeo.ArcThrough(n.X, n.Z, n.H, gx, gz); if (ac != null && Math.Abs(ac.Value.k) <= 1 / Rmin) { found = id; join = new List<Piece> { new() { X0 = n.X, Z0 = n.Z, H0 = n.H, K = ac.Value.k, L = ac.Value.L } }; break; } }
+				else if (d < Math.Max(STEP * 1.05f, reach)) { var ac = TrackGeo.ArcThrough(n.X, n.Z, n.H, gx, gz); if (ac != null && Math.Abs(ac.Value.k) <= 1 / Rmin) { found = id; join = new List<Piece> { new() { X0 = n.X, Z0 = n.Z, H0 = n.H, K = ac.Value.k, L = ac.Value.L } }; break; } }
 			}
 			foreach (var k in KS)
 			{

@@ -43,6 +43,8 @@ public partial class Main : Node3D
 	public override async void _Ready()
 	{
 		System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;   // no full blocking collections while playing (a 1 GB heap paused ~1 s)
+		// the texts are English: "11.3 %", also on a Dutch computer (money has its own format, Money.F); worker threads too
+		System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
 		Log.Start();
 		Settings.Load();
 		Jobs.Start();
@@ -167,7 +169,7 @@ public partial class Main : Node3D
 	async System.Threading.Tasks.Task StartGame(WorldParams p, string preset, SaveData save)
 	{
 		Origin.Move(Vector3.Zero);   // a new world starts unshifted
-		InGame = true; Preset = preset ?? ""; ui.CloseSheet(); ui.ShowHud(false);
+		InGame = true; Preset = preset ?? ""; TrackLimits(save); ui.CloseSheet(); ui.ShowHud(false);
 		World = new GameWorld(this); AddChild(World); World.Position = -Origin.Shift;
 		var loaded = new System.Threading.Tasks.TaskCompletionSource();
 		World.Loaded += () => loaded.TrySetResult();
@@ -223,9 +225,16 @@ public partial class Main : Node3D
 		{
 			World = World.P, Preset = Preset, SimTime = Clock.SimTime, Day = Clock.Day, TimeOfDay = Clock.TimeOfDay, TimeSpeed = Clock.TimeSpeed,
 			Season = Clock.Season, Speed = Clock.Speed, Camera = new[] { Cam.Target.X, Cam.Target.Y, Cam.Target.Z, Cam.Dist, Cam.Yaw, Cam.Pitch },
-			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), Stations = N.Stations.ToList(), Signals = N.Signals.ToList(), NextId = N.NextId,
+			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), Stations = N.Stations.ToList(), Signals = N.Signals.ToList(), NextId = N.NextId, MinRadius = RailSettings.MinRadius, MaxGrade = RailSettings.MaxGrade,
 			Trains = World.Trains?.Save(), Stops = World.Trains?.SaveStops(), Money = World.Money.Save(), Villages = World.Villages?.Save(), Weather = World.Weather?.Save(), Airstrips = World.Air?.Save(), Ledger = World.Ledger.Save(), Farms = World.Farms?.Save(), Owned = World.Store.Owned.ToList(),
 		};
+	}
+
+	/// the limits for new track: a new game gets the realistic ones, a save its own (older saves: the web game's)
+	static void TrackLimits(SaveData d)
+	{
+		if (d == null) RailSettings.SetLimits(RailSettings.NewRadius, RailSettings.NewGrade);
+		else RailSettings.SetLimits(d.MinRadius ?? RailSettings.OldRadius, d.MaxGrade ?? RailSettings.OldGrade);
 	}
 
 	void ApplySave(SaveData d)

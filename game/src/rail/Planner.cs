@@ -48,14 +48,14 @@ public static class Planner
 			for (float t = 0; t <= p.L; t += 4) { var q = TrackGeo.Point(p, t); if (q.x < 10 || q.z < 10 || q.x > T.W - 10 || q.z > T.W - 10) { bad = "That runs off the edge of the world"; break; } }
 			if (bad != "") break;
 		}
-		string TooSteep() => $"The ends are {Math.Abs(snap.Y - y0):0.0} m apart in height, too steep to join over {Lt:0} m. " +
+		string TooSteep() => $"The ends are {Math.Abs(snap.Y - y0):0.0} m apart in height, too steep to join over {Lt:0} m (at most {gmax * 100:0.#} %). " +
 			(pieceMode ? "Use Up / Down pieces to bring them level first." : "Start further away so it can climb.");
 		if (snap != null)
 		{
 			if (mode == ProfileMode.Follow) { if (!TrackGeo.ProfileFollow(pieces, y0, snap.Y, gmax, gIn, target, win, its)) bad = bad == "" ? TooSteep() : bad; }
 			else
 			{
-				float avg = (snap.Y - y0) / Lt; if (Math.Abs(avg) > gmax * 1.05f && bad == "") bad = TooSteep();
+				float avg = (snap.Y - y0) / Lt; if (Math.Abs(avg) > gmax * 1.001f && bad == "") bad = TooSteep();
 				TrackGeo.ProfileGrade(pieces, y0, snap.Y, gIn != null ? Clamp(gIn.Value, -gmax, gmax) : null, Clamp(-snap.G, -gmax, gmax));
 			}
 		}
@@ -67,7 +67,7 @@ public static class Planner
 			TrackGeo.ProfileGrade(pieces, y0, yT, gIn != null ? Clamp(gIn.Value, -gmax, gmax) : null, null);
 		}
 		else { float gs = Clamp(grade, -gmax, gmax); TrackGeo.ProfileGrade(pieces, y0, y0 + gs * Lt, gIn != null ? Clamp(gIn.Value, -gmax, gmax) : null, gs); }
-		if (bad != "") TrackGeo.ProfileGrade(pieces, y0, y0, null, null);
+		if (bad != "") TrackGeo.ProfileGrade(pieces, y0, y0, null, null); else TrackGeo.LimitGrade(pieces, y0, snap?.Y, gmax);
 		var stt = TrackGeo.Classify(pieces);
 		float steep = 0, minR = 1e9f;
 		foreach (var p in pieces)

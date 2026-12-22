@@ -399,6 +399,7 @@ public partial class Ui : CanvasLayer
 		});
 	}
 
+	static readonly float[] GradeSteps = { 0.02f, 0.03f, 0.04f, 0.06f, 0.1f, 0.2f, 0.5f, 1f }, RadiusSteps = { 20, 50, 80, 100, 150, 200, 300, 400 };
 	public void ShowSettings(Action back)
 	{
 		var b = Sheet("Settings", onClose: back);
@@ -466,6 +467,11 @@ public partial class Ui : CanvasLayer
 			b.AddChild(Text("Trains", 15, true));
 			b.AddChild(Check("Train sounds", D.SoundFx, v => { D.SoundFx = v; Changed(false); }));
 			b.AddChild(Check("Track wear (worn track slows trains until repaired)", D.TrackWear, v => { D.TrackWear = v; Trains.WearOn = v; Changed(false); }));
+			b.AddChild(Text("New track (this game)", 15, true));
+			int Near(float[] a, float v) => Enumerable.Range(0, a.Length).MinBy(i => Math.Abs(a[i] - v));
+			void Limits(float r, float g) { RailSettings.SetLimits(r, g); if (main.Builder?.Active == true) main.Builder.Refresh(); }
+			b.AddChild(Choice("Steepest grade", GradeSteps.Select(g => $"{g * 100:0.#} %").ToArray(), Near(GradeSteps, RailSettings.MaxGrade), i => Limits(RailSettings.MinRadius, GradeSteps[i])));
+			b.AddChild(Choice("Tightest curve", RadiusSteps.Select(r => $"{r:0} m radius").ToArray(), Near(RadiusSteps, RailSettings.MinRadius), i => Limits(RadiusSteps[i], RailSettings.MaxGrade)));
 			b.AddChild(Text("Time", 15, true));
 			b.AddChild(Slider("Day clock speed", 0, 600, 1, main.Clock.TimeSpeed, v => v == 0 ? "stopped" : $"{v:0}× (a day in {24 * 60 / Math.Max(v, 1):0} min)", v => main.Clock.TimeSpeed = v));
 			b.AddChild(Slider("Time of day", 0, 23.9f, 0.1f, main.Clock.TimeOfDay, v => $"{(int)v:00}:{(int)(v % 1 * 60):00}", v => main.Clock.TimeOfDay = v));

@@ -29,6 +29,8 @@ public class SaveData
 	public List<Station> Stations { get; set; } = new();
 	public List<Signal> Signals { get; set; } = new();
 	public int NextId { get; set; } = 1;
+	public float? MinRadius { get; set; }          // the limits for new track (RailSettings); null: a game from before the limits
+	public float? MaxGrade { get; set; }
 	public List<Trains.Saved> Trains { get; set; } = new();
 	public List<Trains.SavedStop> Stops { get; set; }
 	public Money.Saved Money { get; set; }

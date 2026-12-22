@@ -86,7 +86,7 @@ public partial class BuildTool : Node
 		{
 			if (run != routeRun) return;
 			Busy = false;
-			if (res == null) { Info = $"No route found within the limits. Try {(prefer == Route.Prefer.Direct ? "a closer destination" : "Direct or Tunnels")}, or tap a point part-way to route it in shorter legs."; Show(); return; }
+			if (res == null) { Info = NoRoute(a, b, prefer); Nope(null); Show(); return; }
 			var st = a.Node != null ? BuildStart.Of(a.Node) : new BuildStart { X = a.X, Z = a.Z, Y = a.Y, H = res.H0 };
 			if (a.JuncSeg != null) { st.JuncSeg = a.JuncSeg; st.JuncT = a.JuncT; st.G = TrackGeo.Grade(a.JuncSeg, a.JuncT) * (MathF.Abs(TrackGeo.WrapPi(res.H0 - a.H)) < 1 ? 1 : -1); }   // leaves the line along it
 			Plan = Planner.Make(st, res.Pieces, b.Node, ProfileMode.Follow, target: res.Target, smooth: prefer == Route.Prefer.Tunnel);
@@ -100,6 +100,15 @@ public partial class BuildTool : Node
 			Show();
 		});
 		Changed?.Invoke();
+	}
+
+	/// why the search found nothing: too much height for the grade limit, or no line round the obstacles; and what to do about it
+	public static string NoRoute(Route.End a, Route.End b, Route.Prefer prefer)
+	{
+		float gy = b.Node != null ? b.Node.Y : TrackGeo.Ground0(b.X, b.Z) + TrackGeo.FormationDrop, dy = gy - a.Y, d = new Vector2(b.X - a.X, b.Z - a.Z).Length(), need = Math.Abs(dy) / RailSettings.MaxGrade;
+		string s = $"No route within {RailSettings.LimitText}. ";
+		if (need > d) s += $"The end is {Math.Abs(dy):0} m {(dy > 0 ? "higher" : "lower")}, which takes at least {need:0} m of track, and it is {d:0} m away. ";
+		return s + $"Try {(prefer == Route.Prefer.Tunnel ? "another destination" : "Tunnels")}, go part-way first, or change the limits in Settings.";
 	}
 
 	public void SetTool(Mode m) { Tool = m; Remove = false; Branch = false; NewLine = false; Discard(); RouteClear(false); StationClear(); if (m == Mode.Pieces && Cur == null) { var e = Net.FreeEnds().LastOrDefault(); if (e != null) Cur = BuildStart.Of(e); } Refresh(); Hint(); }

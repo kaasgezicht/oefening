@@ -65,6 +65,9 @@ public partial class Main
 			Check(SaveGame("selftest"), "save: written");
 			var back = Saves.Read("selftest");
 			Check(back != null && back.World.seed == World.P.seed && back.Day == 3 && Math.Abs(back.TimeOfDay - 7.25f) < 1e-4f, $"save: read back (seed {back?.World.seed}, day {back?.Day + 1})");
+			Check(back?.MinRadius == RailSettings.NewRadius && back.MaxGrade == RailSettings.NewGrade, $"save: a new game's track limits are kept ({RailSettings.LimitText})");
+			TrackLimits(new SaveData()); Check(RailSettings.MinRadius == 20 && RailSettings.MaxGrade == 1, $"save: a game from before the limits stays free ({RailSettings.LimitText})");
+			TrackLimits(back);
 			float lenA = World.Net.Segs.Sum(s => s.L), lenB = back?.Segs.Sum(s => s.L) ?? -1;
 			int spA = World.Net.Segs.Sum(s => s.Spans?.Count ?? 0), spB = back?.Segs.Sum(s => s.Spans?.Count ?? 0) ?? -1;
 			Check(back != null && back.Segs.Count == World.Net.Segs.Count && Math.Abs(lenA - lenB) < 0.01f && spA == spB && back.Nodes.Count == World.Net.Nodes.Count,
@@ -289,12 +292,26 @@ public partial class Main
 					var badSt = new BuildStart { X = 2, Z = 2, Y = 0, H = 0 }; var bad = Planner.Pieces(net, badSt, 0, 30, ProfileMode.Follow, 0);
 					Check(!bad.Ok && Builder.LabelFor(bad).StartsWith("Cannot build"), $"build label: a plan off the world's edge says why ({Builder.LabelFor(bad).Replace("\n", " | ")})");
 				}
+				// the limits: every way to plan keeps to them, also a climb right after a descent, a wild stroke and a cliff of a height difference
+				{
+					float gm = RailSettings.MaxGrade, rm = RailSettings.MinRadius; bool In(Plan p) => p != null && p.Ok && p.Steep <= gm * 1.01f && p.MinR >= rm * 0.979f;
+					var dn = BuildStart.Of(e1); dn.G = -gm; var up = Planner.Pieces(net, dn, 0, 60, ProfileMode.Fixed, 1f);
+					Check(In(up) && up.Pieces[0].Y1 > dn.Y, $"limits: up after down stays within {gm * 100:0.#} % ({up.Msg})");
+					var sharp = Planner.Pieces(net, BuildStart.Of(e1), 2, 30, ProfileMode.Follow, 0); Check(In(sharp), $"limits: the sharpest piece ({sharp.Msg})");
+					var zig = new List<Vector2>(); var zs = new Vector2(e1.X, e1.Z); var zd = new Vector2(MathF.Cos(e1.H), MathF.Sin(e1.H));
+					for (int i = 0; i <= 80; i++) zig.Add(zs + zd * i * 5 + zd.Orthogonal() * 40 * MathF.Sin(i * 0.25f));
+					var zp = Planner.Draw(net, BuildStart.Of(e1), zig, null, ProfileMode.Follow); Check(In(zp), $"limits: a wild stroke is drawn with gentle curves ({zp?.Msg})");
+					var hi = new TNode { X = e1.X + zd.X * 200, Z = e1.Z + zd.Y * 200, Y = e1.Y + 30, H = e1.H + Mathf.Pi };
+					var cl = Planner.Make(BuildStart.Of(e1), new List<Piece> { Planner.PieceGeom(BuildStart.Of(e1), 0, 200) }, hi, ProfileMode.Follow); Check(!cl.Ok && cl.Msg.Contains("%"), $"limits: 30 m up over 200 m is refused ({cl.Msg})");
+					string no = BuildTool.NoRoute(new Route.End { X = e1.X, Z = e1.Z, Y = e1.Y }, new Route.End { Node = hi, X = hi.X, Z = hi.Z }, Route.Prefer.Scenic); Check(no.Contains("30 m higher") && no.Contains("750 m of track"), $"limits: no route says why ({no})");
+					Check($"{11.3f:0.0} %" == "11.3 %" && Money.F(19282) == "19.282", "numbers: a point in percentages, Dutch thousands in money");
+				}
 				var e2 = net.AddPieces(e1, pr.Pieces, pr.Snap);
 				// a second line off to the side, its free end facing back: draw an S-curve over to it, it must join up
 				var outDir = new Vector2(MathF.Cos(e2.H), MathF.Sin(e2.H)); var side = new Vector2(-outDir.Y, outDir.X);
 				var a0 = new Vector2(e2.X, e2.Z); var q0 = a0 + outDir * 380 + side * 110;
-				var sb = new BuildStart { X = q0.X, Z = q0.Y, Y = TrackGeo.Ground0(q0.X, q0.Y) + TrackGeo.FormationDrop, H = e2.H };
-				var lb = Planner.Pieces(net, sb, 0, 40, ProfileMode.Follow, 0); net.AddPieces(null, lb.Pieces);
+				var sb = new BuildStart { X = q0.X, Z = q0.Y, Y = e2.Y + 6, H = e2.H };   // near the first line's height: the ground there may be out of reach at 4 %
+				var lb = Planner.Pieces(net, sb, 0, 40, ProfileMode.Fixed, 0); net.AddPieces(null, lb.Pieces);
 				var other = net.Nodes.OrderBy(n => new Vector2(n.X, n.Z).DistanceTo(q0)).First();
 				var trail = new List<Vector2>();
 				for (int i = 0; i <= 60; i++) { float u = i / 60f; trail.Add((1 - u) * (1 - u) * (1 - u) * a0 + 3 * (1 - u) * (1 - u) * u * (a0 + outDir * 150) + 3 * (1 - u) * u * u * (q0 - outDir * 150) + u * u * u * q0); }
@@ -339,12 +356,12 @@ public partial class Main
 				// the route planner: from the line's end to a spot ~1 km off on land, a real search
 				{
 					var ra = net.FreeEnds().First(); var dir = new Vector2(MathF.Cos(ra.H), MathF.Sin(ra.H));
-					Vector2 tgt = new(ra.X, ra.Z); for (int i = 0; i < 40; i++) { var c2 = new Vector2(ra.X, ra.Z) + dir.Rotated(i * 0.4f) * 900; if (c2.X > 100 && c2.Y > 100 && c2.X < T.W - 100 && c2.Y < T.W - 100 && TrackGeo.Water0(c2.X, c2.Y).presence <= 0 && T.SampleH(c2.X, c2.Y) > (T.Sea ?? -1e9f) + 5) { tgt = c2; break; } }
+					Vector2 tgt = new(ra.X, ra.Z); for (int i = 0; i < 40; i++) { var c2 = new Vector2(ra.X, ra.Z) + dir.Rotated(i * 0.4f) * 900; if (c2.X > 100 && c2.Y > 100 && c2.X < T.W - 100 && c2.Y < T.W - 100 && TrackGeo.Water0(c2.X, c2.Y).presence <= 0 && T.SampleH(c2.X, c2.Y) > (T.Sea ?? -1e9f) + 5 && MathF.Abs(T.SampleH(c2.X, c2.Y) - ra.Y) < 900 * RailSettings.MaxGrade) { tgt = c2; break; } }
 					var tr0 = Time.GetTicksMsec();
 					var res = Route.Plan(new Route.End { Node = ra, X = ra.X, Z = ra.Z, Y = ra.Y, H = ra.H }, new Route.End { X = tgt.X, Z = tgt.Y, Y = TrackGeo.Ground0(tgt.X, tgt.Y) + TrackGeo.FormationDrop }, Route.Prefer.Scenic, () => false);
 					var rp = res == null ? null : Planner.Make(BuildStart.Of(ra), res.Pieces, null, ProfileMode.Follow, target: res.Target);
 					float endGap = rp == null ? -1 : new Vector2(rp.End.X - tgt.X, rp.End.Z - tgt.Y).Length();
-					Check(rp != null && rp.Ok && endGap < 2, $"route: found in {Time.GetTicksMsec() - tr0} ms ({res?.Steps} steps, rung {res?.Steep}), {rp?.Length:0} m for {new Vector2(ra.X - tgt.X, ra.Z - tgt.Y).Length():0} m, ends {endGap:0.0} m from the target: {rp?.Msg}");
+					Check(rp != null && rp.Ok && endGap < 2 && rp.Steep <= RailSettings.MaxGrade * 1.01f && rp.MinR >= RailSettings.MinRadius * 0.979f, $"route: found in {Time.GetTicksMsec() - tr0} ms ({res?.Steps} steps, rung {res?.Steep}), {rp?.Length:0} m for {new Vector2(ra.X - tgt.X, ra.Z - tgt.Y).Length():0} m, ends {endGap:0.0} m from the target: {rp?.Msg}");
 				}
 				// a station: on a straight line laid level-ish, the platform made level, kept through a split, and removed by undo
 				{

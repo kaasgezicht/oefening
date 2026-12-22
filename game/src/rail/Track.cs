@@ -40,7 +40,12 @@ public class Piece { public float X0, Z0, H0, K, L, Y0, Y1, G0, G1; public float
 
 public static class RailSettings
 {
-	public static float MinRadius = 20, MaxGrade = 1.0f, BuildGrade = 0.05f, CurveRadius = 160, BridgeMin = 5, TunnelMin = 8;
+	// the limits for new track, kept per game (SaveData). New games: like a real railway; games saved before the limits: as in the web game
+	public const float NewRadius = 150, NewGrade = 0.04f, OldRadius = 20, OldGrade = 1f;
+	public static float MinRadius = NewRadius, MaxGrade = NewGrade;
+	public static void SetLimits(float radius, float grade) { MinRadius = Math.Clamp(radius, 20, 1000); MaxGrade = Math.Clamp(grade, 0.005f, 1); }
+	public static string LimitText => FormattableString.Invariant($"{MaxGrade * 100:0.#} % and {MinRadius:0} m curves");
+	public static float BuildGrade = 0.05f, CurveRadius = 160, BridgeMin = 5, TunnelMin = 8;
 	public static bool Bridges = true, Tunnels = true;
 	public static int BridgeType = 0;
 	public static bool FollowProfile = true;
@@ -179,6 +184,28 @@ public static class TrackGeo
 		{
 			var p = pieces[i]; p.Y0 = y0 + avg * acc; acc += p.L; p.Y1 = y0 + avg * acc;
 			p.G0 = i == 0 && gIn != null ? gIn.Value : avg; p.G1 = i == pieces.Count - 1 && gEnd != null ? gEnd.Value : avg; p.Prof = null;
+		}
+	}
+
+	/// keeps a finished profile within the grade limit: easing into a grade (from down to up) can overshoot it. y1: the height the end must keep
+	public static void LimitGrade(List<Piece> pieces, float y0, float? y1, float gmax)
+	{
+		float steep = 0; foreach (var p in pieces) for (float t = 0; t <= p.L; t += 2) steep = Math.Max(steep, Math.Abs(Grade(p, t)));
+		if (steep <= gmax * 1.005f) return;
+		var y = new List<float> { y0 }; var ds = new List<float> { 0 };
+		foreach (var p in pieces)
+		{
+			p.N = p.Prof != null ? p.Prof.Length - 1 : Math.Max(2, (int)MathF.Ceiling(p.L / 4));
+			for (int k = 1; k <= p.N; k++) { y.Add(Y(p, p.L * k / p.N)); ds.Add(p.L / p.N); }
+		}
+		int N = y.Count;
+		for (int i = 1; i < N; i++) y[i] = Clamp(y[i], y[i - 1] - gmax * ds[i], y[i - 1] + gmax * ds[i]);
+		if (y1 != null) { y[N - 1] = y1.Value; for (int i = N - 2; i > 0; i--) y[i] = Clamp(y[i], y[i + 1] - gmax * ds[i + 1], y[i + 1] + gmax * ds[i + 1]); }
+		int o = 0;
+		foreach (var p in pieces)
+		{
+			p.Prof = new float[p.N + 1]; for (int k = 0; k <= p.N; k++) p.Prof[k] = y[o + k];
+			o += p.N; p.Y0 = p.Prof[0]; p.Y1 = p.Prof[p.N]; p.G0 = p.G1 = 0;
 		}
 	}
 
