@@ -30,6 +30,7 @@ public partial class Ui
 		b.AddChild(Text($"Today: earned € {Money.F(M.IncToday)}, spent € {Money.F(M.ExpToday)} · yesterday: € {Money.F(M.IncYesterday)} / € {Money.F(M.ExpYesterday)}", 13));
 		var co = L.Of("company", "Company", "company"); BookTable(b, co);
 		var chart = new LineChart(S) { CustomMinimumSize = new Vector2(0, 170 * S) }; b.AddChild(chart); chart.Set(co, "cash", "now", "Cash", "€");
+		if (main.World.Coast?.On == true) b.AddChild(Btn("Catch log", ShowCatchLog, small: true));
 		b.AddChild(Text("Trains, aircraft and boats", 15, true));
 		var others = L.Books.Values.Where(q => q.Kind != "company").OrderBy(q => q.Kind).ThenBy(q => q.Name).ToList();
 		if (others.Count == 0) b.AddChild(Text("Nothing has earned yet: run a train, fly cargo or take a mission.", 13));

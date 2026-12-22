@@ -40,6 +40,7 @@ public class SaveData
 	public Ledger.Saved Ledger { get; set; }
 	public List<Farms.Saved> Farms { get; set; }
 	public List<string> Owned { get; set; }
+	public Fishing.Saved Fishing { get; set; }     // catch log, markets, fish in holds (null in older saves)
 }
 
 public static class Saves

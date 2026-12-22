@@ -19,6 +19,7 @@ public partial class CoastView : Node3D
 	float rot;   // the beams' turn (real time)
 	public float BeamSpeed = 1.2f, BeamBright = 1f, BeamWidth = 2.6f, BeamRange = 2600f, BeamDiverge = 3.5f;   // the web's defaults
 	public const float Lamp = 13.25f;   // the lamp above the tower's foot
+	const float DeckU = 4.75f, DeckY = 1.0f;   // where the catch lands: metres astern of the middle, above the waterline
 	public int Drawn { get; private set; }
 
 	public void Init(Main m, Coast c)
@@ -43,6 +44,15 @@ public partial class CoastView : Node3D
 		{
 			buf[k] = new(); var mod = WebModels.Get(k); if (mod == null) continue;
 			var multi = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = mod.Mesh }; mm[k] = multi; AddChild(new MultiMeshInstance3D { Multimesh = multi });
+		}
+		// the nets' floats and the marker buoy at the end (the web's: orange balls, a stick with a flag)
+		{
+			var orange = new StandardMaterial3D { AlbedoColor = new Color(1, 0.42f, 0.1f), Roughness = 0.6f }; var dark = new StandardMaterial3D { AlbedoColor = new Color(0.15f, 0.15f, 0.17f) };
+			Mesh Ball(float r) => new SphereMesh { Radius = r, Height = r * 2, RadialSegments = 10, Rings = 6, Material = orange };
+			var bu = new ArrayMesh(); foreach (var (part, at, mt) in new (Mesh, Vector3, Material)[] { (Ball(0.5f), Vector3.Zero, orange), (new BoxMesh { Size = new Vector3(0.07f, 1.7f, 0.07f) }, new Vector3(0, 1.1f, 0), dark), (new BoxMesh { Size = new Vector3(0.05f, 0.4f, 0.6f) }, new Vector3(0, 1.75f, 0.3f), orange) })
+			{ var t = new SurfaceTool(); t.AppendFrom(part, 0, new Transform3D(Basis.Identity, at)); t.SetMaterial(mt); t.Commit(bu); }
+			foreach (var (k, ms) in new (string, Mesh)[] { ("net_float", Ball(0.32f)), ("net_buoy", bu) })
+			{ buf[k] = new(); var multi = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = ms }; mm[k] = multi; AddChild(new MultiMeshInstance3D { Multimesh = multi }); }
 		}
 		// the beams
 		beamMesh = new ImmediateMesh();
@@ -122,6 +132,38 @@ public partial class CoastView : Node3D
 			if (PL?.On == true && PL.OnWater) { var f = PL.Q * Vector3.Right; pm = new WakeMap.Mover { Id = PL, X = PL.P.X, Z = PL.P.Z, Hd = MathF.Atan2(f.Z, f.X), V = PL.Speed, Bow = 2.5f, Stern = 3, Beam = 2.6f }; }
 			main.World.Water?.SetBoats(cp, boats.Keys.Select(b => (b, FI?.Of(b)?.V ?? 0)), FI?.Drv, pm);
 		}
+		// nets: a curve of floats astern of every boat that has them out; the last haul lies on deck for a while, then goes into the hold
+		var FS = main.World.Fishing;
+		foreach (var (b, n) in boats)
+		{
+			if (!n.Visible || FS?.Of(b) is not { } st) continue; float c = MathF.Cos(b.Hd), s = MathF.Sin(b.Hd);
+			if (st.Net > 0.02f && Near(b.X, b.Z, 900))
+			{
+				int k = Math.Max(2, (int)MathF.Round(16 * st.Net));
+				for (int i = 1; i <= k; i++) { float d = 6.8f + i * 3.2f, w = (MathF.Sin(i * 0.35f + t * 0.2f) * 0.35f + 0.6f) * i * 0.6f, x = b.X - c * d - s * w, z = b.Z - s * d + c * w; buf[i == k ? "net_buoy" : "net_float"].Add(Mat(x, C.Height(x, z, now) + (i == k ? 0.2f : 0.05f), z, b.Hd, 0, 0, 1)); }
+			}
+			if (st.DeckT < 30 && Near(b.X, b.Z, 300))
+			{
+				float k = Math.Clamp((30 - st.DeckT) / 6, 0, 1); var bb = BoatBasis(b); var o = new Vector3(b.X, b.Y, b.Z);
+				for (int i = 0; i < 46; i++)
+				{
+					float h1 = i * 0.618f % 1, h2 = i * 0.382f * 1.7f % 1, h3 = i * 0.271f % 1, r = MathF.Sqrt(h1), fall = Math.Clamp(st.DeckT * 1.6f - h3, 0, 1), an = h2 * MathF.Tau;
+					var at = o + bb.Z * (DeckU + MathF.Sin(an) * r * 0.8f) + bb.X * (MathF.Cos(an) * r * 1.2f) + bb.Y * (DeckY + (1 - r) * 0.4f * k + (1 - fall) * 2);
+					if (st.DeckT > h3) buf["sea_fish"].Add(new Transform3D(bb * new Basis(Vector3.Up, h3 * 40) * new Basis(Vector3.Right, 1.45f + 0.25f * MathF.Sin(t * 9 + i * 3) * Math.Clamp(1 - st.DeckT / 14, 0, 1)) * Basis.FromScale(Vector3.One * 1.1f * k), at));
+				}
+			}
+		}
+		// the nearest shoal: dark water, and fish that leap out of it
+		if (FS?.NearestShoal(cp.X, cp.Z) is { } sq)
+		{
+			float vis = Math.Clamp((900 - sq.d) / 300, 0, 1); main.World.Water?.SetShoal(new Vector4(sq.at.X, sq.at.Z, vis * (0.25f + 0.4f * sq.g.Stock), 34));
+			if (sq.d < 500) for (int i = 0; i < 7; i++)
+				{
+					double cyc = now / 2.3 + i * 0.37; float u = (float)(cyc % 1) * 2.6f; if (u > 1) continue; int m = (int)(Math.Floor(cyc) * 7 % 100000) + i; float a = m * 2.399f % MathF.Tau, r = 26 * MathF.Sqrt(m * 0.618f % 1), hd = m * 1.7f % MathF.Tau;
+					float x = sq.at.X + MathF.Cos(a) * r + MathF.Cos(hd) * (u - 0.5f) * 1.6f, z = sq.at.Z + MathF.Sin(a) * r + MathF.Sin(hd) * (u - 0.5f) * 1.6f; buf["sea_fish"].Add(Mat(x, C.Height(x, z, now) + MathF.Sin(MathF.PI * u) * 0.9f - 0.1f, z, hd, MathF.Cos(MathF.PI * u) * 0.9f, 0, 1.5f));
+				}
+		}
+		else main.World.Water?.SetShoal(Vector4.Zero);
 		// gulls
 		foreach (var g in C.Gulls)
 		{

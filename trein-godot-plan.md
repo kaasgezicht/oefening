@@ -18,7 +18,7 @@ Handover 22 Dec:
 - Next (works in the cloud): the loop run below, first ☐ step.
 0. **Loop run** (user, 22 Dec: 8 steps without input; one commit per step, details in the sections below; mark ✔ + date, or ✖ + why):
    1 ✔ 22 Dec S1 real waves · 2 ✔ 22 Dec S2 foam, surf and colour · 3 ✔ 22 Dec B1 the boat sits in the water · 4 ✔ 22 Dec B2 compass (boat + aircraft) ·
-   5 ✔ 22 Dec B3 boat interface · 6 ☐ B4 fishing gameplay · 7 ☐ T1 route to the cursor · 8 ☐ T2 remove the last piece
+   5 ✔ 22 Dec B3 boat interface · 6 ✔ 22 Dec B4 fishing gameplay · 7 ☐ T1 route to the cursor · 8 ☐ T2 remove the last piece
 1. **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?
    6 % / 100 m is the milder choice), sounds and label (F1). Fix what is marked.
@@ -61,7 +61,7 @@ the web's FFT waves (`render/Waves.cs`), but with the web's *lake* values and mo
   W/S or D-pad ▲▼ one step a press), a wheel/rudder pointer that shows the helm (A/D, stick; springs back), speed in knots, hold as a
   filling bar, net state; only the actions that make sense now, with their key or pad button (Nets, Haul, Sell, Lights, Sonar, Camera,
   Leave), like the build bar (`SlimButton`). Readable at 1280×800; the sea stays in view; mouse can click the telegraph.
-- B4 Fishing gameplay ☐: a trip with choices, no reflex mini-game. Shoals drift round their ground, visible as gulls, dark water and on the sonar
+- B4 Fishing gameplay ✔ 22 Dec (`world/Fishing.Trip.cs`, `checks/port-fishing.png`; `--build=boat --boatnet|--boatcatch|--boatquay --boatprices`, self-test `fishtrip`): a trip with choices, no reflex mini-game. Shoals drift round their ground, visible as gulls, dark water and on the sonar
   with their depth; set the net at a depth (shallow / middle / deep) and trawl through the shoal at 2–4 kn: a net gauge shows depth
   match, fill and strain (too fast or too full tears it, wrecks snag it but hold the best fish); haul, and the catch lands on deck by
   species. Freshness falls with time, so distance matters; harbours pay by demand (prices drop as you sell, recover in days) and post orders

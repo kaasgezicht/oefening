@@ -28,6 +28,7 @@ uniform vec4 hull_f[4];
 uniform vec4 hull_s[4];
 uniform sampler2D wake_tex : filter_linear, repeat_enable, hint_default_black;   // foam behind boats (WakeMap: churned water, bow wave's arms)
 uniform vec3 wake_c = vec3(0.0);       // its middle x, z and whether it is used
+uniform vec4 shoal = vec4(0.0);          // the nearest shoal of fish: x, z, how dark, radius
 uniform bool is_sea = false;
 uniform float flow_scale = 6.0;
 uniform vec3 sky_zenith : source_color = vec3(0.30, 0.52, 0.88);
@@ -218,8 +219,12 @@ void fragment() {
 	vec3 shallow = L(vec3(0.30, 0.66, 0.66)), deep = is_sea ? L(vec3(0.045, 0.155, 0.235)) : L(vec3(0.04, 0.18, 0.30));
 	vec3 body = mix(shallow, deep, 1.0 - exp(-depth * 0.28));
 	body = mix(body, mix(L(vec3(0.62, 0.82, 0.92)), L(vec3(0.32, 0.55, 0.70)), 1.0 - exp(-depth * 0.12)) * (1.0 - crack(W.xz * 0.35) * 0.3), iceF);
-	vec2 wk = vec2(0.0);
+	vec2 wk = vec2(0.0); float shoalF = 0.0;   // (fish near the surface: dark water, less sky in it)
 	if (is_sea && wake_c.z > 0.5) { vec2 wd2 = abs(W.xz - wake_c.xy); wk = texture(wake_tex, W.xz / 192.0).rg * (1.0 - smoothstep(84.0, 94.0, max(wd2.x, wd2.y))); body = mix(body, L(vec3(0.26, 0.58, 0.62)), wk.r * 0.45); }   // churned water is full of air
+	if (is_sea && shoal.z > 0.01) {
+		float sd = length(W.xz - shoal.xy);
+		if (sd < shoal.w * 1.5) { sd += (vnoise(W.xz * 0.07 + t * 0.05) - 0.5) * shoal.w * 0.9; shoalF = shoal.z * (1.0 - smoothstep(shoal.w * 0.25, shoal.w * 0.95, sd)); body = mix(body, L(vec3(0.05, 0.17, 0.30)), shoalF); }
+	}
 	// reflection: the sky gradient (horizon → zenith), by Fresnel
 	vec3 R = reflect(-V, N); R.y = abs(R.y);
 	// Fresnel averaged over the slopes too fine to draw: some face the eye more, so distant water is no mirror
@@ -274,7 +279,7 @@ void fragment() {
 	vec3 foamc = L(vec3(0.94, 0.96, 0.97));
 	// out: the body is lit by Godot (sun with shadows + sky ambient) as albedo; the reflection is emitted
 	ALBEDO = mix(body * (1.0 - F), foamc, fo * 0.85);
-	EMISSION = sky * F * (1.0 - fo * 0.85);
+	EMISSION = sky * F * (1.0 - fo * 0.85) * (1.0 - shoalF * 0.3);
 	crestK = clamp(wH * 0.7, 0.0, 1.0) * (1.0 - F) * 0.6 * lkw * (1.0 - fo);   // light through the crests (in light(): toward the sun)
 	ALPHA = max(a, fo * 0.9);
 	ROUGHNESS = 1.0;

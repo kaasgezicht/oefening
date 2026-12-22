@@ -614,7 +614,7 @@ public partial class Main
 				if (hb != null && World.Plane != null)
 				{
 					ui.TakeBoat(hb); await Frames(3); var g0 = ui.Goal; var st = FI.Of(FI.Drv); bool ground = g0?.Kind == "fish"; ui.NextGoal(1); await Frames(2); bool other = ui.Goal != null && !Equals(ui.Goal.Id, g0?.Id);
-					FI.Leave(); await Frames(2); bool off = ui.Goal == null; ui.TakeBoat(hb, hb.Boats.First(b => FI.Of(b) == st)); st.Kg = FI.HoldKg; await Frames(3); bool home = ui.Goal?.Kind == "anchor"; st.Kg = 0; FI.Leave(); st.St = "moor"; st.Wait = 1e4f; await Frames(2);
+					FI.Leave(); await Frames(2); bool off = ui.Goal == null; ui.TakeBoat(hb, hb.Boats.First(b => FI.Of(b) == st)); FI.Put(st, "cod", FI.HoldKg, 30); await Frames(3); bool home = ui.Goal?.Kind == "anchor"; st.Lots.Clear(); FI.Leave(); st.St = "moor"; st.Wait = 1e4f; await Frames(2);
 					var PL = World.Plane; var RS = World.Rescue; PL.Spawn(World.T.W / 2, World.T.W / 2, 0, Plane.Heli); var was = RS.M; RS.M = new Rescue.Mission { Type = "sea", X = PL.P.X + 500, Z = PL.P.Z, Need = 1, Pad = PL.P + new Vector3(0, 0, 900) }; var a = ui.CompassMarks().First(m => m.Auto); RS.M.AboardN = 1; var a2 = ui.CompassMarks().First(m => m.Auto); RS.M = was; PL.On = false; PL.K = Plane.Stag; await Frames(2);
 					Check(ground && other && off && home && a.Label == "SOS" && MathF.Abs(a2.Z - PL.P.Z - 900) < 1, $"compass: a boat is shown fish ({ground}), then the harbour when full ({home}); N picks another ({other}); a rescue shows SOS, then the helipad");
 				}
@@ -629,13 +629,42 @@ public partial class Main
 					ui.TakeBoat(hb); await Frames(2); var b = FI.Drv; var st = FI.Of(b); var pos = (b.X, b.Z, b.Hd); double cash = World.Money.Cash; ui.Visible = true;
 					void Press(Key k) { foreach (bool d in new[] { true, false }) ui._UnhandledKeyInput(new InputEventKey { Keycode = k, Pressed = d }); }
 					Press(Key.W); Press(Key.W); int up = FI.Order; ui.BoatPad(JoyButton.DpadDown); int dn = FI.Order; for (int i = 0; i < 6; i++) Press(Key.S); int astern = FI.Order; ui.BoatPad(JoyButton.B); int stop = FI.Order; bool click = Ui.BoatPanel.StepAt(20) == -1 && Ui.BoatPanel.StepAt(12 + 55 * 4) == 3 && Ui.BoatPanel.StepAt(400) == -9;
-					string sell0 = ui.BoatAction().text; st.Kg = 100; st.Price = 20; st.FishName = "cod"; string sell1 = ui.BoatAction().text; st.V = 2; Press(Key.Space); for (int i = 0; i < 60 && st.Kg > 0; i++) FI.Step(0.1f, new Vector3(b.X, 0, b.Z)); double gotE = World.Money.Cash - cash;
+					string sell0 = ui.BoatAction().text; FI.Put(st, "cod", 100, 20); { var mk = FI.MarketOf(FI.NearestH(b.X, b.Z).Value.h); mk.Dem["cod"] = 1; mk.O = null; mk.Next = 1e9; } string sell1 = ui.BoatAction().text; st.V = 2; Press(Key.Space); for (int i = 0; i < 60 && st.Kg > 0; i++) FI.Step(0.1f, new Vector3(b.X, 0, b.Z)); double gotE = World.Money.Cash - cash;
 					var g = FI.G.First(q => q.H == hb); b.X = g.X; b.Z = g.Z; st.V = 7; FI.SetOrder(3); Press(Key.Space); bool waits = st.NetSt == null && st.NetWant && FI.Order == 1; for (int i = 0; i < 100; i++) FI.Step(0.1f, new Vector3(b.X, 0, b.Z)); bool nets = st.NetSt == "out"; string haul = ui.BoatAction().text;
 					Press(Key.Backspace); bool still = FI.Drv != null; Press(Key.Backspace); bool left = FI.Drv == null; await Frames(2);
-					(b.X, b.Z, b.Hd) = pos; st.St = "moor"; st.Wait = 1e4f; st.V = 0; st.Py = float.NaN; st.Kg = 0; st.Fill = 0;
+					(b.X, b.Z, b.Hd) = pos; st.St = "moor"; st.Wait = 1e4f; st.V = 0; st.Py = float.NaN; st.Lots.Clear(); st.Fill = 0; st.Snag = false; st.Strain = 0;
 					Check(up == 2 && dn == 1 && astern == -1 && stop == 0 && click, $"boat engine: W W → {up}, D-pad down → {dn}, S… → {astern}, B → {stop}, clicks {click}");
 					Check(sell0 == "Set the net" && sell1.StartsWith("Sell 100 kg") && gotE == 2000 && waits && nets && haul == "Haul the net" && still && left, $"boat button: \"{sell0}\", with fish at the quay \"{sell1}\" → € {gotE:0}; at speed it slows first ({waits}), then the net goes out ({nets}): \"{haul}\"; leaving asks twice ({still && left})");
 				}
+			}
+			}
+			if (Want("fishtrip")) {
+			// the fishing trip: a first trip with the basic boat, sailed by a simple skipper; the choices each count; the log, markets and holds are saved
+			if (World.Fishing != null && World.Coast?.H.Any(h => World.Fishing.G.Any(g => g.H == h)) == true)
+			{
+				var FI = World.Fishing; var hb = World.Coast.H.First(h => FI.G.Any(g => g.H == h) && h.Boats.Count > 0); var b = hb.Boats[0]; var st = FI.Of(b); var pos = (b.X, b.Z, b.Hd); var was = FI.Save(); var rough = FI.Rough; FI.Rough = () => 0.1f; double cash = World.Money.Cash;
+				foreach (var g0 in FI.G) g0.Stock = 0.8f; FI.Load(null); var mk = FI.MarketOf(hb); foreach (var k in Fishing.Kinds) mk.Dem[k.name] = 1; mk.O = null; mk.Next = 1e9; FI.Take(hb, b); int hint0 = FI.Log1.Hint;
+				var g = FI.G.First(q => q.H == hb); float c = MathF.Cos(hb.Rot), s = MathF.Sin(hb.Rot), t = 45; b.X = hb.X + c * 60; b.Z = hb.Z + s * 60; b.Hd = hb.Rot; int hauls = 0; bool back = false, home = false; string was1 = null;
+				for (; t < 1500 && !home; t += 0.1f)
+				{
+					if (was1 == "haul" && st.NetSt == null) { hauls++; back = hauls == 3; } was1 = st.NetSt;
+					var q = FI.Shoal(g); float tx = back ? hb.X + c * 60 : q.X, tz = back ? hb.Z + s * 60 : q.Z, d = new Vector2(tx - b.X, tz - b.Z).Length(), da = MathF.Atan2(tz - b.Z, tx - b.X) - b.Hd; while (da > MathF.PI) da -= MathF.Tau; while (da < -MathF.PI) da += MathF.Tau;
+					FI.InSteer = Math.Clamp(da * 2, -1, 1); st.NetD = q.Y < 0.35f ? 0 : q.Y < 0.68f ? 1 : 2;
+					if (back) { FI.SetOrder(3); home = d < 25; } else if (st.NetSt == null && !st.NetWant) { if (d < 45) FI.NetButton(); else FI.SetOrder(d < 110 ? 2 : 3); } else if (st.NetSt == "out" && st.Strain > 0.68f) FI.NetButton();
+					FI.Step(0.1f, new Vector3(b.X, 0, b.Z));
+				}
+				t += 45; b.X = pos.X; b.Z = pos.Z; st.V = 0; float kg = st.Kg, fresh = Fishing.Fresh(st); int hint1 = FI.Log1.Hint; FI.Sell(); double pay = World.Money.Cash - cash;
+				Check(home && pay >= 5000 && pay <= 10000 && t > 360 && t < 840 && hint0 == 1 && hint1 == 3 && FI.Log1.Torn == 0, $"fishing trip: {hauls} hauls, {kg:0} kg, {fresh:P0} fresh, € {pay:0} in {t / 60:0.0} minutes; hints {hint0} → {hint1}");
+				// the choices: depth, speed, wreck, freshness, demand and orders
+				float ok = FI.Rate(g, 1, 1, 1.8f), fast = FI.Rate(g, 1, 1, 4.5f), still = FI.Rate(g, 1, 1, 0); double cod0 = FI.Quote(hb, new() { new() { Fish = "plaice", Kg = 100, Price = 20 } }); mk.O = new Fishing.Wish { Fish = "plaice", Kg = 80, Until = 1e9 }; double cod1 = FI.Quote(hb, new() { new() { Fish = "plaice", Kg = 100, Price = 20 } }), old = FI.Quote(hb, new() { new() { Fish = "plaice", Kg = 100, Price = 20, Age = 780 } });
+				bool pays = Math.Abs(cod1 - cod0 - 640) < 11 && Math.Abs(old - cod1 / 2) < 11; float dem0 = mk.Dem["plaice"]; FI.Put(st, "plaice", 100, 20); FI.Sell(); bool filled = FI.Log1.Orders == 1 && mk.O == null && mk.Dem["plaice"] < dem0 - 0.09f;
+				b.X = g.X + 300; b.Z = g.Z; st.NetSt = "out"; st.Net = 1; st.Fill = 175; st.V = 4.5f; FI.SetOrder(2); FI.InSteer = 0; for (int i = 0; i < 100 && FI.Log1.Torn == 0; i++) { st.V = 4.5f; FI.Step(0.1f, new Vector3(b.X, 0, b.Z)); } bool torn = FI.Log1.Torn == 1 && st.Fill < 60; for (int i = 0; i < 170; i++) FI.Step(0.1f, new Vector3(b.X, 0, b.Z)); bool mends = st.Mend > 0; FI.NetButton(); mends &= st.NetSt == null;
+				bool snag = true; var wr = FI.G.FirstOrDefault(FI.IsWreck); if (wr != null) { b.X = wr.X; b.Z = wr.Z; st.Mend = 0; st.NetSt = "out"; st.Net = 1; st.NetD = 2; st.NetY = 0.85f; st.V = 1; st.SnagT = 0; FI.SetOrder(1); FI.Step(0.1f, new Vector3(b.X, 0, b.Z)); snag = st.Snag; FI.SetOrder(0); for (int i = 0; i < 60 && st.Snag; i++) FI.Step(0.1f, new Vector3(b.X, 0, b.Z)); snag &= !st.Snag; }
+				Check(ok > fast * 1.8f && ok > still * 1.8f && pays && filled && torn && mends && snag, $"fishing choices: {ok:0.0} kg/s at 3.5 knots, {fast:0.0} too fast, {still:0.0} lying still; pay by freshness and order {pays}, order filled {filled}; a full net at speed tears ({torn}) and is mended ({mends}); a deep net at a wreck snags and comes free ({snag})");
+				ui.ShowBoatCard(); ui._UnhandledKeyInput(new InputEventKey { Keycode = Key.F, Pressed = true }); int nd = st.NetD; ui.BoatPad(JoyButton.RightStick); bool keys = nd == (wr != null ? 0 : st.NetD - 1) && Ui.BoatPanel.LaneAt(650, 20) == 0 && Ui.BoatPanel.LaneAt(650, 48) == 2 && Ui.BoatPanel.LaneAt(500, 20) == -1; ui._UnhandledKeyInput(new InputEventKey { Keycode = Key.M, Pressed = true }); keys &= ui.SheetOpen; ui.CloseSheet();
+				st.Lots.Clear(); FI.Put(st, "herring", 55, 18); var js = Saves.FromJson(Saves.ToJson(Capture())); int trips = FI.Log1.Trips; st.Lots.Clear(); FI.Load(js.Fishing); bool saved = FI.Log1.Trips == trips && st.Lots.Count == 1 && st.Kg == 55 && FI.Markets.ContainsKey(hb) && FI.Markets[hb].Dem["plaice"] < 1; st.Lots.Clear(); FI.Load(null); saved &= FI.Log1.Trips == 0;
+				Check(keys && saved, $"fishing: net depth and prices by key, pad and click ({keys}); log, markets and fish on board saved, older saves start fresh ({saved})");
+				FI.Leave(); (b.X, b.Z, b.Hd) = pos; st.St = "moor"; st.Wait = 1e4f; st.V = 0; st.Py = float.NaN; st.NetSt = null; st.Net = 0; st.Mend = 0; st.Fill = 0; st.Snag = false; FI.Rough = rough; FI.Load(was); ui.CloseBoatCard(); await Frames(2);
 			}
 			}
 			if (Want("fishing")) {
@@ -663,7 +692,7 @@ public partial class Main
 				st.Wait = 1e9f; FI.Take(hb); var me = FI.Drv; var ms = FI.Of(me);
 				if (me != null)
 				{
-					me.X = gr.X; me.Z = gr.Z; ms.V = 0; FI.NetButton(); for (int i = 0; i < 1200; i++) FI.Step(0.1f, new Vector3(me.X, 0, me.Z)); FI.NetButton(); for (int i = 0; i < 300; i++) FI.Step(0.1f, new Vector3(me.X, 0, me.Z));
+					{ var sp = FI.Shoal(gr); me.X = sp.X; me.Z = sp.Z; ms.NetD = Array.FindIndex(Fishing.NetAt, q => MathF.Abs(q - sp.Y) <= 0.18f); } FI.SetOrder(1); FI.InSteer = 1; ms.V = 0; FI.NetButton(); for (int i = 0; i < 1200 && ms.Strain < 0.7f; i++) FI.Step(0.1f, new Vector3(me.X, 0, me.Z)); FI.SetOrder(0); FI.InSteer = 0; FI.NetButton(); for (int i = 0; i < 300; i++) FI.Step(0.1f, new Vector3(me.X, 0, me.Z));
 					float kg = ms.Kg; double cash0 = World.Money.Cash; me.X = hb.X + MathF.Cos(hb.Rot) * 20; me.Z = hb.Z + MathF.Sin(hb.Rot) * 20; ms.V = 0; FI.Sell();
 					Check(kg > 50 && World.Money.Cash > cash0 && ms.Kg == 0, $"fishing: your boat netted {kg:0} kg of {ms.FishName} and sold it for € {Money.F(World.Money.Cash - cash0)}");
 					// upgrades at the quay (free money for the test) and the sonar's depth grid round the boat; kept with the store in the save

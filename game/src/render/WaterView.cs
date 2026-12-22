@@ -213,6 +213,7 @@ public partial class WaterView : Node3D
 
 	// ---- boats in the water: the hulls cut out of it, their wakes
 	public readonly WakeMap Wake = new(); readonly Vector4[] hp = new Vector4[4], hf = new Vector4[4], hs = new Vector4[4]; public int Hulls;
+	public void SetShoal(Vector4 s) => SeaMat?.SetShaderParameter("shoal", s);
 	/// the boats near the camera (world positions): the 4 nearest hulls into the shader, every moving one within reach into the wake map
 	public void SetBoats(Vector3 cam, IEnumerable<(Coast.Boat b, float v)> boats, Coast.Boat drv, WakeMap.Mover? plane)
 	{

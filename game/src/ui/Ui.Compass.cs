@@ -32,9 +32,9 @@ public partial class Ui
 			float D(float x, float z) => new Vector2(x - b.X, z - b.Z).Length(); var s = F.Of(b); bool full = s.Kg >= F.HoldKg * 0.75f;
 			var gs = Near(F.G.Where(g => !F.IsWreck(g)), g => D(g.X, g.Z), 4); var hs = Near(W.Coast.H, h => D(h.X, h.Z), 3); var ws = Near(F.G.Where(F.IsWreck), g => D(g.X, g.Z), 2);
 			var best = gs.FirstOrDefault(g => g.Stock > 0.25f) ?? gs.FirstOrDefault();
-			foreach (var g in gs) L.Add(new Mark { X = g.X, Z = g.Z, Kind = "fish", Name = $"{Cap(g.Fish)} ({(g.Stock > 0.66f ? "plenty" : g.Stock > 0.33f ? "some" : "few")})", Col = new Color("5ad1ff"), Id = g, Auto = !full && g == best });
-			foreach (var h in hs) L.Add(new Mark { X = h.X, Z = h.Z, Kind = "anchor", Name = $"Harbour {h.V?.Name}".Trim(), Col = new Color("f1e7d0"), Id = h, Auto = full && h == hs[0] });
-			foreach (var g in ws) L.Add(new Mark { X = g.X, Z = g.Z, Kind = "wreck", Name = $"Wreck: {g.Fish}", Col = new Color("d9a441"), Id = g });
+			foreach (var g in gs) L.Add(new Mark { X = F.Shoal(g).X, Z = F.Shoal(g).Z, Kind = "fish", Name = $"{Cap(g.Fish)} ({(g.Stock > 0.66f ? "plenty" : g.Stock > 0.33f ? "some" : "few")})", Col = new Color("5ad1ff"), Id = g, Auto = !full && g == best });
+			foreach (var h in hs) L.Add(new Mark { X = h.X, Z = h.Z, Kind = "anchor", Name = $"Harbour {h.V?.Name}".Trim() + (F.MarketOf(h).O is { } o ? $" (wants {o.Kg:0} kg {o.Fish})" : ""), Col = new Color("f1e7d0"), Id = h, Auto = full && h == hs[0] });
+			foreach (var g in ws) L.Add(new Mark { X = F.Shoal(g).X, Z = F.Shoal(g).Z, Kind = "wreck", Name = $"Wreck: {g.Fish}", Col = new Color("d9a441"), Id = g });
 			return L;
 		}
 		if (PL?.On != true) return L;

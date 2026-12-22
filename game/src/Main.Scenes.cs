@@ -122,10 +122,13 @@ public partial class Main
 			ui.Visible = true; ui.TakeBoat(hb); var bt = FI.Drv; if (bt == null) return;
 			var gr = FI.G.OrderBy(g => new Vector2(g.X - hb.X, g.Z - hb.Z).Length()).FirstOrDefault(); if (gr != null) { bt.X = gr.X; bt.Z = gr.Z; } bt.Hd = 0.5f; FI.Of(bt).V = 6; FI.InThr = 0.7f; Clock.Speed = 1;   // out on the fishing ground (open water)
 			if (OS.GetCmdlineUserArgs().Contains("--boatfree")) { FI.InSteer = 0.5f; ui.HoldHelm = true; ui.Visible = false; ui.BoatCam("free"); }   // turning, the camera free (--cam=yaw,pitch,dist)
-			if (OS.GetCmdlineUserArgs().Contains("--boatquay")) { bt.X = hb.X + MathF.Cos(hb.Rot) * 45; bt.Z = hb.Z + MathF.Sin(hb.Rot) * 45; bt.Hd = hb.Rot; FI.SetOrder(0); FI.Of(bt).V = 0; FI.Of(bt).Kg = 380; FI.Of(bt).FishName = "cod"; FI.Of(bt).Price = 30; }   // back at the quay with fish
-			if (OS.GetCmdlineUserArgs().Contains("--boatnet")) { FI.NetButton(); FI.Of(bt).Kg = 210; FI.Of(bt).V = 2; FI.Of(bt).Fill = 90; }
+			if (OS.GetCmdlineUserArgs().Contains("--boatquay")) { bt.X = hb.X + MathF.Cos(hb.Rot) * 45; bt.Z = hb.Z + MathF.Sin(hb.Rot) * 45; bt.Hd = hb.Rot; FI.SetOrder(0); FI.Of(bt).V = 0; FI.Put(FI.Of(bt), "cod", 340, 30); FI.Put(FI.Of(bt), "herring", 40, 18); }   // back at the quay with fish
+			if (OS.GetCmdlineUserArgs().Contains("--boatnet")) { bt.X = FI.Shoal(gr).X - 22; bt.Z = FI.Shoal(gr).Z - 14; var bs = FI.Of(bt); bs.V = 1.8f; FI.SetOrder(1); FI.NetButton(); FI.Put(bs, "mackerel", 150, 22); FI.Put(bs, "cod", 60, 30); bs.Net = 1; bs.Fill = 95; bs.Strain = 0.5f; bs.NetD = Math.Clamp((int)(FI.Shoal(gr).Y * 3), 0, 2); bs.NetY = Fishing.NetAt[bs.NetD]; }
+			if (OS.GetCmdlineUserArgs().Contains("--boatcatch")) { bt.X = FI.Shoal(gr).X - 30; bt.Z = FI.Shoal(gr).Z - 18; var bs = FI.Of(bt); FI.SetOrder(1); bs.V = 1.8f; bs.NetSt = "haul"; bs.Net = 0.01f; bs.G = gr; bs.Fill = 150; }   // the haul landing on deck
 			if (OS.GetCmdlineUserArgs().Contains("--boatbridge")) ui.BoatCam("bridge");
 			for (int i = 0; i < 12; i++) await Frames(10);
+			if (OS.GetCmdlineUserArgs().Contains("--boatprices")) ui.ShowMarket();
+			if (OS.GetCmdlineUserArgs().Contains("--boatcatch")) { FI.Of(bt).DeckT = 3; Clock.Speed = 0; await Frames(4); }
 			Log.Info($"boat scenario: {FI.Hud()}"); return;
 		}
 		if (kind == "harbour" || kind == "lighthouse" || kind == "whale")

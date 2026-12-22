@@ -21,14 +21,17 @@ uniform sampler2D depth_map : filter_nearest;
 uniform sampler2D scene_depth : hint_depth_texture, filter_nearest;
 uniform float radius = 144.0;
 uniform vec2 boat_off;
+uniform vec4 shoal;   // x, z from the grid's middle, depth (m), radius
+varying float vFish;
 varying float vD; varying float vR; varying vec2 vC; varying float vHide;
 void vertex() {
 	float d = texture(depth_map, UV2).r;
+	vFish = 0.0; if (shoal.w > 0.0 && d > 0.4 && mod(floor(UV2.x * 96.0) + floor(UV2.y * 96.0), 2.0) < 0.5) { float q = length(VERTEX.xz - shoal.xy) / shoal.w; if (q < 1.0) { vFish = 1.0; d = clamp(shoal.z + sin(VERTEX.x * 1.3 + TIME) * (1.0 - q) * 2.0, 0.5, d); } }
 	vD = d; vR = length(VERTEX.xz - boat_off) / radius; vC = UV;
 	vHide = (d < 0.4 || vR > 1.0) ? 1.0 : 0.0;
 	vec3 c = vec3(VERTEX.x, -d + 0.3, VERTEX.z);
 	vec4 vp = MODELVIEW_MATRIX * vec4(c, 1.0);
-	float size = max(0.2, -vp.z * 0.0032) * (0.8 + 0.4 * (1.0 - clamp(vR, 0.0, 1.0)));
+	float size = (1.0 + vFish * 0.5) * max(0.2, -vp.z * 0.0032) * (0.8 + 0.4 * (1.0 - clamp(vR, 0.0, 1.0)));
 	vp.xy += UV * size;
 	VERTEX = vp.xyz;
 }
@@ -40,6 +43,7 @@ void fragment() {
 	if (-VERTEX.z > -v.z / v.w + 0.8) discard;
 	float k = clamp(vD / 40.0, 0.0, 1.0);
 	vec3 col = mix(vec3(0.15, 1.0, 0.85), vec3(0.45, 0.25, 1.0), k);
+	col = mix(col, vec3(1.0, 0.45, 0.08) * 1.5, vFish);
 	float ph = fract(TIME * 0.4);
 	float ring = exp(-pow((vR - ph) * 11.0, 2.0)) * (1.0 - ph * 0.5);
 	float trail = smoothstep(ph - 0.35, ph, vR) * step(vR, ph);
@@ -52,6 +56,7 @@ void fragment() {
 uniform sampler2D depth_map : filter_nearest;
 uniform float heading;
 uniform vec2 offs;
+uniform vec4 shoal;   // x, z from the boat and radius, all in screen radii
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0; float r = length(p);
 	float rim = smoothstep(0.985, 0.995, r) * (1.0 - smoothstep(1.0, 1.01, r));
@@ -65,6 +70,7 @@ void fragment() {
 		float dotm = smoothstep(0.36, 0.14, length(fract(UV * 46.0) - 0.5));
 		float k = clamp(d / 40.0, 0.0, 1.0);
 		vec3 col = mix(vec3(0.15, 1.0, 0.85), vec3(0.45, 0.25, 1.0), k);
+		if (shoal.w > 0.0 && d > 0.4) col = mix(col, vec3(1.0, 0.5, 0.1) * 1.6, 1.0 - smoothstep(shoal.w * 0.6, shoal.w, length(w - shoal.xy)));
 		float ph = fract(TIME * 0.4), rq = length(q);
 		float ring = exp(-pow((rq - ph) * 11.0, 2.0)) * (1.0 - ph * 0.5);
 		float trail = smoothstep(ph - 0.35, ph, rq) * step(rq, ph);
@@ -113,7 +119,8 @@ void fragment() {
 			img.SetData(Fishing.SonarN, Fishing.SonarN, false, Image.Format.Rf, buf); tex.Update(img);
 			mi.Position = new Vector3(F.SonarX, sea, F.SonarZ);
 		}
-		var b = F.Drv; mat.SetShaderParameter("boat_off", new Vector2(b.X - F.SonarX, b.Z - F.SonarZ));
+		var b = F.Drv; { var q = F.NearestShoal(b.X, b.Z); mat.SetShaderParameter("shoal", q is { } s && s.d < 200 ? new Vector4(s.at.X - F.SonarX, s.at.Z - F.SonarZ, s.at.Y * F.SeaDepth(s.at.X, s.at.Z), 24) : Vector4.Zero); }
+		mat.SetShaderParameter("boat_off", new Vector2(b.X - F.SonarX, b.Z - F.SonarZ));
 	}
 
 	/// the round screen for the boat card; the caller sets its size. Refreshed with the card (UpdateScreen)
@@ -125,6 +132,7 @@ void fragment() {
 	public void UpdateScreen(Control c)
 	{
 		if (c?.Material is not ShaderMaterial sm || F?.Drv == null) return; var b = F.Drv;
+		{ var q = F.NearestShoal(b.X, b.Z); float R = Fishing.SonarR; sm.SetShaderParameter("shoal", q is { } s && s.d < 200 ? new Vector4((s.at.X - b.X) / R, (s.at.Z - b.Z) / R, 0, 26 / R) : Vector4.Zero); }
 		sm.SetShaderParameter("heading", b.Hd); sm.SetShaderParameter("offs", new Vector2(b.X - F.SonarX, b.Z - F.SonarZ) / (2 * Fishing.SonarR));
 	}
 }
