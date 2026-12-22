@@ -21,6 +21,7 @@ uniform float swell = 0.0;             // the ocean swell's height (m, crest to 
 uniform float swell_ph[5];             // each swell wave's phase now (Coast.Phases: the same clock as everything that floats)
 uniform float wave_k = 1.0;            // the wind waves' size here: 1 on the sea, less on the lakes of a sea map (the web's lakeCalm)
 uniform float foam_k = 1.8;            // whitecaps: 1 + 0.8 x the web's foam setting
+uniform float gale = 0.0;               // 0 under 8 m/s of wind .. 1 from 16 m/s: foam blown into streaks
 uniform bool is_sea = false;
 uniform float flow_scale = 6.0;
 uniform vec3 sky_zenith : source_color = vec3(0.30, 0.52, 0.88);
@@ -115,7 +116,7 @@ void vertex() {
 	if (is_sea) dep = max(dep, ocean_dep(wp0));
 	if (swell > 0.0 && dep > 0.0) {
 		float fade = 1.0 - smoothstep(1500.0, 3000.0, dc);   // far out the mesh is too coarse for it
-		vec3 sg, d = swell_d(wp0, dep, sg) * fade; VERTEX += d; wpos += d; sw = sg * fade; wH = d.y;
+		vec3 sg, d = swell_d(wp0, dep, sg) * fade; VERTEX += d; wpos += d; sw = sg * fade; wH = d.y * 0.3;   // (wH lights the crests: mostly the wind waves, or whole swells turn cyan)
 	}
 	flatN = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	// FFT waves move the vertices: the sea's fine rings near the camera, low-passed to what the mesh spacing can carry (the web's waveD)
@@ -138,7 +139,7 @@ void fragment() {
 	vec2 ob = max(max(-W.xz, W.xz - world_size), 0.0); float od = max(ob.x, ob.y);
 	if (od > 0.0) depthT = max(depthT, min(70.0, 40.0 + od * 0.03));                       // the open sea past the map's edge
 	else if (is_sea && min(min(W.x, W.z), world_size - max(W.x, W.z)) < cell * 2.5) depthT = max(depthT, 30.0);
-	float depth = depthT;
+	float depth = depthT, touchF = 0.0;
 	float zs = texture(depth_tex, SCREEN_UV).r;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	vec3 ndc = vec3(SCREEN_UV, zs) * 2.0 - 1.0;
@@ -150,6 +151,8 @@ void fragment() {
 		vec3 Dr = -V;
 		float db = max((length(vp.xyz) - length(VERTEX)) * max(-Dr.y, 0.02), 0.0);
 		float nw = 1.0 - smoothstep(150.0, 400.0, dist);
+		// something stands in the water right behind this spot (a quay, a hull, a rock): foam round it
+		touchF = smoothstep(0.01, 0.05, db) * (1.0 - smoothstep(0.25, 0.95, db)) * smoothstep(0.5, 1.2, depthT) * nw;
 		float ag = 1.0 - smoothstep(1.0 + depthT * 0.6, 2.0 + depthT * 1.2, abs(db - depthT));
 		ag = max(ag, fine_ground);   // big worlds: the coarse ground misses the fine detail, the depth buffer has the real ground
 		depth = mix(depthT, db, nw * ag);
@@ -186,7 +189,7 @@ void fragment() {
 	vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
 	float th = depth / max(V.y, 0.12);
 	// the water body: turquoise shallows to deep blue
-	vec3 shallow = L(vec3(0.30, 0.66, 0.66)), deep = L(vec3(0.04, 0.18, 0.30));
+	vec3 shallow = L(vec3(0.30, 0.66, 0.66)), deep = is_sea ? L(vec3(0.045, 0.155, 0.235)) : L(vec3(0.04, 0.18, 0.30));
 	vec3 body = mix(shallow, deep, 1.0 - exp(-depth * 0.28));
 	body = mix(body, mix(L(vec3(0.62, 0.82, 0.92)), L(vec3(0.32, 0.55, 0.70)), 1.0 - exp(-depth * 0.12)) * (1.0 - crack(W.xz * 0.35) * 0.3), iceF);
 	// reflection: the sky gradient (horizon → zenith), by Fresnel
@@ -211,6 +214,25 @@ void fragment() {
 	float fo = smoothstep(1.6, 0.3, dsh + (n1 - 0.5) * 0.8) * smoothstep(0.45, 0.7, lace) * 0.75 + smoothstep(0.35, 0.0, dsh) * 0.45;
 	fo = max(fo, smoothstep(0.6, 0.95, n1 + v * 0.06 - 0.2) * smoothstep(1.2, 3.0, v) * 0.7);
 	fo = max(fo, fallf * smoothstep(0.3, 0.7, n1) * 0.95);
+	if (is_sea && depthT < 4.5 && dist < 900.0) {
+		// (metres to the waterline from the ground averaged over two cells: the single cells' edges put corners in the lines)
+		vec4 gh = vec4(groundH(W.xz + vec2(cell, 0.0)), groundH(W.xz - vec2(cell, 0.0)), groundH(W.xz + vec2(0.0, cell)), groundH(W.xz - vec2(0.0, cell)));
+		float dsh = max(surf - (dot(gh, vec4(0.125)) + (surf - depthT) * 0.5), 0.0) / max(length(vec2(gh.x - gh.y, gh.z - gh.w)) / (2.0 * cell), 0.03); if (od > 0.0) dsh = 99.0;
+		// surf: lines of foam roll in over the last 28 m (9 m apart, 7 s between two), each a white front with lace behind it and its own
+		// strength along the beach; the last one runs up the sand and drains away
+		float sk = clamp(0.35 + swell * 0.13, 0.0, 1.0), ph = dsh / 9.0 + t / 7.0 + vnoise(W.xz * 0.025) * 2.0, ln = floor(ph), f = ph - ln;
+		float str = smoothstep(0.25, 0.6, vnoise(W.xz * 0.035 + ln * 7.3)), env = smoothstep(28.0, 7.0, dsh) * smoothstep(3.6, 1.6, depthT) * smoothstep(0.0, 1.5, dsh);
+		float front = smoothstep(0.0, 0.05, f) * (1.0 - smoothstep(0.1, 0.26, f)), tail = (1.0 - f) * (1.0 - f) * smoothstep(0.5, 0.72, lace);
+		fo = max(fo, (front * (0.55 + 0.45 * lace) + tail * 0.55) * str * env * sk);
+		float run = fract(t / 7.0 + vnoise(W.xz * 0.025) * 2.0), reach = 0.8 + 4.2 * sk * (1.0 - run) * (1.0 - run);
+		fo = max(fo, smoothstep(reach, reach * 0.55, dsh + (n1 - 0.5) * 1.4) * smoothstep(0.35, 0.62, lace) * 0.8 * (1.0 - run * 0.6) * smoothstep(0.6, 0.3, depthT));
+	}
+	if (is_sea && gale > 0.0) {
+		// a gale blows the foam into long streaks down the wind
+		vec2 wn = normalize(wind); vec2 sp2 = vec2(dot(wp0, wn), dot(wp0, vec2(-wn.y, wn.x)));
+		fo = max(fo, gale * 0.5 * smoothstep(0.56, 0.8, vnoise(sp2 * vec2(0.035, 0.42) + 31.0) * 0.65 + vnoise(sp2 * vec2(0.16, 1.7)) * 0.35) * smoothstep(3.0, 9.0, depthT));
+	}
+	fo = max(fo, touchF * (0.45 + 0.55 * smoothstep(0.35, 0.6, lace)));
 	fo *= 1.0 - smoothstep(250.0, 900.0, dist);
 	wf += smoothstep(0.62, 0.92, sw.z) * clamp(swell / 8.0, 0.0, 0.75) * smoothstep(0.35, 0.75, vnoise(W.xz * 0.05 + t * 0.04));   // where the swell's crests meet
 	if (lkw > 0.0) {   // whitecaps where the waves fold (the foam memory), broken up
@@ -231,8 +253,8 @@ void fragment() {
 }
 
 void light() {
-	// the body: lit as a flat surface (ripples don't shade the water's colour, only its reflections)
-	DIFFUSE_LIGHT += max(dot(flatN, LIGHT), 0.0) * ATTENUATION * LIGHT_COLOR / PI * 0.55;
+	// the body: lit mostly as a flat surface, a little by the waves' own slopes so that they have a light and a dark side
+	DIFFUSE_LIGHT += max(dot(normalize(mix(flatN, NORMAL, 0.4)), LIGHT), 0.0) * ATTENUATION * LIGHT_COLOR / PI * 0.55;
 	// sun glint (Beckmann lobe)
 	float m2 = 2.0 * min(glintVar, 0.3) + 0.0003;
 	vec3 H = normalize(LIGHT + VIEW);

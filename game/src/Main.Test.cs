@@ -558,6 +558,10 @@ public partial class Main
 				float calm = Span(Coast.Amp(4, 0.4f, 0)), storm = Span(Coast.Amp(4, 0.8f, 1)); CO.Wind = wind; CO.Swell = sw0; CO.Cam = cam0;
 				float lo = 0, hi = 0; for (int i = 0; i < 400; i++) { float y = World.Water.WaveAt(i * 1.3f, i * 0.7f).Y; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y); }
 				Check(same && calm > 1.5f && calm < 5 && storm > calm * 1.5f && storm < 11 && hi - lo > 0.4f, $"sea: swell {calm:0.0} m in fair weather, {storm:0.0} m in a storm, wind waves {hi - lo:0.0} m, shader and boats {(same ? "agree" : "DIFFER")}");
+				// whitecaps: hardly any in a breeze, a good part of the sea in a gale; the streaks only in the gale
+				float Caps(float u) { var w = new Waves { Chop = 1.1f, FoamTh = 0.62f }; w.Init(u, 40000, 1, 1.7f); int L = Waves.NC * Waves.N * Waves.N * 4; var d = new float[L]; var dv = new float[L]; for (int i = 0; i < 60; i++) w.Step(i / 30.0, 1 / 30f, d, dv); int n = 0; for (int o = 3; o < Waves.N * Waves.N * 4; o += 4) if (d[o] > 0.3f) n++; return n / (float)(Waves.N * Waves.N); }
+				float c0 = Caps(3.5f), c1 = Caps(12); float u0 = World.Water.WindSpeed; World.Water.SetWind(6); float g0 = (float)World.Water.SeaMat.GetShaderParameter("gale"); World.Water.SetWind(16); float g1 = (float)World.Water.SeaMat.GetShaderParameter("gale"); World.Water.SetWind(u0);
+				Check(c1 > c0 + 0.02f && c0 < 0.03f && c1 < 0.5f && g0 == 0 && g1 == 1, $"sea foam: whitecaps on {c0:P1} of the water at 3.5 m/s, {c1:P1} at 12 m/s; streaks {g0} / {g1}");
 				var (gv, gi) = WaterView.SeaGrid(); var edges = new Dictionary<(int, int), int>(); double area = 0;
 				for (int i = 0; i < gi.Length; i += 3)
 				{

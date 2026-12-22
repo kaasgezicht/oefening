@@ -176,6 +176,7 @@ public partial class WaterView : Node3D
 	/// the wind (m/s, the weather's 1 + 11·wind): the wave spectrum is worked out again when it changed by more than 3 %
 	public void SetWind(float u)
 	{
+		SeaMat?.SetShaderParameter("gale", Math.Clamp((u - 8) / 8, 0f, 1f));
 		u = Math.Clamp(u, 1.5f, 20f); if (MathF.Abs(u - WindSpeed) <= 0.03f * WindSpeed + 0.05f) return;
 		WindSpeed = u; waveInit = true;   // picked up before the next step (never while a step runs)
 	}
