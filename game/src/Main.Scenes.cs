@@ -87,6 +87,7 @@ public partial class Main
 		if (kind == "plane")
 		{
 			// the Staggerwing in the air over the land, the chase camera behind it, gear up
+			World.Money.Cash += 400000; int ns = 0; foreach (var v in World.Villages.List.OrderByDescending(q => q.Houses.Count)) if (World.Air.Build(v) == null && ++ns == 3) break;   // some airstrips for the compass
 			ui.Visible = true; ui.Fly(); var PL = World.Plane; if (PL.OnG > 0) { PL.P += Vector3.Up * 120; PL.V = PL.Q * new Vector3(55, 0, 0); }
 			PL.Gear = 0; PL.Thr = 0.75f; Clock.Speed = 1; for (int i = 0; i < 10; i++) await Frames(10);
 			Log.Info($"plane scenario: {PL.Speed * 3.6f:0} km/h, {PL.P.Y - PL.Ground(PL.P.X, PL.P.Z):0} m up, crashed {PL.Crashed}"); return;

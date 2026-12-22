@@ -17,7 +17,7 @@ Handover 22 Dec:
   starts when the session opens in this repo, else run `bash tools/cloud-setup.sh`.
 - Next (works in the cloud): the loop run below, first ☐ step.
 0. **Loop run** (user, 22 Dec: 8 steps without input; one commit per step, details in the sections below; mark ✔ + date, or ✖ + why):
-   1 ✔ 22 Dec S1 real waves · 2 ✔ 22 Dec S2 foam, surf and colour · 3 ✔ 22 Dec B1 the boat sits in the water · 4 ☐ B2 compass (boat + aircraft) ·
+   1 ✔ 22 Dec S1 real waves · 2 ✔ 22 Dec S2 foam, surf and colour · 3 ✔ 22 Dec B1 the boat sits in the water · 4 ✔ 22 Dec B2 compass (boat + aircraft) ·
    5 ☐ B3 boat interface · 6 ☐ B4 fishing gameplay · 7 ☐ T1 route to the cursor · 8 ☐ T2 remove the last piece
 1. **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?
@@ -49,7 +49,7 @@ the web's FFT waves (`render/Waves.cs`), but with the web's *lake* values and mo
   the water, square stern and rounded bow); the hull points ride the FFT waves as well as the swell (we have the waves on the CPU: read
   `dispBuf`, no GPU readback); bow wave, stern wake and foam trail by speed; spray over the bow in a head sea; the bridge camera pitches
   and rolls (gently, setting to steady it). Check: no water pixel inside the hull outline in a storm.
-- B2 Compass ☐ (web js/air.js `Compass`, `Fish.marks`): one tape at the top of the screen for boat, planes and helicopter: heading,
+- B2 Compass ✔ 22 Dec (`ui/Ui.Compass.cs`, `checks/port-compass.png`; another objective: click a marker, N, D-pad ◀▶) (web js/air.js `Compass`, `Fish.marks`): one tape at the top of the screen for boat, planes and helicopter: heading,
   N/E/S/W, coloured markers with distance; nearest first, never overlapping, off-screen ones at the edge with an arrow; the current
   objective larger. Boat: 4 nearest grounds, 3 harbours, 2 wrecks. Aircraft: airstrips, the rescue site or helipad, fires, water to scoop.
 - B3 Boat interface ☐: the card with two sliders goes. Low strip at the bottom: engine telegraph with steps (astern · stop · slow · half · full;

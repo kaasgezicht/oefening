@@ -60,6 +60,7 @@ public class Fishing
 		Log.Info($"fishing: {G.Count} fishing grounds off {c.H.Count} harbours");
 	}
 
+	public bool IsWreck(Ground g) => g.H == null;
 	(Ground g, float d)? NearestG(float x, float z) { Ground b = null; float bd = 1e18f; foreach (var g in G) { float d = new Vector2(g.X - x, g.Z - z).Length(); if (d < bd) { bd = d; b = g; } } return b == null ? null : (b, bd); }
 	public Coast.Harbour HarbourOf(Coast.Boat b) => C?.H.FirstOrDefault(h => h.Boats.Contains(b));
 	public (Coast.Harbour h, float d)? NearestH(float x, float z) { Coast.Harbour b = null; float bd = 1e18f; foreach (var h in C.H) { float d = new Vector2(h.X - x, h.Z - z).Length(); if (d < bd) { bd = d; b = h; } } return b == null ? null : (b, bd); }

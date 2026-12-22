@@ -592,6 +592,25 @@ public partial class Main
 				Check(open == 0 && Math.Abs(area / (4.0 * R * R) - 1) < 1e-6 && gi.Length / 3 < 100000, $"sea mesh: {gi.Length / 3} triangles to {R / 1000:0} km, {open} open edges inside");
 			}
 			}
+			if (Want("compass")) {
+			// the compass: bearings, the layout (the objective always, no two markers over each other, edges), what it points at in the boat and in the air
+			{
+				Ui.Mark M(float x, float z, object id) => new() { X = x, Z = z, Id = id, Kind = "fish", Name = "m" + id };
+				bool deg = MathF.Abs(Ui.Deg(0, -1)) < 0.01f && MathF.Abs(Ui.Deg(1, 0) - 90) < 0.01f && MathF.Abs(Ui.Deg(0, 1) - 180) < 0.01f && MathF.Abs(Ui.Turn(350 - 10) + 20) < 0.01f;
+				var rnd = new Random(5); var ms = Enumerable.Range(0, 14).Select(i => M((float)rnd.NextDouble() * 4000 - 2000, (float)rnd.NextDouble() * 4000 - 2000, i)).ToList(); var goal = ms[7]; bool clear = true, has = true, inside = true;
+				for (int hd = 0; hd < 360; hd += 7) { var q = Ui.CompassTape.Layout(ms, goal, Vector2.Zero, hd, 560); has &= q.Any(k => k.goal); inside &= q.All(k => k.x > 10 && k.x < 550); for (int i = 0; i < q.Count; i++) for (int j = 0; j < i; j++) clear &= MathF.Abs(q[i].x - q[j].x) > 26; }
+				var far = M(-1500, 100, 1); var near = M(-120, 0, 2); has &= Ui.CompassTape.Layout(new[] { far, near }, far, Vector2.Zero, 90, 560).Count == 2;   // both behind to the same side: both shown
+				var ahead = Ui.CompassTape.Layout(new[] { M(1000, 0, 1) }, null, Vector2.Zero, 90, 560)[0]; Check(deg && clear && has && inside && MathF.Abs(ahead.x - 280) < 0.5f && !ahead.edge, $"compass tape: bearings {deg}, the objective always shown {has}, no overlaps {clear}, inside {inside}");
+				var FI = World.Fishing; var hb = World.Coast?.H.FirstOrDefault(h => h.Boats.Any(b => FI.Of(b)?.St == "moor"));
+				if (hb != null && World.Plane != null)
+				{
+					ui.TakeBoat(hb); await Frames(3); var g0 = ui.Goal; var st = FI.Of(FI.Drv); bool ground = g0?.Kind == "fish"; ui.NextGoal(1); await Frames(2); bool other = ui.Goal != null && !Equals(ui.Goal.Id, g0?.Id);
+					FI.Leave(); await Frames(2); bool off = ui.Goal == null; ui.TakeBoat(hb, hb.Boats.First(b => FI.Of(b) == st)); st.Kg = FI.HoldKg; await Frames(3); bool home = ui.Goal?.Kind == "anchor"; st.Kg = 0; FI.Leave(); st.St = "moor"; st.Wait = 1e4f; await Frames(2);
+					var PL = World.Plane; var RS = World.Rescue; PL.Spawn(World.T.W / 2, World.T.W / 2, 0, Plane.Heli); var was = RS.M; RS.M = new Rescue.Mission { Type = "sea", X = PL.P.X + 500, Z = PL.P.Z, Need = 1, Pad = PL.P + new Vector3(0, 0, 900) }; var a = ui.CompassMarks().First(m => m.Auto); RS.M.AboardN = 1; var a2 = ui.CompassMarks().First(m => m.Auto); RS.M = was; PL.On = false; PL.K = Plane.Stag; await Frames(2);
+					Check(ground && other && off && home && a.Label == "SOS" && MathF.Abs(a2.Z - PL.P.Z - 900) < 1, $"compass: a boat is shown fish ({ground}), then the harbour when full ({home}); N picks another ({other}); a rescue shows SOS, then the helipad");
+				}
+			}
+			}
 			if (Want("fishing")) {
 			// fishing: a boat goes out to a ground, fishes, hauls and comes home over the water only; your boat nets fish there and sells them
 			if (World.Fishing != null && World.Coast?.H.Count > 0 && World.Fishing.G.Count > 0)

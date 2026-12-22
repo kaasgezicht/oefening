@@ -29,7 +29,7 @@ public partial class Ui
 		var head = new HBoxContainer(); col.AddChild(head); var name = Text(PL.K.Name, 16, true); name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; head.AddChild(name);
 		head.AddChild(Btn("Land / leave", () => { PL.On = false; ClosePlaneCard(); main.Cam.Cab = null; main.Cam.Target = PL.P; main.Cam.Dist = 60; }, small: true));
 		planeHud = Text("", 14); col.AddChild(planeHud);
-		col.AddChild(Text(PL.K == Plane.Heli ? "W/S nose · A/D tilt · Q/E turn · Shift/Ctrl collective · X/Z winch · C camera" : "W/S pitch · A/D bank · Q/E rudder · Shift/Ctrl throttle · G gear · F flaps · B brakes · C camera", 12));
+		col.AddChild(Text(PL.K == Plane.Heli ? "W/S nose · A/D tilt · Q/E turn · Shift/Ctrl collective · X/Z winch · C camera · N next objective" : "W/S pitch · A/D bank · Q/E rudder · Shift/Ctrl throttle · G gear · F flaps · B brakes · C camera · N next objective", 12));
 		var r = Flow(col);
 		if (PL.K != Plane.Heli) { r.AddChild(Btn("Gear", () => PL.Gear = 1 - PL.Gear, small: true)); r.AddChild(Btn("Flaps", () => PL.Flaps = (PL.Flaps + 1) % 3, small: true)); }
 		r.AddChild(Btn("Brakes", () => PL.Brake = PL.Brake > 0.5f ? 0 : 1, small: true));

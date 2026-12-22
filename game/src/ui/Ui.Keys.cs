@@ -28,6 +28,7 @@ public partial class Ui
 			case Key.J or Key.X or Key.V or Key.G or Key.K or Key.L or Key.N or Key.O or Key.Bracketleft or Key.Bracketright when building && sheet == null && !cmd:
 				if (!BuildKey(b, k.Keycode)) return; break;
 			case Key.B when !flying && sheet == null && !cmd: if (building) main.CloseBuild(); else main.OpenBuild(); break;
+			case Key.N when flying && sheet == null && !cmd: NextGoal(k.ShiftPressed ? -1 : 1); break;
 			case Key.T when !flying && sheet == null && !cmd: ShowTrains(); break;
 			case Key.Tab when !flying && sheet == null: NextTrain(k.ShiftPressed ? -1 : 1); break;
 			case Key.Space or Key.P when !flying && sheet == null: main.Clock.Speed = main.Clock.Speed == 0 ? 1 : 0; RefreshSpeed(); break;
