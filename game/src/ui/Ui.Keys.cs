@@ -4,7 +4,7 @@ using System;
 namespace Trein;
 
 // The keyboard (Mac, Deck with a keyboard): Esc goes back one step (cancels the ghost or route being made, then a remove/branch
-// mode, then leaves building; closes sheets, the cab and the train card; else the menu). While building: 1–5 the tools, Enter
+// mode, then leaves building; closes sheets, the cab and the train card; else the menu). While building: 1–6 the tools, Enter
 // builds, ⌘Z/Ctrl+Z or Backspace undoes, J junction, X remove, V bridge style; pieces: [ and ] curve left/right, G slope, K/L shorter/
 // longer, N new line; station: O other side, G grand, K/L platform (all shown in the build bar's buttons). Anywhere on the map: B build, T trains, Tab the next train (followed), Space pause, , and . slower and
 // faster. The camera's own keys (WASD/arrows, Q/E, R/F) are in CameraRig, the plane's in Ui.Plane.
@@ -23,7 +23,7 @@ public partial class Ui
 				Back(); break;
 			case Key.Enter or Key.KpEnter when building && sheet == null: b.Confirm(); break;
 			case Key.Z when cmd && building && sheet == null: b.UndoLast(); break;
-			case >= Key.Key1 and <= Key.Key5 when building && sheet == null && !cmd:
+			case >= Key.Key1 and <= Key.Key6 when building && sheet == null && !cmd:
 				b.SetTool((BuildTool.Mode)(int)(k.Keycode - Key.Key1)); ShowBuild(b); break;
 			case Key.Backspace when building && sheet == null: if (!b.TakeLast()) b.UndoLast(); break;
 			case Key.J or Key.X or Key.V or Key.G or Key.K or Key.L or Key.N or Key.O or Key.Bracketleft or Key.Bracketright when building && sheet == null && !cmd:
@@ -55,6 +55,9 @@ public partial class Ui
 		switch (k)
 		{
 			case Key.V when b.Tool is not (BuildTool.Mode.Station or BuildTool.Mode.Signal): b.NextBridge(); return true;
+			case Key.O when b.Tool == BuildTool.Mode.Parallel: b.ParFlip(); return true;
+			case Key.G when b.Tool == BuildTool.Mode.Parallel: b.ParJoin(); return true;
+			case Key.Bracketleft or Key.Bracketright when b.Tool == BuildTool.Mode.Parallel: b.ParStep(k == Key.Bracketright ? 1 : -1); return true;
 			case Key.Bracketleft when pieces: b.SetDir(Math.Max(-2, b.Dir - 1)); return true;
 			case Key.Bracketright when pieces: b.SetDir(Math.Min(2, b.Dir + 1)); return true;
 			case Key.G when pieces: { string[] ks = { "auto", "level", "up", "down" }; b.SetSlope(ks[(Math.Max(0, Array.IndexOf(ks, b.Slope)) + 1) % ks.Length]); return true; }
@@ -84,6 +87,7 @@ public partial class Ui
 	bool CancelBuildStep(BuildTool b)
 	{
 		if (b.LiftStop()) { Toast("Left as it was"); return true; }
+		if (b.ParA != null) { b.SetTool(b.Tool); ShowBuild(b); Toast("Cancelled"); return true; }
 		if (b.Busy || b.RtA != null) { b.RouteClear(); Toast("Route cancelled"); return true; }
 		if (b.SG != null) { b.Discard(); Toast("Station cancelled"); return true; }
 		if (b.Plan != null && b.Tool != BuildTool.Mode.Pieces) { b.Discard(); Toast("Cancelled"); return true; }

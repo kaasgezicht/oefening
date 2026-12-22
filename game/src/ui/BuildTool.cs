@@ -18,7 +18,7 @@ namespace Trein;
 // Taps go to the tool; one-finger drags still turn the camera (except while drawing).
 public partial class BuildTool : Node
 {
-	public enum Mode { Pieces, Draw, Route, Station, Signal }
+	public enum Mode { Pieces, Draw, Route, Station, Signal, Parallel }
 	readonly Main main;
 	public bool Active { get; private set; }
 	public Mode Tool = Mode.Pieces;
@@ -116,7 +116,7 @@ public partial class BuildTool : Node
 		return s + $"Try {(prefer == Route.Prefer.Tunnel ? "another destination" : "Tunnels")}, go part-way first, or change the limits in Settings.";
 	}
 
-	public void SetTool(Mode m) { Lift = null; Tool = m; Remove = false; Branch = false; NewLine = false; Discard(); RouteClear(false); StationClear(); if (m == Mode.Pieces && Cur == null) { var e = Net.FreeEnds().LastOrDefault(); if (e != null) Cur = BuildStart.Of(e); } Refresh(); Hint(); }
+	public void SetTool(Mode m) { Lift = null; ParClear(); Tool = m; Remove = false; Branch = false; NewLine = false; Discard(); RouteClear(false); StationClear(); if (m == Mode.Pieces && Cur == null) { var e = Net.FreeEnds().LastOrDefault(); if (e != null) Cur = BuildStart.Of(e); } Refresh(); Hint(); }
 
 	void Hint()
 	{
@@ -126,6 +126,7 @@ public partial class BuildTool : Node
 			Net.Segs.Count > 0 ? "Tap a gold ring (a track end) to build from it, Junction to branch off, or New line." : "Tap New line, then tap the ground where your railway should start.";
 		else if (Tool == Mode.Station) Info = SG != null ? Info : "Tap the track where the station should stand, or open ground: there it brings its own piece of track.";
 		else if (Tool == Mode.Signal) Info = Net.Segs.Count == 0 ? "Build some track first." : "Tap the track to put a signal there, a signal to take it away, or a junction to switch its points.";
+		else if (Tool == Mode.Parallel) Info = ParA == null ? Net.Segs.Count == 0 ? "Build some track first." : "Click the line where its second track should start." : Plan != null ? Info : "Follow the line and click where the second track should end.";
 		else if (Tool == Mode.Route) Info = Busy || Plan != null ? Info : RtA == null ? "Tap where the line should start: a gold ring, or open ground." : PeekHint();
 		else Info = Plan != null ? Info : Net.Segs.Count > 0 ? "Draw with one finger, from a gold ring to extend the track, or anywhere for a new line. End on a ring to join up. Two fingers move the camera." :
 			"Draw your railway with one finger on the map. Two fingers move the camera.";
@@ -243,6 +244,7 @@ public partial class BuildTool : Node
 	{
 		if (main.World?.Money?.CanBuild == false) { Nope("Out of money: the bank will not lend more. Trains earn it back."); return; }
 		if (Lift != null) { LiftBuild(); return; }
+		if (Tool == Mode.Parallel) { ParBuild(); return; }
 		if (Tool == Mode.Station) { StationBuild(); return; }
 		if (Plan == null) return;
 		if (!Plan.Ok) { Nope("Cannot build: " + Plan.Msg); return; }
@@ -268,7 +270,7 @@ public partial class BuildTool : Node
 		Changed?.Invoke();
 	}
 
-	public void Discard() { if (Tool == Mode.Station) { StationClear(); Hint(); } Plan = null; if (Tool == Mode.Route) { PeekStop(); Busy = false; RtB = null; if (Active) Hint(); }   // (the start stays: try one destination after another)
+	public void Discard() { ParClear(); if (Tool == Mode.Station) { StationClear(); Hint(); } Plan = null; if (Tool == Mode.Route) { PeekStop(); Busy = false; RtB = null; if (Active) Hint(); }   // (the start stays: try one destination after another)
 		 stroke = null; strokeFinger = -1; if (ghost != null) { ghost.ShowTrail(null, null, 0); } Show(); }
 
 	public void UndoLast()
@@ -306,7 +308,7 @@ public partial class BuildTool : Node
 		using var __prof = Prof.S("BuildTool");
 		if (!Active) return;
 		if (Busy) { var t = $"Looking for a route… {Route.Progress * 100:0} %"; if (t != Info) { Info = t; Changed?.Invoke(); } }
-		PeekStep(); LastStep(); LiftHold(delta);
+		PeekStep(); LastStep(); LiftHold(delta); ParFollow();
 		// rings scale with the zoom
 		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, MarkerAt());
 	}
@@ -344,6 +346,7 @@ public partial class BuildTool : Node
 	{
 		if (Remove || Branch) return null;
 		if (Tool == Mode.Pieces && Cur != null) return new Vector3(Cur.X, Cur.Y, Cur.Z);
+		if (Tool == Mode.Parallel && ParA != null && Net.Segs.Contains(ParA.Value.seg)) { var pq = TrackGeo.Point(ParA.Value.seg, ParA.Value.t); return new Vector3(pq.x, TrackGeo.Y(ParA.Value.seg, ParA.Value.t), pq.z); }
 		if (Tool == Mode.Route && RtA != null && (Plan == null || Peek)) return new Vector3(RtA.X, RtA.Y, RtA.Z);
 		return null;
 	}
@@ -470,6 +473,7 @@ public partial class BuildTool : Node
 			if (Remove) { if (!Net.RemoveStationNear(h.Value.X, h.Value.Z, Math.Max(25, Cam.Dist * 0.05f))) Nope("Tap a station to remove it"); return; }
 			StationAt(h.Value); return;
 		}
+		if (Tool == Mode.Parallel && !Remove && !Branch) { ParTap(sp); return; }
 		if (Tool == Mode.Signal && !Remove) { if (h != null) SignalTap(h.Value); return; }
 		if (Remove)
 		{

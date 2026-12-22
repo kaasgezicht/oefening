@@ -250,6 +250,21 @@ public partial class Main
 			if (OS.GetCmdlineUserArgs().Contains("--taken")) { b.TakeLast(); b.TakeLast(); await Frames(3); }
 			Log.Info($"last piece: {b.LastHint}");
 		}
+		else if (kind == "parallel")
+		{
+			// a second track along a line past a village (T5): the plan; --built: laid
+			var opt = OS.GetCmdlineUserArgs(); var at = SidingSpots().flat; World.Money.Cash = 3e5; var n = World.Net;
+			// the stretch near the village with the least bridge and tunnel (dry: both crossovers fit)
+			Plan pl = null; float Cost(Plan q) => q.Bridge + q.Tunnel;
+			for (int a = 0; a < 16; a++) foreach (float ox in new[] { -120f, -60, 0, 60, 120 }) foreach (float oz in new[] { -120f, -60, 0, 60, 120 })
+			{
+				float h = a * Mathf.Pi / 8, X = at.X + ox, Z = at.Y + oz; if (pl != null && Cost(pl) == 0) break;
+				var bs = new BuildStart { X = X, Z = Z, H = h, Y = TrackGeo.Ground0(X, Z) + TrackGeo.FormationDrop }; var p0 = new Piece { X0 = X, Z0 = Z, H0 = h, L = 110 }; var e0 = TrackGeo.Point(p0, 110); var p1 = new Piece { X0 = e0.x, Z0 = e0.z, H0 = e0.h, K = 1 / 320f, L = 90 }; var e1 = TrackGeo.Point(p1, 90); var p2 = new Piece { X0 = e1.x, Z0 = e1.z, H0 = e1.h, L = 90 };
+				var q = Planner.Make(bs, new List<Piece> { p0, p1, p2 }, null, ProfileMode.Follow); if (q.Ok && (pl == null || Cost(q) < Cost(pl))) pl = q;
+			}
+			int k = n.Segs.Count; n.AddPieces(null, pl.Pieces); await Frames(10); b.SetTool(BuildTool.Mode.Parallel); var pm = TrackGeo.Point(pl.Pieces[1], 45); Cam.Goal = null; Cam.Target = new Vector3(pm.x, TrackGeo.Ground0(pm.x, pm.z), pm.z); Cam.Dist = 210; Cam.Pitch = 0.62f; await Frames(20);
+			b.ParA = (n.Segs[k], 10); b.ParB = (n.Segs[k + 2], 80); b.ParSet = true; b.ParSide = 1; b.ParMake(); if (b.Plan?.Ok != true) b.ParFlip(); Log.Info($"parallel: {pl.Msg}; {b.Info}"); if (opt.Contains("--built")) { b.Confirm(); await Frames(30); }
+		}
 		else if (kind == "lift")
 		{
 			// a junction raised (T4): the ghost with its label; --lower: down; --built: built

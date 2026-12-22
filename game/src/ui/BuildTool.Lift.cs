@@ -15,7 +15,7 @@ public partial class BuildTool
 	/// the ring or junction that ▲▼ would move: the one being moved, the one pointed at, or the end the next piece starts from
 	public TNode LiftTarget()
 	{
-		if (Lift != null) return Lift.Node; if (!Active || Remove || Branch || Busy || stroke != null || Tool == Mode.Station || RtA != null || Plan != null && Tool != Mode.Pieces) return null;
+		if (Lift != null) return Lift.Node; if (!Active || Remove || Branch || Busy || stroke != null || Tool == Mode.Station || RtA != null || ParA != null || Plan != null && Tool != Mode.Pieces) return null;
 		if (ghost.Hover != null) return ghost.Hover;
 		var sp = Pad.Active ? GetViewport().GetVisibleRect().Size / 2 : mouseAt; var h = sp.X < 0 ? null : Pick(sp);
 		if (h != null) { TNode best = null; float bd = 30 * S; foreach (var n in Net.Junctions()) { var w = new Vector3(n.X, n.Y, n.Z); if (Cam.Behind(w)) continue; float d = Cam.Unproject(w).DistanceTo(sp); if (d < bd) { bd = d; best = n; } } if (best != null) return best; }

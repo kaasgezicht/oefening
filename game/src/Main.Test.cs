@@ -909,6 +909,66 @@ public partial class Main
 				Pad.Active = false; CloseBuild(); while (net.UndoCount > u0) net.Undo(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
 			}
 			}
+			if (Want("parallel")) {
+			// T5: a second track beside a stretch of line, at a chosen side and distance, with crossovers at the ends, clear of what stands there
+			{
+				var win = GetWindow().Size; GetWindow().Size = new Vector2I(1280, 800); await Frames(3); ui.CloseSheet(); Pad.Active = false; OpenBuild(); var b = Builder; var net = World.Net; var cam0 = (Cam.Target, Cam.Dist, Cam.Pitch); double cash0 = World.Money.Cash; World.Money.Cash = 5e7; int u0 = net.UndoCount; float Rm = Math.Max(20, RailSettings.MinRadius);
+				// a meadow for the time of the check (the test world has no flat 600 m)
+				var G4 = World.T.G; float W4 = World.T.W, y4 = 0; for (float x = 50; x < W4; x += 50) for (float z = 50; z < W4; z += 50) y4 = Math.Max(y4, TrackGeo.Ground0(x, z)); y4 += 2; var old4 = new List<(int i, int j, float h)>(); float mx = W4 / 2, mz = W4 / 2;
+				for (int j = (int)((mz - 160) / G4.cs); j < (mz + 160) / G4.cs; j++) for (int i = (int)((mx - 330) / G4.cs); i < (mx + 330) / G4.cs; i++) old4.Add((i, j, G4.Sample0((i + 0.5f) * G4.cs, (j + 0.5f) * G4.cs))); foreach (var (i, j, _) in old4) G4.SetH0(i, j, y4);
+				float yt = y4 + TrackGeo.FormationDrop; var p1 = new Piece { X0 = mx - 280, Z0 = mz, H0 = 0, L = 230, Y0 = yt, Y1 = yt }; var q1 = TrackGeo.Point(p1, p1.L); var p2 = new Piece { X0 = q1.x, Z0 = q1.z, H0 = q1.h, K = 1 / 400f, L = 90, Y0 = yt, Y1 = yt }; var q2 = TrackGeo.Point(p2, p2.L); var p3 = new Piece { X0 = q2.x, Z0 = q2.z, H0 = q2.h, L = 220, Y0 = yt, Y1 = yt };
+				int k0 = net.Segs.Count; net.AddPieces(null, new List<Piece> { p1, p2, p3 }); var L3 = net.Segs.Skip(k0).ToList(); var (s1, s2, s3) = (L3[0], L3[1], L3[2]);
+				float Off(List<Seg> line, float x, float z) => line.Min(q => { var (t, d) = TrackGeo.Nearest(q, x, z); return t < -0.1f || t > q.L + 0.1f ? 1e9f : d; });
+				// joined at both ends, either side: apart, level with the line, within the curve limit, no kinks, one undo
+				string res = ""; bool good = true; List<Seg> laid = null;
+				foreach (int side in new[] { 1, -1 })
+				{
+					var P = net.PlanParallel(s1, 30, s3, 110, side, 4.5f, true, true); if (P.Plan?.Ok != true) { good = false; res += $" {side}: {P.Bad};"; continue; }
+					int uu = net.UndoCount, js = net.Junctions().Count(); laid = net.BuildParallel(P); var rest = net.Segs.Skip(0).Where(q => !laid.Contains(q) && Off(L3, TrackGeo.Point(q, q.L / 2).x, TrackGeo.Point(q, q.L / 2).z) < 0.1f).ToList();
+					float len = laid.Sum(q => q.L), lo = 1e9f, hi = 0, dy = 0, rmin = laid.Min(q => q.K == 0 ? 1e9f : 1 / MathF.Abs(q.K)), kink = 0, at = 0; for (int i = 0; i < laid.Count; i++) { var q = laid[i]; for (float t = 0; t <= q.L; t += 5) { var w = TrackGeo.Point(q, t); float d = Off(L3, w.x, w.z); dy = Math.Max(dy, MathF.Abs(TrackGeo.Y(q, t) - yt)); if (at + t > 90 && at + t < len - 90) { lo = Math.Min(lo, d); hi = Math.Max(hi, d); } } at += q.L; if (i > 0) { var e = TrackGeo.Point(laid[i - 1], laid[i - 1].L); kink = Math.Max(kink, MathF.Abs(TrackGeo.WrapPi(e.h - q.H0)) + new Vector2(e.x - q.X0, e.z - q.Z0).Length()); } }
+					var ja = net.Junction(laid[0].A); var jb = net.Junction(laid[^1].B); float turn = Math.Max(MathF.Abs(TrackGeo.WrapPi(TrackNet.LeaveDir(laid[0], laid[0].A))), 0); bool sw = ja != null && jb != null && ja.Branches.Contains(laid[0]) && jb.Branches.Contains(laid[^1]) && net.Junctions().Count() == js + 2; int undos = net.UndoCount - uu;
+					good &= lo > 4.45f && hi < 4.55f && dy < 0.02f && rmin >= Rm * 0.975f && kink < 0.02f && sw && undos == 1; res += $" side {side}: {P.Plan.Msg}; {lo:0.00}–{hi:0.00} m apart, heights within {dy * 100:0} cm, tightest {rmin:0} m, kinks {kink:0.000}, two switches {sw}, undo steps {undos};";
+					if (side == 1) { net.Undo(); good &= net.Segs.Contains(s1) && net.Segs.Contains(s3) && net.Junctions().Count() == js; }
+				}
+				Check(good, $"parallel:{res}");
+				// a train takes the second track when the points say so, and comes back onto the line; a signal can stand on it
+				{
+					var na = net.Node(laid[0].A); if (net.Junction(na.Id).Branches[na.Sw] != laid[0]) net.Flip(na); var tr = World.Trains.Add(new Vector3(mx - 275, yt, mz), 1, false); bool over = false, back = false; string where = ""; var ids = laid.Select(q => q.Id).ToHashSet();
+					int nsig = net.Signals.Count; var mid = laid.OrderByDescending(q => q.L).First(); string B(float t) => net.BlockAt(mid.Id, t); bool one = B(2) == B(mid.L / 2); net.AddSignal(mid, 20); net.AddSignal(mid, mid.L - 20); bool sig = one && net.Signals.Count == nsig + 2 && B(2) != B(mid.L / 2) && B(mid.L - 2) != B(mid.L / 2); net.Undo(); net.Undo();   // two: round a loop one signal divides nothing
+					if (tr != null) { tr.Rev = tr.Head.Dir; for (int i = 0; i < 4000 && !back; i++)   // Rev: away from the loose end, whichever way the engine faces
+					 { tr.Throttle = tr.Kmh < 45 ? 0.6f : 0; tr.Brake = 0; World.Trains.Step(0.05); bool All(bool on) => tr.Pose.All(w => (laid.Min(q => { var (t, d) = TrackGeo.Nearest(q, w.Origin.X, w.Origin.Z); return t < 0 || t > q.L ? 99 : d; }) < 0.6f) == on); if (!over) over = ids.Contains(tr.Head.Sid) && All(true); else if (!ids.Contains(tr.Head.Sid) && All(false)) back = true; } var hp = tr.Pose[0].Origin; where = $"{tr.Veh.Sum(v => v.Len):0} m long, at x {hp.X - mx:0}, {tr.Kmh:0} km/h, {tr.Status}"; World.Trains.List.Remove(tr); }
+					Check(tr != null && over && back && sig, $"parallel: a train goes over it {over} and back onto the line {back} ({where}); two signals on it make a block of their own {sig}");
+				}
+				net.Undo(); while (net.Segs.Any(q => q.Id == laid[0].Id)) net.Undo();
+				// what stands beside the line
+				{
+					(Seg, float) At(float x) { var q = net.NearestOnTrack(x, mz, 5).Value; return (q.seg, q.t); } TrackNet.Parallel Pl(int side, float gap, bool j = true) { var (a1, t1) = At(mx - 265); return net.PlanParallel(a1, t1, net.Segs.First(q => q.Id == s3.Id), 190, side, gap, j, j); }
+					var st = net.PlaceStation(new Station { Seg = s1.Id, T = 150, Side = 1, Len = 44 }); var same = Pl(1, 4.5f); var other = Pl(-1, 4.5f); net.Undo();
+					Check(same.Bad?.Contains(st.Name) == true && other.Plan?.Ok == true && MathF.Abs(other.Gap - 7.2f) < 0.01f && other.Plan.Msg.Contains(st.Name), $"parallel: on the building's side of a station refused ({same.Bad}), on the other side 7.2 m away ({other.Plan?.Msg})");
+					net.AddPieces(null, new List<Piece> { new() { X0 = mx - 100, Z0 = mz + 2.5f, H0 = Mathf.Pi / 2, L = 80, Y0 = yt, Y1 = yt } }); var hit = Pl(1, 4.5f); var free = Pl(-1, 4.5f); net.Undo();
+					net.AddPieces(null, new List<Piece> { new() { X0 = mx - 100, Z0 = mz - 40, H0 = Mathf.Pi / 2, L = 80, Y0 = yt + 8, Y1 = yt + 8 } }); var under = Pl(1, 4.5f); net.Undo();
+					Check(hit.Bad?.Contains("Other track") == true && free.Plan?.Ok == true && under.Plan?.Ok == true, $"parallel: other track in the way ({hit.Bad}), the free side is fine {free.Plan?.Ok}, under a line 8 m up is fine {under.Plan?.Ok}");
+					var keep = (s1.Spans, s2.Spans); s2.Spans = new List<Span> { new() { T0 = 20, T1 = 60, Type = 't' } }; var tun = Pl(1, 4.5f, false); s2.Spans = new List<Span> { new() { T0 = 20, T1 = 60, Type = 'b' } }; var bri = Pl(1, 4.5f, false); s2.Spans = keep.Item2;
+					net.AddPieces(null, new List<Piece> { new() { X0 = mx - 200, Z0 = mz + 60, H0 = 0, K = 1 / Rm, L = 200, Y0 = yt, Y1 = yt } }); var tight = net.Segs.Last(); var cu = net.PlanParallel(tight, 10, tight, 190, 1, 4.5f, true, true); var cl = net.PlanParallel(tight, 10, tight, 190, 1, 4.5f, false, false); var ci = net.PlanParallel(tight, 10, tight, 190, 1, 40, false, false); net.Undo();
+					Check(tun.Gap == 8.5f && bri.Gap == 6 && cu.Bad?.Contains("crossover") == true && cl.Plan?.Ok == true && ci.Bad?.Contains("too tight") == true, $"parallel: {tun.Gap} m beside a tunnel, {bri.Gap} m beside a bridge; no crossover on the tightest curve ({cu.Bad}), loose ends are fine {cl.Plan?.Ok}, 40 m inside it not ({ci.Bad})");
+				}
+				// by hand: click, the plan follows the mouse, O, ], G, click, Enter; the pad: A, D-pad, A, X
+				{
+					void K(Key k) => ui._UnhandledKeyInput(new InputEventKey { Keycode = k, Pressed = true }); void Move(Vector2 p) => b._UnhandledInput(new InputEventMouseMotion { Position = p }); Vector2 Sp(Seg q, float t) { var w = TrackGeo.Point(q, t); return Cam.Unproject(new Vector3(w.x, TrackGeo.Y(q, t), w.z)); }
+					async System.Threading.Tasks.Task Click(Vector2 p) { Move(p); foreach (bool d in new[] { true, false }) { b._UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = d, Position = p }); await Frames(1); } }
+					s1 = net.Segs.First(q => q.Id == s1.Id); s3 = net.Segs.First(q => q.Id == s3.Id); Cam.Follow = null; Cam.Goal = null; Cam.Target = new Vector3(mx, y4, mz + 20); Cam.Dist = 520; Cam.Pitch = 1.1f; await Frames(40); K(Key.Key6); bool tool = b.Tool == BuildTool.Mode.Parallel; int n0 = net.Segs.Count, u1 = net.UndoCount;
+					b.ParGapI = 0; b.ParJoins = 3; await Click(Sp(s1, 40)); bool first = b.ParA != null && b.Plan == null; Move(Sp(s3, 60)); await Frames(3); float len1 = b.Plan?.Length ?? 0; Move(Sp(s3, 150)); await Frames(3); float len2 = b.Plan?.Length ?? 0; bool follows = len1 > 200 && len2 > len1 + 60 && !b.ParSet && b.GhostLabel.Contains("4.5 m apart");
+					int sd = b.ParSide; K(Key.O); K(Key.Bracketright); K(Key.G); bool keys = b.ParSide == -sd && b.Par.Gap == 5 && !b.Par.JoinA && !b.Par.JoinB && b.Plan.Ok; K(Key.G); K(Key.G); K(Key.G); await Click(Sp(s3, 120)); bool set = b.ParSet && b.Plan.Ok; string msg = b.Plan.Msg; Move(new Vector2(300, 500)); await Frames(3); set &= b.Plan?.Msg == msg;
+					K(Key.Enter); await Frames(2); bool made = net.Segs.Count > n0 + 3 && b.ParA == null && net.UndoCount == u1 + 1; b.UndoLast(); made &= net.Segs.Count == n0; await Click(Sp(s1, 40)); K(Key.Escape); bool esc = b.Active && b.ParA == null;
+					Check(tool && first && follows && keys && set && made && esc, $"parallel by mouse: tool {tool}, start {first}, follows the mouse {follows} ({len1:0} → {len2:0} m), O ] G {keys}, a click fixes the end {set} ({msg}), Enter builds and one undo {made}, Esc {esc}");
+					async System.Threading.Tasks.Task PadB(JoyButton j) { foreach (bool d in new[] { true, false }) { Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = j, Pressed = d, Device = 0 }); await Frames(2); } }
+					async System.Threading.Tasks.Task Over(Seg q, float t) { var w = TrackGeo.Point(q, t); Cam.Goal = null; Cam.Target = new Vector3(w.x, y4, w.z); await Frames(30); }
+					s1 = net.Segs.First(q => q.Id == s1.Id); s3 = net.Segs.First(q => q.Id == s3.Id); Pad.Active = true; await Over(s1, 60); await PadB(JoyButton.A); bool pa = b.ParA != null; await Over(s3, 100); await Frames(4); bool pf = b.Plan?.Ok == true; await PadB(JoyButton.DpadRight); float pg = b.Par?.Gap ?? 0; await PadB(JoyButton.A); bool ps = b.ParSet; await PadB(JoyButton.X); bool pb = net.Segs.Count > n0 + 3; b.UndoLast(); Pad.Active = false;
+					Check(pa && pf && pg == 6 && ps && pb, $"parallel by pad: A starts {pa}, follows the crosshair {pf}, D-pad {pg} m, A fixes {ps}, X builds {pb}"); b.ParGapI = 0;
+				}
+				while (net.UndoCount > u0) net.Undo(); foreach (var (i, j, h) in old4) G4.SetH0(i, j, h); World.Money.Cash = cash0; CloseBuild(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
+			}
+			}
 			if (Want("lift")) {
 			// T4: raise or lower a track end or a junction: every line from it follows and is back at its old height further on, within the limit
 			{
@@ -1043,7 +1103,7 @@ public partial class Main
 					var tall = ui.BuildFlow.GetChildren().OfType<Button>().Max(x => x.GetCombinedMinimumSize().Y / ui.S);
 					string keys = Tags(); int rw = Rows(1100 / 1.3f - 32), rd = Rows(1280 / 1.25f - 32);
 					Check(rw <= 2 && rd <= 2 && tall <= 36, $"build bar: {rw} rows in a 1100 px window, {rd} on the Deck, buttons {tall:0} high");
-					Check(keys.StartsWith("1 2 3 4 5 J X") && keys.Contains("["), $"build bar: the keys are in the buttons ({keys})");
+					Check(keys.StartsWith("1 2 3 4 5 6 J X") && keys.Contains("["), $"build bar: the keys are in the buttons ({keys})");
 					Builder.SetDir(0); K(Key.Bracketright); bool right = Builder.Dir == 1; K(Key.Bracketleft); float l0 = Builder.Len; K(Key.L); bool longer = Builder.Dir == 0 && Builder.Len == l0 + 10; K(Key.K);
 					string s0 = Builder.Slope; K(Key.G); bool slope = Builder.Slope != s0; Builder.SetSlope(s0); K(Key.X); bool rem = Builder.Remove; K(Key.X); K(Key.J); bool br = Builder.Branch; K(Key.J); K(Key.Key3); bool route = Builder.Tool == BuildTool.Mode.Route; K(Key.Key1);
 					Check(right && longer && slope && rem && br && route, $"build keys: ] curve {right}, L longer {longer}, G slope {slope}, X remove {rem}, J junction {br}, 3 route {route}");

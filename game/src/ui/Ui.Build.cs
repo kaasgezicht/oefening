@@ -17,7 +17,7 @@ public partial class Ui
 	{
 		if (BuildButton != null) BuildButton.Text = b != null && b.Active ? "Done" : "Build";
 		if (b == null || !b.Active) { buildBar?.QueueFree(); buildBar = null; buildSig = null; return; }
-		string sig = $"{b.Tool}{b.Remove}{b.Branch}{b.NewLine}{b.Dir}{b.Slope}{b.Len}{b.Cur != null}{b.Cur?.Fixed}{b.Plan != null}{b.Plan?.Ok}{b.Prefer}{b.Busy}{b.RtA != null}{RailSettings.BridgeType}{b.Lift?.Dy}{b.Lift?.Ok}{b.Cur?.Node?.Id}{b.SG != null}{b.SidingFree}{b.SGOk}{b.SG?.Len}{b.SG?.Town}{b.TwinCandidate() != null}{buildFolded}{Pad.Active}";
+		string sig = $"{b.Tool}{b.Remove}{b.Branch}{b.NewLine}{b.Dir}{b.Slope}{b.Len}{b.Cur != null}{b.Cur?.Fixed}{b.Plan != null}{b.Plan?.Ok}{b.Prefer}{b.Busy}{b.RtA != null}{RailSettings.BridgeType}{b.ParA != null}{b.ParGapI}{b.ParJoins}{b.Lift?.Dy}{b.Lift?.Ok}{b.Cur?.Node?.Id}{b.SG != null}{b.SidingFree}{b.SGOk}{b.SG?.Len}{b.SG?.Town}{b.TwinCandidate() != null}{buildFolded}{Pad.Active}";
 		if (buildBar != null && sig == buildSig) { buildInfo.Text = BuildText(b); return; }
 		if (card != null) CloseCard();
 		buildSig = sig; buildBar?.QueueFree();
@@ -45,6 +45,7 @@ public partial class Ui
 		B(top, "Route", () => b.SetTool(BuildTool.Mode.Route), on: b.Tool == BuildTool.Mode.Route && !b.Remove, key: "3");
 		B(top, "Station", () => b.SetTool(BuildTool.Mode.Station), on: b.Tool == BuildTool.Mode.Station && !b.Remove, key: "4");
 		B(top, "Signals", () => b.SetTool(BuildTool.Mode.Signal), on: b.Tool == BuildTool.Mode.Signal && !b.Remove, key: "5");
+		B(top, "Parallel", () => b.SetTool(BuildTool.Mode.Parallel), on: b.Tool == BuildTool.Mode.Parallel && !b.Remove, key: "6");
 		B(top, "Junction", b.ToggleBranch, on: b.Branch, key: "J");
 		B(top, "Remove", b.ToggleRemove, on: b.Remove, key: "X");
 		B(top, "↶ Undo", b.UndoLast, key: "⌫", pad: "Y");
@@ -103,6 +104,15 @@ public partial class Ui
 			return;
 		}
 		if (b.Tool == BuildTool.Mode.Signal) return;
+		if (b.Tool == BuildTool.Mode.Parallel)
+		{
+			var r = Row(); B(r, "⇅ Other side", b.ParFlip, key: "O");
+			var g = Group(r); B(g, "−", () => b.ParStep(-1), enabled: b.ParGapI > 0, key: "[", pad: "◀"); g.AddChild(Val($"{BuildTool.ParGaps[b.ParGapI]:0.0} m apart")); B(g, "+", () => b.ParStep(1), enabled: b.ParGapI < BuildTool.ParGaps.Length - 1, key: "]", pad: "▶");
+			B(r, b.ParJoinName, b.ParJoin, key: "G");
+			if (b.Plan != null && b.Plan.Bridge > 0) B(r, bridgeName, () => { b.NextBridge(); b.ParFlip(); b.ParFlip(); }, key: "V");
+			if (b.ParA != null) { B(r, "✓ Build", b.Confirm, primary: true, enabled: b.Plan?.Ok == true, key: "⏎", pad: "X"); B(r, "✕", () => { b.Discard(); b.SetTool(b.Tool); }, key: "Esc", pad: "B"); }
+			return;
+		}
 		if (b.Tool != BuildTool.Mode.Pieces && (b.Plan == null || b.Peek)) B(Row(), bridgeName, b.NextBridge, key: "V");
 		if (b.Tool == BuildTool.Mode.Route && b.RtA != null && !b.Busy && (b.Plan == null || b.Peek)) B(Row(), "✓ Build", b.Confirm, primary: true, enabled: b.Plan?.Ok == true, key: "⏎", pad: "X");
 		if (b.Tool != BuildTool.Mode.Pieces && b.Plan != null && !b.Peek)
