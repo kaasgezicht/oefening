@@ -179,6 +179,8 @@ public class Trains
 		return tr;
 	}
 
+	public void Blow(Train tr) => Toot?.Invoke(tr);   // the whistle, by hand
+
 	bool Overlaps(TPos head, float L, Train skip)
 	{
 		var pts = new List<Vector3>(); for (float d = 0; d <= L; d += 6) { var i = Info(Advance(head, -d).pos); if (i != null) pts.Add(i.Value.p); }

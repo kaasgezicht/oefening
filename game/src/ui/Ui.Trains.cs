@@ -217,7 +217,7 @@ public partial class Ui
 				if (MathF.Abs(tr.V) > 0.3f) { Toast("Stop the train before changing direction"); return; }
 				tr.Rev = -tr.Rev; ShowCard(tr);
 			}, small: true));
-			d.AddChild(Btn("Whistle", () => main.World.TrainsView.Sfx.Play(main.World.TrainsView.Sfx.Whistle, tr.Pose[0].Origin + Vector3.Up * 4, -2), small: true));
+			d.AddChild(Btn("Whistle", () => main.World.Trains.Blow(tr), small: true));
 		}
 		trainsT = 0; TrainsTick(0);
 	}
@@ -253,7 +253,7 @@ public partial class Ui
 		if (cardTrain != null) main.Cam.Follow = () => Lead(cardTrain);
 	}
 	public bool InCab => main.Cam.Cab != null;
-	public Train Selected => cardTrain;
+	public Train Selected => cardTrain; public Control CardNode => card;
 
 	// ---- orders: which stations it calls at, and a timetable
 	void ShowOrders(Train tr)

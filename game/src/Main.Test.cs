@@ -909,6 +909,17 @@ public partial class Main
 				Pad.Active = false; CloseBuild(); while (net.UndoCount > u0) net.Undo(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
 			}
 			}
+			if (Want("steam")) {
+			// R5: steam from the drain cocks while starting, a puff with every whistle; none standing, at speed or while the game is paused
+			{
+				var net = World.Net; var TR = World.Trains; var TV = World.TrainsView; ui.CloseSheet(); var sp0 = Clock.Speed; var s0 = net.Segs.OrderByDescending(q => q.L).First(); var q0 = TrackGeo.Point(s0, s0.L / 2);
+				var tr = TR.Add(new Vector3(q0.x, 0, q0.z), 1, false); tr.Brake = 1; Clock.Speed = 1; await Frames(4); var still = TV.SteamOf(tr);
+				tr.Brake = 0; tr.Throttle = 0.4f; await Frames(3); var start = TV.SteamOf(tr); Clock.Speed = 0; await Frames(3); var paused = TV.SteamOf(tr); Clock.Speed = 1; tr.V = 9; await Frames(3); var fast = TV.SteamOf(tr);
+				tr.V = 0; tr.Throttle = 0; tr.Brake = 1; ui.ShowCard(tr); await Frames(2); var wb = ui.CardNode.FindChildren("*", "Button", true, false).OfType<Button>().First(q => q.Text == "Whistle"); wb.EmitSignal(BaseButton.SignalName.Pressed); await Frames(2); var blow = TV.SteamOf(tr); double t0 = Time.GetTicksMsec(); while (TV.SteamOf(tr).whistle && Time.GetTicksMsec() - t0 < 6000) await Frames(1); double len = (Time.GetTicksMsec() - t0) / 1000;
+				Check(!still.drain && !still.whistle && start.drain && !start.whistle && !paused.drain && !fast.drain && blow.whistle && !blow.drain && !TV.SteamOf(tr).whistle, $"steam: standing {still.drain}, starting {start.drain}, paused {paused.drain}, at 32 km/h {fast.drain}; the whistle puffs {blow.whistle} and stops after {len:0.0} s");
+				tr.Veh.Add(Veh.Coach(0)); await Frames(3); tr.Brake = 0; tr.Throttle = 0.4f; await Frames(3); Check(TV.SteamOf(tr).drain, "steam: still there after a coach was added"); ui.CloseCard(); TR.Remove(tr); Clock.Speed = sp0; await Frames(2);
+			}
+			}
 			if (Want("aim")) {
 			// T6 + F1: the heights of drawn and routed track (along the ground / even), and what a click or A would take lit up in every tool
 			{

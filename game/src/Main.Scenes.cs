@@ -250,6 +250,16 @@ public partial class Main
 			if (OS.GetCmdlineUserArgs().Contains("--taken")) { b.TakeLast(); b.TakeLast(); await Frames(3); }
 			Log.Info($"last piece: {b.LastHint}");
 		}
+		else if (kind == "steam" || kind == "derail")
+		{
+			// steam: starting off with the drain cocks open and the whistle blowing (R5; --before: without); derail: a train that took a curve too fast (R2)
+			b.Close(); var opt = OS.GetCmdlineUserArgs(); var at = SidingSpots().flat; var n = World.Net; World.Money.Cash = 3e5; bool steam = kind == "steam"; float X = at.X - 60, Z = at.Y + 40, y = 0; for (int i = 0; i < 24; i++) y = Math.Max(y, TrackGeo.Ground0(X + i * 8, Z)); y += TrackGeo.FormationDrop;
+			var p0 = new Piece { X0 = X, Z0 = Z, L = 100, Y0 = y, Y1 = y }; var e0 = TrackGeo.Point(p0, 100); n.AddPieces(null, new List<Piece> { p0, new() { X0 = e0.x, Z0 = e0.z, K = steam ? 0 : 1 / 90f, L = 110, Y0 = y, Y1 = y } }); await Frames(10);
+			var tr = World.Trains.Add(new Vector3(X + 70, y, Z), 2, false); if (tr.Head.Dir * MathF.Cos(TrackGeo.Point(n.SegById(tr.Head.Sid), 0).h) < 0) tr.Rev = -1; await Frames(3);
+			if (steam) { tr.Throttle = opt.Contains("--before") ? 0 : 0.5f; tr.Brake = opt.Contains("--before") ? 1 : 0; }
+			var o = tr.Pose[0]; Cam.Goal = null; Cam.Target = o.Origin + o.Basis.X * 2 + Vector3.Up * 2; Cam.Dist = 26; Cam.Pitch = 0.28f; Cam.Yaw = MathF.Atan2(-o.Basis.Z.X, -o.Basis.Z.Z) - 0.75f;
+			if (steam) { Clock.Speed = 1; await Frames(1); void Again() { if (!World.Trains.List.Contains(tr)) return; World.Trains.Blow(tr); GetTree().CreateTimer(1).Timeout += Again; } if (!opt.Contains("--before")) Again(); await Frames(OS.GetCmdlineUserArgs().Any(q => q.StartsWith("--frames")) ? 1 : 14); Log.Info($"steam: {World.TrainsView.SteamOf(tr)}, {tr.Kmh:0.0} km/h"); }
+		}
 		else if (kind == "aim")
 		{
 			// what A would take under the Deck's crosshair (F1): --tool=signal|remove|station|junction|route; --even: a drawn line with one even grade, --ground: along the ground (T6)

@@ -11,7 +11,8 @@ namespace Trein;
 public partial class TrainView : Node3D
 {
 	Trains trains; Main main; SignalView signals;
-	sealed class Shown { public Train T; public List<MultiMeshInstance3D> Cars = new(); public GpuParticles3D Smoke, Sparks; }
+	sealed class Shown { public Train T; public List<MultiMeshInstance3D> Cars = new(); public GpuParticles3D Smoke, Sparks, DrainL, DrainR, Whistle; public float WhistleT;
+		public void Free() { foreach (var c in Cars) c?.QueueFree(); foreach (var p in new[] { Smoke, Sparks, DrainL, DrainR, Whistle }) p?.QueueFree(); } }
 	readonly Dictionary<Train, Shown> shown = new();
 	static readonly Vector3 Chimney = new(5.9f, 4.62f, 0);   // js/train.js LOCOS['01'].chim, loco frame
 	double aspectT;
@@ -25,7 +26,7 @@ public partial class TrainView : Node3D
 		Sfx = new Sfx(); AddChild(Sfx);
 		// sounds: a chuff per exhaust beat (louder when working), the whistle leaving a station, rail joints near the camera
 		trains.Puff += tr => { if (tr.Pose.Length > 0 && MathF.Abs(tr.V) < 25) Sfx.Play(Sfx.Chuff, tr.Pose[0] * Chimney, -14 + 12 * tr.Throttle, 0.9f + (float)GD.RandRange(0, 0.15)); };
-		trains.Toot += tr => { if (tr.Pose.Length > 0) Sfx.Play(Audio.Whistle ?? (AudioStream)Sfx.Whistle, tr.Pose[0] * Chimney, Audio.Whistle != null ? -6 : -2); };
+		trains.Toot += tr => { if (tr.Pose.Length > 0) Sfx.Play(Audio.Whistle ?? (AudioStream)Sfx.Whistle, tr.Pose[0] * Chimney, Audio.Whistle != null ? -6 : -2); if (shown.TryGetValue(tr, out var s)) s.WhistleT = WhistleSteam; };
 		trains.JointClick += tr => { if (tr.Pose.Length > 1 && MathF.Abs(tr.V) > 2) Sfx.Play(Sfx.Clack, tr.Pose[1].Origin, -10, 0.8f + MathF.Min(MathF.Abs(tr.V) / 40, 0.5f)); };
 		sparkProc = new ParticleProcessMaterial
 		{
@@ -49,6 +50,7 @@ public partial class TrainView : Node3D
 			Material = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
 				AlbedoTexture = puff, VertexColorUseAsAlbedo = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled },
 		};
+		SteamInit();
 	}
 
 	static Curve Curve01(float a, float b) { var c = new Curve(); c.AddPoint(new Vector2(0, a)); c.AddPoint(new Vector2(1, b)); return c; }
@@ -57,9 +59,9 @@ public partial class TrainView : Node3D
 	{
 		foreach (var tr in trains.List) if (!shown.ContainsKey(tr)) shown[tr] = Make(tr);
 		var gone = new List<Train>(); foreach (var k in shown.Keys) if (!trains.List.Contains(k)) gone.Add(k);
-		foreach (var k in gone) { foreach (var c in shown[k].Cars) c?.QueueFree(); shown[k].Smoke?.QueueFree(); shown[k].Sparks?.QueueFree(); shown.Remove(k); }
+		foreach (var k in gone) { shown[k].Free(); shown.Remove(k); }
 		// the consist changed (coaches added or taken off)
-		foreach (var s in shown.Values) if (s.Cars.Count != s.T.Veh.Count) { foreach (var c in s.Cars) c?.QueueFree(); s.Smoke?.QueueFree(); s.Sparks?.QueueFree(); var n = Make(s.T); s.Cars = n.Cars; s.Smoke = n.Smoke; s.Sparks = n.Sparks; }
+		foreach (var tr in trains.List) if (shown[tr].Cars.Count != tr.Veh.Count) { shown[tr].Free(); shown[tr] = Make(tr); }
 	}
 
 	Shown Make(Train tr)
@@ -71,7 +73,7 @@ public partial class TrainView : Node3D
 		AddChild(s.Smoke);
 		s.Sparks = new GpuParticles3D { Amount = 40, Lifetime = 0.5, ProcessMaterial = sparkProc, DrawPass1 = sparkQuad, LocalCoords = false, Emitting = false,
 			VisibilityAabb = new Aabb(new Vector3(-20, -5, -20), new Vector3(40, 20, 40)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-		AddChild(s.Sparks);
+		AddChild(s.Sparks); SteamMake(s);
 		return s;
 	}
 
@@ -91,7 +93,7 @@ public partial class TrainView : Node3D
 				var x = tr.Prev[i].Basis.X.LengthSquared() < 0.5f ? tr.Pose[i] : tr.Prev[i].InterpolateWith(tr.Pose[i], a);
 				if (tr.Shake > 0) x.Origin += new Vector3(0, MathF.Sin((float)Time.GetTicksMsec() * 0.06f) * 0.05f * tr.Shake, 0);
 				mi.Transform = x; mi.Multimesh.SetInstanceCustomData(0, new Color(dist, lamps, tr.Veh[i].Kind == "coach" ? 0.55f : 0, 0)); nv++;
-				if (i == 0) s.Smoke.GlobalPosition = x * Chimney - Origin.Shift;
+				if (i == 0) { s.Smoke.GlobalPosition = x * Chimney - Origin.Shift; SteamStep(s, x, (float)delta); }
 			}
 			// steam: a wisp when standing, a plume when working hard
 			s.Smoke.AmountRatio = Math.Clamp(0.12f + tr.Throttle * 0.88f * (1.2f - MathF.Min(MathF.Abs(tr.V) / 30f, 0.7f)), 0.05f, 1f);

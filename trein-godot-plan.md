@@ -135,7 +135,7 @@ Trains (js/train.js, js/upkeep.js, js/fleet.js):
 - R2 Derailment on curves taken too fast (setting, off by default; `P.derail`, `derailAccel`), crash sound, Rerail button ☐
 - R3 Coal and water: fuel used by pull, "out of coal and water", Refuel in the train list for a price (`P.trainFuel`, `refuel`) ☐
 - R4 Breakdowns (setting): hot axle box etc., the crew mends it after `repairTime` or Repair for €1500 (`P.breakdowns`) ☐
-- R5 Steam from the drain cocks when starting, a whistle puff of steam (`Particles.drain/whistle`) ☐
+- R5 Steam from the drain cocks when starting, a whistle puff of steam (`Particles.drain/whistle`) ✔ 22 Dec (`render/TrainView.Steam.cs`, `--build=steam`, self-test `steam`, `checks/port-steam.png`)
 - R6 Goods trains wait until full or the supply is drained once (web 4.64) ☐
 - R7 Rail maintenance Unimog: drive to a track, Repair → it renews ballast with the excavator, welding sparks, whole line;
   Store upgrade: automatic (js/upkeep.js) ☐ (port has wear + instant repair)
