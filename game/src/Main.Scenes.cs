@@ -205,6 +205,19 @@ public partial class Main
 			for (int i = 0; i < 90; i++) { h += MathF.Sin(i * 0.07f) * 0.035f; p += new Vector2(MathF.Cos(h), MathF.Sin(h)) * 4; pts.Add(p); }
 			b.TestStroke(pts, e);
 		}
+		else if (kind == "routepeek")
+		{
+			// the route to where the mouse points, before a click (T1)
+			var v = World.Villages.List.OrderBy(q => { float lo = 1e9f, hi = -1e9f; for (int i = 0; i < 24; i++) { float a = i * Mathf.Tau / 8, r = 120 + i % 3 * 130, g = TrackGeo.Ground0(q.X + MathF.Cos(a) * r, q.Z + MathF.Sin(a) * r); lo = Math.Min(lo, g); hi = Math.Max(hi, g); } return hi - lo; }).First();   // gentle land
+			Cam.Target = new Vector3(v.X, TrackGeo.Ground0(v.X, v.Z), v.Z); Cam.Goal = null; Cam.Dist = 620; Cam.Pitch = 0.8f; await Frames(20); b.SetTool(BuildTool.Mode.Route); await Frames(2); b.Tap(mid * new Vector2(0.75f, 1.45f)); await Frames(4); Pad.Active = false;
+			foreach (var f in new[] { new Vector2(0.58f, 0.36f), new Vector2(0.62f, 0.42f), new Vector2(0.12f, 0.5f), new Vector2(0.25f, 0.6f) })
+			{
+				b._UnhandledInput(new InputEventMouseMotion { Position = mid * 2 * f }); ulong t0 = Time.GetTicksMsec();
+				while (!b.Peek && !b.PeekFailed && Time.GetTicksMsec() - t0 < 15000) await Frames(1);
+				if (b.Peek && b.Plan.Ok) break;
+			}
+			Log.Info($"route preview: {b.Peek}, {b.Info}");
+		}
 		else if (kind == "route")
 		{
 			b.SetTool(BuildTool.Mode.Route); await Frames(2);

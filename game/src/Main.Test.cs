@@ -841,6 +841,44 @@ public partial class Main
 					$"farms: {FA.Fields.Count} fields, {FA.Animals.Count} animals; farm for {v.Name} ({e1 ?? "built"}), sawmill ({e2 ?? "built"}); grain {gs.GetValueOrDefault("grain"):0.00}/s, timber {ws.GetValueOrDefault("wood"):0.00}/s at their stations; {d.Farms?.Count} sites saved");
 			}
 			}
+			if (Want("routepeek")) {
+			// T1: the route follows the mouse after a rest, a click keeps it; pad: hold A. The camera stays, the search runs on a worker
+			{
+				var win = GetWindow().Size; GetWindow().Size = new Vector2I(1280, 800); await Frames(3);   // (headless starts at 64 × 64: the bar would cover the crosshair)
+				ui.CloseSheet(); Pad.Active = false; OpenBuild(); var b = Builder; var vs = GetViewport().GetVisibleRect().Size; int segs0 = World.Net.Segs.Count; double cash = World.Money.Cash; World.Money.Cash = 5e7; var cam0 = (Cam.Target, Cam.Dist, Cam.Pitch);
+				async System.Threading.Tasks.Task<bool> Until(Func<bool> f, int ms) { ulong t = Time.GetTicksMsec(); while (!f() && Time.GetTicksMsec() - t < (ulong)ms) await Frames(1); return f(); }
+				void Move(Vector2 p) => b._UnhandledInput(new InputEventMouseMotion { Position = p });
+				async System.Threading.Tasks.Task Click(Vector2 p) { foreach (bool d in new[] { true, false }) { b._UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = d, Position = p }); await Frames(1); } }
+				// a start on dry, fairly level ground; the view over it
+				Vector2 at = default; float flat = 1e9f; var W0 = World.T;
+				for (float x = 500; x < W0.W - 500; x += 150) for (float z = 500; z < W0.W - 500; z += 150)
+					{ float lo = 1e9f, hi = -1e9f; for (int i = 0; i < 24; i++) { float r = 60 + i % 3 * 90, a = i * Mathf.Tau / 8; float g = TrackGeo.Ground0(x + MathF.Cos(a) * r, z + MathF.Sin(a) * r); if (g < (W0.Sea ?? -1e9f) + 2) hi = 1e9f; lo = Math.Min(lo, g); hi = Math.Max(hi, g); } if (hi - lo < flat && World.Net.NearestOnTrack(x, z, 300) == null) { flat = hi - lo; at = new Vector2(x, z); } }
+				Cam.Target = new Vector3(at.X, TrackGeo.Ground0(at.X, at.Y), at.Y); Cam.Goal = null; Cam.Dist = 420; Cam.Pitch = 1.1f; await Frames(30);
+				b.SetTool(BuildTool.Mode.Route); await Frames(2); await Click(vs * new Vector2(0.5f, 0.55f)); bool started = b.RtA != null && b.RtB == null;
+				// two places in view that a route reaches (the ground decides which)
+				var ok2 = new List<Vector2>(); foreach (var f in new[] { new Vector2(0.72f, 0.4f), new Vector2(0.3f, 0.4f), new Vector2(0.8f, 0.6f), new Vector2(0.2f, 0.6f), new Vector2(0.5f, 0.25f), new Vector2(0.88f, 0.3f), new Vector2(0.12f, 0.3f) })
+				{ if (ok2.Count == 2) break; Move(vs * f); await Until(() => b.Hunting, 2000); await Until(() => !b.Hunting, 20000); if (b.Peek && b.Plan.Ok) ok2.Add(vs * f); }
+				if (ok2.Count < 2) { Check(false, $"route to the cursor: only {ok2.Count} reachable places round ({at.X:0}, {at.Y:0})"); return; }
+				var A = ok2[0]; var B2 = ok2[1]; var ct = Cam.GlobalTransform; var wA = b.Pick(A).Value; var wB = b.Pick(B2).Value; var sA = b.RtA; b.RouteClear(); b.RtA = sA;
+				Move(A + new Vector2(0, 30)); Move(A); await Frames(2); bool waits = !b.Hunting && !b.Peek; double worst = 0; ulong f0 = Time.GetTicksUsec();
+				await Until(() => { ulong n = Time.GetTicksUsec(); worst = Math.Max(worst, (n - f0) / 1000.0); f0 = n; return b.Peek || b.PeekFailed; }, 20000); var p1 = b.Plan; bool shown = b.Peek && p1?.Ok == true && b.RtB == null && !b.Busy;
+				bool aims(Plan p, Vector2 s) => p != null && b.Pick(s) is { } w && new Vector2(p.End.X - w.X, p.End.Z - w.Z).Length() < 6; bool there = aims(p1, A);
+				Move(B2); await Until(() => b.Peek && b.Plan != p1 || b.PeekFailed, 20000); var p2 = b.Plan; bool follows = aims(p2, B2) && p2 != p1, still = Cam.GlobalTransform.Origin.DistanceTo(ct.Origin) < 0.2f && Cam.GlobalTransform.Basis.IsEqualApprox(ct.Basis) && World.Net.Segs.Count == segs0;
+				await Click(B2); bool kept = b.RtB != null && !b.Peek && !b.Busy && b.Plan == p2; Move(A); await Until(() => b.Hunting, 700); kept &= b.Plan == p2 && !b.Hunting;
+				b.Discard(); bool again = b.RtA != null && b.RtB == null && b.Plan == null; Move(A + Vector2.One * 3); await Until(() => b.Hunting || b.Peek, 3000); await Click(A + Vector2.One * 3); await Until(() => !b.Busy, 20000); again &= b.Plan?.Ok == true && !b.Peek && b.RtB != null && aims(b.Plan, A + Vector2.One * 3);
+				b.Confirm(); bool built = World.Net.Segs.Count > segs0 && b.RtA == null && b.Plan == null; b.UndoLast(); built &= World.Net.Segs.Count == segs0;
+				Check(started && waits && shown && there && follows && still && kept && again && built, $"route to the cursor: starts {started}, waits for a rest {waits}, shown {shown} at the mouse {there}, follows {follows}, camera and track untouched {still}, click keeps it {kept}, another place or a click while looking {again}, built and undone {built}; longest frame {worst:0} ms; {b.Info}");
+				// the Deck: hold A at the crosshair, move on, let go
+				async System.Threading.Tasks.Task PadA(bool d) { Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.A, Pressed = d, Device = 0 }); await Frames(3); }
+				b.RouteClear(); Cam.Target = new Vector3(sA.X, TrackGeo.Ground0(sA.X, sA.Z), sA.Z); await Frames(60); await PadA(true);   // (the start the mouse part used)
+				 await PadA(false); bool st = b.RtA != null; Cam.Target = wA; await Until(() => b.Hunting || b.Peek, 900); bool quiet = !b.Hunting && !b.Peek;
+				await PadA(true); await Until(() => b.Holding, 2000); await Until(() => b.Peek && !b.Hunting && aims(b.Plan, vs / 2), 20000); var p3 = b.Plan; string why = $"end {p3?.End} at {b.Pick(vs / 2)} wanted {wA} start {b.RtA?.X:0},{b.RtA?.Z:0} holding {b.Holding} hunting {b.Hunting} failed {b.PeekFailed}"; bool held = b.Holding && b.Peek && aims(p3, vs / 2);
+				Cam.Target = wB; await Until(() => b.Peek && b.Plan != p3 && !b.Hunting && aims(b.Plan, vs / 2), 20000); var p4 = b.Plan; held &= p4 != p3 && aims(p4, vs / 2); await PadA(false); bool let = b.RtB != null && !b.Peek && b.Plan == p4;
+				Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.B, Pressed = true, Device = 0 }); Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.B, Pressed = false, Device = 0 }); await Frames(3); bool off = b.Active && b.RtA == null && b.Plan == null;
+				Check(st && quiet && held && let && off, $"route on the pad: A starts {st}, nothing without holding {quiet}, holding A follows the crosshair {held}, letting go keeps it {let}, B cancels {off}; {why}");
+				Pad.Active = false; World.Money.Cash = cash; CloseBuild(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
+			}
+			}
 			if (Want("pad")) {
 			// the gamepad (Steam Deck): Start opens the menu, B closes it, View opens the build tool and back, the left stick pans, a sheet's first control takes the focus
 			{

@@ -18,7 +18,7 @@ Handover 22 Dec:
 - Next (works in the cloud): the loop run below, first ☐ step.
 0. **Loop run** (user, 22 Dec: 8 steps without input; one commit per step, details in the sections below; mark ✔ + date, or ✖ + why):
    1 ✔ 22 Dec S1 real waves · 2 ✔ 22 Dec S2 foam, surf and colour · 3 ✔ 22 Dec B1 the boat sits in the water · 4 ✔ 22 Dec B2 compass (boat + aircraft) ·
-   5 ✔ 22 Dec B3 boat interface · 6 ✔ 22 Dec B4 fishing gameplay · 7 ☐ T1 route to the cursor · 8 ☐ T2 remove the last piece
+   5 ✔ 22 Dec B3 boat interface · 6 ✔ 22 Dec B4 fishing gameplay · 7 ✔ 22 Dec T1 route to the cursor · 8 ☐ T2 remove the last piece
 1. **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?
    6 % / 100 m is the milder choice), sounds and label (F1). Fix what is marked.
@@ -96,7 +96,7 @@ Feel pass (user: yes, 22 Dec):
   [ ] curve, G slope/grand, K/L shorter/longer, N new line, V bridge, O other side; D-pad ◀▶ curve, pad B cancels a step first
 Track building (js/build.js, js/network.js):
 - T1 Route to the cursor: in Route mode the planned route follows the mouse after a short pause (Deck: hold A), click to keep
-  (web: press-and-hold ring, `holdBegin/holdRoute`) ☐
+  (web: press-and-hold ring, `holdBegin/holdRoute`) ✔ 22 Dec (`ui/BuildTool.Peek.cs`, `--build=routepeek`, self-test `routepeek`, `checks/port-route-preview.png`)
 - T2 Remove the last piece at a gold ring (Backspace / Deck B on a ring) (`demolish`) ☐ (port: Remove deletes whole
   pieces only; Backspace is Undo since F3: remove only with the mouse on a ring, else undo)
 - T3 A station placed away from the track gets a straight 70 m siding with two free ends (`makeSiding`) ☐

@@ -75,7 +75,7 @@ public partial class Ui
 			B(r2, "New line", b.ToggleNewLine, on: b.NewLine, key: "N");
 			B(r2, "Place", b.Confirm, primary: true, enabled: b.Plan != null && b.Plan.Ok, key: "⏎", pad: "X");
 		}
-		else if (b.Tool == BuildTool.Mode.Route && b.Plan == null)
+		else if (b.Tool == BuildTool.Mode.Route && (b.Plan == null || b.Peek))
 		{
 			var r = Row();
 			foreach (var (p, t) in new[] { (Route.Prefer.Scenic, "Scenic"), (Route.Prefer.Direct, "Direct"), (Route.Prefer.Tunnel, "Tunnels"), (Route.Prefer.Surface, "Surface") })
@@ -94,8 +94,9 @@ public partial class Ui
 			return;
 		}
 		if (b.Tool == BuildTool.Mode.Signal) return;
-		if (b.Tool != BuildTool.Mode.Pieces && b.Plan == null) B(Row(), bridgeName, b.NextBridge, key: "V");
-		if (b.Tool != BuildTool.Mode.Pieces && b.Plan != null)
+		if (b.Tool != BuildTool.Mode.Pieces && (b.Plan == null || b.Peek)) B(Row(), bridgeName, b.NextBridge, key: "V");
+		if (b.Tool == BuildTool.Mode.Route && b.RtA != null && !b.Busy && (b.Plan == null || b.Peek)) B(Row(), "✓ Build", b.Confirm, primary: true, enabled: b.Plan?.Ok == true, key: "⏎", pad: "X");
+		if (b.Tool != BuildTool.Mode.Pieces && b.Plan != null && !b.Peek)
 		{
 			var r = Row();
 			B(r, bridgeName, b.NextBridge, key: "V");

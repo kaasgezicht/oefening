@@ -64,8 +64,8 @@ public partial class BuildTool : Node
 
 	// ---- route
 
-	public void RouteClear(bool hint = true) { routeRun++; Busy = false; RtA = RtB = null; if (Tool == Mode.Route) Plan = null; if (hint) { Show(); Hint(); } }
-	public void SetPrefer(Route.Prefer p) { Prefer = p; if (RtA != null && RtB != null) RunRoute(); else Changed?.Invoke(); }
+	public void RouteClear(bool hint = true) { PeekStop(); Busy = false; RtA = RtB = null; if (Tool == Mode.Route) Plan = null; if (hint) { Show(); Hint(); } }
+	public void SetPrefer(Route.Prefer p) { Prefer = p; if (RtA != null && RtB != null) RunRoute(); else { if (peekB != null) Search(peekB, true); Changed?.Invoke(); } }
 
 	Route.End EndAt(Vector2 sp, Vector3 h)
 	{
@@ -80,16 +80,22 @@ public partial class BuildTool : Node
 	public void RunRoute()
 	{
 		if (RtA == null || RtB == null) return;
-		int run = ++routeRun; Busy = true; Plan = null; Route.Progress = 0; Info = "Looking for a route…"; Show();
-		var a = RtA; var b = RtB; var prefer = Prefer; ulong t0 = Time.GetTicksMsec();
+		PeekStop(); Busy = true; Plan = null; Info = "Looking for a route…"; Show(); Search(RtB, false);
+	}
+	/// the search itself, on a worker. peek: a preview for the place the mouse points at (BuildTool.Peek.cs); the camera stays where it is
+	void Search(Route.End b, bool peek)
+	{
+		int run = ++routeRun; Route.Progress = 0; if (peek) { peekB = b; Hunting = true; PeekFailed = false; }
+		var a = RtA; var prefer = Prefer; ulong t0 = Time.GetTicksMsec();
 		Jobs.Run(() => Route.Plan(a, b, prefer, () => run != routeRun), res =>
 		{
 			if (run != routeRun) return;
-			Busy = false;
-			if (res == null) { Info = NoRoute(a, b, prefer); Nope(null); Show(); return; }
+			Busy = Hunting = false; Peek = peek && RtB == null;   // (clicked while it was still looking: kept)
+			if (res == null) { Plan = null; PeekFailed = Peek; Info = NoRoute(a, b, prefer); if (!Peek) Nope(null); Peek = false; Show(); return; }
 			var st = a.Node != null ? BuildStart.Of(a.Node) : new BuildStart { X = a.X, Z = a.Z, Y = a.Y, H = res.H0 };
 			if (a.JuncSeg != null) { st.JuncSeg = a.JuncSeg; st.JuncT = a.JuncT; st.G = TrackGeo.Grade(a.JuncSeg, a.JuncT) * (MathF.Abs(TrackGeo.WrapPi(res.H0 - a.H)) < 1 ? 1 : -1); }   // leaves the line along it
 			Plan = Planner.Make(st, res.Pieces, b.Node, ProfileMode.Follow, target: res.Target, smooth: prefer == Route.Prefer.Tunnel);
+			if (peek) { Info = Peek ? PeekInfo() : KeptInfo(); Show(); return; }
 			// show all of it
 			float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f;
 			foreach (var p in Plan.Pieces) for (float t = 0; t <= p.L; t += 8) { var q = TrackGeo.Point(p, t); x0 = Math.Min(x0, q.x); x1 = Math.Max(x1, q.x); z0 = Math.Min(z0, q.z); z1 = Math.Max(z1, q.z); }
@@ -121,7 +127,7 @@ public partial class BuildTool : Node
 			Net.Segs.Count > 0 ? "Tap a gold ring (a track end) to build from it, Junction to branch off, or New line." : "Tap New line, then tap the ground where your railway should start.";
 		else if (Tool == Mode.Station) Info = SG != null ? Info : Net.Segs.Count > 0 ? "Tap the track where the station should stand." : "Build some track first, then tap it to put a station there.";
 		else if (Tool == Mode.Signal) Info = Net.Segs.Count == 0 ? "Build some track first." : "Tap the track to put a signal there, a signal to take it away, or a junction to switch its points.";
-		else if (Tool == Mode.Route) Info = Busy || Plan != null ? Info : RtA == null ? "Tap where the line should start: a gold ring, or open ground." : "Now tap the destination: another ring to join up, or open ground.";
+		else if (Tool == Mode.Route) Info = Busy || Plan != null ? Info : RtA == null ? "Tap where the line should start: a gold ring, or open ground." : PeekHint();
 		else Info = Plan != null ? Info : Net.Segs.Count > 0 ? "Draw with one finger, from a gold ring to extend the track, or anywhere for a new line. End on a ring to join up. Two fingers move the camera." :
 			"Draw your railway with one finger on the map. Two fingers move the camera.";
 		Changed?.Invoke();
@@ -247,7 +253,7 @@ public partial class BuildTool : Node
 		var end = Net.AddPieces(start, Plan.Pieces, Plan.Snap, pushUndo: false);
 		Log.Info($"track built: {Plan.Msg}, {Plan.Pieces.Count} pieces{(st.JuncSeg != null ? ", junction" : "")}");
 		bool joined = Plan.Snap != null; var ep = Plan.End;
-		Plan = null;
+		Plan = null; PeekStop();
 		if (Tool == Mode.Pieces)
 		{
 			Cur = joined ? null : BuildStart.Of(end);
@@ -260,13 +266,14 @@ public partial class BuildTool : Node
 		Changed?.Invoke();
 	}
 
-	public void Discard() { if (Tool == Mode.Station) { StationClear(); Hint(); } Plan = null; stroke = null; strokeFinger = -1; if (ghost != null) { ghost.ShowTrail(null, null, 0); } Show(); }
+	public void Discard() { if (Tool == Mode.Station) { StationClear(); Hint(); } Plan = null; if (Tool == Mode.Route) { PeekStop(); Busy = false; RtB = null; if (Active) Hint(); }   // (the start stays: try one destination after another)
+		 stroke = null; strokeFinger = -1; if (ghost != null) { ghost.ShowTrail(null, null, 0); } Show(); }
 
 	public void UndoLast()
 	{
 		Discard();
 		if (!Net.Undo()) { Nope("Nothing to undo"); return; }
-		Fx(s => s.Undo);
+		Fx(s => s.Undo); if (!StartStands()) RouteClear();
 		if (Cur?.Node != null && !Net.Nodes.Contains(Cur.Node)) Cur = null;
 		if (Cur == null && Tool == Mode.Pieces) { var e = Net.FreeEnds().LastOrDefault(); if (e != null) Cur = BuildStart.Of(e); }
 		Refresh(); Hint();
@@ -293,6 +300,7 @@ public partial class BuildTool : Node
 		using var __prof = Prof.S("BuildTool");
 		if (!Active) return;
 		if (Busy) { var t = $"Looking for a route… {Route.Progress * 100:0} %"; if (t != Info) { Info = t; Changed?.Invoke(); } }
+		PeekStep();
 		// rings scale with the zoom
 		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, MarkerAt());
 	}
@@ -329,7 +337,7 @@ public partial class BuildTool : Node
 	{
 		if (Remove || Branch) return null;
 		if (Tool == Mode.Pieces && Cur != null) return new Vector3(Cur.X, Cur.Y, Cur.Z);
-		if (Tool == Mode.Route && RtA != null && Plan == null) return new Vector3(RtA.X, RtA.Y, RtA.Z);
+		if (Tool == Mode.Route && RtA != null && (Plan == null || Peek)) return new Vector3(RtA.X, RtA.Y, RtA.Z);
 		return null;
 	}
 
@@ -376,6 +384,7 @@ public partial class BuildTool : Node
 			case InputEventScreenTouch t:
 				if (t.Pressed)
 				{
+					pressMoved = false; pressAt = t.Position;
 					if (downAt.Count == 0) maxTouches = 0;
 					downAt[t.Index] = t.Position; downT[t.Index] = Time.GetTicksMsec(); maxTouches = Math.Max(maxTouches, downAt.Count);
 					if (downAt.Count == 1 && Tool == Mode.Station && !Remove && NearStationHandle(t.Position)) { sgFinger = t.Index; GetViewport().SetInputAsHandled(); }
@@ -391,6 +400,7 @@ public partial class BuildTool : Node
 					{
 						bool tap = maxTouches == 1 && p0.DistanceTo(t.Position) < 14 * S && Time.GetTicksMsec() - downT[t.Index] < 600;
 						downAt.Remove(t.Index);
+						if (Holding) { HoldEnd(); GetViewport().SetInputAsHandled(); break; }
 						if (wasStroke) { EndStroke(); GetViewport().SetInputAsHandled(); }
 						else if (tap) Tap(t.Position);
 					}
@@ -404,6 +414,7 @@ public partial class BuildTool : Node
 			case InputEventMouseButton b when b.Device != -1 && b.ButtonIndex == MouseButton.Left:
 				if (b.Pressed)
 				{
+					pressMoved = false; pressAt = mouseAt = b.Position;
 					downAt[-1] = b.Position; downT[-1] = Time.GetTicksMsec(); maxTouches = 1;
 					if (Tool == Mode.Station && !Remove && NearStationHandle(b.Position)) { sgMouse = true; GetViewport().SetInputAsHandled(); }
 					if (Tool == Mode.Draw && !Remove && !Branch && BeginStroke(b.Position)) { strokeFinger = -1; GetViewport().SetInputAsHandled(); mouseStroke = true; }
@@ -412,6 +423,7 @@ public partial class BuildTool : Node
 				else if (downAt.TryGetValue(-1, out var m0))
 				{
 					downAt.Remove(-1);
+					if (Holding) { HoldEnd(); GetViewport().SetInputAsHandled(); break; }
 					if (mouseStroke) { mouseStroke = false; EndStroke(); GetViewport().SetInputAsHandled(); }
 					else if (m0.DistanceTo(b.Position) < 6 && Time.GetTicksMsec() - downT[-1] < 600) Tap(b.Position);
 				}
@@ -421,7 +433,9 @@ public partial class BuildTool : Node
 			case InputEventMouseMotion mm when mouseStroke && mm.Device != -1:
 				MoveStroke(mm.Position); GetViewport().SetInputAsHandled(); break;
 			case InputEventMouseMotion hm when hm.Device != -1:
-				HoverAt(hm.Position); break;
+				MouseAt(hm.Position); HoverAt(hm.Position); break;
+			case InputEventScreenDrag fd when !Holding && fd.Position.DistanceTo(pressAt) > 14 * S:
+				pressMoved = true; break;
 		}
 	}
 	bool mouseStroke;
@@ -463,7 +477,7 @@ public partial class BuildTool : Node
 		{
 			if (h == null || Busy) return;
 			if (RtA == null || (RtB != null && Plan == null)) { RtA = EndAt(sp, h.Value); RtB = null; Plan = null; Show(); Hint(); return; }
-			if (RtB == null) { RtB = EndAt(sp, h.Value); RunRoute(); return; }
+			if (RtB == null) { var e = EndAt(sp, h.Value); if (PeekFits(e)) { KeepPeek(); return; } RtB = e; RunRoute(); return; }
 			// a route is shown: a new tap starts again from there
 			RtA = EndAt(sp, h.Value); RtB = null; Plan = null; Show(); Hint(); return;
 		}
