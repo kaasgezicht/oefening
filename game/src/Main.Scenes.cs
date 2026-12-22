@@ -250,6 +250,15 @@ public partial class Main
 			if (OS.GetCmdlineUserArgs().Contains("--taken")) { b.TakeLast(); b.TakeLast(); await Frames(3); }
 			Log.Info($"last piece: {b.LastHint}");
 		}
+		else if (kind == "lift")
+		{
+			// a junction raised (T4): the ghost with its label; --lower: down; --built: built
+			var opt = OS.GetCmdlineUserArgs(); var at = SidingSpots().flat; float gy = TrackGeo.Ground0(at.X, at.Y) + TrackGeo.FormationDrop; World.Money.Cash = 3e5; var n = World.Net;
+			var bs = new BuildStart { X = at.X - 130, Z = at.Y, H = 0, Y = TrackGeo.Ground0(at.X - 130, at.Y) + TrackGeo.FormationDrop }; n.AddPieces(null, Planner.Make(bs, new List<Piece> { Planner.PieceGeom(bs, 0, 260) }, null, ProfileMode.Follow).Pieces);
+			var jn = n.Split(n.Segs.Last(), 130); var bj = new BuildStart { X = jn.X, Z = jn.Z, Y = jn.Y, H = 0, G = jn.G }; n.AddPieces(jn, Planner.Make(bj, new List<Piece> { new() { X0 = jn.X, Z0 = jn.Z, H0 = 0, K = 1 / 200f, L = 110 } }, null, ProfileMode.Follow).Pieces); await Frames(10);
+			b.SetTool(BuildTool.Mode.Pieces); b.Cur = null; b.Refresh(); Cam.Goal = null; Cam.Dist = 190; Cam.Pitch = 0.42f; for (int i = 0; i < 3; i++) { Cam.Target = b.CentreOn(jn); await Frames(4); }
+			for (int i = 0; i < 7; i++) b.LiftBy(jn, opt.Contains("--lower") ? -0.5f : 0.5f); if (opt.Contains("--built")) { b.Confirm(); await Frames(30); } Log.Info($"lift: {b.Info}");
+		}
 		else if (kind == "siding")
 		{
 			// a station on open ground with its own track (T3): the ghost; --built: built; --steep: refused

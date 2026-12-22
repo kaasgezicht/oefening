@@ -61,7 +61,7 @@ public partial class BuildTool : Node
 		Refresh(); Hint();
 	}
 
-	public void Close() { Active = false; Discard(); RouteClear(false); StationClear(); Cur = null; ghost.Clear(); Changed?.Invoke(); }
+	public void Close() { Active = false; Lift = null; Discard(); RouteClear(false); StationClear(); Cur = null; ghost.Clear(); Changed?.Invoke(); }
 
 	// ---- route
 
@@ -116,7 +116,7 @@ public partial class BuildTool : Node
 		return s + $"Try {(prefer == Route.Prefer.Tunnel ? "another destination" : "Tunnels")}, go part-way first, or change the limits in Settings.";
 	}
 
-	public void SetTool(Mode m) { Tool = m; Remove = false; Branch = false; NewLine = false; Discard(); RouteClear(false); StationClear(); if (m == Mode.Pieces && Cur == null) { var e = Net.FreeEnds().LastOrDefault(); if (e != null) Cur = BuildStart.Of(e); } Refresh(); Hint(); }
+	public void SetTool(Mode m) { Lift = null; Tool = m; Remove = false; Branch = false; NewLine = false; Discard(); RouteClear(false); StationClear(); if (m == Mode.Pieces && Cur == null) { var e = Net.FreeEnds().LastOrDefault(); if (e != null) Cur = BuildStart.Of(e); } Refresh(); Hint(); }
 
 	void Hint()
 	{
@@ -235,13 +235,14 @@ public partial class BuildTool : Node
 	public void AddLen(float d) { Len = Math.Clamp(Len + d, 10, 120); Refresh(); }
 	public void RotStart(int s) { if (Cur != null && !Cur.Fixed) { Cur.H = TrackGeo.WrapPi(Cur.H + s * Planner.Turn); Refresh(); } }
 	public void ToggleNewLine() { NewLine = !NewLine; Branch = false; Remove = false; if (NewLine) { Cur = null; Plan = null; } Refresh(); Hint(); }
-	public void ToggleBranch() { Branch = !Branch; NewLine = false; Remove = false; if (Branch) { Cur = null; Plan = null; } Refresh(); Hint(); }
-	public void ToggleRemove() { Remove = !Remove; Branch = false; NewLine = false; Discard(); Refresh(); Hint(); }
+	public void ToggleBranch() { Lift = null; Branch = !Branch; NewLine = false; Remove = false; if (Branch) { Cur = null; Plan = null; } Refresh(); Hint(); }
+	public void ToggleRemove() { Lift = null; Remove = !Remove; Branch = false; NewLine = false; Discard(); Refresh(); Hint(); }
 
 	/// builds the ghost (pieces: and moves on to its end)
 	public void Confirm()
 	{
 		if (main.World?.Money?.CanBuild == false) { Nope("Out of money: the bank will not lend more. Trains earn it back."); return; }
+		if (Lift != null) { LiftBuild(); return; }
 		if (Tool == Mode.Station) { StationBuild(); return; }
 		if (Plan == null) return;
 		if (!Plan.Ok) { Nope("Cannot build: " + Plan.Msg); return; }
@@ -272,7 +273,8 @@ public partial class BuildTool : Node
 
 	public void UndoLast()
 	{
-		chain = null; 		Discard();
+		if (LiftStop()) return;
+		chain = null; Discard();
 		if (!Net.Undo()) { Nope("Nothing to undo"); return; }
 		Fx(s => s.Undo); if (!StartStands()) RouteClear();
 		if (Cur?.Node != null && !Net.Nodes.Contains(Cur.Node)) Cur = null;
@@ -293,6 +295,7 @@ public partial class BuildTool : Node
 		if (Dear(Plan) && main.World?.Money?.Free != true) Plan.Warn = true;   // amber
 		ghost.ShowPlan(Plan, Cam.Dist);
 		ghost.ShowLabel(LabelFor(Plan), Plan);
+		if (Lift != null) ghost.ShowStation(LiftLabel(), new Vector3(Lift.Node.X, Lift.Node.Y + Lift.Dy + 3, Lift.Node.Z), Lift.Ok, Lift.Shape, Cam.Dist);
 		if (Tool == Mode.Station) { var sf = SG == null ? null : Net.StationFrame(SG); if (SidePlan != null) { SidePlan.Ok = SGOk; } ghost.ShowStation(sf == null ? null : StationLabel(), sf == null ? default : sf.Value * new Vector3(0, 11, 5), SGOk, SidePlan, Cam.Dist); }
 		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, MarkerAt());
 		Changed?.Invoke();
@@ -303,7 +306,7 @@ public partial class BuildTool : Node
 		using var __prof = Prof.S("BuildTool");
 		if (!Active) return;
 		if (Busy) { var t = $"Looking for a route… {Route.Progress * 100:0} %"; if (t != Info) { Info = t; Changed?.Invoke(); } }
-		PeekStep(); LastStep();
+		PeekStep(); LastStep(); LiftHold(delta);
 		// rings scale with the zoom
 		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, MarkerAt());
 	}
@@ -486,7 +489,9 @@ public partial class BuildTool : Node
 			RtA = EndAt(sp, h.Value); RtB = null; Plan = null; Show(); Hint(); return;
 		}
 		if (Tool != Mode.Pieces) return;
+		if (Lift != null) LiftStop();
 		var ring = EndNear(sp);
+		if (ring == null && !Branch && h != null && !NewLine && Net.JunctionNear(h.Value.X, h.Value.Z, Math.Max(8, Cam.Dist * 0.03f) * 0.8f) is { } jn) { Cur = null; Plan = null; LiftBy(jn, 0); return; }
 		if (ring != null && !Branch) { Cur = BuildStart.Of(ring); NewLine = false; Refresh(); return; }
 		if (h == null) return;
 		if (Branch)

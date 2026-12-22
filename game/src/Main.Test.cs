@@ -909,6 +909,50 @@ public partial class Main
 				Pad.Active = false; CloseBuild(); while (net.UndoCount > u0) net.Undo(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
 			}
 			}
+			if (Want("lift")) {
+			// T4: raise or lower a track end or a junction: every line from it follows and is back at its old height further on, within the limit
+			{
+				var win = GetWindow().Size; GetWindow().Size = new Vector2I(1280, 800); await Frames(3); ui.CloseSheet(); Pad.Active = false; OpenBuild(); var b = Builder; var net = World.Net; var cam0 = (Cam.Target, Cam.Dist, Cam.Pitch); double cash0 = World.Money.Cash; World.Money.Cash = 5e7; float gm = RailSettings.MaxGrade;
+				var before = net.Segs.ToList(); int u0 = net.UndoCount;
+				Piece Pc(float x, float z, float h, float l, float y) => new() { X0 = x, Z0 = z, H0 = h, L = l, Y0 = y, Y1 = y };
+				float Worst(IEnumerable<Seg> q) => q.Max(g => { float w = 0; for (float t = 1; t < g.L; t += 2) w = Math.Max(w, MathF.Abs(TrackGeo.Y(g, Math.Min(g.L, t + 1)) - TrackGeo.Y(g, t - 1)) / 2); return w; });
+				float Gap() { float w = 0; foreach (var g in net.Segs) { if (before.Contains(g)) continue; w = Math.Max(w, Math.Max(MathF.Abs(TrackGeo.Y(g, 0) - net.Node(g.A).Y), MathF.Abs(TrackGeo.Y(g, g.L) - net.Node(g.B).Y))); } return w; }
+				// a junction with three lines of 250–300 m, high over the ground
+				net.AddPieces(null, new List<Piece> { Pc(600, 700, 0, 500, 300) }); var jn = net.Split(net.Segs.Last(), 250); net.AddPieces(jn, new List<Piece> { Pc(850, 700, 0.3f, 300, 300) }); var mine = net.Segs.Except(before).ToList(); var tips = net.FreeEnds().Where(n => net.LastPiece(n) is { } lp && mine.Contains(lp)).ToList(); int u1 = net.UndoCount;
+				string res = ""; bool good = true;
+				foreach (float dy in new[] { 1f, -4f, 9f })
+				{
+					var lp = net.PlanLift(jn, dy); bool untouched = net.Segs.Except(before).SequenceEqual(mine) && jn.Y == 300; if (!lp.Ok) { good = false; res += $" {dy}: {lp.Msg};"; continue; }
+					net.ApplyLift(lp); var now = net.Segs.Except(before).ToList(); float w = Worst(now), gap = Gap(), tip = tips.Max(n => MathF.Abs(net.Node(n.Id).Y - 300)), ny = net.Node(jn.Id).Y - 300; net.Undo(); jn = net.Node(jn.Id); bool back = net.Segs.Except(before).SequenceEqual(mine) && jn.Y == 300;
+					good &= untouched && back && lp.Change.Count == 3 && w <= gm * 1.02f && gap < 0.01f && tip < 0.02f && MathF.Abs(ny - dy) < 0.01f; res += $" {dy:0} m: {w * 100:0.0} %, gaps {gap * 100:0.0} cm, far ends {tip:0.00} m, undo {back};";
+				}
+				Check(good, $"lift: a junction and its three lines:{res}");
+				// a line that already climbs at the limit up to its loose end: the end goes along
+				{
+					net.AddPieces(null, new List<Piece> { new() { X0 = 600, Z0 = 1500, H0 = 0, L = 200, Y0 = 300, Y1 = 300 + 200 * gm, G0 = gm, G1 = gm } }); var e9 = net.Nodes[^2]; var lp = net.PlanLift(e9, -3); float w = lp.Ok ? Worst(lp.Change.Select(c => c.neu)) : 9; net.Undo(); jn = net.Node(jn.Id);
+					Check(lp.Ok && w <= gm * 1.02f && lp.Ends > 0.5f && lp.Msg.Contains("loose end"), $"lift: on a climb at the limit the loose end goes along ({lp.Msg}; {w * 100:0.0} %)");
+				}
+				// a line underneath keeps its room; a platform close by keeps its height; a train on the stretch
+				net.AddPieces(null, new List<Piece> { Pc(880, 600, Mathf.Pi / 2, 200, 292) }); var low = net.PlanLift(jn, -4); var up = net.PlanLift(jn, 2); net.Undo(); jn = net.Node(jn.Id);
+				var sl = net.Segs.First(q => q.B == jn.Id); var sta = net.PlaceStation(new Station { Seg = sl.Id, T = sl.L - 45, Side = 1, Len = 44 }); var near = net.PlanLift(jn, 5); net.Undo(); jn = net.Node(jn.Id);
+				Check(!low.Ok && low.Msg.Contains("underneath") && up.Ok && !near.Ok && near.Msg.Contains(sta.Name), $"lift: refused over another line ({low.Msg}), up is fine {up.Ok}, refused beside a platform ({near.Msg})");
+				while (net.UndoCount > u0) net.Undo(); await Frames(2);
+				// with the keys and the pad on real track: a siding's gold end (its platform is 12 m on), then a plain line's end and its junction
+				void K(Key k, bool shift = false) => ui._UnhandledKeyInput(new InputEventKey { Keycode = k, Pressed = true, ShiftPressed = shift }); Vector2 Sp(TNode q) => Cam.Unproject(new Vector3(q.X, q.Y, q.Z)); void Move(Vector2 p) => b._UnhandledInput(new InputEventMouseMotion { Position = p });
+				async System.Threading.Tasks.Task Look(TNode q) { Cam.Goal = null; Cam.Follow = null; for (int i = 0; i < 3; i++) { var g = b.CentreOn(q); Cam.Target = new Vector3(g.X, Cam.Target.Y, g.Z); await Frames(20); } }
+				async System.Threading.Tasks.Task PadB(JoyButton j) { foreach (bool d in new[] { true, false }) Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = j, Pressed = d, Device = 0 }); await Frames(3); }
+				var at = SidingSpots().flat; float gy = TrackGeo.Ground0(at.X, at.Y) + TrackGeo.FormationDrop; var e = net.AddPieces(null, new List<Piece> { Pc(at.X - 100, at.Y, 0, 200, gy) }); var line = net.Segs.Last(); Cam.Dist = 200; Cam.Pitch = 1f; b.SetTool(BuildTool.Mode.Pieces); b.Cur = null; b.Refresh(); await Look(e);
+				Move(Sp(e)); await Frames(2); K(Key.Pageup); K(Key.Pageup, true); bool shown = b.Lift?.Node == e && MathF.Abs(b.Lift.Dy - 3) < 0.01f && b.Lift.Ok && b.GhostLabel == b.LiftLabel() && b.GhostLabel.Contains("3.0 m") && b.GhostLabel.Contains("%") && net.Segs.Last() == line; string lab = b.GhostLabel; string bar = ui.BuildBarText;
+				K(Key.Escape); bool left = b.Active && b.Lift == null && net.Segs.Last() == line; Move(Sp(e) + Vector2.One); await Frames(2); K(Key.Pageup, true); K(Key.Pagedown); int u2 = net.UndoCount; K(Key.Enter); await Frames(2); bool built = b.Lift == null && MathF.Abs(net.Node(e.Id).Y - gy - 2) < 0.01f && net.UndoCount == u2 + 1; b.UndoLast(); built &= MathF.Abs(net.Node(e.Id).Y - gy) < 0.001f;
+				Check(shown && left && built, $"lift: PgUp on a gold ring shows it first {shown} ({lab.Replace("\n", " | ")}), Esc leaves it {left}, Enter builds and one undo brings it back {built}; {bar}");
+				var tr = World.Trains.Add(new Vector3(at.X + 60, gy, at.Y), 1); await Look(net.Node(e.Id)); Move(Sp(net.Node(e.Id))); await Frames(2); K(Key.Pageup); bool train = tr != null && b.Lift?.Ok == false && b.Lift.Msg.Contains(tr.Name); string tmsg = b.Lift?.Msg; K(Key.Enter); train &= net.Segs.Any(q => q == line) || MathF.Abs(net.Node(e.Id).Y - gy) < 0.001f; K(Key.Escape); if (tr != null) World.Trains.List.Remove(tr);
+				// the pad: a junction under the crosshair, ▲ ▲ ▼, X
+				var j2 = net.Split(net.Segs.First(q => q.Id == line.Id), 100); var sb = net.Segs.First(q => q.A == j2.Id); net.AddPieces(j2, new List<Piece> { new() { X0 = j2.X, Z0 = j2.Z, H0 = 0, K = 1 / 200f, L = 90, Y0 = gy, Y1 = gy } }); await Frames(2); b.Cur = null; b.Refresh(); await Look(j2); Pad.Active = true; await Frames(3);
+				await PadB(JoyButton.DpadUp); await PadB(JoyButton.DpadUp); await PadB(JoyButton.DpadUp); await PadB(JoyButton.DpadDown); bool padOn = b.Lift?.Node == j2 && MathF.Abs(b.Lift.Dy - 1) < 0.01f && b.Lift.Ok; string pmsg = b.Lift?.Msg; await PadB(JoyButton.X); bool padB = b.Lift == null && MathF.Abs(net.Node(j2.Id).Y - gy - 1) < 0.01f; await PadB(JoyButton.DpadUp); await PadB(JoyButton.B); bool padOff = b.Active && b.Lift == null && !ui.SheetOpen;
+				Pad.Active = false; Check(train && padOn && padB && padOff, $"lift: a train on it is in the way {train} ({tmsg}); pad on a junction {padOn} ({pmsg}), X builds {padB}, B leaves {padOff}");
+				while (net.UndoCount > u0) net.Undo(); World.Money.Cash = cash0; CloseBuild(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
+			}
+			}
 			if (Want("siding")) {
 			// T3: a station on open ground brings 70 m of level track; turned with keys and pad, dragged, priced together, one undo for both
 			{
@@ -933,7 +977,9 @@ public partial class Main
 				var e0 = net.FreeEnds().Last(); var ext = Planner.Pieces(net, BuildStart.Of(e0), 0, 30, ProfileMode.Follow, 0); bool joins = ext.Ok && MathF.Abs(TrackGeo.WrapPi(ext.EndH - e0.H)) < 0.01f;
 				b.UndoLast(); bool undone = net.Segs.Count == s0 && net.Stations.Count == n0;
 				Check(built && dev < 0.01f && ends == 2 && steps == 1 && Math.Abs(paid - 32700) < 1 && grounded && joins && undone, $"siding: built {built}, level to {dev * 100:0.0} cm, {ends} gold rings, € {paid:0} paid, on the ground {grounded}, its end can be built on {joins}, one undo ({steps}) removes both {undone}");
-				await Look(steep); b.Tap(vs / 2); string why1 = b.StationLabel(); b.Confirm(); bool no1 = !b.SGOk && net.Segs.Count == s0; b.Discard(); await Look(wet); b.Tap(vs / 2); string why2 = b.StationLabel(); b.Confirm(); bool no2 = !b.SGOk && net.Segs.Count == s0; b.Discard();
+				await Look(steep); b.Tap(vs / 2);
+				{ float Rise() { var q = net.Siding; var p0 = TrackGeo.Point(q, 0); var p1 = TrackGeo.Point(q, q.L); return MathF.Abs(TrackGeo.Ground0(p0.x, p0.z) - TrackGeo.Ground0(p1.x, p1.z)); } int bk = 0; float br = 0; for (int i = 0; i < 24; i++) { if (Rise() > br) { br = Rise(); bk = i; } K(Key.Bracketright); } for (int i = 0; i < 24 + bk; i++) K(Key.Bracketright); }   // straight up the slope (along it, it may lie)
+				string why1 = b.StationLabel(); b.Confirm(); bool no1 = !b.SGOk && net.Segs.Count == s0; b.Discard(); await Look(wet); b.Tap(vs / 2); string why2 = b.StationLabel(); b.Confirm(); bool no2 = !b.SGOk && net.Segs.Count == s0; b.Discard();
 				Check(no1 && why1.Contains("steep") && no2 && why2.Contains("water"), $"siding: refused on a slope ({why1.Replace("\n", " | ")}) and on water ({why2.Replace("\n", " | ")})");
 				// near a line the station stands on the line, as before; dragged off it, it brings its own track
 				await Look(flat); b.Tap(vs / 2); b.Confirm(); await Frames(2); var q0 = TrackGeo.Point(net.Segs.Last(), 5); b.Tap(Cam.Unproject(new Vector3(q0.x, net.Segs.Last().Y0, q0.z))); bool onLine = b.SG != null && !b.SidingFree; b.Discard(); b.UndoLast();

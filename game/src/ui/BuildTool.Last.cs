@@ -28,7 +28,7 @@ public partial class BuildTool
 		LastSeg = seg; ghost.ShowLast(seg, Cam.Dist); Changed?.Invoke();
 	}
 	/// the tools where a ring means "build on from here"; not while something waits for a yes or no, or a destination is being chosen
-	bool Takes => !Branch && !NewLine && !Busy && stroke == null && (Remove && Tool != Mode.Station || Tool == Mode.Pieces || Tool == Mode.Draw && Plan == null || Tool == Mode.Route && RtA == null && Plan == null);
+	bool Takes => Lift == null && !Branch && !NewLine && !Busy && stroke == null && (Remove && Tool != Mode.Station || Tool == Mode.Pieces || Tool == Mode.Draw && Plan == null || Tool == Mode.Route && RtA == null && Plan == null);
 	TNode EndHere(Vector2 sp, float reach) { var n = EndNear(sp); return n != null && Cam.Unproject(new Vector3(n.X, n.Y, n.Z)).DistanceTo(sp) < reach ? n : null; }
 
 	/// where the camera must look to have this ring under the crosshair (a ring on a bridge is well above the ground it looks at)

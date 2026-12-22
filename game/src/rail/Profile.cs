@@ -14,7 +14,7 @@ public partial class TrackNet
 	{
 		public const float D = 2;
 		public List<(Seg seg, Func<float, float> d)> On = new();
-		public float[][] Y = new float[2][]; public bool[] Fixed = new bool[2];   // [0] along +, [1] along −
+		public float[][] Y = new float[2][]; public bool[] Fixed = new bool[2]; public string[] Stop = new string[2];   // [0] along +, [1] along −
 		public float At(float[][] y, float d) { var a = y[d < 0 ? 1 : 0]; float k = Math.Min(MathF.Abs(d) / D, a.Length - 1); int i = Math.Min((int)k, a.Length - 2); return a.Length == 1 ? a[0] : a[i] + (a[i + 1] - a[i]) * (k - i); }
 		public float End(int s) => (Y[s].Length - 1) * D;
 	}
@@ -33,11 +33,11 @@ public partial class TrackNet
 				bool fromA = n2.A == node; float d0 = end; int sgn = sg; L.On.Add((n2, fromA ? t => sgn * (d0 + t) : t => sgn * (d0 + n2.L - t))); part.Add((n2, d0, fromA));
 				end += n2.L; seg = n2; node = fromA ? n2.B : n2.A;
 			}
-			float stop = Math.Min(end, reach); L.Fixed[s] = !open || loop || end > reach;
+			float stop = Math.Min(end, reach); L.Fixed[s] = !open || loop || end > reach; L.Stop[s] = FormattableString.Invariant($"the {(open ? "line ends" : "next junction is")} {stop:0} m on");
 			foreach (var o in Stations)
 			{
 				if (o == but || but != null && (o.Id == but.Id || o.TwinOf == but.Id && but.Id != 0)) continue;
-				foreach (var (q, d) in L.On) if (q.Id == o.Seg) { float od = d(o.T) * sg - PlatformHalf(o) - 4; if (d(o.T) * sg > 0 && od < stop) { stop = Math.Max(0, od); L.Fixed[s] = true; } }
+				foreach (var (q, d) in L.On) if (q.Id == o.Seg) { float od = d(o.T) * sg - PlatformHalf(o) - 4; if (d(o.T) * sg > 0 && od < stop) { stop = Math.Max(0, od); L.Fixed[s] = true; L.Stop[s] = FormattableString.Invariant($"{o.Name} is {stop:0} m on and its platform has to stay level"); } }
 			}
 			int n = Math.Max(1, (int)(stop / Line.D)); var y = new float[n + 1]; int pi = 0;
 			for (int i = 0; i <= n; i++)
@@ -87,10 +87,10 @@ public partial class TrackNet
 	/// why a platform cannot be made level here within the grade limit (null: it can)
 	public string WhyNotLevel(Station st) => LevelPlan(st).why;
 
-	/// puts new heights on the line. Pieces are replaced by changed copies (undo keeps the old ones); nodes follow
-	void SetHeights(Line L, float[][] y)
+	/// the pieces of the line that change with new heights, and their changed copies
+	static List<(Seg old, Seg neu)> NewHeights(Line L, float[][] y)
 	{
-		var changed = new HashSet<int>();
+		var r = new List<(Seg, Seg)>();
 		foreach (var (sg, d) in L.On)
 		{
 			int n = Math.Max(2, (int)MathF.Ceiling(sg.L / 2)); var prof = new float[n + 1]; bool any = false;
@@ -102,8 +102,15 @@ public partial class TrackNet
 			}
 			if (!any) continue;
 			var c = new Seg { Id = sg.Id, A = sg.A, B = sg.B, X0 = sg.X0, Z0 = sg.Z0, H0 = sg.H0, K = sg.K, L = sg.L, G0 = sg.G0, G1 = sg.G1, Spans = sg.Spans, Pend = sg.Pend, Wear = sg.Wear, Prof = prof, Y0 = prof[0], Y1 = prof[n] };
-			Segs[Segs.IndexOf(sg)] = c; changed.Add(c.A); changed.Add(c.B);
+			r.Add((sg, c));
 		}
+		return r;
+	}
+
+	/// puts the changed copies in place (undo keeps the old pieces); the nodes follow
+	void Swap(List<(Seg old, Seg neu)> ch)
+	{
+		var changed = new HashSet<int>(); foreach (var (o, c) in ch) { Segs[Segs.IndexOf(o)] = c; changed.Add(c.A); changed.Add(c.B); }
 		foreach (var nd in Nodes)
 		{
 			if (!changed.Contains(nd.Id)) continue; var s1 = Segs.Find(q => !q.Pend && (q.A == nd.Id || q.B == nd.Id)); if (s1 == null) continue;
@@ -115,7 +122,93 @@ public partial class TrackNet
 	public bool LevelStation(Station st)
 	{
 		var (L, y, dev, why) = LevelPlan(st); if (y == null) { if (why != null) Log.Warn($"station {st.Name}: {why}"); return false; }
-		SetHeights(L, y); Log.Info($"station {st.Name}: track levelled over {2 * (PlatformHalf(st) + 4):0} m (it was {dev:0.00} m off level), steepest beside it {Steepest(y) * 100:0.0} %");
+		Swap(NewHeights(L, y)); Log.Info($"station {st.Name}: track levelled over {2 * (PlatformHalf(st) + 4):0} m (it was {dev:0.00} m off level), steepest beside it {Steepest(y) * 100:0.0} %");
 		return true;
 	}
+
+	/// raising or lowering a track end or a junction (the web's Net.regrade), planned: the pieces that change, and how it looks
+	public class LiftPlan
+	{
+		public TNode Node; public float Dy, Over, Steep, Ends;   // Ends: how far a free end further on moves along
+		public bool Ok; public string Msg = ""; public double Cost;
+		public List<(Seg old, Seg neu)> Change = new(); public Plan Shape;
+	}
+
+	/// every line from the node rises or falls with it and is back at its old height further on: a gentle S over the web's ramp length,
+	/// longer where that would pass the grade limit, at last straight at the limit. Junctions further on and platforms keep their height
+	public LiftPlan PlanLift(TNode n, float dy)
+	{
+		var P = new LiftPlan { Node = n, Dy = dy }; var legs = Segs.Where(q => !q.Pend && (q.A == n.Id || q.B == n.Id)).ToList(); if (legs.Count == 0) { P.Msg = "No track here"; return P; }
+		if (dy == 0) { P.Ok = true; return P; }
+		float gmax = RailSettings.MaxGrade, R0 = Math.Clamp(MathF.Abs(dy) / (gmax * 0.45f), 40, 900); const int W = 4;
+		var lines = legs.Select(q => (L: LineAt(q, q.A == n.Id ? 0 : q.L, 1500), s: q.A == n.Id ? 0 : 1)).ToList();
+		if (lines.SelectMany(l => l.L.On.Select(o => o.seg)).GroupBy(q => q).Any(g => g.Count() > 1)) { P.Msg = "The line comes straight back to this junction: no room to raise or lower it"; return P; }
+		string why = null; var Y = new List<float[][]>();
+		foreach (int way in new[] { 0, 1, 2 })   // smooth; straight at the limit; smooth, and a free far end moves along
+		{
+			Y.Clear(); why = null;
+			foreach (var (L, s) in lines)
+			{
+				var a = L.Y[s]; int m = a.Length; float end = L.End(s), was = Steepest(new[] { a }), lim = Math.Max(gmax, was) * 1.01f; var y = new float[2][]; y[1 - s] = L.Y[1 - s].Select(v => v + dy).ToArray(); float[] ok = null;
+				if (end < 2 * Line.D) { why = L.Stop[s]; break; }
+				if (way != 1)
+					for (float R = R0; ok == null; R *= 1.4f)
+					{
+						float r = L.Fixed[s] || way == 0 ? Math.Min(R, end) : R; var c = new float[m];
+						for (int i = 0; i < m; i++) { float k = Math.Max(0, 1 - i * Line.D / r); c[i] = a[i] + dy * k * k * (3 - 2 * k); }
+						if (Steepest(new[] { c }) <= lim) ok = c; else if (R > (way == 2 && !L.Fixed[s] ? end * 30 : end)) break;
+					}
+				else
+				{
+					var c = new float[m]; float g = gmax * 0.98f; for (int i = 0; i < m; i++) { float r = g * Math.Max(0, (i - W) * Line.D); c[i] = Math.Clamp(a[i], a[0] + dy - r, a[0] + dy + r); }
+					if (MathF.Abs(c[m - 1] - a[m - 1]) < 0.02f)
+					{
+						ok = new float[m]; for (int i = 0; i < m; i++) { float sum = 0; bool near = false; for (int k = -W; k <= W; k++) { int j = Math.Clamp(Math.Abs(i + k), 0, m - 1); sum += c[j]; near |= MathF.Abs(c[j] - a[j]) > 0.001f; } ok[i] = near && i <= m - 1 - W ? sum / (2 * W + 1) : c[i]; }
+						if (Steepest(new[] { ok }) > lim) ok = null;
+					}
+				}
+				if (ok == null) { why = L.Stop[s]; break; }
+				y[s] = ok; Y.Add(y);
+			}
+			if (why == null) break;
+		}
+		if (why != null) { P.Msg = FormattableString.Invariant($"Too steep within {gmax * 100:0.#} %: {why}"); return P; }
+		for (int i = 0; i < lines.Count; i++)
+		{
+			var (L, s) = lines[i]; P.Change.AddRange(NewHeights(L, Y[i])); var a = L.Y[s]; var y = Y[i][s];
+			for (int k = 0; k < a.Length; k++) if (MathF.Abs(y[k] - a[k]) > 0.01f) { P.Over = Math.Max(P.Over, k * Line.D); if (k > 0) P.Steep = Math.Max(P.Steep, MathF.Abs(y[k] - y[k - 1]) / Line.D); }
+		}
+		for (int i = 0; i < lines.Count; i++) { var (L, s) = lines[i]; if (!L.Fixed[s]) P.Ends = Math.Max(P.Ends, MathF.Abs(Y[i][s][^1] - L.Y[s][^1])); }
+		// bridges and tunnels at the new heights (a bridge that stays one keeps its style)
+		var ps = P.Change.Select(c => new Piece { X0 = c.neu.X0, Z0 = c.neu.Z0, H0 = c.neu.H0, K = c.neu.K, L = c.neu.L, Prof = c.neu.Prof, Y0 = c.neu.Y0, Y1 = c.neu.Y1 }).ToList(); var stt = TrackGeo.Classify(ps);
+		for (int i = 0; i < ps.Count; i++)
+		{
+			var (o, c) = P.Change[i]; var style = o.Spans?.Find(q => q.Type == 'b'); if (ps[i].Spans != null && style != null) foreach (var q in ps[i].Spans) if (q.Type == 'b') q.Style = style.Style;
+			c.Spans = ps[i].Spans; P.Cost += Money.SegCost(c) - Money.SegCost(o);
+		}
+		P.Msg = FormattableString.Invariant($"{P.Over:0} m of line changes, up to {P.Steep * 100:0.#} %") + (stt.Bridge > 0 ? $", bridge {stt.Bridge:0} m" : "") + (stt.Tunnel > 0 ? $", tunnel {stt.Tunnel:0} m" : "") + (P.Ends > 0.1f ? FormattableString.Invariant($", its loose end moves {P.Ends:0.0} m along") : "");
+		P.Shape = new Plan { Pieces = ps, Ok = true, Msg = P.Msg, Bridge = stt.Bridge, Tunnel = stt.Tunnel, Steep = P.Steep }; P.Ok = true;
+		if (Clash(P) is { } bad) { P.Ok = P.Shape.Ok = false; P.Msg = bad; }
+		return P;
+	}
+
+	/// a changed line may not come too close over or under another one, nor sink into water
+	string Clash(LiftPlan P)
+	{
+		var ids = P.Change.Select(c => c.old.Id).ToHashSet(); var nodes = P.Change.SelectMany(c => new[] { c.old.A, c.old.B }).ToHashSet(); var others = Segs.Where(q => !ids.Contains(q.Id) && !nodes.Contains(q.A) && !nodes.Contains(q.B)).ToList();
+		foreach (var (o, c) in P.Change)
+			for (float t = 0; t <= c.L; t += 4)
+			{
+				float y0 = TrackGeo.Y(o, t), y1 = TrackGeo.Y(c, t); if (MathF.Abs(y1 - y0) < 0.05f) continue; var q = TrackGeo.Point(c, t);
+				var (ws, wp) = TrackGeo.Water0(q.x, q.z); if (P.Dy < 0 && wp > 0 && ws > TrackGeo.Ground0(q.x, q.z) - 0.2f && y1 < ws + 2) return "The line would come too close to the water";
+				foreach (var e in others)
+				{
+					var (et, ed) = TrackGeo.Nearest(e, q.x, q.z); if (ed > 4 || et < 0 || et > e.L) continue; float ye = TrackGeo.Y(e, et), a = y0 - ye, b = y1 - ye;
+					if (a * b < 0 || MathF.Abs(b) < 5.5f && MathF.Abs(b) < MathF.Abs(a)) return $"The line {(a > 0 ? "underneath" : "above")} would have only {MathF.Abs(b):0.0} m of room";
+				}
+			}
+		return null;
+	}
+
+	public void ApplyLift(LiftPlan p) { PushUndo(); Swap(p.Change); Log.Info($"{(p.Dy > 0 ? "raised" : "lowered")} by {MathF.Abs(p.Dy):0.0} m: {p.Msg}"); RaiseChanged(); }
 }

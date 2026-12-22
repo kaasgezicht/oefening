@@ -56,8 +56,8 @@ public partial class Pad : CanvasLayer
 					if (!Sheet && !Flying) { int i = Array.IndexOf(GameClock.Speeds, main.Clock.Speed), n = GameClock.Speeds.Length; i = Math.Clamp(i + (b.ButtonIndex == JoyButton.RightShoulder ? 1 : -1), 0, n - 1); main.Clock.Speed = GameClock.Speeds[i]; ui.RefreshSpeed(); Handled(); }
 					break;
 				case JoyButton.DpadLeft: case JoyButton.DpadRight: if (!Sheet && Flying) { ui.NextGoal(b.ButtonIndex == JoyButton.DpadRight ? 1 : -1); Handled(); } else if (!Sheet && !Flying && ui.BuildPad(b.ButtonIndex == JoyButton.DpadRight ? 1 : -1)) Handled(); break;
-				case JoyButton.DpadUp: if (!Sheet && !Flying) { ui.ShowTrains(); Handled(); } break;
-				case JoyButton.DpadDown: if (!Sheet && !Flying) { main.Clock.Speed = main.Clock.Speed == 0 ? 1 : 0; ui.RefreshSpeed(); Handled(); } break;
+				case JoyButton.DpadUp: if (!Sheet && !Flying) { if (!ui.BuildLift(1)) ui.ShowTrains(); Handled(); } break;
+				case JoyButton.DpadDown: if (!Sheet && !Flying) { if (ui.BuildLift(-1)) { Handled(); break; } main.Clock.Speed = main.Clock.Speed == 0 ? 1 : 0; ui.RefreshSpeed(); Handled(); } break;
 				case JoyButton.A: if (!Sheet && !Flying) { aDown = true; Click(true); Handled(); } break;
 			}
 		else if (b.ButtonIndex == JoyButton.A && aDown) { aDown = false; Click(false); Handled(); }

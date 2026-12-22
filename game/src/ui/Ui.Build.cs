@@ -17,7 +17,7 @@ public partial class Ui
 	{
 		if (BuildButton != null) BuildButton.Text = b != null && b.Active ? "Done" : "Build";
 		if (b == null || !b.Active) { buildBar?.QueueFree(); buildBar = null; buildSig = null; return; }
-		string sig = $"{b.Tool}{b.Remove}{b.Branch}{b.NewLine}{b.Dir}{b.Slope}{b.Len}{b.Cur != null}{b.Cur?.Fixed}{b.Plan != null}{b.Plan?.Ok}{b.Prefer}{b.Busy}{b.RtA != null}{RailSettings.BridgeType}{b.SG != null}{b.SidingFree}{b.SGOk}{b.SG?.Len}{b.SG?.Town}{b.TwinCandidate() != null}{buildFolded}{Pad.Active}";
+		string sig = $"{b.Tool}{b.Remove}{b.Branch}{b.NewLine}{b.Dir}{b.Slope}{b.Len}{b.Cur != null}{b.Cur?.Fixed}{b.Plan != null}{b.Plan?.Ok}{b.Prefer}{b.Busy}{b.RtA != null}{RailSettings.BridgeType}{b.Lift?.Dy}{b.Lift?.Ok}{b.Cur?.Node?.Id}{b.SG != null}{b.SidingFree}{b.SGOk}{b.SG?.Len}{b.SG?.Town}{b.TwinCandidate() != null}{buildFolded}{Pad.Active}";
 		if (buildBar != null && sig == buildSig) { buildInfo.Text = BuildText(b); return; }
 		if (card != null) CloseCard();
 		buildSig = sig; buildBar?.QueueFree();
@@ -57,6 +57,13 @@ public partial class Ui
 			void Tidy() { if (!IsInstanceValid(sep) || !sep.IsInsideTree()) return; int k = sep.GetIndex() + 1; sep.Modulate = new Color(1, 1, 1, k < top.GetChildCount() && top.GetChild<Control>(k).Position.Y == sep.Position.Y ? 1 : 0); }
 			top.SortChildren += () => Callable.From(Tidy).CallDeferred();
 		}
+		if (b.Lift != null)
+		{
+			// the height of the chosen ring or junction
+			var r = Row(); var n = b.Lift.Node; var g = Group(r); float dy = b.Lift.Dy;
+			B(g, "▼", () => b.LiftBy(n, -BuildTool.LiftStep), key: "PgDn", pad: "✚"); g.AddChild(Val($"Height {(dy > 0 ? "+" : dy < 0 ? "−" : "")}{MathF.Abs(dy):0.0} m")); B(g, "▲", () => b.LiftBy(n, BuildTool.LiftStep), key: "PgUp", pad: "✚");
+			B(r, "✓ Build", b.Confirm, primary: true, enabled: b.Lift.Ok && dy != 0, key: "⏎", pad: "X"); B(r, "✕", () => b.LiftStop(), key: "Esc", pad: "B"); return;
+		}
 		string bridgeName = "Bridge: " + TrackView.BridgeNames[RailSettings.BridgeType];
 		if (b.Tool == BuildTool.Mode.Pieces)
 		{
@@ -70,6 +77,7 @@ public partial class Ui
 			// the slope: one button that steps through the choices
 			string[] ks = { "auto", "level", "up", "down" }, names = { "Slope: follow", "Slope: level", "Slope: up", "Slope: down" };
 			int si = Math.Max(0, Array.IndexOf(ks, b.Slope)); B(r2, names[si], () => b.SetSlope(ks[(si + 1) % ks.Length]), key: "G");
+			if (b.Cur?.Node is { } hn) B(r2, "↕", () => b.LiftBy(hn, 0), key: "PgUp", pad: "✚");   // the height of this end
 			if (b.Dir == 0) { var g = Group(r2); B(g, "−", () => b.AddLen(-10), key: "K"); g.AddChild(Val($"{b.Len:0} m")); B(g, "+", () => b.AddLen(10), key: "L"); }
 			B(r2, bridgeName, b.NextBridge, key: "V");
 			B(r2, "New line", b.ToggleNewLine, on: b.NewLine, key: "N");

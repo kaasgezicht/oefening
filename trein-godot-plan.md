@@ -26,7 +26,7 @@ Handover 22 Dec (after the loop run):
      Accept: 5 full self-tests in a row green; a route over € 1 M or with > 1 km of tunnel warns in amber and names what a cheaper choice costs.
    2 ✔ 22 Dec T3 siding (`ui/BuildTool.Siding.cs`, `Net.Siding`, `--build=siding [--built]`, self-test `siding`, `checks/port-siding.png`). Accept: placed on open ground it makes 70 m of level track with the station and two gold rings; turn it before building (keys, pad); too steep or
      wet says why; one Undo removes both; the price label shows both.
-   3 ☐ T4 raise/lower. Accept: PgUp/PgDn (Shift: bigger steps), pad D-pad ▲▼ while a ring or junction is chosen; the ghost shows the new line and its grades first; within the
+   3 ✔ 22 Dec T4 raise/lower (`ui/BuildTool.Lift.cs`, `Net.PlanLift`, `--build=lift [--lower] [--built]`, self-test `lift`, `checks/port-lift.png`; seen: a line lowered under a village square leaves the paving over it ☐). Accept: PgUp/PgDn (Shift: bigger steps), pad D-pad ▲▼ while a ring or junction is chosen; the ghost shows the new line and its grades first; within the
      game's grade limit; a station or train on the changed stretch is refused with the reason; one Undo.
    4 ☐ T5 parallel track. Accept: click an existing line, choose side (O) and spacing (at least the twin's 7.2 m beside a platform, 4.5 m elsewhere), follow it to a second click; clears bridges,
      tunnels, stations and other track or says why; optional joins at both ends that respect the curve limit; trains and signals use it.
@@ -125,7 +125,7 @@ Track building (js/build.js, js/network.js):
 - T2 Remove the last piece at a gold ring (Backspace / Deck B on a ring) (`demolish`) ✔ 22 Dec (`ui/BuildTool.Last.cs`, `--build=lastpiece [--taken]`, self-test `lastpiece`, `checks/port-last-piece.png`) (was: Remove deletes whole
   pieces only; Backspace is Undo since F3: remove only with the mouse on a ring, else undo)
 - T3 A station placed away from the track gets a straight 70 m siding with two free ends (`makeSiding`) ✔ 22 Dec (loop run 2, step 2)
-- T4 Raise/lower a junction or end node, the pieces regraded (PgUp/PgDn or scroll with a modifier; Deck d-pad) (`Net.regrade`) ☐
+- T4 Raise/lower a junction or end node, the pieces regraded (PgUp/PgDn, Deck D-pad) (`Net.regrade`) ✔ 22 Dec (loop run 2, step 3)
 - T5 Parallel track along an existing line, chosen side and spacing, joins at crossovers (web: only the grand station's twin,
   `addTwin` ✔ in the port) ☐
 - T6 Track profile setting (follow ground ↔ smooth) in the build bar (`setProfile`, P.trackProfile) ☐

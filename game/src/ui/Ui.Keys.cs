@@ -12,7 +12,7 @@ public partial class Ui
 {
 	public override void _UnhandledKeyInput(InputEvent e)
 	{
-		if (e is not InputEventKey k || !k.Pressed || k.Echo || !main.InGame) return;
+		if (e is not InputEventKey k || !k.Pressed || k.Echo && k.Keycode is not (Key.Pageup or Key.Pagedown) || !main.InGame) return;
 		var b = main.Builder; bool building = b != null && b.Active, flying = main.World?.Plane?.On == true || main.World?.Fishing?.Drv != null;
 		bool cmd = k.MetaPressed || k.CtrlPressed;
 		if (sheet == null && !cmd && BoatKey(k.Keycode)) { GetViewport().SetInputAsHandled(); return; }
@@ -28,6 +28,8 @@ public partial class Ui
 			case Key.Backspace when building && sheet == null: if (!b.TakeLast()) b.UndoLast(); break;
 			case Key.J or Key.X or Key.V or Key.G or Key.K or Key.L or Key.N or Key.O or Key.Bracketleft or Key.Bracketright when building && sheet == null && !cmd:
 				if (!BuildKey(b, k.Keycode)) return; break;
+			case Key.Pageup or Key.Pagedown when building && sheet == null:
+				if (!BuildLift(k.Keycode == Key.Pageup ? 1 : -1, k.ShiftPressed)) { if (k.Echo) return; Toast("Point at a gold ring or a junction to raise or lower it"); } break;
 			case Key.B when !flying && sheet == null && !cmd: if (building) main.CloseBuild(); else main.OpenBuild(); break;
 			case Key.N when flying && sheet == null && !cmd: NextGoal(k.ShiftPressed ? -1 : 1); break;
 			case Key.T when !flying && sheet == null && !cmd: ShowTrains(); break;
@@ -66,6 +68,9 @@ public partial class Ui
 		return false;
 	}
 
+	/// raises or lowers the ring or junction pointed at (or chosen). False: there is none
+	public bool BuildLift(int d, bool far = false) { var b = main.Builder; return b?.Active == true && b.LiftBy(b.LiftTarget(), d * BuildTool.LiftStep * (far ? 5 : 1)); }
+
 	/// the pad's D-pad left/right while building: the curve of the next piece, turning a station's siding, or the platform's length
 	public bool BuildPad(int d)
 	{
@@ -78,6 +83,7 @@ public partial class Ui
 	public bool CancelBuild() => main.Builder?.Active == true && CancelBuildStep(main.Builder);
 	bool CancelBuildStep(BuildTool b)
 	{
+		if (b.LiftStop()) { Toast("Left as it was"); return true; }
 		if (b.Busy || b.RtA != null) { b.RouteClear(); Toast("Route cancelled"); return true; }
 		if (b.SG != null) { b.Discard(); Toast("Station cancelled"); return true; }
 		if (b.Plan != null && b.Tool != BuildTool.Mode.Pieces) { b.Discard(); Toast("Cancelled"); return true; }
