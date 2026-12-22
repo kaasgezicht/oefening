@@ -178,7 +178,7 @@ public partial class WaterView : Node3D
 	float[] dispBuf = new float[Waves.NC * Waves.N * Waves.N * 4], derivBuf = new float[Waves.NC * Waves.N * Waves.N * 4];
 	float[] dispNow;   // the step that is on screen (dispBuf belongs to the worker while a step runs)
 	public float WindSpeed = 6.5f, Fetch = 15000f, WaveSize = 1, Chop = 0.9f, Foam = 1, WindDir = 60f;   // the web's defaults: fair weather 1 + 11·0.55·(0.5 + 0.45) m/s, fetch 15 km, 60°
-	public int WaveSteps { get; private set; }
+	public int WaveSteps { get; private set; } public int WaveInitThread => waves?.InitThread ?? 0;
 	readonly byte[] half = new byte[Waves.N * Waves.N * 8];   // used by one step at a time
 	Godot.Collections.Array<Image> Layers(float[] a)
 	{
@@ -225,9 +225,9 @@ public partial class WaterView : Node3D
 		if (waves == null) InitWaves();
 		double now = Time.GetTicksMsec() / 1000.0; if (waveBusy || now - waveLast < 1.0 / 30) return;
 		if (WavesResting = WaveSteps > 5 && !WavesNeeded(cam)) return;
-		if (waveInit) { waveInit = false; waves.Init(WindSpeed, Fetch, WindDir * Mathf.Pi / 180, WaveSize); }
 		float dt = waveLast < 0 ? 0.033f : (float)Math.Min(now - waveLast, 0.2); waveLast = now; waveBusy = true;
-		var buf = dispBuf; Jobs.Run(() => { waves.Step(now, dt, buf, derivBuf); return (Layers(dispBuf), Layers(derivBuf)); }, r =>
+		var buf = dispBuf; bool wind = waveInit; waveInit = false; var (ws, wf, wd, wz) = (WindSpeed, Fetch, WindDir * Mathf.Pi / 180, WaveSize);   // (new wind: the spectrum too on the worker, 12 ms)
+		Jobs.Run(() => { if (wind) waves.Init(ws, wf, wd, wz); waves.Step(now, dt, buf, derivBuf); return (Layers(dispBuf), Layers(derivBuf)); }, r =>
 		{
 			waveBusy = false; if (wDisp == null) return;
 			for (int c = 0; c < Waves.NC; c++) { RenderingServer.Texture2DUpdate(wDisp.GetRid(), r.Item1[c], c); RenderingServer.Texture2DUpdate(wDeriv.GetRid(), r.Item2[c], c); }

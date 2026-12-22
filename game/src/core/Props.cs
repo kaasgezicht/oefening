@@ -16,9 +16,13 @@ public partial class Props : Node3D
 	class Group
 	{
 		public Model M;
-		public readonly List<Transform3D> T = new();
-		public readonly List<Color> C = new();
+		public readonly List<Transform3D> T;
+		public readonly List<Color> C;
 		public byte[] Lod = Array.Empty<byte>();
+		// a cell's lists go back when its tile is dropped and serve the next one (main thread)
+		static readonly Stack<(List<Transform3D>, List<Color>)> free = new();
+		public Group() { (T, C) = free.Count > 0 ? free.Pop() : (new(), new()); }
+		public void Free() { T.Clear(); C.Clear(); if (free.Count < 6000) free.Push((T, C)); }
 		public MultiMeshInstance3D[] Nodes;
 		public bool Dirty = true;
 		public string Name; public CellData Cell;
@@ -79,41 +83,52 @@ public partial class Props : Node3D
 	// ---- streaming: the plants come per 256 m tile from Source (made on the job workers) as the camera comes near, and far tiles are
 	// dropped again, so only the land in view is held. Cleared tells the source that a rectangle was cleared (it forgets those tiles).
 	public const float TileSize = 256;
-	public Func<int, int, List<(string m, Transform3D t, float rnd, float sway, float tint)>> Source;
+	public Func<int, int, List<Plant>> Source;
+	/// one plant of a tile; K: its model in Kinds (numbers only: the garbage collector never has to look inside the lists)
+	public struct Plant { public Transform3D T; public float Rnd, Sway, Tint; public byte K; }
+	public string[] Kinds = Array.Empty<string>();
+	// the tiles' lists are used again: made anew they were most of the game's garbage, and the collector stopped everything for 20–60 ms at a time
+	static readonly System.Collections.Concurrent.ConcurrentBag<List<Plant>> spare = new(); static int lists;
+	public static int ListsMade => lists;
+	public static List<Plant> Rent() { if (spare.TryTake(out var l)) return l; System.Threading.Interlocked.Increment(ref lists); return new List<Plant>(2048); }
+	static void GiveBack(List<Plant> l) { l.Clear(); if (spare.Count < 96) spare.Add(l); }
 	public event Action<Rect2> Cleared;
-	readonly HashSet<(int, int)> loaded = new(), pending = new(); int rulesVer; Vector2 lastStream = new(1e9f, 0);
+	readonly HashSet<(int, int)> loaded = new(), pending = new(); int rulesVer; Vector2 lastStream = new(1e9f, 0); float lastView;
 	public int Tiles => loaded.Count;
 	public int Pending => pending.Count;
 	public int Visited { get; private set; }   // cells looked at so far (their detail levels)
-	void Fill((int, int) k, List<(string m, Transform3D t, float rnd, float sway, float tint)> list) { loaded.Add(k); foreach (var q in list) Add(q.m, q.t, q.rnd, q.sway, q.tint); }
+	void Fill((int, int) k, List<Plant> list) { loaded.Add(k); foreach (var q in list) Add(Kinds[q.K], q.T, q.Rnd, q.Sway, q.Tint); GiveBack(list); }
 	// tiles from the workers are added a slice a frame (a tile is thousands of plants: one at once took several ms)
-	readonly Queue<((int, int) k, List<(string m, Transform3D t, float rnd, float sway, float tint)> list)> filling = new(); int fillI;
+	readonly Queue<((int, int) k, List<Plant> list)> filling = new(); int fillI;
+	public double FillMs = 1.5;
 	void FillSome(double budgetMs)
 	{
 		var sw = System.Diagnostics.Stopwatch.StartNew();
 		while (filling.Count > 0 && sw.Elapsed.TotalMilliseconds < budgetMs)
 		{
 			var (k, list) = filling.Peek(); if (fillI == 0) loaded.Add(k);
-			int end = Math.Min(list.Count, fillI + 256); for (; fillI < end; fillI++) { var q = list[fillI]; Add(q.m, q.t, q.rnd, q.sway, q.tint); }
-			if (fillI >= list.Count) { filling.Dequeue(); fillI = 0; pending.Remove(k); }
+			int end = Math.Min(list.Count, fillI + 256); for (; fillI < end; fillI++) { var q = list[fillI]; Add(Kinds[q.K], q.T, q.Rnd, q.Sway, q.Tint); }
+			if (fillI >= list.Count) { filling.Dequeue(); fillI = 0; pending.Remove(k); GiveBack(list); }
 		}
 	}
-	IEnumerable<(int, int)> InView(Vector3 cam, float R)
+	readonly List<((int, int) k, float d)> view = new();
+	/// the tiles within R, nearest first (the list is used again by the next call)
+	List<((int, int) k, float d)> InView(Vector3 cam, float R)
 	{
-		var l = new List<((int, int) k, float d)>();
+		var l = view; l.Clear();
 		for (int tj = (int)MathF.Floor((cam.Z - R) / TileSize); tj <= (int)MathF.Floor((cam.Z + R) / TileSize); tj++)
 			for (int ti = (int)MathF.Floor((cam.X - R) / TileSize); ti <= (int)MathF.Floor((cam.X + R) / TileSize); ti++)
 			{
 				float dx = Math.Max(0, Math.Max(ti * TileSize - cam.X, cam.X - (ti + 1) * TileSize)), dz = Math.Max(0, Math.Max(tj * TileSize - cam.Z, cam.Z - (tj + 1) * TileSize));
 				float d = MathF.Sqrt(dx * dx + dz * dz); if (d < R) l.Add(((ti, tj), d));
 			}
-		l.Sort((a, b) => a.d.CompareTo(b.d)); foreach (var q in l) yield return q.k;
+		l.Sort((a, b) => a.d.CompareTo(b.d)); return l;
 	}
 	/// the tiles in view at once (while the world is made: all workers, waits)
 	public void Prefill(Vector3 cam)
 	{
-		if (Source == null) return; var want = InView(cam, ViewDistance + TileSize).Where(k => !loaded.Contains(k)).ToList();
-		var res = new List<(string m, Transform3D t, float rnd, float sway, float tint)>[want.Count];
+		if (Source == null) return; var want = InView(cam, ViewDistance + TileSize).Select(q => q.k).Where(k => !loaded.Contains(k)).ToList();
+		var res = new List<Plant>[want.Count];
 		string err = null; Jobs.For(want.Count, i => { try { res[i] = Source(want[i].Item1, want[i].Item2); } catch (Exception e) { res[i] = null; err ??= e.GetType().Name + ": " + e.Message + " " + e.StackTrace?.Split('\n').FirstOrDefault(); } });
 		if (err != null) Log.Warn($"props: {res.Count(r => r == null)} of {want.Count} tiles failed: {err}");
 		for (int i = 0; i < want.Count; i++) if (res[i] != null) Fill(want[i], res[i]);
@@ -121,26 +136,37 @@ public partial class Props : Node3D
 	}
 	void Stream(Vector3 cam)
 	{
-		if (Source == null) return; var c2 = new Vector2(cam.X, cam.Z);
-		if (c2.DistanceTo(lastStream) < 24 && pending.Count == 0) return; lastStream = c2;
-		float R = ViewDistance + TileSize;
+		if (Source == null) return; var c2 = new Vector2(cam.X, cam.Z); float R = ViewDistance + TileSize, R2 = R + 2 * TileSize;
+		bool Off((int, int) k) => MathF.Abs((k.Item1 + 0.5f) * TileSize - cam.X) > R2 || MathF.Abs((k.Item2 + 0.5f) * TileSize - cam.Z) > R2;
+		for (int n = 0; n < 4 && drop.Count > 0; n++) { var k = drop.Dequeue(); if (loaded.Contains(k) && Off(k)) Unload(k); }   // a few a frame: after a jump a hundred go at once
+		if (c2.DistanceTo(lastStream) < 24 && pending.Count == 0 && ViewDistance == lastView) return; lastStream = c2; lastView = ViewDistance;
 		int cap = 12;   // tiles made at once; more while tiles close by are missing (the camera jumped)
-		foreach (var k in InView(cam, R))
+		foreach (var (k, _) in InView(cam, R))
 		{
 			if (!loaded.Contains(k) && !pending.Contains(k) && MathF.Abs((k.Item1 + 0.5f) * TileSize - cam.X) < 700 && MathF.Abs((k.Item2 + 0.5f) * TileSize - cam.Z) < 700) cap = 48;
 			if (pending.Count >= cap) break; if (loaded.Contains(k) || pending.Contains(k)) continue;
 			pending.Add(k); int ver = rulesVer;
 			Jobs.Run(() => { try { return Source(k.Item1, k.Item2); } catch (Exception) { return null; } }, list =>
 			{
-				if (list == null || ver != rulesVer) { pending.Remove(k); lastStream = new(1e9f, 0); return; }   // failed or the rules changed meanwhile: again
-				if (loaded.Contains(k)) { pending.Remove(k); return; } filling.Enqueue((k, list));   // still pending until it is all in
+				if (list == null || ver != rulesVer) { if (list != null) GiveBack(list); pending.Remove(k); lastStream = new(1e9f, 0); return; }   // failed or the rules changed meanwhile: again
+				if (loaded.Contains(k)) { GiveBack(list); pending.Remove(k); return; } filling.Enqueue((k, list));   // still pending until it is all in
 			});
 		}
-		// drop tiles well out of view
-		var drop = new List<(int, int)>(); float R2 = R + 2 * TileSize;
-		foreach (var k in loaded) { float cx = (k.Item1 + 0.5f) * TileSize, cz = (k.Item2 + 0.5f) * TileSize; if (MathF.Abs(cx - cam.X) > R2 || MathF.Abs(cz - cam.Z) > R2) drop.Add(k); }
-		foreach (var k in drop) Unload(k);
+		// tiles well out of view go
+		if (drop.Count == 0) foreach (var k in loaded) if (Off(k)) drop.Enqueue(k);
 	}
+	/// how near the camera a tile of plants is still missing (m; far: none within the view distance)
+	public float Missing(Vector3 cam)
+	{
+		float best = 1e9f; int n = (int)MathF.Ceiling(ViewDistance / TileSize), ci = (int)MathF.Floor(cam.X / TileSize), cj = (int)MathF.Floor(cam.Z / TileSize);
+		for (int j = cj - n; j <= cj + n; j++) for (int i = ci - n; i <= ci + n; i++)
+		{
+			if (loaded.Contains((i, j)) && !pending.Contains((i, j))) continue;
+			float dx = Math.Max(0, Math.Max(i * TileSize - cam.X, cam.X - (i + 1) * TileSize)), dz = Math.Max(0, Math.Max(j * TileSize - cam.Z, cam.Z - (j + 1) * TileSize)), d = MathF.Sqrt(dx * dx + dz * dz); if (d < ViewDistance && d < best) best = d;
+		}
+		return best;
+	}
+	readonly Queue<(int, int)> drop = new();
 	void Unload((int, int) k)
 	{
 		if (filling.Count > 0 && filling.Peek().k == k) return;   // still being filled: next time
@@ -148,7 +174,7 @@ public partial class Props : Node3D
 		for (int j = 0; j < n; j++) for (int i = 0; i < n; i++)
 			{
 				var ck = (k.Item1 * n + i, k.Item2 * n + j); if (!cells.TryGetValue(ck, out var c)) continue;
-				foreach (var g in c.Groups.Values) { Count -= g.T.Count; if (g.Nodes != null) foreach (var nd in g.Nodes) nd?.QueueFree(); c.Reg.Dirty.Add(g.Name); regionsDirty = true; }
+				foreach (var g in c.Groups.Values) { Count -= g.T.Count; if (g.Nodes != null) foreach (var nd in g.Nodes) nd?.QueueFree(); c.Reg.Dirty.Add(g.Name); regionsDirty = true; g.Free(); }
 				c.Reg.Cells.Remove(c); cells.Remove(ck);
 				if (c.Reg.Cells.Count == 0) { foreach (var nd in c.Reg.Nodes.Values) nd.QueueFree(); var rk = regions.FirstOrDefault(q => q.Value == c.Reg).Key; regions.Remove(rk); }
 			}
@@ -166,15 +192,26 @@ public partial class Props : Node3D
 					for (int k = g.T.Count - 1; k >= 0; k--)
 						if (pred(g.T[k].Origin)) { g.T.RemoveAt(k); g.C.RemoveAt(k); g.Dirty = true; touched.Add((i, j)); Count--; n++; }
 			}
+		// tiles made before this but not put down yet (their trees came back: one stood in a new barn)
+		int f = 0;
+		foreach (var (_, list) in filling)
+			for (int k = list.Count - 1, from = f++ == 0 ? fillI : 0; k >= from; k--)
+			{
+				var p = list[k].T.Origin; int i = Mathf.FloorToInt(p.X / Cell), j = Mathf.FloorToInt(p.Z / Cell);
+				if (i >= i0 && i <= i1 && j >= j0 && j <= j1 && (kinds == null || kinds(Kinds[list[k].K])) && pred(p)) { list.RemoveAt(k); n++; }
+			}
 		return n;
 	}
+	/// the plants standing in a rectangle, and one in the middle of a tile that waits to be put down (for the self-test)
+	public int CountIn(Rect2 a) => cells.Values.Sum(c => c.Groups.Values.Sum(g => g.T.Count(t => a.HasPoint(new Vector2(t.Origin.X, t.Origin.Z)))));
+	public Vector3? Waiting { get { foreach (var (k, l) in filling) foreach (var p in l) { var o = p.T.Origin; if (MathF.Abs(o.X - (k.Item1 + 0.5f) * TileSize) < 90 && MathF.Abs(o.Z - (k.Item2 + 0.5f) * TileSize) < 90) return o; } return null; } }
 
 	/// where each detail level ends, for a model of this radius
 	float End(Model m, int lod) => (lod == 0 ? m.Radius * 5f + 10f : lod == 1 ? m.Radius * 13f + 20f : m.Radius * 38f + 40f) * DetailScale;   // about where a level is 120, 50 and 20 pixels tall
 
 	public void Update(Vector3 cam, double dt, bool force = false)
 	{
-		FillSome(1.5); Stream(cam);
+		FillSome(FillMs); Stream(cam);
 		// the cells' detail levels, a slice a frame (at most ~2 ms; the whole round when forced): with 200 000 plants in view a full
 		// pass took 15–45 ms on the main thread
 		var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -219,7 +256,7 @@ public partial class Props : Node3D
 		float rh = Block * Cell * 0.71f; regionsDirty = false;
 		foreach (var r in regions.Values)
 		{
-			if (r.Dirty.Count > 0) { if (force || sw.Elapsed.TotalMilliseconds < 3) { foreach (var name in r.Dirty) RebuildRegion(r, name); r.Dirty.Clear(); } else regionsDirty = true; }
+			while (r.Dirty.Count > 0) { if (!force && sw.Elapsed.TotalMilliseconds >= 3) { regionsDirty = true; break; } var name = r.Dirty.First(); r.Dirty.Remove(name); RebuildRegion(r, name); }
 			float d = new Vector2(r.Centre.X - cam.X, r.Centre.Z - cam.Z).Length();
 			r.Far = d > ViewDistance + rh;
 			foreach (var (name, nd) in r.Nodes)
@@ -278,13 +315,15 @@ public partial class Props : Node3D
 			};
 			AddChild(node);
 		}
-		var buf = new float[n * 20]; int o = 0;
+		var buf = Scratch(n * 20); int o = 0;
 		foreach (var c in r.Cells)
 			if (c.Groups.TryGetValue(name, out var g))
 				for (int i = 0; i < g.T.Count; i++) if (g.Lod[i] == last) Put(buf, ref o, g.T[i], g.C[i]);
-		node.Multimesh.InstanceCount = n; node.Multimesh.Buffer = buf;
+		node.Multimesh.InstanceCount = n; RenderingServer.MultimeshSetBuffer(node.Multimesh.GetRid(), buf.AsSpan(0, n * 20));
 	}
 
+	static float[] scratch = new float[1 << 16];   // what goes to the renderer is written here first, always the same array
+	static float[] Scratch(int n) { if (scratch.Length < n) scratch = new float[Math.Max(n, scratch.Length * 2)]; return scratch; }
 	static void Put(float[] buf, ref int o, Transform3D t, Color c)
 	{
 		var b = t.Basis;
@@ -300,7 +339,7 @@ public partial class Props : Node3D
 		SizeLod(g); g.Dirty = false;
 		int L = g.M.Lods.Length;
 		g.Nodes ??= new MultiMeshInstance3D[L];
-		var counts = new int[L];
+		Span<int> counts = stackalloc int[L];
 		for (int i = 0; i < g.T.Count; i++) counts[g.Lod[i]]++;
 		g.Cell.Reg.Dirty.Add(g.Name); regionsDirty = true;   // the coarsest level lives in the block
 		for (int l = 0; l < L - 1; l++)
@@ -316,14 +355,13 @@ public partial class Props : Node3D
 				};
 				AddChild(node);
 			}
-			var buf = new float[counts[l] * 20]; int o = 0;
+			var buf = Scratch(counts[l] * 20); int o = 0;
 			for (int i = 0; i < g.T.Count; i++)
 			{
 				if (g.Lod[i] != l) continue;
 				Put(buf, ref o, g.T[i], g.C[i]);
 			}
-			node.Multimesh.InstanceCount = counts[l];
-			node.Multimesh.Buffer = buf;
+			node.Multimesh.InstanceCount = counts[l]; RenderingServer.MultimeshSetBuffer(node.Multimesh.GetRid(), buf.AsSpan(0, counts[l] * 20));
 		}
 	}
 }

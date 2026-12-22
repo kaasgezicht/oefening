@@ -477,7 +477,8 @@ public class Villages
 	/// is a point on a plot, a square or a street (trees and rocks do not stand there)
 	public bool Blocks(float x, float z)
 	{
-		foreach (var v in VillagesNear(x, z, 0))
+		if (!vcells.TryGetValue(((int)MathF.Floor(x / VC), (int)MathF.Floor(z / VC)), out var near)) return false;   // (no list of its own: asked for every plant and tuft)
+		foreach (var v in near)
 		{
 			if (v.ClearR > 0 && MathF.Abs(v.X - x) < v.ClearR && MathF.Abs(v.Z - z) < v.ClearR && new Vector2(v.X - x, v.Z - z).Length() < v.ClearR) return true;
 			if (MathF.Abs(v.X - x) > v.R + 120 || MathF.Abs(v.Z - z) > v.R + 120) continue;

@@ -28,8 +28,7 @@ public class Fires
 	public int Trees(int i, int j)
 	{
 		long k = Key(i, j); if (Burnt.Contains(k)) return 0; if (treeCount.TryGetValue(k, out int n)) return n;
-		n = 0; float x0 = i * Cs, z0 = j * Cs;
-		if (Veg != null) n = Veg.TreesIn(x0, z0, x0 + Cs, z0 + Cs);
+		n = Veg?.TreesAt(i, j) ?? 0;
 		treeCount[k] = n; return n;
 	}
 	public bool BurntAt(float x, float z) => Burnt.Contains(Key((int)(x / Cs), (int)(z / Cs)));

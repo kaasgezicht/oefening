@@ -113,4 +113,6 @@ public class Veg
 	public const int Spruce = 0, Broadleaf = 1, Bush = 2, Pine = 3, Birch = 4;
 	public List<float>[] Trees = { new(), new(), new(), new(), new() };
 	public List<float> Rocks = new();
+	public void Clear() { foreach (var t in Trees) t.Clear(); Rocks.Clear(); }
+	public static void Put(List<float> l, float x, float y, float z, float size, float rot, float tint, float hash, float hue) { l.Add(x); l.Add(y); l.Add(z); l.Add(size); l.Add(rot); l.Add(tint); l.Add(hash); l.Add(hue); }
 }

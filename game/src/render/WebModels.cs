@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
+using System.Threading;
 
 namespace Trein;
 
@@ -33,6 +35,18 @@ public static class WebModels
 		foreach (var m in new[] { ObjMat, KitMat }) { m.SetShaderParameter("uL", L); m.SetShaderParameter("uSeason", sv); m.SetShaderParameter("uMisc", new Vector4(night, 0, 0, 0)); }
 	}
 
+	static string[] names;
+	/// every web model there is (game/webmodels/index.json)
+	public static string[] Names
+	{
+		get
+		{
+			if (names != null) return names;
+			try { using var d = System.Text.Json.JsonDocument.Parse(Godot.FileAccess.GetFileAsString(Dir + "index.json")); names = d.RootElement.EnumerateArray().Select(e => e.GetProperty("name").GetString()).ToArray(); }
+			catch (Exception e) { Log.Error("model index: " + e.Message); names = Array.Empty<string>(); }
+			return names;
+		}
+	}
 	public static bool Has(string name) => Godot.FileAccess.FileExists(Dir + FileOf(name));
 	// same rule as tools/export-models.js: other characters → '_', an uppercase letter → '+' + lowercase (case-safe on macOS disks)
 	public static string FileOf(string name) {
@@ -48,11 +62,44 @@ public static class WebModels
 	public static Model Get(string name)
 	{
 		if (cache.TryGetValue(name, out var m)) return m;
-		m = null;
+		double t0 = Time.GetTicksUsec() / 1000.0; bool ahead = coming.Remove(name, out var c); m = ahead ? c.Value : Load(name); double ms = Time.GetTicksUsec() / 1000.0 - t0;   // (on its way: waited for)
+		if (ms > 1) { LateMs += ms; Late.Add((name, ms)); }
+		cache[name] = m; return m;
+	}
+	/// models that kept the main thread waiting: which and how long (ms), since the last Clear
+	public static readonly List<(string name, double ms)> Late = new(); public static double LateMs;
+
+	// ---- read ahead: the first house, train or farm in view read its model from disk in the middle of a frame (a village's five kinds of
+	// houses: most of a second). A thread of its own reads them one after another while the world is made; Get waits for one that is not there yet
+	static readonly Dictionary<string, Lazy<Model>> coming = new();
+	static readonly System.Collections.Concurrent.BlockingCollection<Lazy<Model>> line = new(); static Thread reader;
+	static volatile bool leaving;
+	/// the game closes: not in the middle of a model (Godot takes the renderer down)
+	public static void Leave() { leaving = true; line.CompleteAdding(); reader?.Join(500); reader = null; }
+	public static int Coming => coming.Count; public static int Reading => coming.Values.Count(l => !l.IsValueCreated);   // asked for and not used yet; not read yet
+	/// starts reading these; returns what is not there yet, in the same order (Value waits, or reads it at once: any thread)
+	public static List<Lazy<Model>> Ahead(IEnumerable<string> names)
+	{
+		var todo = new List<Lazy<Model>>();
+		_ = (ObjMat, VehMat, VehGlass, KitMat);   // made here: the reader only looks at them
+		if (reader == null) { reader = new Thread(() => { foreach (var l in line.GetConsumingEnumerable()) if (!leaving) try { _ = l.Value; } catch (Exception e) { Log.Error("model reader: " + e); } }) { IsBackground = true, Name = "models", Priority = ThreadPriority.BelowNormal }; reader.Start(); }
+		foreach (var n in names)
+		{
+			if (cache.ContainsKey(n)) continue; if (!coming.TryGetValue(n, out var l)) { l = new Lazy<Model>(() => Load(n)); coming[n] = l; if (!leaving) line.Add(l); }
+			todo.Add(l);
+		}
+		return todo;
+	}
+	/// the four levels of kit buildings
+	public static IEnumerable<string> Levels(params string[] kits) => kits.SelectMany(k => Enumerable.Range(0, 4).Select(l => k + "@" + l)).Where(Has);
+
+	static Model Load(string name)
+	{
+		Model m = null;
 		try { var bytes = Godot.FileAccess.GetFileAsBytes(Dir + FileOf(name)); if (bytes != null && bytes.Length > 0) m = Decode(name, bytes); }
 		catch (Exception e) { Log.Warn($"web model {name}: {e.Message}"); }
 		if (m == null) Log.Warn($"web model {name}: missing");
-		cache[name] = m; return m;
+		return m;
 	}
 
 	static Model Decode(string name, byte[] gz)

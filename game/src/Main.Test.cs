@@ -1008,6 +1008,7 @@ public partial class Main
 			}
 			if (Want("passing")) TestPassing(Check);
 			if (Want("idle")) await TestIdle(Check);
+			if (Want("stalls")) await TestStalls(Check);
 			if (Want("parallel")) {
 			// T5: a second track beside a stretch of line, at a chosen side and distance, with crossovers at the ends, clear of what stands there
 			{

@@ -42,13 +42,14 @@ public partial class WaterView
 		return false;
 	}
 
-	Transform3D restCam; float restFov; bool restShow = true; int restSkip;
-	/// asked before every step; looked at again when the view changed (resting: every time, running: every fourth)
+	Transform3D restCam; float restFov; bool restShow = true, restAsked; int restSkip, restWait;
+	/// asked before every step; looked at again when the view changed (resting: every time, running: every fourth), on a worker (from high up
+	/// the rays are long: 12 ms); no answer within a few steps: they run
 	bool WavesNeeded(Vector3 cam)
 	{
-		if (Afloat()) return true; var c = GetViewport()?.GetCamera3D(); if (c == null) return true;
+		if (Afloat()) return true; if (restAsked) return restShow || ++restWait > 3; var c = GetViewport()?.GetCamera3D(); if (c == null) return true;
 		var x = c.GlobalTransform; x.Origin = cam; if ((x == restCam && c.Fov == restFov) || (restShow && restSkip-- > 0)) return restShow;
 		restSkip = 3; restCam = x; restFov = c.Fov; var vs = GetViewport().GetVisibleRect().Size; float ty = MathF.Tan(Mathf.DegToRad(c.Fov) / 2);
-		return restShow = WavesShow(cam, x.Basis, ty * vs.X / Math.Max(vs.Y, 1), ty, GetWindow().Size.Y / 2f / ty);
+		restAsked = true; restWait = 0; float tx = ty * vs.X / Math.Max(vs.Y, 1), focal = GetWindow().Size.Y / 2f / ty; Jobs.Run(() => WavesShow(cam, x.Basis, tx, ty, focal), show => { restAsked = false; restShow = show; }); return restShow;
 	}
 }

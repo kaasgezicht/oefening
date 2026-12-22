@@ -13,7 +13,7 @@ namespace Trein;
 public partial class Audio : Node
 {
 	Main main;
-	AudioStreamPlayer music; string mood = ""; double pauseT = 8; readonly List<string> recent = new();
+	AudioStreamPlayer music; string mood = "", next; double pauseT = 8; readonly List<string> recent = new();
 	readonly Dictionary<string, AudioStreamPlayer> amb = new(); readonly Dictionary<string, float> level = new();
 	AudioStream[] thunder, gulls; double gullT = 8; readonly List<(double t, float vol)> thunderQ = new();
 	public static AudioStream Whistle;
@@ -71,17 +71,21 @@ public partial class Audio : Node
 		string want = e.rain > 0.4f && pieces.Any(f => f.Contains("/rain_")) && Random.Shared.NextDouble() < 0.5 ? "rain" : night > 0.5f || hour < 6.5f || hour > 20.5f ? "night" : "day";
 		music.VolumeDb = Mathf.LinearToDb(Math.Max(1e-4f, D.MusicOn ? D.MusicVolume * master : 0));
 		if (!D.MusicOn) { if (music.Playing) music.Stop(); }
-		else if (!music.Playing && (pauseT -= delta) <= 0)
+		else if (!music.Playing && (pauseT -= delta) <= 3 && next == null)   // chosen and read from disk a little ahead, in the background (at once it held the picture for 20–35 ms)
 		{
 			var pool = pieces.Where(f => f.Contains("/" + want + "_")).ToList();
 			if (want == "rain") pool.AddRange(pieces.Where(f => f.Contains("/night_")));
 			var pick = pool.Where(f => !recent.Contains(f)).DefaultIfEmpty(pool.FirstOrDefault()).OrderBy(_ => Random.Shared.Next()).FirstOrDefault();
-			if (pick != null && Load(pick) is AudioStream st)
+			if (pick != null && ResourceLoader.LoadThreadedRequest(pick) == Error.Ok) { next = pick; mood = want; } else pauseT = 30;
+		}
+		else if (next != null && !music.Playing && pauseT <= 0 && ResourceLoader.LoadThreadedGetStatus(next) is var got && got != ResourceLoader.ThreadLoadStatus.InProgress)
+		{
+			if (got == ResourceLoader.ThreadLoadStatus.Loaded && ResourceLoader.LoadThreadedGet(next) is AudioStream st)
 			{
-				music.Stream = st; music.Play(); recent.Add(pick); if (recent.Count > 4) recent.RemoveAt(0);
-				NowPlaying = System.IO.Path.GetFileNameWithoutExtension(pick); mood = want; Log.Info($"music: {NowPlaying}");
+				music.Stream = st; music.Play(); recent.Add(next); if (recent.Count > 4) recent.RemoveAt(0);
+				NowPlaying = System.IO.Path.GetFileNameWithoutExtension(next); Log.Info($"music: {NowPlaying}");
 			}
-			pauseT = 30;
+			next = null; pauseT = 30;
 		}
 		// ---- ambience: what is near the camera's target, the time and the weather; quieter higher up
 		var target = main.Cam.Target; var camP = main.Cam.World;

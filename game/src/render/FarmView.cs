@@ -45,12 +45,12 @@ void fragment() {
 	}
 
 	/// the fields as one mesh: each a grid of 6 m cells laid on the ground, local coordinates in UV, half sizes in UV2, crop and seed in COLOR
-	void BuildFields(int from)   // the fields from `from` on, as one more mesh (fields are only ever added)
+	/// (any thread) these fields as one more mesh, and the fences round the pastures
+	(ArrayMesh mesh, List<float[]> fences) FieldMesh(Farms.Field[] fields)
 	{
-		var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); var fl = new List<Transform3D>();
-		for (int fi = Math.Max(0, from); fi < F.Fields.Count; fi++)
+		var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); var fl = new List<Transform3D>(); var fences = new List<float[]>();
+		foreach (var f in fields)
 		{
-			var f = F.Fields[fi];
 			float c = MathF.Cos(f.A), s = MathF.Sin(f.A); int nu = Math.Max(2, (int)MathF.Ceiling(f.HX * 2 / 6)), nw = Math.Max(2, (int)MathF.Ceiling(f.HZ * 2 / 6));
 			Vector3 P(float lx, float lz) { float x = f.X + c * lx - s * lz, z = f.Z + s * lx + c * lz; return new Vector3(x, T.SampleH(x, z) + 0.07f, z); }
 			var col = new Color(f.Crop / 8f, f.Seed, 0, 1);
@@ -74,15 +74,38 @@ void fragment() {
 						fl.Add(new Transform3D(new Basis(X, Vector3.Up, Zv), (p0 + p1) / 2 - new Vector3(0, 0.07f, 0)));
 					}
 				}
-				var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = fenceMesh, InstanceCount = fl.Count };
-				for (int i = 0; i < fl.Count; i++) { mm.SetInstanceTransform(i, fl[i]); mm.SetInstanceCustomData(i, new Color(0.5f, 0.5f, 16, 0)); }
-				var fn = new MultiMeshInstance3D { Multimesh = mm, VisibilityRangeEnd = 900 }; AddChild(fn); fenceNodes.Add(fn);
+				var b = new float[fl.Count * 16]; int o = 0;
+				foreach (var x in fl)
+				{
+					b[o++] = x.Basis.X.X; b[o++] = x.Basis.Y.X; b[o++] = x.Basis.Z.X; b[o++] = x.Origin.X; b[o++] = x.Basis.X.Y; b[o++] = x.Basis.Y.Y; b[o++] = x.Basis.Z.Y; b[o++] = x.Origin.Y;
+					b[o++] = x.Basis.X.Z; b[o++] = x.Basis.Y.Z; b[o++] = x.Basis.Z.Z; b[o++] = x.Origin.Z; b[o++] = 0.5f; b[o++] = 0.5f; b[o++] = 16; b[o++] = 0;
+				}
+				fences.Add(b);
 			}
 		}
 		var mesh = st.Commit(); if (mesh.GetSurfaceCount() > 0) mesh.SurfaceSetMaterial(0, mat);
-		if (mesh.GetSurfaceCount() > 0) AddChild(new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 6000 });
-		fieldCount = F.Fields.Count;
+		return (mesh, fences);
 	}
+	void ShowFields(ArrayMesh mesh, List<float[]> fences)
+	{
+		if (mesh.GetSurfaceCount() > 0) AddChild(new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 6000 });
+		foreach (var b in fences) soon.Enqueue(() =>
+		{
+			var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = fenceMesh, InstanceCount = b.Length / 16, Buffer = b };
+			var fn = new MultiMeshInstance3D { Multimesh = mm, VisibilityRangeEnd = 900 }; AddChild(fn); fenceNodes.Add(fn);
+		});
+	}
+	/// fields are only ever added: the new ones are made on a worker (the first ones at once, behind the loading screen)
+	void NewFields()
+	{
+		if (fieldCount > F.Fields.Count) fieldCount = F.Fields.Count; if (fieldCount == F.Fields.Count || making) return;
+		bool first = fieldCount == 0; var l = F.Fields.GetRange(fieldCount, F.Fields.Count - fieldCount).ToArray(); fieldCount = F.Fields.Count;
+		if (first) { var (m, f) = FieldMesh(l); ShowFields(m, f); return; }
+		making = true; Jobs.Run(() => { try { return FieldMesh(l); } catch (Exception e) { Log.Error("fields: " + e.Message); return (null, null); } }, r => { making = false; if (r.mesh != null) ShowFields(r.mesh, r.fences); });
+	}
+	bool making;
+	readonly Queue<Action> soon = new();   // buildings and fences still to put down: a few a frame
+	public int Coming => soon.Count + (making ? 1 : 0);
 
 	Node3D Kit(string type, float x, float z, float rot, float u, float w, float hash = 0.5f)
 	{
@@ -94,18 +117,17 @@ void fragment() {
 	public override void _Process(double delta)
 	{
 		using var __prof = Prof.S("Farms");
-		if (F == null) return; if (fieldCount != F.Fields.Count) BuildFields(fieldCount);
+		if (F == null) return; NewFields(); { var sw = System.Diagnostics.Stopwatch.StartNew(); while (soon.Count > 0 && sw.Elapsed.TotalMilliseconds < 2) soon.Dequeue()(); }
 		foreach (var s in F.Sites)
 		{
 			if (!built.Add(s)) continue;
 			if (s.Kind == "farm")
 			{
-				Kit("farmHouse", s.X, s.Z, s.Rot, 11, 10.5f); Kit("farmBarn", s.X, s.Z, s.Rot, -7.5f, 12); Kit("farmShed", s.X, s.Z, s.Rot, 13, -9); Kit("farmYard", s.X, s.Z, s.Rot, 0, 0);
-				Kit("grainTower", s.X, s.Z, s.Rot, -20, -14); Kit("grainArm", s.X, s.Z, s.Rot, -20, -14);
+				foreach (var (k, u, w) in new[] { ("farmHouse", 11f, 10.5f), ("farmBarn", -7.5f, 12f), ("farmShed", 13f, -9f), ("farmYard", 0f, 0f), ("grainTower", -20f, -14f), ("grainArm", -20f, -14f) }) soon.Enqueue(() => Kit(k, s.X, s.Z, s.Rot, u, w));
 			}
 			else
 			{
-				Kit(((int)(s.X + s.Z) & 1) == 0 ? "sawmillA" : "sawmillB", s.X, s.Z, s.Rot, 0, 0);   // two variants of the mill
+				soon.Enqueue(() => Kit(((int)(s.X + s.Z) & 1) == 0 ? "sawmillA" : "sawmillB", s.X, s.Z, s.Rot, 0, 0));   // two variants of the mill
 				float c = MathF.Cos(s.Rot), sn = MathF.Sin(s.Rot);
 				for (int k = 0; k < 3; k++) { float u = -12 + k * 3.2f, w = 10, px = s.X + c * u - sn * w, pz = s.Z + sn * u + c * w; var lr = WebModels.Place("logRow" + k % 3, new Transform3D(new Basis(Vector3.Up, -s.Rot + MathF.PI / 2), new Vector3(px, T.SampleH(px, pz), pz)), new Color(0, 0, 0.6f, 0)); if (lr != null) AddChild(lr); }
 			}

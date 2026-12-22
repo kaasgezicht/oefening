@@ -86,14 +86,23 @@ void fragment() {
 		look -= delta; var cam = GetViewport().GetCamera3D(); if (cam == null) return; var cp = cam.GlobalPosition + Origin.Shift;
 		if (look <= 0)
 		{
-			look = 0.1;   // one new village a round: drawing one is a few ms
-			foreach (var v in V.VillagesNear(cp.X, cp.Z, ShowR)) if (v.Ready && !shown.Contains(v) && new Vector2(v.X - cp.X, v.Z - cp.Z).Length() < ShowR) { shown.Add(v); Sync(v); break; }
+			look = 0.1;   // one new village a round, its houses a few a frame (a grown one: 20 ms and more at once)
+			foreach (var v in V.VillagesNear(cp.X, cp.Z, ShowR)) if (v.Ready && !shown.Contains(v) && new Vector2(v.X - cp.X, v.Z - cp.Z).Length() < ShowR) { shown.Add(v); near = near || new Vector2(v.X - cp.X, v.Z - cp.Z).Length() < 1500; Rebuilds++; foreach (var h in v.Houses) toMake.Enqueue((v, h)); toMake.Enqueue((v, null)); SyncSites(v); break; }
 			foreach (var v in shown.Where(v => new Vector2(v.X - cp.X, v.Z - cp.Z).Length() > ShowR + 500).ToList()) { Drop(v); shown.Remove(v); }
+		}
+		if (toMake.Count > 0)
+		{
+			var sw = System.Diagnostics.Stopwatch.StartNew(); double most = near ? 6 : 2;   // (the camera jumped to it: sooner)
+			while (toMake.Count > 0 && sw.Elapsed.TotalMilliseconds < most) { var (v, h) = toMake.Dequeue(); if (!shown.Contains(v)) continue; if (h == null) { if (!streets.ContainsKey(v)) SyncStreets(v); } else SyncHouse(h); }
+			if (toMake.Count == 0) near = false;
 		}
 		if (gone) { gone = false; foreach (var v in shown.Where(v => !V.List.Contains(v)).ToList()) { Drop(v); shown.Remove(v); } LampCount = lamps.Values.Sum(l => l.Multimesh.InstanceCount); }
 		if (stale.Count > 0) { foreach (var v in stale) if (shown.Contains(v)) Sync(v); stale.Clear(); }
 		if (staleHouses.Count > 0) { foreach (var v in staleHouses) if (shown.Contains(v)) SyncHouses(v); staleHouses.Clear(); }
 	}
+
+	/// all villages in view from here at once (behind the loading screen: they stand there when the game starts)
+	public void Settle(Vector3 at) { if (V == null) return; foreach (var v in V.VillagesNear(at.X, at.Z, ShowR)) if (v.Ready && !shown.Contains(v) && new Vector2(v.X - at.X, v.Z - at.Z).Length() < ShowR) { shown.Add(v); Sync(v); } }
 
 	void Drop(Village v)
 	{
@@ -102,14 +111,25 @@ void fragment() {
 	}
 
 	void Sync(Village v) { SyncHouses(v); staleHouses.Remove(v); SyncStreets(v); }
-	void SyncHouses(Village v)
+	/// how near the camera a house is still missing (m; far: none)
+	public float Missing(Vector3 cp)
 	{
-		Rebuilds++;
+		float best = 1e9f; foreach (var v in V.VillagesNear(cp.X, cp.Z, ShowR)) if (v.Ready) foreach (var h in v.Houses) if (!h.Gone && h.Done && !houses.ContainsKey(h)) best = MathF.Min(best, new Vector2(h.X - cp.X, h.Z - cp.Z).Length());
+		return best;
+	}
+	readonly Queue<(Village v, House h)> toMake = new(); bool near;   // a village that came into view: its houses one by one, then its streets (null)
+	public int Coming => toMake.Count;
+	void SyncHouses(Village v) { Rebuilds++; foreach (var h in v.Houses) SyncHouse(h); SyncSites(v); }
+	void SyncHouse(House h)
+	{
+		bool show = !h.Gone && h.Done;
+		if (show && !houses.ContainsKey(h)) { var n = WebModels.Building(Villages.Defs[h.V].Kit, h.Frame, h.Hash); AddChild(n); houses[h] = n; }
+		else if (!show && houses.TryGetValue(h, out var n)) { n.QueueFree(); houses.Remove(h); }
+	}
+	void SyncSites(Village v)
+	{
 		foreach (var h in v.Houses)
 		{
-			bool show = !h.Gone && h.Done;
-			if (show && !houses.ContainsKey(h)) { var n = WebModels.Building(Villages.Defs[h.V].Kit, h.Frame, h.Hash); AddChild(n); houses[h] = n; }
-			else if (!show && houses.TryGetValue(h, out var n)) { n.QueueFree(); houses.Remove(h); }
 			bool site = !h.Gone && !h.Done; int stage = Math.Min(2, (int)(h.Prog * 3));
 			if (sites.TryGetValue(h, out var s) && (!site || s.stage != stage)) { s.mi?.QueueFree(); sites.Remove(h); }
 			if (site && !sites.ContainsKey(h))

@@ -15,7 +15,8 @@ public sealed class Vegetation
 	public const int Spruce = 0, Broadleaf = 1, Bush = 2, Pine = 3, Birch = 4, Rock = 5;
 	readonly Terrain T; readonly WorldParams p; readonly Noise nf, ns;
 	public Func<float, float, int, bool> Keep = (x, z, k) => true;
-	readonly ConcurrentDictionary<(int, int), Veg> cache = new();
+	readonly ConcurrentDictionary<(int, int), byte[]> counts = new();   // the trees (not bushes, not rocks) per 16 m square of every tile made, for the forest fires
+	const int Sq = 16, SqN = (int)TS / Sq;
 	static readonly double[] HUE = { -0.25, 0, 0.1, -0.35, 0.35 };
 
 	public Vegetation(Terrain t, WorldParams wp) { T = t; p = wp; nf = new Noise(wp.seed + 777); ns = new Noise(wp.seed + 919); }
@@ -38,14 +39,14 @@ public sealed class Vegetation
 		return Math.Max(pr, wet * 0.35 * M.Smooth(0.9, 0.3, shore) * M.Smooth(p.treeMaxSlope, p.treeMaxSlope - 8, slope) * M.Smooth(p.treeLine, p.treeLine - 0.09, alt));
 	}
 
-	/// a tile's plants, kept ones only (cached; instances of 8 floats: x, y, z, size, rotation, tint, hash, hue/variant)
-	public Veg Tile(int ti, int tj) => cache.TryGetValue((ti, tj), out var v) ? v : Make(ti, tj);
-	public void Forget(int ti, int tj) => cache.TryRemove((ti, tj), out _);
-	public void Clear() => cache.Clear();
+	/// a tile's plants, kept ones only (instances of 8 floats: x, y, z, size, rotation, tint, hash, hue/variant)
+	public Veg Tile(int ti, int tj) => Make(ti, tj, new Veg());
+	public void Forget(int ti, int tj) => counts.TryRemove((ti, tj), out _);
 	public void ForgetIn(Godot.Rect2 r) { for (int tj = (int)MathF.Floor(r.Position.Y / TS); tj <= (int)MathF.Floor(r.End.Y / TS); tj++) for (int ti = (int)MathF.Floor(r.Position.X / TS); ti <= (int)MathF.Floor(r.End.X / TS); ti++) Forget(ti, tj); }
-	public Veg Make(int ti, int tj)
+	/// the same into lists that are there already
+	public Veg Make(int ti, int tj, Veg V)
 	{
-		var V = new Veg(); float W = T.W, x0 = ti * TS, z0 = tj * TS;
+		V.Clear(); float W = T.W, x0 = ti * TS, z0 = tj * TS;
 		var rng = new Rng(((long)p.seed * 977 + 5) ^ ((long)ti * 73856093) ^ ((long)tj * 19349663));
 		float hueEnc(int t, int v) => (float)(v + 0.5 + M.Clamp(HUE[t] + (rng.Next() - 0.5) * 0.9, -1, 1) * 0.38);
 		// each kind on a lattice of spacing s anchored to the world: the tile takes the points whose cell starts inside it
@@ -65,7 +66,7 @@ public sealed class Vegetation
 			var (a, b) = type switch { Spruce => (16.0, 12.0), Broadleaf => (11.0, 8.0), Pine => (15.0, 10.0), _ => (11.0, 7.0) };
 			double shrink = M.Lerp(1, 0.55, M.Smooth(p.treeLine - 0.12, p.treeLine, alt)), sc = p.treeSize * (a + rng.Next() * b) * shrink * (rng.Next() < 0.12 ? 0.55 : 1);
 			float rot = (float)(rng.Next() * 6.2832), tint = (float)(0.75 + rng.Next() * 0.5), hs = rng.F(), hue = hueEnc(type, (int)(rng.Next() * 3));
-			if (Keep((float)x, (float)z, type)) V.Trees[type].AddRange(new[] { (float)x, g.h - 0.25f, (float)z, (float)sc, rot, tint, hs, hue });
+			if (Keep((float)x, (float)z, type)) Veg.Put(V.Trees[type], (float)x, g.h - 0.25f, (float)z, (float)sc, rot, tint, hs, hue);
 		}
 		// bushes: forest edges, banks, moderately steep ground
 		if (p.bushes > 0)
@@ -76,7 +77,7 @@ public sealed class Vegetation
 				double pr = (edge * 0.7 + g.wet * 0.4 + M.Smooth(15, 30, g.slope) * 0.25) * M.Smooth(p.treeLine + 0.08, p.treeLine - 0.02, alt) * M.Smooth(45, 35, g.slope);
 				if (r0 > pr) continue;
 				float sz = (float)((1.0 + rng.Next() * 1.9) * p.treeSize), rot = (float)(rng.Next() * 6.2832), tint = (float)(0.75 + rng.Next() * 0.5), hs = rng.F(), hue = hueEnc(Bush, (int)(rng.Next() * 3));
-				if (Keep((float)x, (float)z, Bush)) V.Trees[Bush].AddRange(new[] { (float)x, g.h - 0.15f, (float)z, sz, rot, tint, hs, hue });
+				if (Keep((float)x, (float)z, Bush)) Veg.Put(V.Trees[Bush], (float)x, g.h - 0.15f, (float)z, sz, rot, tint, hs, hue);
 			}
 		// rocks: boulders on steep ground and in stony beds; pebbles everywhere, more where wet
 		if (p.rocks > 0)
@@ -87,28 +88,27 @@ public sealed class Vegetation
 				double pr = M.Smooth(22, 40, g.slope) * 0.6 + g.sed * 0.25 * M.Smooth(12, 25, g.slope) + g.shore * 0.12 + 0.015;
 				if (r0 > pr) continue; double big = rng.Next();
 				float sz = (float)((0.4 + big * big * big * 3.2) * (g.slope > 30 ? 1.4 : 1)), rot = (float)(rng.Next() * 6.2832), sq = (float)(0.85 + rng.Next() * 0.3), hs = rng.F(), vr = (int)(rng.Next() * 4);
-				if (Keep((float)x, (float)z, Rock)) V.Rocks.AddRange(new[] { (float)x, g.h - 0.2f, (float)z, sz, rot, sq, hs, vr });
+				if (Keep((float)x, (float)z, Rock)) Veg.Put(V.Rocks, (float)x, g.h - 0.2f, (float)z, sz, rot, sq, hs, vr);
 			}
 			foreach (var (x, z) in Lattice(6 / Math.Sqrt(p.rocks), 0, 1))
 			{
 				double r0 = rng.Next(); var g = Ground(x, z, 0); if (g.water) continue; if (r0 > 0.08 + g.wet * 0.12) continue;
 				float sz = (float)(0.14 + rng.Next() * 0.34), rot = (float)(rng.Next() * 6.2832), sq = (float)(0.5 + rng.Next() * 0.25), hs = rng.F(), vr = (int)(rng.Next() * 4);
-				if (Keep((float)x, (float)z, Rock)) V.Rocks.AddRange(new[] { (float)x, g.h - 0.09f, (float)z, sz, rot, sq, hs, vr });
+				if (Keep((float)x, (float)z, Rock)) Veg.Put(V.Rocks, (float)x, g.h - 0.09f, (float)z, sz, rot, sq, hs, vr);
 			}
 		}
-		if (cache.Count > 4000) cache.Clear();
-		cache[(ti, tj)] = V; return V;
+		if (counts.Count > 20000) counts.Clear();
+		var n = new byte[SqN * SqN];
+		foreach (int k in Standing) { var a = V.Trees[k]; for (int q = 0; q + 7 < a.Count; q += 8) { int o = Math.Clamp((int)((a[q + 2] - z0) / Sq), 0, SqN - 1) * SqN + Math.Clamp((int)((a[q] - x0) / Sq), 0, SqN - 1); if (n[o] < 255) n[o]++; } }
+		counts[(ti, tj)] = n; return V;
 	}
 
-	/// the trees (not bushes or rocks) standing in a rectangle, from the tiles over it
-	public int TreesIn(float x0, float z0, float x1, float z1)
+	static readonly int[] Standing = { Spruce, Broadleaf, Pine, Birch };
+	/// the trees (not bushes or rocks) standing in the 16 m square (i, j)
+	public int TreesAt(int i, int j)
 	{
-		int n = 0;
-		for (int tj = (int)MathF.Floor(z0 / TS); tj <= (int)MathF.Floor(z1 / TS); tj++) for (int ti = (int)MathF.Floor(x0 / TS); ti <= (int)MathF.Floor(x1 / TS); ti++)
-			{
-				var v = Tile(ti, tj);
-				foreach (int k in new[] { Spruce, Broadleaf, Pine, Birch }) { var a = v.Trees[k]; for (int q = 0; q + 7 < a.Count; q += 8) if (a[q] >= x0 && a[q] < x1 && a[q + 2] >= z0 && a[q + 2] < z1) n++; }
-			}
-		return n;
+		int ti = (int)MathF.Floor(i / (float)SqN), tj = (int)MathF.Floor(j / (float)SqN);
+		if (!counts.TryGetValue((ti, tj), out var n)) { Tile(ti, tj); if (!counts.TryGetValue((ti, tj), out n)) return 0; }
+		return n[(j - tj * SqN) * SqN + i - ti * SqN];
 	}
 }

@@ -71,4 +71,35 @@ public partial class Main
 		await R("flying 60 m/s", 7, 1, u => { float x = Math.Clamp(c0.X + 420 * u, 50, W - 50); Cam.Target = new Vector3(x, World.T.SampleH(x, c0.Z), c0.Z); Cam.Dist = 60; Cam.Pitch = 0.3f; });
 		if (World.Trains.List.Count > 0) { var ft = World.Trains.List[0]; Cam.Follow = () => ft.Pose.Any() ? ft.Pose[0].Origin : null; await R("riding along", 5, 1); Cam.Follow = null; }
 	}
+
+	/// what the flights below measured: every system's slowest frame, the longest the garbage collector held the game and how much garbage was made (MB), the models that kept a frame waiting, how near the camera plants and houses were still missing (m)
+	class StallReport { public readonly Dictionary<string, (double ms, double cpu, int over)> Worst = new(); public double Pause, Garbage; public int Frames; public float Plants = 1e9f, Houses = 1e9f; public readonly List<string> Late = new(); }
+	/// the benchmark's flights at 60 pictures a second, the first second left out (--stalls[=<flight>,...]). Counted is the processor time of the main thread
+	/// without the collector's pauses (they land on whoever is at work); in brackets the clock's time where that is much longer: other threads had the cores
+	async System.Threading.Tasks.Task<StallReport> Stalls(string only = null, float limit = 8, float most = 60)
+	{
+		static string Models() { var t = string.Join(" ", WebModels.Late.Select(q => $"{q.name} {q.ms:0}")); WebModels.Late.Clear(); return t; }
+		ui.Visible = false; DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); Engine.MaxFps = 60; Clock.Speed = 1; Cam.Follow = null; Prof.Fine = true;
+		GD.Print($"stalls start: {WebModels.Coming} models still being read; behind the loading screen waited {WebModels.LateMs:0} ms for: {Models()}"); await Frames(60);
+		var all = new StallReport(); var c0 = Cam.Target;
+		foreach (var (name, secs0, at) in Flights(c0))
+		{
+			if (only != null && !only.Split(',').Contains(name)) continue;
+			float secs = MathF.Min(secs0, most); at(0); ulong t0 = Time.GetTicksUsec(); var w = new Dictionary<string, (double ms, double cpu, int over)>(); int n = 0; bool warm = all.Frames > 0; double sum = 0, worst = 0, gp = GC.GetTotalPauseDuration().TotalMilliseconds; long m0 = GC.GetTotalAllocatedBytes(); Prof.TakeJobs(); Models(); var pl = new List<float>(); var ho = new List<float>();
+			while (true)
+			{
+				float t = (Time.GetTicksUsec() - t0) / 1e6f; if (t > secs) break; at(t / secs0); await Frames(1);
+				double g = GC.GetTotalPauseDuration().TotalMilliseconds; if (warm || t > 1) { Prof.Worst(w, limit); n++; sum += g - gp; worst = Math.Max(worst, g - gp); } else Prof.Take(); gp = g;
+				if (t > 1) { var cp = Cam.GlobalPosition + Origin.Shift; pl.Add(Props.Missing(cp)); ho.Add(World.VillagesView.Missing(cp)); }
+			}
+			double mb = (GC.GetTotalAllocatedBytes() - m0) / 1048576.0; var late = Models(); if (late != "") all.Late.Add(late);
+			foreach (var (k, q) in w) { var a = all.Worst.GetValueOrDefault(k); all.Worst[k] = (Math.Max(a.ms, q.ms), Math.Max(a.cpu, q.cpu), a.over + q.over); }
+			all.Frames += n; all.Pause = Math.Max(all.Pause, worst); all.Garbage += mb;
+			GD.Print($"stalls {name}: {n} frames; collector at most {worst:0.0} ms, {sum:0} in all, {mb:0} MB garbage{(late != "" ? "; waited for models: " + late : "")} | " + string.Join(" ", w.Where(q => q.Value.cpu > 1.5).OrderByDescending(q => q.Value.cpu).Take(16).Select(q => $"{q.Key} {q.Value.cpu:0.0}{(q.Value.ms > q.Value.cpu * 1.5 ? $"({q.Value.ms:0})" : "")}{(q.Value.over > 0 ? $"x{q.Value.over}" : "")}")));
+			pl.Sort(); ho.Sort(); if (pl.Count > 0) { all.Plants = MathF.Min(all.Plants, pl[0]); all.Houses = MathF.Min(all.Houses, ho[0]); GD.Print($"stalls {name}: plants missing from {pl[0]:0} m (1 %: {pl[pl.Count / 100]:0}, half: {pl[pl.Count / 2]:0}), houses from {ho[0]:0} m (1 %: {ho[ho.Count / 100]:0})"); }
+			GD.Print($"stalls {name}: workers " + string.Join(", ", Prof.TakeJobs().Select(q => $"{q.name} {q.n}x, at most {q.max:0.0} ms, {q.mb:0} MB")));
+		}
+		Prof.Fine = false; return all;
+	}
+
 }

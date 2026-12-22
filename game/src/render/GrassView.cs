@@ -72,12 +72,13 @@ public partial class GrassView : Node3D
 		if (tiles.TryGetValue((ti, tj), out var t)) return t;
 		t = MakeTile(ti, tj); tiles[(ti, tj)] = t; return t;
 	}
+	[ThreadStatic] static List<(float r, float x, float y, float z, float h, float rot, float tn)> tufts;   // each worker's own list
 	/// a tile's tufts, worked out (thread-safe: reads the ground, the maps and the plots only)
 	float[] MakeTile(int ti, int tj)
 	{
 		float[] t; uint s = (uint)(ti * 73856093 ^ tj * 19349663 ^ (P.seed * 83492791));
 		float Rnd() { s = unchecked(s + 0x6D2B79F5); uint q = s; q = unchecked((q ^ (q >> 15)) * (1 | q)); q = unchecked(q + ((q ^ (q >> 7)) * (61 | q)) ^ q); return ((q ^ (q >> 14))) / 4294967296f; }
-		var o = new List<(float r, float x, float y, float z, float h, float rot, float tn)>();
+		var o = tufts ??= new(); o.Clear();
 		int n = (int)MathF.Round(TS * TS * 1.8f);
 		for (int k = 0; k < n; k++)
 		{
@@ -103,6 +104,8 @@ public partial class GrassView : Node3D
 		if (making.Any(In)) { making.Clear(); gen++; n++; } if (n > 0) key = "";
 	}
 
+	readonly List<(float[] t, int keep)>[] parts = { new(), new() }; readonly float[][] bufs = new float[2][];   // used again on every change (they were 2 MB each time the camera had moved 4 m)
+
 	public override void _Process(double delta)
 	{
 		using var __prof = Prof.S("Grass");
@@ -118,7 +121,7 @@ public partial class GrassView : Node3D
 		float rh = MathF.Sqrt(R * R - hgt * hgt);
 		string k = $"{Level}|{MathF.Round(cp.X / 4)},{MathF.Round(cp.Z / 4)}|{MathF.Round(rh / 4)}"; if (k == key) return; key = k;
 		int i0 = (int)MathF.Floor((cp.X - rh) / TS), i1 = (int)MathF.Floor((cp.X + rh) / TS), j0 = (int)MathF.Floor((cp.Z - rh) / TS), j1 = (int)MathF.Floor((cp.Z + rh) / TS), made = 0;
-		var parts = new[] { new List<(float[] t, int keep)>(), new List<(float[] t, int keep)>() }; int[] tot = { 0, 0 };
+		parts[0].Clear(); parts[1].Clear(); Span<int> tot = stackalloc int[2]; tot.Clear();
 		for (int j = j0; j <= j1; j++)
 			for (int i = i0; i <= i1; i++)
 			{
@@ -142,7 +145,7 @@ public partial class GrassView : Node3D
 		for (int f = 0; f < 2; f++)
 		{
 			var mm = f == 0 ? near : far; if (mm.InstanceCount < tot[f]) mm.InstanceCount = (int)(tot[f] * 1.3f) + 64;
-			var buf = new float[mm.InstanceCount * 16]; int o = 0;
+			int all = mm.InstanceCount * 16; if (bufs[f] == null || bufs[f].Length < all) bufs[f] = new float[all]; var buf = bufs[f]; int o = 0;
 			foreach (var (t, keep) in parts[f])
 				for (int q = 0; q < keep; q++)
 				{
@@ -153,7 +156,7 @@ public partial class GrassView : Node3D
 					buf[p + 8] = -s; buf[p + 9] = 0; buf[p + 10] = c; buf[p + 11] = t[b + 2];
 					buf[p + 12] = t[b + 6]; buf[p + 13] = t[b + 5] - 0.5f; buf[p + 14] = 23; buf[p + 15] = 0; o++;
 				}
-			mm.Buffer = buf; mm.VisibleInstanceCount = tot[f];
+			RenderingServer.MultimeshSetBuffer(mm.GetRid(), buf.AsSpan(0, all)); mm.VisibleInstanceCount = tot[f];
 		}
 		Shown = tot[0] + tot[1];
 	}

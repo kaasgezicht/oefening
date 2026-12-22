@@ -48,7 +48,8 @@ public static class Jobs
 		queue.Add(() =>
 		{
 			if (ep != Epoch) return;
-			var r = work();
+			long a0 = GC.GetAllocatedBytesForCurrentThread(), t0 = Stopwatch.GetTimestamp(); var r = work();
+			if (Prof.Fine) Prof.Job(work.Method.DeclaringType, (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency, GC.GetAllocatedBytesForCurrentThread() - a0);
 			if (done != null) { var dt = done.Method.DeclaringType; string nm = "job:" + ((dt?.DeclaringType ?? dt)?.Name ?? "?"); finished.Enqueue(() => { if (ep == Epoch) using (Prof.S(nm)) done(r); }); }
 		});
 	}

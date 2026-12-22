@@ -26,8 +26,10 @@ public sealed class Waves
 	static float ADiff(float a, float b) => MathF.Atan2(MathF.Sin(a - b), MathF.Cos(a - b));
 
 	/// U: wind speed (m/s), F: fetch (m), dir: wind direction (radians), amp: wave size
+	public int InitThread { get; private set; }   // who worked out the last one (12 ms: not the main thread)
 	public void Init(float U, float F, float dir, float amp = 1, float depth = 25)
 	{
+		InitThread = System.Environment.CurrentManagedThreadId;
 		float wpMin = MathF.Sqrt(4 * MathF.PI * G / L[0]), wp = MathF.Max(22 * MathF.Pow(G * G / (U * F), 1f / 3), wpMin), alpha = 0.076f * MathF.Pow(U * U / (F * G), 0.22f);
 		float[] nyq = { MathF.PI * N / L[0], MathF.PI * N / L[1], MathF.PI * N / L[2] };
 		float b1 = 0.6f * nyq[0], b2 = 0.6f * nyq[1]; float[] kmin = { 0, b1, b2 }, kmax = { b1, b2, 1e9f };
@@ -52,9 +54,9 @@ public sealed class Waves
 
 	// ---- one step: time evolution (FS_WTIME), inverse FFTs (FS_WFFT), assembly + foam memory (FS_WASM)
 	/// fills disp and deriv (NC × N × N × 4 floats each) for time t; dt since the last step (foam decay)
+	readonly float[][] re = { new float[N * N], new float[N * N], new float[N * N], new float[N * N] }, im = { new float[N * N], new float[N * N], new float[N * N], new float[N * N] };
 	public void Step(double t, float dt, float[] disp, float[] deriv)
 	{
-		var re = new float[4][]; var im = new float[4][]; for (int f = 0; f < 4; f++) { re[f] = new float[N * N]; im[f] = new float[N * N]; }
 		float decay = MathF.Exp(-dt / 2.2f);
 		for (int c = 0; c < NC; c++)
 		{

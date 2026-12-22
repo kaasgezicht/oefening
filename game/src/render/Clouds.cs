@@ -49,6 +49,7 @@ public partial class Clouds : Node3D
 	// ---- volumetric clouds (shaders/clouds.gdshader): a raymarched layer; the weather map (2D noise, tiled over Tile metres, drifting
 	// with the wind) decides where; the old puffs stay as the simple choice. Shadows come from the same map, round the camera.
 	public bool Volumetric = true; public int Steps = 20; public Func<bool> Flying = () => false; public float Thick = 900, Tile = 24000;
+	byte[] shBytes;
 	MeshInstance3D vol; ShaderMaterial vmat; float[] wmap; const int WN = 512; Vector2 drift; bool shBusy;
 	float Field(float x, float z)
 	{
@@ -92,7 +93,7 @@ public partial class Clouds : Node3D
 		float strength = ShadowStrength * 1.3f * Mathf.SmoothStep(0.02f, 0.25f, sd.Y);
 		Jobs.Run(() =>
 		{
-			var bytes = new byte[N * N];
+			var bytes = shBytes ??= new byte[N * N];   // (one job at a time)
 			for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { float f = Field(x0 + (i + 0.5f) * px + ox, z0 + (j + 0.5f) * px + oz); bytes[j * N + i] = (byte)(Math.Min(1, f * 1.6f) * 255); }
 			return bytes;
 		}, bytes =>

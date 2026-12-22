@@ -13,6 +13,7 @@ timeout 300 $G --headless -- --selftest 2>&1 | grep -E "^FAIL|SELFTEST"         
 timeout 60 $G --headless -- --selftest=plane,building 2>&1 | grep -E "^FAIL|SELFTEST"  # only the sections you touched (~5 s each; names: Want() in Main.Test.cs)
 tools/check.sh [plane,building] [--preset=green …]   # the same with the build: failures and verdict only, exit code
 tools/shot.sh <scene> <out.png> [yaw,pitch,dist|keep…] [--ui …]   # Linux picture at 1280×800: deletes the old one first, stops when the scene throws
+timeout -k 5 115 $G --headless -- --size=8192 --seed=7 --shot=/tmp/x.png,keep,keep,keep --stalls[=drag,zoom,…] | grep ^stalls   # slowest frame per system on the bench flights (processor time, so it also counts here)
 tools/look.sh <png> [x,y,r]                        # small copy, or an enlarged part, to look at
 $G --headless --import                                                         # after new/changed .glb
 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json timeout 500 xvfb-run -a -s "-screen 0 1280x720x24" $G \
@@ -34,6 +35,7 @@ tools/mac-play.sh [--report=reports/<dir>] [--load=<slot>]   # play with dev too
                                                 # (note.md, shot.png with a red ring, save.json, mark.json); --mark=<note> after --build makes one
 tools/deck-build.sh [deck@<ip>]                 # Steam Deck build (game/build/linux, trein-deck.tar.gz); with an address: rsync + start
 tools/bench.sh --busy --quick                   # first the busy game (--build=busy --measure: 40 trains, 60 km, grown villages): ms and garbage per system, standing still, 1x, 8x, flying, riding along
+tools/bench.sh --stalls --quick                 # first the single slow frames on the bench flights: per system its slowest frame, the garbage collector's pauses, models waited for, how near plants and houses were missing
 tools/bench.sh [--set] [--quick]                # benchmark at game speeds (8 + 128 km; --quick 8 km) vs bench/BASELINE.md; run after every feature
 tools/bench.sh --quick --renderer=forward_plus --quality=ultra --opt=VolFog=false --name=nofog   # one lighting part; prints the lighting really used
 tools/mac-run.sh [--selftest] [--no-install]    # C# build, import, (self-test), signed APK, install + start on the phone (on hold)
@@ -55,6 +57,10 @@ CI (`.github/workflows/game.yml`): models → C# → APK → self-test → relea
   model: `box` beveled every edge in 3 steps (now 1 below 1 m, 2 above); `cyl` put rounded ends on 2 cm rods (none below
   r 0.08 now); `tube` ignored `verts` and made 16 sides × 12 rings per point (now `verts` sides, `res` rings); `tile_row` used 6
   strips per tile with 2-step bevels; the valance was hundreds of separate pieces (now one zigzag plate). Same model after: 67k.
+- 22 Dec 2026, slow frames (P2): they showed up in a different system every run, because the garbage collector stops whoever is at work. Measure
+  the garbage first (`--stalls`). Most of it came from one line: a lambda inside `Grid.Get` that captures its arguments makes an object on *every*
+  call, also when the lambda is never used; keep such lambdas in a function of their own on hot paths. Models: throwing away the last standard
+  material makes the renderer build its shader again for the next file (0.4 s each). And a check can pass for the wrong reason: take the fix out once and see it fail.
 - 19 Dec 2026 session: a 9-item request (every read paid again on each step); full self-test on a random world as the only check
   (4 runs + a git-stash baseline to tell a bug from the world; now fixed seed + `--selftest=<sections>` with `needs`); benchmarks
   without a harness (stray headless game ignoring TERM, hangs on exit, zsh passing two options as one → half of ~10 runs of 5–15 min

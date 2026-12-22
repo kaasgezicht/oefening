@@ -276,7 +276,7 @@ public partial class Main : Node3D
 		{
 			// Android sends both "paused" and "focus out": note it once
 			if (Time.GetTicksMsec() - lastAway > 1000) Log.Info(what == NotificationWMCloseRequest ? "closing" : "to the background");
-			lastAway = Time.GetTicksMsec(); Autosave(); Log.Running(false); if (what == NotificationApplicationFocusOut) Away(true);
+			lastAway = Time.GetTicksMsec(); Autosave(); Log.Running(false); if (what == NotificationWMCloseRequest) WebModels.Leave(); if (what == NotificationApplicationFocusOut) Away(true);
 		}
 		else if (what == NotificationApplicationResumed || what == NotificationApplicationFocusIn) { Log.Running(true); Away(false); }
 		else if (what == NotificationWMGoBackRequest) { if (ui == null || !ui.Back()) { Log.Info("back: leaving the game"); Autosave(); Quit(0); } }
@@ -300,7 +300,7 @@ public partial class Main : Node3D
 	}
 	public override void _ExitTree() { Origin.Moved -= OnOriginMoved; }
 
-	void Quit(int code) { Log.Running(false); GetTree().Quit(code); }
+	void Quit(int code) { Log.Running(false); WebModels.Leave(); GetTree().Quit(code); }
 
 	string MemLine() => $"static {OS.GetStaticMemoryUsage() >> 20} MB, video {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) >> 20} MB, " +
 		$"textures {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TextureMemUsed) >> 20} MB, buffers {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.BufferMemUsed) >> 20} MB, C# {GC.GetTotalMemory(false) >> 20} MB";
@@ -351,7 +351,7 @@ public partial class Main : Node3D
 		Sky.TimeOfDay = Clock.ShownTime; Sky.Days = Clock.Day;
 		if (Clock.Season != lastSeason) { lastSeason = Clock.Season; Sky.Season = Clock.SeasonWeights(); }
 		using (Prof.S("Props")) Props.Update(Cam.World, delta);
-		Beat(delta);
+		Beat(delta); Tidy.Step();
 		// frame times for the performance line
 		double ms = delta * 1000; frameMs.Enqueue(ms); fpsSum += ms; if (frameMs.Count > 120) fpsSum -= frameMs.Dequeue();
 	}
@@ -400,11 +400,27 @@ public partial class Main : Node3D
 
 	// ---- checks
 
+	/// the benchmark's camera paths: name, seconds, and where the camera is at 0..1 of it
+	List<(string name, float secs, Action<float> at)> Flights(Vector3 c0)
+	{
+		var l = new List<(string, float, Action<float>)>(); float W = World.T.W;
+		float G(float x, float z) => World.T.SampleH(Math.Clamp(x, 0, W), Math.Clamp(z, 0, W));
+		l.Add(("zoom", 20, u => { float k = 0.5f - 0.5f * MathF.Cos(u * MathF.Tau * 2); Cam.Target = new Vector3(c0.X, G(c0.X, c0.Z), c0.Z); Cam.Dist = 15 * MathF.Pow(400, k); Cam.Pitch = 0.35f + 0.6f * k; Cam.Yaw = u * 3; }));
+		// moving at speeds the game has, the same on every world size (it was 80 % of the world in 20 s: 5 km/s at 128 km)
+		Vector3 Along(float metres, float a) { float x = Math.Clamp(c0.X + MathF.Cos(a) * metres, 50, W - 50), z = Math.Clamp(c0.Z + MathF.Sin(a) * metres, 50, W - 50); return new Vector3(x, G(x, z), z); }
+		l.Add(("train", 20, u => { Cam.Target = Along(40 * 20 * u, 0.3f); Cam.Dist = 40; Cam.Pitch = 0.25f; Cam.Yaw = -0.3f + MathF.PI / 2; }));
+		l.Add(("plane", 15, u => { Cam.Target = Along(80 * 15 * u, 2.2f); Cam.Dist = 300; Cam.Pitch = 0.35f; Cam.Yaw = -2.2f + MathF.PI / 2; }));
+		l.Add(("drag", 15, u => { Cam.Target = Along(300 * 15 * u, 4.0f); Cam.Dist = 250; Cam.Pitch = 0.5f; Cam.Yaw = 0.6f; }));
+		l.Add(("orbit", 10, u => { Cam.Target = new Vector3(c0.X, G(c0.X, c0.Z), c0.Z); Cam.Dist = 250; Cam.Pitch = 0.4f; Cam.Yaw = u * MathF.Tau; }));
+		l.Add(("high", 10, u => { Cam.Target = Along(300 * 10 * u, 5.2f); Cam.Dist = 3000; Cam.Pitch = 0.9f; Cam.Yaw = 0.5f; }));
+		return l;
+	}
+
 	/// the benchmark: real-time camera paths, frame times per phase (average fps, 1 % low, worst frame, frames over 20 and 33 ms)
 	async System.Threading.Tasks.Task Bench(string csv)
 	{
 		System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture; DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); Engine.MaxFps = 0; ui.Visible = false; Clock.Speed = 1;
-		float W = World.T.W; var c0 = Cam.Target; Cam.Follow = null; await Frames(60);
+		var c0 = Cam.Target; Cam.Follow = null; await Frames(60);
 		var lines = new List<string> { "phase,t,ms,process_ms,pipelines,camx,camz,dist" }; var rep = new List<string>();
 		async System.Threading.Tasks.Task Run(string name, float secs, Action<float> at)
 		{
@@ -420,15 +436,7 @@ public partial class Main : Node3D
 			var so = ms.OrderByDescending(q => q).ToList(); double avg = ms.Average(), p1 = so.Take(Math.Max(1, so.Count / 100)).Average();
 			string r = $"bench {name}: {1000 / avg:0} fps avg, 1 % low {1000 / p1:0} fps, worst {so[0]:0.0} ms, >20 ms {ms.Count(q => q > 20)}, >33 ms {ms.Count(q => q > 33)} of {ms.Count} frames"; rep.Add(r); GD.Print(r);
 		}
-		float G(float x, float z) => World.T.SampleH(Math.Clamp(x, 0, W), Math.Clamp(z, 0, W));
-		await Run("zoom", 20, u => { float k = 0.5f - 0.5f * MathF.Cos(u * MathF.Tau * 2); Cam.Target = new Vector3(c0.X, G(c0.X, c0.Z), c0.Z); Cam.Dist = 15 * MathF.Pow(400, k); Cam.Pitch = 0.35f + 0.6f * k; Cam.Yaw = u * 3; });
-		// moving at speeds the game has, the same on every world size (it was 80 % of the world in 20 s: 5 km/s at 128 km)
-		Vector3 Along(float metres, float a) { float x = Math.Clamp(c0.X + MathF.Cos(a) * metres, 50, W - 50), z = Math.Clamp(c0.Z + MathF.Sin(a) * metres, 50, W - 50); return new Vector3(x, G(x, z), z); }
-		await Run("train", 20, u => { Cam.Target = Along(40 * 20 * u, 0.3f); Cam.Dist = 40; Cam.Pitch = 0.25f; Cam.Yaw = -0.3f + MathF.PI / 2; });
-		await Run("plane", 15, u => { Cam.Target = Along(80 * 15 * u, 2.2f); Cam.Dist = 300; Cam.Pitch = 0.35f; Cam.Yaw = -2.2f + MathF.PI / 2; });
-		await Run("drag", 15, u => { Cam.Target = Along(300 * 15 * u, 4.0f); Cam.Dist = 250; Cam.Pitch = 0.5f; Cam.Yaw = 0.6f; });
-		await Run("orbit", 10, u => { Cam.Target = new Vector3(c0.X, G(c0.X, c0.Z), c0.Z); Cam.Dist = 250; Cam.Pitch = 0.4f; Cam.Yaw = u * MathF.Tau; });
-		await Run("high", 10, u => { Cam.Target = Along(300 * 10 * u, 5.2f); Cam.Dist = 3000; Cam.Pitch = 0.9f; Cam.Yaw = 0.5f; });
+		foreach (var (name, secs, at) in Flights(c0)) await Run(name, secs, at);
 		if (csv != null) System.IO.File.WriteAllLines(csv, lines.Concat(rep.Select(q => "# " + q)));
 		Log.Info(string.Join(" | ", rep));
 		int Cnt(Node n) { int c = 1; foreach (var ch in n.GetChildren()) c += Cnt(ch); return c; }
@@ -503,6 +511,7 @@ public partial class Main : Node3D
 		var pl = args.FirstOrDefault(x => x.StartsWith("--play="));   // --play=rail[,sheet.png]: a scripted play-through with checks (Main.Play.cs)
 		if (pl != null) { var pq = pl[7..].Split(','); if (pq[0] == "rail") await PlayRail(pq.Length > 1 ? pq[1] : null); Quit(playFails == 0 ? 0 : 1); return; }
 		var bn = args.FirstOrDefault(x => x == "--bench" || x.StartsWith("--bench="));   // --bench[=<csv>]: frame times while the camera zooms and flies (vsync off)
+		if (args.FirstOrDefault(x => x == "--stalls" || x.StartsWith("--stalls=")) is { } st0) { await Stalls(st0.Length > 9 ? st0[9..] : null); Quit(0); return; }   // the slowest frame of each system on the benchmark's flights
 		if (args.Contains("--measure")) { await MeasureAll(); Quit(0); return; }   // what each system costs here (Main.Busy.cs)
 		if (bn != null) { await Bench(bn.Length > 8 ? bn[8..] : null); Quit(0); return; }
 		var mkArg = args.FirstOrDefault(x => x.StartsWith("--mark="));   // --mark=<note>: a dev report of the screen's middle after the scenario

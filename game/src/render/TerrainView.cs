@@ -116,10 +116,11 @@ public partial class TerrainView : Node3D
 		n.Used = frame; return n;
 	}
 
+	static readonly System.Collections.Concurrent.ConcurrentBag<float[]> spare = new(); static readonly byte[] noMask = new byte[TN * TN];
 	/// a node's heights and track mask (worker thread): near nodes from the fine grid (earthworks and all), far ones from the height function
 	(float[] h, byte[] m, float mn, float mx) Make(int l, int x, int z)
 	{
-		float s = Size(l), sp = s / Q, x0 = x * s, z0 = z * s; var h = new float[TN * TN]; byte[] m = null; float mn = 1e9f, mx = -1e9f;
+		float s = Size(l), sp = s / Q, x0 = x * s, z0 = z * s; if (!spare.TryTake(out var h)) h = new float[TN * TN]; byte[] m = null; float mn = 1e9f, mx = -1e9f;
 		bool fine = sp <= 4 * T.G.cs + 0.01f; var G = T.G;
 		for (int b = 0; b < TN; b++) for (int a = 0; a < TN; a++)
 			{
@@ -144,9 +145,9 @@ public partial class TerrainView : Node3D
 	void Fill(Node n, (float[] h, byte[] m, float mn, float mx) d)
 	{
 		if (n.Layer < 0) { if (freeLayers.Count == 0) Evict(); if (freeLayers.Count == 0) return; n.Layer = freeLayers.Pop(); }
-		var hb = new byte[TN * TN * 4]; Buffer.BlockCopy(d.h, 0, hb, 0, hb.Length);
-		RenderingServer.Texture2DUpdate(htsRid, Image.CreateFromData(TN, TN, false, Image.Format.Rf, hb), n.Layer);
-		RenderingServer.Texture2DUpdate(mskRid, Image.CreateFromData(TN, TN, false, Image.Format.R8, d.m ?? new byte[TN * TN]), n.Layer);
+		using (var im = Image.CreateFromData(TN, TN, false, Image.Format.Rf, System.Runtime.InteropServices.MemoryMarshal.AsBytes(d.h.AsSpan()))) RenderingServer.Texture2DUpdate(htsRid, im, n.Layer);
+		using (var im = Image.CreateFromData(TN, TN, false, Image.Format.R8, d.m ?? noMask)) RenderingServer.Texture2DUpdate(mskRid, im, n.Layer);
+		if (spare.Count < 64) spare.Add(d.h);
 		n.Min = d.mn; n.Max = d.mx; Made++;
 	}
 	/// free the layers of nodes not used for a while (never the top two levels)

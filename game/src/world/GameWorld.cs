@@ -30,9 +30,16 @@ public partial class GameWorld : Node3D
 
 	public GameWorld(Main m) { main = m; }
 
+	/// the models the first village, train and farm need, read while the world is made (WebModels.Ahead), in the order they are likely to be seen
+	public static IEnumerable<string> HouseModels() => WebModels.Levels(Villages.Defs.Select(d => d.Kit).Distinct().ToArray()).Concat(new[] { "lamp", "site0", "site1", "site2" });
+	static IEnumerable<string> LaterModels() => WebModels.Levels("fishBoatA", "fishBoatB", "fishBoatC", "wreckSail", "wreckSteam").Append("lighthouse").Concat(new[] { "loco01", "tender01", "coachRed", "coachGreen", "hopper", "wagon1", "wagon2", "wagon3" })
+		.Concat(WebModels.Levels("farmHouse", "farmBarn", "farmShed", "farmYard", "grainTower", "grainArm", "sawmillA", "sawmillB")).Concat(new[] { "logRow0", "logRow1", "logRow2" })
+		.Concat(WebModels.Names.Where(n => n.StartsWith("pp_") || n.StartsWith("wild_") || n.StartsWith("plane_") || n.StartsWith("heli_") || n.StartsWith("cl415_") || n.StartsWith("beaver_")));
+
 	public void Generate(WorldParams p, Action<float, string> progress)
 	{
-		P = p;
+		Models.Ahead("signal", "station", "stationT", "plat0", "plat1", "plat2", "plat3", "plat4", "plat5", "platEa", "platEb", "footbr", "footbrB", "shelter");
+		P = p; var homes = WebModels.Ahead(HouseModels()); WebModels.Ahead(LaterModels());
 		Jobs.Run(() =>
 		{
 			var g = UseCache ? WorldCache.Read(p) : null;
@@ -44,6 +51,7 @@ public partial class GameWorld : Node3D
 			}
 			// the villages: laid out on the generated land (the same every time for the same world), plots levelled
 			if (WithVillages) { progress?.Invoke(0.97f, "Laying out the villages"); var t0 = Time.GetTicksMsec(); Villages.Generate(g, p); Log.Info($"villages laid out in {Time.GetTicksMsec() - t0} ms"); }
+			if (WithVillages && homes.Exists(l => !l.IsValueCreated)) { progress?.Invoke(0.98f, "Building the houses"); var t0 = Time.GetTicksMsec(); Jobs.For(homes.Count, i => { _ = homes[i].Value; }); Log.Info($"house models read in {Time.GetTicksMsec() - t0} ms"); }
 			return g;
 		}, t =>
 		{
@@ -52,7 +60,7 @@ public partial class GameWorld : Node3D
 			Ground = new TerrainView(); AddChild(Ground); Ground.Build(T, P); Log.Info($"ground built ({T.N}² cells)");
 			Water = new WaterView(); AddChild(Water); Water.Build(T, P); Log.Info("water built");
 			Clouds = new Clouds { SunDir = () => main.Sky.SunState().sun, Flying = () => Plane?.On == true }; AddChild(Clouds); Clouds.Build(T.W, Math.Max(1300f, 900f + 0.5f * (P.mapStyle == "peaks" ? P.bigMtnHeight : P.maxHeight)), P.seed);   // cumulus base 1.3–1.8 km: over the peaks, and the map view stays clear Log.Info("clouds built");
-			Veg = new Vegetation(T, P); main.Props.Source = PlantsOf; main.Props.Cleared += r => Veg.ForgetIn(r);   // plants per tile, made as the camera comes near
+			Veg = new Vegetation(T, P); main.Props.Kinds = PlantModels; main.Props.Source = PlantsOf; main.Props.Cleared += r => Veg.ForgetIn(r);   // plants per tile, made as the camera comes near
 			TrackGeo.T = T;
 			Net.Changed += () =>
 			{
@@ -156,28 +164,31 @@ public partial class GameWorld : Node3D
 	static readonly (string model, float height, float sway)[] Kinds =
 		{ ("tree_spruce", 10.2f, 0.6f), ("tree_oak", 7.5f, 1f), ("bush", 1.4f, 0.5f), ("tree_pine", 9.7f, 0.8f), ("tree_birch", 9.0f, 1.2f) };
 
+	static readonly string[] PlantModels = Kinds.Select(k => k.model).Append("rock").ToArray();
+	[ThreadStatic] static Veg tileVeg;   // each worker's own lists, used for every tile it makes
+
 	public Vegetation Veg;
 	/// the camera's first place is known: lay out the villages and make the plants round it now
-	public void Settle(Vector3 at) { var sw = System.Diagnostics.Stopwatch.StartNew(); Villages?.EnsureNow(at.X, at.Z, 3000); main.Props.Prefill(at); Log.Info($"settled round the start in {sw.ElapsedMilliseconds} ms ({main.Props.Count} props)"); }
+	public void Settle(Vector3 at) { var sw = System.Diagnostics.Stopwatch.StartNew(); Villages?.EnsureNow(at.X, at.Z, 3000); VillagesView?.Settle(at); main.Props.Prefill(at); Log.Info($"settled round the start in {sw.ElapsedMilliseconds} ms ({main.Props.Count} props)"); }
 	Rect2? lastCarve;   // the ground the last track change touched
 	/// a tile's plants as props (worker thread): the generator gives each plant a height, so the model is scaled to it
-	List<(string m, Transform3D t, float rnd, float sway, float tint)> PlantsOf(int ti, int tj)
+	public List<Props.Plant> PlantsOf(int ti, int tj)
 	{
-		var V = Veg.Make(ti, tj); var o = new List<(string, Transform3D, float, float, float)>();
+		var V = tileVeg ??= new Veg(); var o = Props.Rent(); Veg.Make(ti, tj, V);
 		for (int type = 0; type < 5; type++)
 		{
-			var (model, height, sway) = Kinds[type]; var a = V.Trees[type];
+			var (_, height, sway) = Kinds[type]; var a = V.Trees[type];
 			for (int k = 0; k + 7 < a.Count; k += 8)
 			{
 				float s = a[k + 3] / height, tint = a[k + 5] - 1f;
-				o.Add((model, new Transform3D(new Basis(Vector3.Up, a[k + 4]).Scaled(new Vector3(s, s, s)), new Vector3(a[k], a[k + 1], a[k + 2])), a[k + 6], sway, tint));
+				o.Add(new Props.Plant { K = (byte)type, T = new Transform3D(new Basis(Vector3.Up, a[k + 4]).Scaled(new Vector3(s, s, s)), new Vector3(a[k], a[k + 1], a[k + 2])), Rnd = a[k + 6], Sway = sway, Tint = tint });
 			}
 		}
 		var r = V.Rocks;   // rocks: size is about the boulder's height; squashed and turned by their own random number
 		for (int k = 0; k + 7 < r.Count; k += 8)
 		{
 			float s = r[k + 3] / 0.9f, q = r[k + 6];
-			o.Add(("rock", new Transform3D(new Basis(Vector3.Up, r[k + 4]).Scaled(new Vector3(s * (0.8f + 0.4f * q), s * r[k + 5], s)), new Vector3(r[k], r[k + 1], r[k + 2])), q, 0f, 0f));
+			o.Add(new Props.Plant { K = 5, T = new Transform3D(new Basis(Vector3.Up, r[k + 4]).Scaled(new Vector3(s * (0.8f + 0.4f * q), s * r[k + 5], s)), new Vector3(r[k], r[k + 1], r[k + 2])), Rnd = q });
 		}
 		return o;
 	}
@@ -189,10 +200,11 @@ public partial class GameWorld : Node3D
 		if (kind != Vegetation.Rock && Coast?.TideOn == true && T.SampleH(x, z) < TideTop + 0.25f) return false;
 		var GG = T.G; if (GG.MaskAt(x, z) > 20 || GG.HoleAt(x, z) > 0) return false;
 		if (Villages.List.Count > 0 && Villages.Blocks(x, z)) return false;
-		if (Air != null && (Air.At(x, z) != null || Air.List.Exists(s => new Vector2(x - s.X, z - s.Z).Length() < 340 && MathF.Abs(-(x - s.X) * MathF.Sin(s.H) + (z - s.Z) * MathF.Cos(s.H)) < 60))) return false;
-		if (Farms != null && (Farms.FieldAt(x, z) != null || Farms.Sites.Exists(s => { float r = (s.Kind == "farm" ? 24 : 18) + 4; return MathF.Abs(s.X - x) < r && MathF.Abs(s.Z - z) < r; }))) return false;
+		// (plain loops: a lambda here made an object for every plant asked about)
+		if (Air != null) { if (Air.At(x, z) != null) return false; foreach (var s in Air.List) if (new Vector2(x - s.X, z - s.Z).Length() < 340 && MathF.Abs(-(x - s.X) * MathF.Sin(s.H) + (z - s.Z) * MathF.Cos(s.H)) < 60) return false; }
+		if (Farms != null) { if (Farms.FieldAt(x, z) != null) return false; foreach (var s in Farms.Sites) { float r = (s.Kind == "farm" ? 24 : 18) + 4; if (MathF.Abs(s.X - x) < r && MathF.Abs(s.Z - z) < r) return false; } }
 		if (Fires != null && Fires.BurntAt(x, z)) return false;
-		if (Coast != null && (Coast.H.Exists(h => MathF.Abs(h.X - x) < 20 && MathF.Abs(h.Z - z) < 20) || Coast.L.Exists(l => MathF.Abs(l.X - x) < 12 && MathF.Abs(l.Z - z) < 12))) return false;
+		if (Coast != null) { foreach (var h in Coast.H) if (MathF.Abs(h.X - x) < 20 && MathF.Abs(h.Z - z) < 20) return false; foreach (var l in Coast.L) if (MathF.Abs(l.X - x) < 12 && MathF.Abs(l.Z - z) < 12) return false; }
 		return true;
 	}
 
