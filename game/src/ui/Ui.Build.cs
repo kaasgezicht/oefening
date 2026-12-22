@@ -31,24 +31,24 @@ public partial class Ui
 
 		HFlowContainer flow = null; float gap = Slim ? 4 : 6;
 		HFlowContainer Row() { if (Slim && flow != null) return flow; var r = new HFlowContainer(); r.AddThemeConstantOverride("h_separation", (int)(gap * S)); r.AddThemeConstantOverride("v_separation", (int)(gap * S)); v.AddChild(r); BuildFlow = flow = r; return r; }
-		Button B(Container r, string t, Action a, bool on = false, bool primary = false, bool enabled = true, string key = null, string pad = null)
+		Button B(Container r, string t, Action a, bool on = false, bool primary = false, bool enabled = true, string id = null, int at = 0)
 		{
-			var x = Btn(t, a, primary, small: true); x.ToggleMode = on; if (on) x.ButtonPressed = true; x.Disabled = !enabled; if (Slim) SlimButton(x, primary, Pad.Active ? pad : key); r.AddChild(x); return x;
+			var x = Btn(t, a, primary, small: true); x.ToggleMode = on; if (on) x.ButtonPressed = true; x.Disabled = !enabled; if (Slim) SlimButton(x, primary, id == null ? null : id == "build.tool" && Pad.Active ? on ? "R3" : null : Keymap.Tag(id, at)); r.AddChild(x); return x;
 		}
 
 		HBoxContainer Group(Container r) { var g = new HBoxContainer(); g.AddThemeConstantOverride("separation", (int)(4 * S)); r.AddChild(g); return g; }
 		var top = Row();
 		// the fold handle: only the tools stay, the view is free
 		B(top, buildFolded ? "▴" : "▾", () => { buildFolded = !buildFolded; ShowBuild(b); });
-		B(top, "Pieces", () => b.SetTool(BuildTool.Mode.Pieces), on: b.Tool == BuildTool.Mode.Pieces && !b.Remove, key: "1");
-		B(top, "Draw", () => b.SetTool(BuildTool.Mode.Draw), on: b.Tool == BuildTool.Mode.Draw && !b.Remove, key: "2");
-		B(top, "Route", () => b.SetTool(BuildTool.Mode.Route), on: b.Tool == BuildTool.Mode.Route && !b.Remove, key: "3");
-		B(top, "Station", () => b.SetTool(BuildTool.Mode.Station), on: b.Tool == BuildTool.Mode.Station && !b.Remove, key: "4");
-		B(top, "Signals", () => b.SetTool(BuildTool.Mode.Signal), on: b.Tool == BuildTool.Mode.Signal && !b.Remove, key: "5");
-		B(top, "Parallel", () => b.SetTool(BuildTool.Mode.Parallel), on: b.Tool == BuildTool.Mode.Parallel && !b.Remove, key: "6");
-		B(top, "Junction", b.ToggleBranch, on: b.Branch, key: "J");
-		B(top, "Remove", b.ToggleRemove, on: b.Remove, key: "X");
-		B(top, "↶ Undo", b.UndoLast, key: "⌫", pad: "Y");
+		B(top, "Pieces", () => b.SetTool(BuildTool.Mode.Pieces), on: b.Tool == BuildTool.Mode.Pieces && !b.Remove, id: "build.tool", at: 0);
+		B(top, "Draw", () => b.SetTool(BuildTool.Mode.Draw), on: b.Tool == BuildTool.Mode.Draw && !b.Remove, id: "build.tool", at: 1);
+		B(top, "Route", () => b.SetTool(BuildTool.Mode.Route), on: b.Tool == BuildTool.Mode.Route && !b.Remove, id: "build.tool", at: 2);
+		B(top, "Station", () => b.SetTool(BuildTool.Mode.Station), on: b.Tool == BuildTool.Mode.Station && !b.Remove, id: "build.tool", at: 3);
+		B(top, "Signals", () => b.SetTool(BuildTool.Mode.Signal), on: b.Tool == BuildTool.Mode.Signal && !b.Remove, id: "build.tool", at: 4);
+		B(top, "Parallel", () => b.SetTool(BuildTool.Mode.Parallel), on: b.Tool == BuildTool.Mode.Parallel && !b.Remove, id: "build.tool", at: 5);
+		B(top, "Junction", b.ToggleBranch, on: b.Branch, id: "build.junction");
+		B(top, "Remove", b.ToggleRemove, on: b.Remove, id: "build.remove");
+		B(top, "↶ Undo", b.UndoLast, id: "build.undo", at: 1);
 
 		if (b.Remove || b.Branch || buildFolded) return;
 		if (Slim)
@@ -62,8 +62,8 @@ public partial class Ui
 		{
 			// the height of the chosen ring or junction
 			var r = Row(); var n = b.Lift.Node; var g = Group(r); float dy = b.Lift.Dy;
-			B(g, "▼", () => b.LiftBy(n, -BuildTool.LiftStep), key: "PgDn", pad: "✚"); g.AddChild(Val($"Height {(dy > 0 ? "+" : dy < 0 ? "−" : "")}{MathF.Abs(dy):0.0} m")); B(g, "▲", () => b.LiftBy(n, BuildTool.LiftStep), key: "PgUp", pad: "✚");
-			B(r, "✓ Build", b.Confirm, primary: true, enabled: b.Lift.Ok && dy != 0, key: "⏎", pad: "X"); B(r, "✕", () => b.LiftStop(), key: "Esc", pad: "B"); return;
+			B(g, "▼", () => b.LiftBy(n, -BuildTool.LiftStep), id: "build.lift", at: 1); g.AddChild(Val($"Height {(dy > 0 ? "+" : dy < 0 ? "−" : "")}{MathF.Abs(dy):0.0} m")); B(g, "▲", () => b.LiftBy(n, BuildTool.LiftStep), id: "build.lift");
+			B(r, "✓ Build", b.Confirm, primary: true, enabled: b.Lift.Ok && dy != 0, id: "build.ok"); B(r, "✕", () => b.LiftStop(), id: "build.cancel"); return;
 		}
 		string bridgeName = "Bridge: " + TrackView.BridgeNames[RailSettings.BridgeType];
 		if (b.Tool == BuildTool.Mode.Pieces)
@@ -72,57 +72,57 @@ public partial class Ui
 			var r1 = Row(); var r2 = r1;
 			if (b.Cur != null && !b.Cur.Fixed) B(r1, "⟲", () => b.RotStart(-1));
 			Container cv = Slim ? Group(r1) : r1;   // the curves stay together when the row wraps
-			B(cv, "◀◀", () => b.SetDir(-2), on: b.Dir == -2, key: "[", pad: "✚"); B(cv, "◀", () => b.SetDir(-1), on: b.Dir == -1); B(cv, "▲", () => b.SetDir(0), on: b.Dir == 0);
-			B(cv, "▶", () => b.SetDir(1), on: b.Dir == 1); B(cv, "▶▶", () => b.SetDir(2), on: b.Dir == 2, key: "]", pad: "✚");
+			B(cv, "◀◀", () => b.SetDir(-2), on: b.Dir == -2, id: "pieces.curve"); B(cv, "◀", () => b.SetDir(-1), on: b.Dir == -1); B(cv, "▲", () => b.SetDir(0), on: b.Dir == 0);
+			B(cv, "▶", () => b.SetDir(1), on: b.Dir == 1); B(cv, "▶▶", () => b.SetDir(2), on: b.Dir == 2, id: "pieces.curve", at: 1);
 			if (b.Cur != null && !b.Cur.Fixed) B(r1, "⟳", () => b.RotStart(1));
 			// the slope: one button that steps through the choices
 			string[] ks = { "auto", "level", "up", "down" }, names = { "Slope: follow", "Slope: level", "Slope: up", "Slope: down" };
-			int si = Math.Max(0, Array.IndexOf(ks, b.Slope)); B(r2, names[si], () => b.SetSlope(ks[(si + 1) % ks.Length]), key: "G");
-			if (b.Cur?.Node is { } hn) B(r2, "↕", () => b.LiftBy(hn, 0), key: "PgUp", pad: "✚");   // the height of this end
-			if (b.Dir == 0) { var g = Group(r2); B(g, "−", () => b.AddLen(-10), key: "K"); g.AddChild(Val($"{b.Len:0} m")); B(g, "+", () => b.AddLen(10), key: "L"); }
-			B(r2, bridgeName, b.NextBridge, key: "V");
-			B(r2, "New line", b.ToggleNewLine, on: b.NewLine, key: "N");
-			B(r2, "Place", b.Confirm, primary: true, enabled: b.Plan != null && b.Plan.Ok, key: "⏎", pad: "X");
+			int si = Math.Max(0, Array.IndexOf(ks, b.Slope)); B(r2, names[si], () => b.SetSlope(ks[(si + 1) % ks.Length]), id: "pieces.slope");
+			if (b.Cur?.Node is { } hn) B(r2, "↕", () => b.LiftBy(hn, 0), id: "build.lift");   // the height of this end
+			if (b.Dir == 0) { var g = Group(r2); B(g, "−", () => b.AddLen(-10), id: "pieces.len"); g.AddChild(Val($"{b.Len:0} m")); B(g, "+", () => b.AddLen(10), id: "pieces.len", at: 1); }
+			B(r2, bridgeName, b.NextBridge, id: "build.bridge");
+			B(r2, "New line", b.ToggleNewLine, on: b.NewLine, id: "pieces.new");
+			B(r2, "Place", b.Confirm, primary: true, enabled: b.Plan != null && b.Plan.Ok, id: "build.ok");
 		}
 		else if (b.Tool == BuildTool.Mode.Route && (b.Plan == null || b.Peek))
 		{
 			var r = Row();
 			foreach (var (p, t) in new[] { (Route.Prefer.Scenic, "Scenic"), (Route.Prefer.Direct, "Direct"), (Route.Prefer.Tunnel, "Tunnels"), (Route.Prefer.Surface, "Surface") })
 			{ var pp = p; B(r, t, () => b.SetPrefer(pp), on: b.Prefer == p); }
-			if (b.RtA != null || b.Busy) B(r, b.Busy ? "Stop" : "Clear", () => b.RouteClear(), key: "Esc", pad: "B");
+			if (b.RtA != null || b.Busy) B(r, b.Busy ? "Stop" : "Clear", () => b.RouteClear(), id: "build.cancel");
 		}
 		if (b.Tool == BuildTool.Mode.Station)
 		{
 			if (b.SG == null) { if (b.TwinCandidate() != null) B(Row(), "+ Second track", b.StationTwin); return; }
 			var r = Row();
-			if (b.SidingFree) { var t = Group(r); B(t, "⟲", () => b.StationTurn(-1), key: "[", pad: "◀"); B(t, "⟳", () => b.StationTurn(1), key: "]", pad: "▶"); }
-			B(r, "⇅ Other side", b.StationFlip, key: "O");
-			B(r, "Grand", b.StationGrand, on: b.SG.Town, key: "G");
-			{ var g = Group(r); B(g, "−", () => b.StationLen(-1), enabled: b.SG.Len > 44, key: "K"); g.AddChild(Val($"Platform {b.SG.Len:0} m")); B(g, "+", () => b.StationLen(1), enabled: b.SG.Len < 172, key: "L"); }
-			B(r, "✓ Build", b.Confirm, primary: true, enabled: b.SGOk, key: "⏎", pad: "X");
-			B(r, "✕", b.Discard, key: "Esc", pad: "B");
+			if (b.SidingFree) { var t = Group(r); B(t, "⟲", () => b.StationTurn(-1), id: "station.turn"); B(t, "⟳", () => b.StationTurn(1), id: "station.turn", at: 1); }
+			B(r, "⇅ Other side", b.StationFlip, id: "station.side");
+			B(r, "Grand", b.StationGrand, on: b.SG.Town, id: "station.grand");
+			{ var g = Group(r); B(g, "−", () => b.StationLen(-1), enabled: b.SG.Len > 44, id: b.SidingFree && Pad.Active ? null : "station.len"); g.AddChild(Val($"Platform {b.SG.Len:0} m")); B(g, "+", () => b.StationLen(1), enabled: b.SG.Len < 172, id: b.SidingFree && Pad.Active ? null : "station.len", at: 1); }
+			B(r, "✓ Build", b.Confirm, primary: true, enabled: b.SGOk, id: "build.ok");
+			B(r, "✕", b.Discard, id: "build.cancel");
 			return;
 		}
 		if (b.Tool == BuildTool.Mode.Signal) return;
 		if (b.Tool == BuildTool.Mode.Parallel)
 		{
-			var r = Row(); B(r, "⇅ Other side", b.ParFlip, key: "O");
-			var g = Group(r); B(g, "−", () => b.ParStep(-1), enabled: b.ParGapI > 0, key: "[", pad: "◀"); g.AddChild(Val($"{BuildTool.ParGaps[b.ParGapI]:0.0} m apart")); B(g, "+", () => b.ParStep(1), enabled: b.ParGapI < BuildTool.ParGaps.Length - 1, key: "]", pad: "▶");
-			B(r, b.ParJoinName, b.ParJoin, key: "G");
-			if (b.Plan != null && b.Plan.Bridge > 0) B(r, bridgeName, () => { b.NextBridge(); b.ParFlip(); b.ParFlip(); }, key: "V");
-			if (b.ParA != null) { B(r, "✓ Build", b.Confirm, primary: true, enabled: b.Plan?.Ok == true, key: "⏎", pad: "X"); B(r, "✕", () => { b.Discard(); b.SetTool(b.Tool); }, key: "Esc", pad: "B"); }
+			var r = Row(); B(r, "⇅ Other side", b.ParFlip, id: "par.side");
+			var g = Group(r); B(g, "−", () => b.ParStep(-1), enabled: b.ParGapI > 0, id: "par.gap"); g.AddChild(Val($"{BuildTool.ParGaps[b.ParGapI]:0.0} m apart")); B(g, "+", () => b.ParStep(1), enabled: b.ParGapI < BuildTool.ParGaps.Length - 1, id: "par.gap", at: 1);
+			B(r, b.ParJoinName, b.ParJoin, id: "par.join");
+			if (b.Plan != null && b.Plan.Bridge > 0) B(r, bridgeName, () => { b.NextBridge(); b.ParFlip(); b.ParFlip(); }, id: "build.bridge");
+			if (b.ParA != null) { B(r, "✓ Build", b.Confirm, primary: true, enabled: b.Plan?.Ok == true, id: "build.ok"); B(r, "✕", () => { b.Discard(); b.SetTool(b.Tool); }, id: "build.cancel"); }
 			return;
 		}
 		// the heights of drawn and routed track (web: "New track height")
-		if (b.Tool != BuildTool.Mode.Pieces) B(Row(), RailSettings.FollowProfile ? "Heights: ground" : "Heights: even", () => b.SetFollow(!RailSettings.FollowProfile), on: !RailSettings.FollowProfile, key: "G", pad: "◀▶");
-		if (b.Tool != BuildTool.Mode.Pieces && (b.Plan == null || b.Peek)) B(Row(), bridgeName, b.NextBridge, key: "V");
-		if (b.Tool == BuildTool.Mode.Route && b.RtA != null && !b.Busy && (b.Plan == null || b.Peek)) B(Row(), "✓ Build", b.Confirm, primary: true, enabled: b.Plan?.Ok == true, key: "⏎", pad: "X");
+		if (b.Tool != BuildTool.Mode.Pieces) B(Row(), RailSettings.FollowProfile ? "Heights: ground" : "Heights: even", () => b.SetFollow(!RailSettings.FollowProfile), on: !RailSettings.FollowProfile, id: "draw.heights");
+		if (b.Tool != BuildTool.Mode.Pieces && (b.Plan == null || b.Peek)) B(Row(), bridgeName, b.NextBridge, id: "build.bridge");
+		if (b.Tool == BuildTool.Mode.Route && b.RtA != null && !b.Busy && (b.Plan == null || b.Peek)) B(Row(), "✓ Build", b.Confirm, primary: true, enabled: b.Plan?.Ok == true, id: "build.ok");
 		if (b.Tool != BuildTool.Mode.Pieces && b.Plan != null && !b.Peek)
 		{
 			var r = Row();
-			B(r, bridgeName, b.NextBridge, key: "V");
-			B(r, "✓ Build", b.Confirm, primary: true, enabled: b.Plan.Ok, key: "⏎", pad: "X");
-			B(r, "✕", b.Discard, key: "Esc", pad: "B");
+			B(r, bridgeName, b.NextBridge, id: "build.bridge");
+			B(r, "✓ Build", b.Confirm, primary: true, enabled: b.Plan.Ok, id: "build.ok");
+			B(r, "✕", b.Discard, id: "build.cancel");
 		}
 	}
 

@@ -30,8 +30,8 @@ public partial class BuildTool
 		Lift = Net.PlanLift(n, dy);
 		if (Lift.Ok && dy != 0) foreach (var (o, _) in Lift.Change) if (main.World.Trains?.On(o.Id) is { } tr) { Lift.Ok = false; Lift.Msg = $"{tr.Name} is on the stretch that changes: move it first"; break; }
 		if (Lift.Shape != null) Lift.Shape.Ok = Lift.Ok;
-		string keys = Pad.Active ? "✚ ▲▼" : "PgUp / PgDn (Shift: more)";
-		Info = dy == 0 ? $"{keys} raises or lowers this {LiftName(n)}." : !Lift.Ok ? Lift.Msg + "." : $"{(dy > 0 ? "Raised" : "Lowered")} {MathF.Abs(dy):0.0} m: {Lift.Msg}. {(Pad.Active ? "X" : "⏎")} builds it, {(Pad.Active ? "B" : "Esc")} leaves it as it is.";
+		string keys = Keymap.T("build.lift") + (Pad.Active ? "" : " (Shift: more)");
+		Info = dy == 0 ? $"{keys} raises or lowers this {LiftName(n)}." : !Lift.Ok ? Lift.Msg + "." : $"{(dy > 0 ? "Raised" : "Lowered")} {MathF.Abs(dy):0.0} m: {Lift.Msg}. {(Keymap.Tag("build.ok"))} builds it, {(Keymap.Tag("build.cancel"))} leaves it as it is.";
 		Show(); return true;
 	}
 	string LiftName(TNode n) => Net.Links(n.Id) > 1 ? "junction" : "track end";

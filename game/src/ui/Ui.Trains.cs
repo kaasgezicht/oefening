@@ -80,7 +80,7 @@ public partial class Ui
 	/// a train picked (clicked, Tab, the list): its card, and the camera rides along until it is panned away or the card closed
 	public void SelectTrain(Train tr) { if (InCab) LeaveCab(); ShowCard(tr); main.Cam.Follow = () => Lead(tr); if (main.Cam.Dist > 160) main.Cam.Dist = 70; }
 	/// the card closed by the player: the camera stays where it is
-	void DismissCard() { if (cardTrain != null && !InCab) main.Cam.Follow = null; CloseCard(); }
+	public void DismissCard() { if (cardTrain != null && !InCab) main.Cam.Follow = null; CloseCard(); }
 
 	static string Line(Train t)
 	{
@@ -203,7 +203,7 @@ public partial class Ui
 		cardInfo = Text("", 14); col.AddChild(cardInfo);
 		var r = Flow(col);
 		bool inCab = main.Cam.Cab != null;
-		cardDerailed = tr.Derailed != 0; if (cardDerailed) r.AddChild(Btn(Pad.Active ? "Rerail  X" : "Rerail  ⏎", () => RerailNow(), primary: true, small: true));
+		cardDerailed = tr.Derailed != 0; if (cardDerailed) r.AddChild(Btn("Rerail  " + Keymap.Tag("train.rerail"), () => RerailNow(), primary: true, small: true));
 		r.AddChild(Btn("Follow", () => { LeaveCab(); main.Cam.Follow = () => Lead(tr); if (main.Cam.Dist > 160) main.Cam.Dist = 70; }, small: true));
 		r.AddChild(Btn(inCab ? "Leave cab" : "Cab", () => { if (main.Cam.Cab != null) LeaveCab(); else EnterCab(tr); ShowCard(tr); }, small: true));
 		r.AddChild(Btn(tr.Auto ? "Driver: on" : "Driver: off", () => { tr.Auto = !tr.Auto; if (!tr.Auto) { tr.Throttle = 0; tr.Brake = MathF.Abs(tr.V) < 0.5f ? 1 : 0; } ShowCard(tr); }, small: true));

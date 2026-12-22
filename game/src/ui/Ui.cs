@@ -189,13 +189,13 @@ public partial class Ui : CanvasLayer
 	}
 
 	/// opens a sheet: a dimmed screen with a panel in the middle (scrolls when long); fill adds its content
-	VBoxContainer Sheet(string title, bool closable = true, Action onClose = null)
+	VBoxContainer Sheet(string title, bool closable = true, Action onClose = null, float wide = 560)
 	{
 		CloseSheet();
 		sheet = new Control(); sheet.SetAnchorsPreset(Control.LayoutPreset.FullRect); root.AddChild(sheet);
 		var dim = new ColorRect { Color = new Color(0, 0, 0, main.InGame ? 0.35f : 0.15f) }; dim.SetAnchorsPreset(Control.LayoutPreset.FullRect); sheet.AddChild(dim);
 		var vp = GetViewport().GetVisibleRect().Size;
-		float w = Math.Min(560 * S, vp.X - 24 * S), h = vp.Y - 40 * S;
+		float w = Math.Min(wide * S, vp.X - 24 * S), h = vp.Y - 40 * S;
 		var panel = new PanelContainer { CustomMinimumSize = new Vector2(w, 0) };
 		panel.SetAnchorsPreset(Control.LayoutPreset.Center); panel.GrowHorizontal = Control.GrowDirection.Both; panel.GrowVertical = Control.GrowDirection.Both;
 		sheet.AddChild(panel);
@@ -205,14 +205,14 @@ public partial class Ui : CanvasLayer
 		sheetBack = closable ? () => { CloseSheet(); onClose?.Invoke(); } : null;
 		if (closable) head.AddChild(Btn("Close", sheetBack, small: true));
 		var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, CustomMinimumSize = new Vector2(w - 36 * S, 0) };
-		outer.AddChild(scroll);
+		outer.AddChild(scroll); sheetScroll = scroll;
 		var body = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; scroll.AddChild(body);
 		// the scroll area is as tall as its content, up to the screen
 		body.Resized += () => { scroll.CustomMinimumSize = new Vector2(scroll.CustomMinimumSize.X, Math.Min(body.Size.Y, h - 90 * S)); };
 		// something in the sheet that cannot wrap makes it wider than the screen: say what, so screenshots and the log show it
 		void Fit()
 		{
-			if (!IsInstanceValid(panel)) return; var v = GetViewport().GetVisibleRect().Size; float w2 = Math.Min(560 * S, v.X - 24 * S); h = v.Y - 40 * S;
+			if (!IsInstanceValid(panel)) return; var v = GetViewport().GetVisibleRect().Size; float w2 = Math.Min(wide * S, v.X - 24 * S); h = v.Y - 40 * S;
 			panel.CustomMinimumSize = new Vector2(w2, 0); panel.Size = new Vector2(w2, panel.Size.Y); scroll.CustomMinimumSize = new Vector2(w2 - 36 * S, Math.Min(body.Size.Y, h - 90 * S));
 		}
 		var vpn = GetViewport(); Action onSize = Fit; vpn.SizeChanged += onSize; panel.TreeExiting += () => vpn.SizeChanged -= onSize;
@@ -221,7 +221,7 @@ public partial class Ui : CanvasLayer
 	}
 
 	public int SheetOverflow;   // sheets that came out wider than the screen (self-test, screenshots)
-	public void CloseSheet() { sheet?.QueueFree(); sheet = null; sheetBack = null; GetViewport()?.GuiReleaseFocus(); }
+	public void CloseSheet() { sheet?.QueueFree(); sheet = null; sheetBack = null; helpTab = null; GetViewport()?.GuiReleaseFocus(); }
 	Action sheetBack;
 
 	/// Android's back gesture: close the open sheet, else leave building, else open the game menu. False: nothing to go back from.
@@ -248,6 +248,7 @@ public partial class Ui : CanvasLayer
 		b.AddChild(Btn("New game", ShowNewGame, primary: last.d == null));
 		b.AddChild(Btn("Load game", () => ShowLoad(ShowMainMenu)));
 		b.AddChild(Btn("Settings", () => ShowSettings(ShowMainMenu)));
+		b.AddChild(Btn("Help: keys and buttons", () => ShowHelp("map", ShowMainMenu)));
 		b.AddChild(Btn("Check for update", () => UpdateButton?.Invoke()));
 		b.AddChild(Btn("Debug log", () => ShowLog(ShowMainMenu)));
 		b.AddChild(Text($"Build {Build.Number}", 11));
@@ -257,6 +258,7 @@ public partial class Ui : CanvasLayer
 	{
 		var b = Sheet("Menu");
 		b.AddChild(Btn("Resume", CloseSheet, primary: true));
+		b.AddChild(Btn("Help: keys and buttons", () => ShowHelp(null, ShowGameMenu)));
 		if (main.InGame) { b.AddChild(Btn("Statistics", ShowStats)); b.AddChild(Btn("Store", ShowStore)); b.AddChild(Btn("Messages", ShowMessages)); }
 		if (main.InGame) b.AddChild(Btn("Fly the Staggerwing", Fly));
 		if (main.InGame && main.World.Store.Has("beaver")) b.AddChild(Btn("Fly the Beaver (seaplane)", () => Fly(Plane.Beaver)));
@@ -518,7 +520,7 @@ public partial class Ui : CanvasLayer
 		fps.Text = Settings.D.ShowFps ? $"{Engine.GetFramesPerSecond():0} fps" : "";
 		TrainsTick(delta);
 		BoatTick(delta);
-		PlaneTick(delta); CompassTick(); ToastPlace();
+		PlaneTick(delta); GuideTick(delta); CompassTick(); ToastPlace();
 		if (Settings.D.ShowPerf && (perfT -= delta) < 0) { perfT = 0.5; perf.Text = main.PerfLine(); }
 		if (speedBtns.Count > 0 && speedBtns.FindIndex(x => x.ButtonPressed) != Array.IndexOf(GameClock.Speeds, main.Clock.Speed)) RefreshSpeed();
 	}

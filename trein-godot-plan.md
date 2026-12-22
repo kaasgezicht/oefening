@@ -33,11 +33,11 @@ Handover 22 Dec (after the loop run):
    5 ✔ 22 Dec (`ui/BuildTool.Aim.cs`, `Net.CheckEven`, `--build=aim [--tool=…] [--ground|--even]`, self-test `aim`, `checks/port-aim.png`) T6 + F1 rest: profile setting in the build bar, station ghost label, highlight under the Deck crosshair in every tool.
    6 ✔ 22 Dec (`render/TrainView.Steam.cs`, `rail/Derail.cs`, `--build=steam|derail`, self-tests `steam`, `derail`, `checks/port-steam.png`, `port-derail.png`) R5 + R2: drain-cock steam and whistle puff; then derailment (setting, off by default). Accept: off = trains run exactly as now; the autopilot never derails;
      a derailed train blocks its track, survives saving, and Rerail works by mouse, key and pad.
-   7 ☐ U1 + U2: help screen and first-steps guide (see "Player help" below).
+   7 ✔ U1 + U2: help screen and first-steps guide (see "Player help" below).
    8 ☐ S4 tides, as a setting (see S4). Last on purpose: it touches the most systems and is off by default.
 1. **After the loop run, to measure and try** (`tools/bench.sh`; Mac and Deck): fps at sea (86k-triangle sea mesh, surf and foam, boat wake), a flat coast in a new
    full-size game; by hand: bridge-view sway, seaplane wake and spray (never seen in a picture), compass and D-pad, boat controls with the real pad and
-   triggers, fishing pace (strain, prices), sonar sway and pulse speed, raising track with the D-pad (▲▼), the Parallel tool with the crosshair, steam at the cylinders and the whistle (look, fps with many trains), the crash sound, derailing by hand (Settings > Trains; tolerance 3 m/s² right?), the highlight under the crosshair (size, calm enough? cost of a look in a big network), route preview speed in mountains (hold A on the Deck), Backspace / B on a gold ring.
+   triggers, fishing pace (strain, prices), sonar sway and pulse speed, raising track with the D-pad (▲▼), the Parallel tool with the crosshair, steam at the cylinders and the whistle (look, fps with many trains), the crash sound, help and first steps on the Deck (readable? L3/R3 to change tools, View twice to leave an aircraft), derailing by hand (Settings > Trains; tolerance 3 m/s² right?), the highlight under the crosshair (size, calm enough? cost of a look in a big network), route preview speed in mountains (hold A on the Deck), Backspace / B on a gold ring.
    **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?
    6 % / 100 m is the milder choice), sounds and label (F1). Fix what is marked.
@@ -143,9 +143,9 @@ Trains (js/train.js, js/upkeep.js, js/fleet.js):
 - R10 Give a train or station your own name (Claude's proposal; on the Deck with the on-screen keyboard) ☐
 - R8 Per-vehicle statistics: age, distance, earnings rate, chart (js/fleet.js `levels/chart`); Store 3D turntable preview (`spin`) ☐
 Player help (missing in the plan until 22 Dec; Claude's proposal, U1 + U2 are in loop run 2):
-- U1 Help screen ☐: every key and pad button by situation (map, building, train, boat, aircraft, helicopter), from one table that the build bar and hints also use, so it can't go out of date;
+- U1 Help screen ✔ 22 Dec (`ui/Keymap.cs`: a new key or button goes in there, the self-test `help` presses them all; `checks/port-help.png`): every key and pad button by situation (map, building, train, boat, aircraft, helicopter), from one table that the build bar and hints also use, so it can't go out of date;
   opened with F1 / ?, from the menu, and on the Deck from Start. Shows pad buttons while a controller is used.
-- U2 First steps ☐: in a new game a small card guides you: build a line between two villages, two stations, buy a train, first passengers. It notices by itself that a step is done, never blocks
+- U2 First steps ✔ 22 Dec (`ui/Ui.Help.cs`; `--build=guide --step=0..4 [--pad]`): in a new game a small card guides you: build a line between two villages, two stations, buy a train, first passengers. It notices by itself that a step is done, never blocks
   anything, can be skipped, and does not appear in old saves. Then one hint each for boat and aircraft at the first use (fishing has its own three).
 - U3 Goals ☐ (idea, wait for the user): gentle milestones with a reward (first town served, 1000 passengers, a full fleet of boats).
 - U4 Photo mode ☐ (idea, wait for the user): interface away, free camera, time of day, save a picture.

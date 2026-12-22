@@ -30,7 +30,7 @@ Models are not committed: bake `game/models` with `~/.local/trein-bpy/bin/python
 `node tools/export-models.js` (~1 min). macOS disks ignore case: web model files are case-safe (`farmHouse` → `farm+house.wm`, `WebModels.FileOf`).
 ```
 G=/Applications/Godot_mono.app/Contents/MacOS/Godot; export DOTNET_ROOT=~/.dotnet PATH=~/.dotnet:$PATH   # then the commands above, with gtimeout -k 5
-tools/mac-play.sh [--report=reports/<dir>] [--load=<slot>]   # play with dev tools: F1 bar, F2 mark a problem → reports/<dir>, F3 sound chooser
+tools/mac-play.sh [--report=reports/<dir>] [--load=<slot>]   # play with dev tools: F4 bar, F2 mark a problem → reports/<dir>, F3 sound chooser
                                                 # (note.md, shot.png with a red ring, save.json, mark.json); --mark=<note> after --build makes one
 tools/deck-build.sh [deck@<ip>]                 # Steam Deck build (game/build/linux, trein-deck.tar.gz); with an address: rsync + start
 tools/bench.sh [--set] [--quick]                # benchmark at game speeds (8 + 128 km; --quick 8 km) vs bench/BASELINE.md; run after every feature

@@ -261,6 +261,19 @@ public partial class Main
 			if (!steam) { Trains.DerailOn = true; tr.V = 26 * tr.Rev; for (int i = 0; i < 200 && (tr.Derailed == 0 || tr.V != 0 || tr.DerailT < 1); i++) World.Trains.Step(0.1); o = tr.Pose[0]; Cam.Target = tr.Pose[1].Origin + Vector3.Up; Cam.Dist = 44; Cam.Pitch = 0.45f; Cam.Yaw += 0.2f; ui.ShowCard(tr); await Frames(4); Log.Info($"derail: {tr.Status}, side {tr.Derailed}"); }
 			if (steam) { Clock.Speed = 1; await Frames(1); void Again() { if (!World.Trains.List.Contains(tr)) return; World.Trains.Blow(tr); GetTree().CreateTimer(1).Timeout += Again; } if (!opt.Contains("--before")) Again(); await Frames(OS.GetCmdlineUserArgs().Any(q => q.StartsWith("--frames")) ? 1 : 14); Log.Info($"steam: {World.TrainsView.SteamOf(tr)}, {tr.Kmh:0.0} km/h"); }
 		}
+		else if (kind == "guide")
+		{
+			// U2: the first steps card (--ui): --step=0 (join two villages, the camera on them) … 4 (done); --pad: with the pad's buttons
+			b.Close(); int step = int.Parse(OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith("--step="))?[7..] ?? "0"); var n = World.Net; Pad.Active = OS.GetCmdlineUserArgs().Contains("--pad"); ui.Visible = true; Guide = true; ui.GuideSoon(); await Frames(5); if (ui.GuideVillages is not { } gp) return; ui.GuideShow();
+			if (step > 0)
+			{
+				b.Open(); b.SetTool(BuildTool.Mode.Route); Route.End E(Village p, Village q) { var d = new Vector2(q.X - p.X, q.Z - p.Z).Normalized() * (p.R + 30); return new() { X = p.X + d.X, Z = p.Z + d.Y, Y = TrackGeo.Ground0(p.X + d.X, p.Z + d.Y) + 0.6f }; }
+				World.Money.Cash = 5e7; b.RtA = E(gp.a, gp.b); b.RtB = E(gp.b, gp.a); b.RunRoute(); while (b.Busy) await Frames(1); b.Confirm(); await Frames(20); b.Close(); ui.ShowBuild(null); World.Money.Cash = 3e5;
+			}
+			if (step > 1) foreach (var v in new[] { gp.a, gp.b }) { float D(Seg q) { var m = TrackGeo.Point(q, q.L / 2); return new Vector2(m.x - v.X, m.z - v.Z).Length(); } var sg = n.Segs.Where(q => q.L > 60 && D(q) < 400).OrderBy(D).FirstOrDefault(); if (sg != null) n.PlaceStation(new Station { Seg = sg.Id, T = sg.L / 2, Len = 60 }); }
+			if (step > 2) { var tr = World.Trains.Add(new Vector3(gp.a.X, 0, gp.a.Z), 2); if (step > 3 && tr != null) tr.Earned = 100; }
+			ui.GuideSoon(); await Frames(10); Log.Info($"guide: step {ui.GuideStep}, {n.Segs.Count} pieces");
+		}
 		else if (kind == "aim")
 		{
 			// what A would take under the Deck's crosshair (F1): --tool=signal|remove|station|junction|route; --even: a drawn line with one even grade, --ground: along the ground (T6)

@@ -1,17 +1,19 @@
 using Godot;
 using System;
+using System.Linq;
 
 namespace Trein;
 
 // Flying the plane (world/Plane.cs): a card with speed, height, climb, throttle, gear and flaps; buttons for the gear, flaps, camera
 // (chase, cockpit, free), assists, reset and leaving. Controls: a gamepad (left stick: bank and pitch, pull back to climb; triggers:
-// throttle down/up; bumpers: rudder; A gear, Y flaps, B brakes), the keyboard (W/S or ↑/↓ pitch, A/D or ←/→ bank, Q/E rudder,
-// Shift/Ctrl throttle, G gear, F flaps, B brakes, C camera). Keys ease in and out (Ease); there are no sliders.
+// throttle down/up; bumpers: rudder; A gear, Y flaps, B brakes, R3 camera, View twice: leave), the keyboard (W/S or ↑/↓ pitch, A/D or ←/→ bank, Q/E rudder,
+// Shift/Ctrl throttle, G gear, F flaps, B brakes, C camera, Backspace twice: leave; all in Keymap). Keys ease in and out (Ease); there are no sliders.
 public partial class Ui
 {
 	PanelContainer planeCard; Label planeHud; float kRoll, kPitch, kYaw; string planeCam = "chase"; Vector3 chaseEye; bool chaseInit;
 	bool padA, padY, padB, padX, keyG, keyF, winchKey;
 
+	public string PlaneCam => planeCam;
 	public void PlaneCamera(string c) { planeCam = c; chaseInit = false; }
 	public void Fly() => Fly(Plane.Stag);
 	public void Fly(Plane.Spec kind)
@@ -27,9 +29,9 @@ public partial class Ui
 		panel.CustomMinimumSize = new Vector2(w, 0); panel.OffsetLeft = -w / 2; panel.OffsetRight = w / 2; panel.OffsetBottom = -8 * S - safe.Size.Y; panel.GrowVertical = Control.GrowDirection.Begin;
 		hud.AddChild(panel); var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", (int)(4 * S)); panel.AddChild(col);
 		var head = new HBoxContainer(); col.AddChild(head); var name = Text(PL.K.Name, 16, true); name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; head.AddChild(name);
-		head.AddChild(Btn("Land / leave", () => { PL.On = false; ClosePlaneCard(); main.Cam.Cab = null; main.Cam.Target = PL.P; main.Cam.Dist = 60; }, small: true));
+		head.AddChild(Btn("Land / leave", LeavePlane, small: true));
 		planeHud = Text("", 14); col.AddChild(planeHud);
-		col.AddChild(Text(PL.K == Plane.Heli ? "W/S nose · A/D tilt · Q/E turn · Shift/Ctrl collective · X/Z winch · C camera · N next objective" : "W/S pitch · A/D bank · Q/E rudder · Shift/Ctrl throttle · G gear · F flaps · B brakes · C camera · N next objective", 12));
+		string sit = PL.K == Plane.Heli ? "heli" : "plane"; col.AddChild(Text(string.Join(" · ", Keymap.All.Where(q => q.Short != null && q.Sit.Contains(sit)).Select(q => $"{(Pad.Active && q.Pads != "" ? q.Pads : q.Keys)} {q.Short}")), 12));
 		var r = Flow(col);
 		if (PL.K != Plane.Heli) { r.AddChild(Btn("Gear", () => PL.Gear = 1 - PL.Gear, small: true)); r.AddChild(Btn("Flaps", () => PL.Flaps = (PL.Flaps + 1) % 3, small: true)); }
 		r.AddChild(Btn("Brakes", () => PL.Brake = PL.Brake > 0.5f ? 0 : 1, small: true));
@@ -58,6 +60,7 @@ public partial class Ui
 	bool camKey;
 	void CyclePlaneCam() { planeCam = planeCam == "chase" ? "cockpit" : planeCam == "cockpit" ? "free" : "chase"; chaseInit = false; if (planeCam == "free") { main.Cam.Cab = null; main.Cam.Dist = 30; } }
 
+	public void LeavePlane() { var PL = main.World.Plane; PL.On = false; ClosePlaneCard(); main.Cam.Cab = null; main.Cam.Target = PL.P; main.Cam.Dist = 60; }
 	void ClosePlaneCard() { if (planeCard != null && IsInstanceValid(planeCard)) planeCard.QueueFree(); planeCard = null; }
 
 	void PlaneTick(double delta)
@@ -67,24 +70,23 @@ public partial class Ui
 		float dt = (float)delta;
 		// stick, triggers, bumpers, buttons (edges); then the keys; else the sliders
 		float lx = Input.GetJoyAxis(0, JoyAxis.LeftX), ly = Input.GetJoyAxis(0, JoyAxis.LeftY), lt = Input.GetJoyAxis(0, JoyAxis.TriggerLeft), rt = Input.GetJoyAxis(0, JoyAxis.TriggerRight);
-		bool K(Key a, Key b = Key.None) => Input.IsKeyPressed(a) || (b != Key.None && Input.IsKeyPressed(b));
+		// keys and pad buttons from the table (Keymap); nothing while typing or with a sheet open
 		// keys are all-or-nothing: they ease in (about 0.4 s to full) and back to centre a little faster, like a stick on springs;
 		// a held key keeps pushing, a released one lets go (nothing stays latched)
 		static float Ease(float cur, float want, float dt) { float r = want == 0 || MathF.Sign(want) != MathF.Sign(cur) ? 5f : 2.6f; return cur + Math.Clamp(want - cur, -r * dt, r * dt); }
-		bool typing = GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit;
-		float kr = typing ? 0 : (K(Key.D, Key.Right) ? 1 : 0) - (K(Key.A, Key.Left) ? 1 : 0), kp = typing ? 0 : (K(Key.S, Key.Down) ? 1 : 0) - (K(Key.W, Key.Up) ? 1 : 0);
-		float ky = typing ? 0 : (K(Key.E) || Input.IsJoyButtonPressed(0, JoyButton.RightShoulder) ? 1 : 0) - (K(Key.Q) || Input.IsJoyButtonPressed(0, JoyButton.LeftShoulder) ? 1 : 0);
+		bool off = sheet != null || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit; if (off) lx = ly = lt = rt = 0; bool Held(string id) => !off && Keymap.Held(id); int Ax(string id) => off ? 0 : Keymap.Axis(id);
+		float kr = Ax("fly.bank"), kp = Ax("fly.pitch"), ky = Ax("fly.rudder");
 		kRoll = Ease(kRoll, kr, dt); kPitch = Ease(kPitch, kp, dt); kYaw = Ease(kYaw, ky, dt);
 		float roll = kRoll, pitch = kPitch;
 		if (MathF.Abs(lx) > 0.12f) roll = lx; if (MathF.Abs(ly) > 0.12f) pitch = ly;   // pull back (stick down) to climb
 		PL.Roll = roll; PL.Pitch = pitch; PL.Yaw = kYaw;
-		float thr = (typing ? 0 : (K(Key.Shift) ? 1 : 0) - (K(Key.Ctrl) ? 1 : 0)) + rt - lt; if (MathF.Abs(thr) > 0.05f) PL.Thr = Math.Clamp(PL.Thr + thr * dt * 0.6f, 0, 1);
-		bool cDown = !typing && K(Key.C); if (cDown && !camKey) CyclePlaneCam(); camKey = cDown;
-		bool a = Input.IsJoyButtonPressed(0, JoyButton.A) || K(Key.G); if (a && !padA) PL.Gear = 1 - PL.Gear; padA = a;
-		bool y = Input.IsJoyButtonPressed(0, JoyButton.Y) || K(Key.F); if (y && !padY) PL.Flaps = (PL.Flaps + 1) % 3; padY = y;
-		if (PL.K == Plane.Heli) { var RS = main.World.Rescue; int wd = (K(Key.X) || Input.IsJoyButtonPressed(0, JoyButton.DpadUp) ? 1 : 0) - (K(Key.Z) || Input.IsJoyButtonPressed(0, JoyButton.DpadDown) ? 1 : 0); if (wd != 0 || winchKey) { RS.WinchDir = wd; winchKey = wd != 0; } }
-		bool xd = Input.IsJoyButtonPressed(0, JoyButton.X) || K(Key.Space); if (xd && !padX) PL.Drop(); padX = xd;
-		bool b = Input.IsJoyButtonPressed(0, JoyButton.B) || K(Key.B); if (b) PL.Brake = 1; else if (padB) PL.Brake = 0; padB = b;
+		float thr = Ax("fly.power") + rt - lt; if (MathF.Abs(thr) > 0.05f) PL.Thr = Math.Clamp(PL.Thr + thr * dt * 0.6f, 0, 1);
+		bool cDown = Held("fly.cam"); if (cDown && !camKey) CyclePlaneCam(); camKey = cDown;
+		bool a = Held("fly.gear"); if (a && !padA) PL.Gear = 1 - PL.Gear; padA = a;
+		bool y = Held("fly.flaps"); if (y && !padY) PL.Flaps = (PL.Flaps + 1) % 3; padY = y;
+		if (PL.K == Plane.Heli) { var RS = main.World.Rescue; int wd = Ax("fly.winch"); if (wd != 0 || winchKey) { RS.WinchDir = wd; winchKey = wd != 0; } }
+		bool xd = Held("fly.drop"); if (xd && !padX) PL.Drop(); padX = xd;
+		bool b = Held("fly.brake"); if (b) PL.Brake = 1; else if (padB) PL.Brake = 0; padB = b;
 		if (planeHud != null)
 		{
 			float alt = PL.P.Y - main.World.Plane.Ground(PL.P.X, PL.P.Z);

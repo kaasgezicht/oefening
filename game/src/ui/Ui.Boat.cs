@@ -53,15 +53,15 @@ public partial class Ui
 		var F = main.World.Fishing; var s = F.Of(F.Drv); var act = BoatAction(); bool sonar = F.Owns("sonar"), quay = F.AtQuay;
 		string sig = $"{act.text}|{act.on}|{s.Lights}|{quay}|{sonar}|{F.SonarOn}|{Pad.Active}|{boatCam}"; if (sig == boatSig) return; boatSig = sig;
 		foreach (var c in boatBtns.GetChildren()) { boatBtns.RemoveChild(c); c.QueueFree(); }
-		Button B(string t, Action a, string key, string pad, bool primary = false, bool on = false, bool enabled = true)
-		{ var x = Btn(t, a, primary, small: true); x.ToggleMode = on; x.ButtonPressed = on; x.Disabled = !enabled; SlimButton(x, primary && enabled, Pad.Active ? pad : key); boatBtns.AddChild(x); return x; }
-		B(act.text, () => BoatAction().act(), "Space", "A", primary: true, enabled: act.on);
-		if (quay) B("Upgrades", ShowBoatUpgrades, "U", "RB");
-		B("Prices", ShowMarket, "M", "L3");
-		B("Lights", BoatLights, "L", "X", on: s.Lights);
-		if (sonar) B("Sonar", () => F.SonarOn = !F.SonarOn, "R", "LB", on: F.SonarOn);
-		B(boatCam == "chase" ? "View: behind" : boatCam == "bridge" ? "View: bridge" : "View: free", NextBoatCam, "C", "Y");
-		B("Leave the boat", LeaveBoat, "⌫", "View");
+		Button B(string t, Action a, string id, bool primary = false, bool on = false, bool enabled = true)
+		{ var x = Btn(t, a, primary, small: true); x.ToggleMode = on; x.ButtonPressed = on; x.Disabled = !enabled; SlimButton(x, primary && enabled, Keymap.Tag(id)); boatBtns.AddChild(x); return x; }
+		B(act.text, () => BoatAction().act(), "boat.act", primary: true, enabled: act.on);
+		if (quay) B("Upgrades", ShowBoatUpgrades, "boat.up");
+		B("Prices", ShowMarket, "boat.market");
+		B("Lights", BoatLights, "boat.lights", on: s.Lights);
+		if (sonar) B("Sonar", () => F.SonarOn = !F.SonarOn, "boat.sonar", on: F.SonarOn);
+		B(boatCam == "chase" ? "View: behind" : boatCam == "bridge" ? "View: bridge" : "View: free", NextBoatCam, "boat.cam");
+		B("Leave the boat", LeaveBoat, "boat.leave");
 	}
 	/// what the harbours nearby pay today and ask for, and what is in the hold
 	public void ShowMarket()
@@ -88,8 +88,13 @@ public partial class Ui
 	}
 	void BoatLights() { var F = main.World.Fishing; var s = F.Of(F.Drv); s.Lights = !s.Lights; }
 	void NextBoatCam() { BoatCam(boatCam == "chase" ? "bridge" : boatCam == "bridge" ? "free" : "chase"); if (boatCam == "free") main.Cam.Follow = null; }
-	void LeaveBoat() { main.World.Fishing.Leave(); CloseBoatCard(); main.Cam.Cab = null; main.Cam.Follow = null; }
-	void AskLeave() { double now = Time.GetTicksMsec() / 1000.0; if (now - leaveT < 3) LeaveBoat(); else { leaveT = now; Toast($"Press {(Pad.Active ? "View" : "Backspace")} again to leave the boat"); } }
+	public void LeaveBoat() { main.World.Fishing.Leave(); CloseBoatCard(); main.Cam.Cab = null; main.Cam.Follow = null; }
+	/// the boat or the aircraft: asked twice
+	public void AskLeave()
+	{
+		double now = Time.GetTicksMsec() / 1000.0; bool fly = main.World.Plane?.On == true;
+		if (now - leaveT < 3) { leaveT = -9; if (fly) LeavePlane(); else LeaveBoat(); } else { leaveT = now; Toast($"Press {Keymap.Tag("boat.leave")} again to leave the {(fly ? "aircraft" : "boat")}"); }
+	}
 
 	/// the boat's keys; true when used
 	bool BoatKey(Key k)
@@ -175,7 +180,7 @@ public partial class Ui
 			if (s.Fill > 1) DrawRect(new Rect2(hx, 18, Math.Clamp(wd * s.Fill / hold, 0, x1 + wd - hx), 9), new Color(1, 1, 1, 0.35f));
 			Tx(F.NetText(), x1, 46, 12, s.Snag || s.Strain > 0.8f ? new Color("ff9a7a") : cream, -1);
 			// the net in the water: three depths to choose from, the fish's depth when the sonar or the net finds it, the strain beside it
-			Tx("Net depth · " + (Pad.Active ? "R3" : "F"), 624, 12.5f, 10, dim, -1); Tx("Strain", 754, 12.5f, 10, dim, 1);
+			Tx("Net depth · " + Keymap.Tag("boat.depth"), 624, 12.5f, 10, dim, -1); Tx("Strain", 754, 12.5f, 10, dim, 1);
 			for (int i = 0; i < 3; i++) { bool on = s.NetD == i; Rd(new Rect2(624, 16 + i * 12.5f, 104, 11.5f), on ? amber : new Color(0.35f, 0.65f, 0.85f, 0.32f - i * 0.08f), 3); Tx(Fishing.NetName[i], 629, 25 + i * 12.5f, 9, on ? new Color(0.12f, 0.1f, 0.08f) : cream, -1); }
 			float Ry(float dep) => 17 + dep * 36;
 			if (F.DepthKnown && F.NearestShoal(F.Drv.X, F.Drv.Z) is { } sh)
@@ -252,7 +257,7 @@ public partial class Ui
 		if (boatCard == null) ShowBoatCard();
 		// the helm: A/D, arrows, the left stick or the mouse on the rudder; it comes back to the middle when let go. The engine keeps its order
 		float dt = (float)delta, ax = Input.GetJoyAxis(0, JoyAxis.LeftX); bool typing = GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit;
-		float steer = typing || sheet != null ? 0 : (Input.IsKeyPressed(Key.Right) || Input.IsKeyPressed(Key.D) ? 1 : 0) - (Input.IsKeyPressed(Key.Left) || Input.IsKeyPressed(Key.A) ? 1 : 0);
+		float steer = typing || sheet != null ? 0 : Keymap.Axis("boat.helm");
 		if (mouseHelming) steer = mouseHelm; if (sheet == null && MathF.Abs(ax) > 0.15f) steer = ax;
 		if (steer != 0 || !HoldHelm) F.InSteer += Math.Clamp(steer - F.InSteer, -3.5f * dt, 3.5f * dt);
 		bool ru = Input.GetJoyAxis(0, JoyAxis.TriggerRight) > 0.5f, rd = Input.GetJoyAxis(0, JoyAxis.TriggerLeft) > 0.5f; if (sheet == null) { if (ru && !trigUp) F.SetOrder(F.Order + 1); if (rd && !trigDown) F.SetOrder(F.Order - 1); } trigUp = ru; trigDown = rd;

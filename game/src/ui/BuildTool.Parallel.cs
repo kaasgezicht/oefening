@@ -27,7 +27,7 @@ public partial class BuildTool
 	{
 		if (ParA == null || ParB == null) return; if (!Net.Segs.Contains(ParA.Value.seg) || !Net.Segs.Contains(ParB.Value.seg)) { ParClear(); Show(); Hint(); return; }
 		Par = Net.PlanParallel(ParA.Value.seg, ParA.Value.t, ParB.Value.seg, ParB.Value.t, ParSide, ParGaps[ParGapI], (ParJoins & 1) != 0, (ParJoins & 2) != 0); Plan = Par.Plan;
-		string ok = Pad.Active ? "X" : "✓";
+		string ok = Pad.Active ? Keymap.Tag("build.ok") : "✓";
 		Info = Par.Bad != null ? Par.Bad + "." : Plan.Msg + (ParSet ? $". {ok} builds it; click elsewhere on the line to move the end." : $". Click where it should end; {ok} builds it.");
 		Show();
 	}

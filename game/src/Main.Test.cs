@@ -1186,6 +1186,110 @@ public partial class Main
 				Pad.Active = false; World.Money.Cash = cash; CloseBuild(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
 			}
 			}
+			if (Want("help")) {
+			// U1: the help is the table of keys (Keymap). Every key and button is pressed in every situation: what does something is in the table, what is in the table does something
+			{
+				var win = GetWindow().Size; GetWindow().Size = new Vector2I(1280, 800); await Frames(3); ui.Visible = true; ui.ShowHud(true); ui.CloseSheet(); CloseBuild(); Pad.Active = false; var net = World.Net; var TR = World.Trains; var PL = World.Plane; var FI = World.Fishing; bool g0 = Guide, seen0 = Settings.D.GuideSeen, foll0 = Settings.D.EvenTrack; string hints0 = Settings.D.HintsSeen; int sp0 = Clock.Speed; var cam0 = (Cam.Target, Cam.Dist, Cam.Pitch, Cam.Yaw); double cash0 = World.Money.Cash; World.Money.Cash = 5e7; Settings.D.HintsSeen = "boat,plane,heli";
+				var keep = (net.Nodes.ToList(), net.Segs.ToList(), net.NextId, net.Stations.ToList(), net.Signals.ToList()); var had = TR.List.ToList(); TR.List.Clear(); var owned = World.Store.Owned.ToList(); if (!World.Store.Owned.Contains("sonar")) World.Store.Owned.Add("sonar");
+				var universe = Enumerable.Range((int)Key.A, 26).Concat(Enumerable.Range((int)Key.Key0, 10)).Select(i => (Key)i).Concat(new[] { Key.Enter, Key.KpEnter, Key.Backspace, Key.Escape, Key.Tab, Key.Space, Key.Bracketleft, Key.Bracketright, Key.Pageup, Key.Pagedown, Key.Comma, Key.Period, Key.Slash, Key.Semicolon, Key.Apostrophe, Key.Minus, Key.Equal, Key.Insert, Key.Delete, Key.Home, Key.End, Key.Left, Key.Right, Key.Up, Key.Down, Key.F1 }).ToList(); var buttons = Enumerable.Range(0, 15).Select(i => (JoyButton)i).Where(j => j != JoyButton.Guide).ToList();
+				bool Held(Keymap.Row r) => r.Id.StartsWith("cam.") || r.Id == "boat.helm" || r.Id.StartsWith("fly.") && r.Id != "fly.leave" || r.Id is "sheet.move" or "sheet.press";   // read every frame (checked below), or Godot's own
+				var bad = new List<string>(); int pressed = 0;
+				async System.Threading.Tasks.Task Both(string name, string[] sits, Func<System.Threading.Tasks.Task>[] states)
+				{
+					var gotK = new HashSet<Key>(); var gotP = new HashSet<JoyButton>();
+					foreach (var st in states)
+					{
+						foreach (var k in universe) { await st(); pressed++; if (ui.OnKey(new InputEventKey { Keycode = k, Pressed = true })) gotK.Add(k); }
+						foreach (var j in buttons) { await st(); pressed++; if (pad.Press(j)) gotP.Add(j); if (j == JoyButton.A) { Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = j, Pressed = false, Device = 0 }); await Frames(1); Pad.Active = false; } }
+					}
+					ui.CloseSheet(); var rows = Keymap.All.Where(r => !Held(r) && r.Sit.Any(sits.Contains)).ToList(); var wk = rows.SelectMany(r => r.K.Concat(r.Alt)).ToHashSet(); var wp = rows.SelectMany(r => r.P).ToHashSet();
+					foreach (var k in gotK.Except(wk)) bad.Add($"{name}: {k} works but is not in the help"); foreach (var k in wk.Except(gotK)) bad.Add($"{name}: {k} is in the help but does nothing");
+					foreach (var j in gotP.Except(wp)) bad.Add($"{name}: pad {j} works but is not in the help"); foreach (var j in wp.Except(gotP)) bad.Add($"{name}: pad {j} is in the help but does nothing");
+				}
+				// on the map: a derailed train lies there, the first steps are on
+				var at = SidingSpots().flat; float gy = World.T.SampleH(at.X, at.Y) + 60; void Lay() { TR.List.Clear(); (net.Nodes, net.Segs, net.NextId, net.Stations, net.Signals) = (keep.Item1.ToList(), keep.Item2.ToList(), keep.Item3, keep.Item4.ToList(), keep.Item5.ToList()); net.AddPieces(null, new List<Piece> { new() { X0 = at.X + 300, Z0 = at.Y, L = 200, Y0 = gy, Y1 = gy } }); }
+				Lay(); Train Fallen() { TR.List.Clear(); var t = TR.Add(new Vector3(at.X + 400, gy, at.Y), 1, false); if (t != null) { t.Derailed = 1; t.DerailT = 1; t.V = 0; } return t; }
+				Guide = true; await Frames(60);
+				await Both("map", new[] { "map", "train" }, new Func<System.Threading.Tasks.Task>[] { async () => { if (Builder.Active) CloseBuild(); ui.CloseSheet(); ui.DismissCard(); Fallen(); if (ui.GuideCard == null) await Frames(3); } });
+				TR.List.Clear();
+				// building: each tool, with something to work on
+				Func<System.Threading.Tasks.Task> Tool(BuildTool.Mode m, bool siding = false) => async () =>
+				{
+					ui.CloseSheet(); if (!Builder.Active) OpenBuild(); if (net.Segs.Count != keep.Item2.Count + 1) Lay(); for (int i = 0; i < 3; i++) net.PushUndo(); Builder.SetTool(m); if (m == BuildTool.Mode.Pieces) Builder.SetDir(0);
+					if (m == BuildTool.Mode.Station) { var s = net.Segs.Last(); if (siding) { Cam.Goal = null; Cam.Target = new Vector3(at.X, World.T.SampleH(at.X, at.Y), at.Y); Cam.Dist = 170; Cam.Pitch = 0.9f; await Frames(1); Builder.Tap(GetViewport().GetVisibleRect().Size / 2); } else Builder.SG = new Station { Seg = s.Id, T = s.L / 2, Len = 76 }; }
+				};
+				await Both("building", new[] { "map", "build" }, Enum.GetValues<BuildTool.Mode>().Select(m => Tool(m)).Append(Tool(BuildTool.Mode.Station, true)).Append(async () => { await Tool(BuildTool.Mode.Pieces)(); Fallen(); }).ToArray());
+				CloseBuild(); Lay(); Guide = false;
+				// the pad reaches every tool with its stick buttons
+				OpenBuild(); Builder.SetTool(BuildTool.Mode.Pieces); var tools = new HashSet<string>(); for (int i = 0; i < 8; i++) { pad.Press(JoyButton.RightStick); tools.Add(Builder.Remove ? "remove" : Builder.Branch ? "junction" : Builder.Tool.ToString()); } bool round = Builder.Tool == BuildTool.Mode.Pieces && !Builder.Remove && !Builder.Branch; pad.Press(JoyButton.LeftStick); bool backw = Builder.Remove; CloseBuild();
+				Check(tools.Count == 8 && round && backw, $"help: R3 goes through all {tools.Count} tools and round ({round}), L3 back ({backw})");
+				// the boat at its quay, aircraft, sheets
+				var hb = World.Coast?.H.FirstOrDefault(h => h.Boats.Any(b => FI.Of(b)?.St == "moor")); Coast.Boat bt = null; (float, float, float) pos = default;
+				if (hb != null)
+				{
+					Func<System.Threading.Tasks.Task> Boat() => async () => { ui.CloseSheet(); if (FI.Drv == null) { ui.TakeBoat(hb, bt); bt = FI.Drv; pos = (bt.X, bt.Z, bt.Hd); await Frames(3); } if (ui.Goal == null) await Frames(3); };
+					await Both("boat", new[] { "boat" }, new[] { Boat() });
+				}
+				foreach (var (kind, name) in new[] { (Plane.CL415, "plane"), (Plane.Heli, "heli") })
+				{
+					if (FI.Drv != null) { ui.LeaveBoat(); await Frames(2); }
+					await Both(name, new[] { name }, new Func<System.Threading.Tasks.Task>[] { async () => { ui.CloseSheet(); if (!PL.On) { ui.Fly(kind); await Frames(2); } } });
+				}
+				if (PL.On) ui.LeavePlane(); await Frames(2);
+				await Both("sheet", new[] { "sheet" }, new Func<System.Threading.Tasks.Task>[] { () => { ui.ShowHelp("map"); return System.Threading.Tasks.Task.CompletedTask; } });
+				Check(bad.Count == 0, $"help: {pressed} presses in 6 situations agree with the table of {Keymap.All.Length} rows{(bad.Count > 0 ? ": " + string.Join("; ", bad.Take(12)) : "")}");
+
+				// the keys that are held: each of them moves what its row says, and lets go
+				bad.Clear(); int held = 0; void Key1(Key k, bool d) => Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = d }); void Pad1(JoyButton j, bool d) => Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = j, Pressed = d, Device = 0 });
+				async System.Threading.Tasks.Task Hold(string id, Func<float> v, Action reset, bool sign = true)
+				{
+					var r = Keymap.Of(id); async System.Threading.Tasks.Task One(string n, int i, Action<bool> set) { reset(); await Frames(1); float a = v(); set(true); await Frames(4); float b = v(); set(false); await Frames(2); held++; if (MathF.Abs(b - a) < 1e-5f || sign && (b > a) != (i % 2 == 1)) bad.Add($"{id} {n}: {a:0.000} → {b:0.000}"); }
+					for (int i = 0; i < r.K.Length; i++) { var k = r.K[i]; await One(k.ToString(), i, d => Key1(k, d)); } for (int i = 0; i < r.Alt.Length; i++) { var k = r.Alt[i]; await One(k.ToString(), i, d => Key1(k, d)); } for (int i = 0; i < r.P.Length; i++) { var j = r.P[i]; await One("pad " + j, i, d => Pad1(j, d)); }
+				}
+				void Cam0() { Cam.Goal = null; Cam.Follow = null; Cam.Target = new Vector3(World.T.W / 2, 0, World.T.W / 2); Cam.Dist = 300; Cam.Yaw = 1; Cam.Pitch = 0.8f; }
+				await Hold("cam.pan", () => { var d = new Vector2(Cam.Target.X - World.T.W / 2, Cam.Target.Z - World.T.W / 2); return d.Length(); }, Cam0, false); await Hold("cam.turn", () => -Cam.Yaw, Cam0); await Hold("cam.zoom", () => Cam.Dist, Cam0);
+				if (hb != null) { ui.TakeBoat(hb, bt); await Frames(3); await Hold("boat.helm", () => FI.InSteer, () => FI.InSteer = 0); ui.LeaveBoat(); await Frames(2); }
+				void Air(Plane.Spec k) { if (!PL.On || PL.K != k) ui.Fly(k); PL.P = new Vector3(World.T.W / 2, 900, World.T.W / 2); PL.OnG = 0; PL.Thr = 0.5f; PL.Gear = 0; PL.Flaps = 0; PL.Brake = 0; PL.WaterKg = 3000; PL.DropT = 0; World.Rescue.WinchDir = 0; }
+				foreach (var k in new[] { Plane.CL415, Plane.Heli })
+				{
+					void R() => Air(k); R(); await Frames(20); await Hold("fly.pitch", () => PL.Pitch, R); await Hold("fly.bank", () => PL.Roll, R); await Hold("fly.rudder", () => PL.Yaw, R); await Hold("fly.power", () => PL.Thr, R); await Hold("fly.brake", () => PL.Brake, R, false); float Cm() => ui.PlaneCam.Length; await Hold("fly.cam", Cm, R, false);
+					if (k == Plane.Heli) { await Hold("fly.winch", () => World.Rescue.WinchDir, R); continue; }
+					await Hold("fly.gear", () => PL.Gear, R, false); await Hold("fly.flaps", () => PL.Flaps, R, false); await Hold("fly.drop", () => PL.DropT, R, false);
+				}
+				// with a sheet open the aircraft is left alone: closing it with B or pressing its buttons with A
+				Air(Plane.CL415); ui.ShowGameMenu(); await Frames(1); Pad1(JoyButton.B, true); Pad1(JoyButton.Y, true); await Frames(1); bool calm = PL.Flaps == 0; Pad1(JoyButton.B, false); Pad1(JoyButton.Y, false); await Frames(2); ui.CloseSheet(); PL.K = Plane.Stag; ui.LeavePlane(); await Frames(2); Pad.Active = false; await Frames(2);
+				Check(bad.Count == 0 && calm, $"help: {held} held keys and buttons do what their row says; nothing flies behind an open sheet {calm}{(bad.Count > 0 ? ": " + string.Join("; ", bad.Take(10)) : "")}");
+
+				// the screen: F1 and ? open it on the page of what you do, the pad's names while a controller is used, all pages inside the screen
+				int over = ui.SheetOverflow; string Page() => string.Join("|", ui.SheetNode?.FindChildren("*", "Label", true, false).OfType<Label>().Select(l => l.Text) ?? Array.Empty<string>()); bool F1() => ui.OnKey(new InputEventKey { Keycode = Key.F1, Pressed = true });
+				Cam0(); F1(); await Frames(2); bool map = ui.HelpTab == "map" && Page().Contains("W A S D"); F1(); bool shut = !ui.SheetOpen; OpenBuild(); ui.OnKey(new InputEventKey { Keycode = Key.Slash, ShiftPressed = true, Unicode = '?', Pressed = true }); await Frames(2); bool bld = ui.HelpTab == "build" && Page().Contains("PgUp|PgDn");
+				Pad.Active = true; await Frames(4); string pg = Page(); bool pads = ui.HelpOpen && ui.HelpTab == "build" && pg.Contains("✚▲|✚▼") && !pg.Contains("PgUp"); pad.Press(JoyButton.RightShoulder); bool next = ui.HelpTab == "train"; Pad.Active = false; await Frames(4); bool keysBack = Page().Contains("⏎");
+				float tallest = 0; var vsz = GetViewport().GetVisibleRect().Size; foreach (bool p in new[] { false, true }) foreach (var (id, _) in Keymap.Situations) { Pad.Active = p; ui.ShowHelp(id); await Frames(4); tallest = Math.Max(tallest, ui.SheetNode.GetChildren().OfType<PanelContainer>().First().Size.Y); }
+				Pad.Active = false; await Frames(2); ui.ShowGameMenu(); await Frames(1); var hb2 = ui.SheetNode.FindChildren("*", "Button", true, false).OfType<Button>().First(x => x.Text.StartsWith("Help")); hb2.EmitSignal(BaseButton.SignalName.Pressed); bool viaMenu = ui.HelpOpen && ui.HelpTab == "build"; ui.Back(); bool toMenu = ui.SheetOpen && !ui.HelpOpen; ui.CloseSheet(); CloseBuild();
+				Check(map && shut && bld && pads && next && keysBack && viaMenu && toMenu && ui.SheetOverflow == over && tallest <= vsz.Y, $"help: F1 {map}/{shut}, ? while building {bld}, pad names {pads} and keys again {keysBack}, RB the next page {next}, from the menu and back {viaMenu}/{toMenu}, tallest page {tallest:0} of {vsz.Y:0}");
+
+				// one hint at the first boat and the first aircraft, never again
+				Settings.D.HintsSeen = ""; int Said(string s) => ui.Messages.Count(m => m.Item2.Contains(s)); int h0 = Said("a step at a time"), h1 = Said("full power");
+				if (hb != null) { for (int n = 0; n < 2; n++) { ui.TakeBoat(hb, bt); await Frames(2); ui.HintSoon(); await Frames(3); ui.LeaveBoat(); await Frames(2); } } for (int n = 0; n < 2; n++) { ui.Fly(Plane.Stag); await Frames(2); ui.HintSoon(); await Frames(3); ui.LeavePlane(); await Frames(2); }
+				Check((hb == null || Said("a step at a time") == h0 + 1) && Said("full power") == h1 + 1 && Settings.D.HintsSeen.Contains("plane"), $"help: a hint at the first boat and aircraft only (seen: {Settings.D.HintsSeen})");
+
+				// U2 the first steps: each is noticed by itself, in a new game only, kept in the save, put away for good
+				if (hb != null && bt != null) { var st = FI.Of(bt); (bt.X, bt.Z, bt.Hd) = pos; st.St = "moor"; st.Wait = 1e4f; st.V = 0; st.Py = float.NaN; st.NetSt = null; st.NetWant = false; st.Lots.Clear(); st.Fill = 0; }
+				(net.Nodes, net.Segs, net.Stations, net.Signals) = (new(), new(), new(), new()); net.RaiseChanged(); TR.List.Clear(); Guide = true; async System.Threading.Tasks.Task<int> Step() { ui.GuideSoon(); await Frames(3); return ui.GuideStep; }
+				int s0 = await Step(); var pr = ui.GuideVillages; bool names = pr != null && ui.GuideText.Contains(pr.Value.a.Name) && ui.GuideText.Contains(pr.Value.b.Name); Cam0(); bool shown = ui.GuideShow() && MathF.Abs(Cam.Target.X - (pr.Value.a.X + pr.Value.b.X) / 2) < 1; await Frames(2);
+				var vs2 = GetViewport().GetVisibleRect().Size; bool both = pr is { } pq && new[] { pq.a, pq.b }.All(v => new Rect2(Vector2.Zero, vs2).HasPoint(Cam.Unproject(new Vector3(v.X, World.T.SampleH(v.X, v.Z), v.Z))));
+				var (va, vb) = pr.Value; float ang = MathF.Atan2(vb.Z - va.Z, vb.X - va.X), len = new Vector2(vb.X - va.X, vb.Z - va.Z).Length(), hy = 0; for (int i = 0; i <= 20; i++) hy = Math.Max(hy, TrackGeo.Ground0(va.X + (vb.X - va.X) * i / 20, va.Z + (vb.Z - va.Z) * i / 20)); hy += 8;
+				Piece Bit(float a, float b) => new() { X0 = va.X + MathF.Cos(ang) * a, Z0 = va.Z + MathF.Sin(ang) * a, H0 = ang, L = b - a, Y0 = hy, Y1 = hy };
+				net.AddPieces(null, new List<Piece> { Bit(0, len * 0.3f) }); int half = await Step(); net.AddPieces(net.Nodes.Last(), new List<Piece> { Bit(len * 0.3f, len) }); int s1 = await Step();
+				net.PlaceStation(new Station { Seg = net.Segs[0].Id, T = 100, Len = 60 }); int one = await Step(); net.PlaceStation(new Station { Seg = net.Segs.Last().Id, T = net.Segs.Last().L - 100, Len = 60 }); int s2 = await Step();
+				var tg = TR.Add(new Vector3(va.X, hy, va.Z), 2); int s3 = await Step(); bool mid = SaveJson(d => d.Guide); foreach (var s in net.Stations) TR.Waiting[s.Id] = 20; int calls = 0; for (int i = 0; i < 20000 && tg.Earned == 0; i++) { TR.Step(0.1); calls = i; } int s4 = await Step(); string done = ui.GuideText;
+				Check(s0 == 0 && half == 0 && s1 == 1 && one == 1 && s2 == 2 && s3 == 3 && s4 == 4 && names && shown && both, $"first steps: nothing {s0}, half a line {half}, line {s1}, one station {one}, two {s2}, train {s3}, first passengers {s4} (after {calls / 10} s); names the villages {names}, shows them {shown}, both in view {both}");
+				bool SaveJson(Func<SaveData, bool> f) => f(Saves.FromJson(Saves.ToJson(Capture()))); var old = System.Text.Json.Nodes.JsonNode.Parse(Saves.ToJson(Capture())).AsObject(); old.Remove("Guide"); bool oldOff = !Saves.FromJson(old.ToJsonString()).Guide;
+				Guide = false; await Step(); bool gone = ui.GuideCard == null; Guide = true; await Step(); Settings.D.GuideSeen = false; var skip = ui.GuideCard.FindChildren("*", "Button", true, false).OfType<Button>().Last(); skip.EmitSignal(BaseButton.SignalName.Pressed); await Step(); bool off = !Guide && ui.GuideCard == null && Settings.D.GuideSeen && !SaveJson(d => d.Guide);
+				Check(mid && oldOff && gone && off, $"first steps: kept in a save {mid}, never in an old one {oldOff}, put away {gone}/{off}");
+				TR.List.Clear(); TR.List.AddRange(had); (net.Nodes, net.Segs, net.NextId, net.Stations, net.Signals) = keep; net.RaiseChanged(); World.Money.Cash = cash0; Guide = g0; Settings.D.GuideSeen = seen0; Settings.D.HintsSeen = hints0; if (Settings.D.EvenTrack != foll0) { Settings.D.EvenTrack = foll0; ApplySettings(); } Settings.Save(); World.Store.Owned.Clear(); foreach (var o in owned) World.Store.Owned.Add(o); Clock.Speed = sp0; ui.RefreshSpeed(); (Cam.Target, Cam.Dist, Cam.Pitch, Cam.Yaw) = cam0; Cam.Goal = null; Cam.Follow = null; RailSettings.BridgeType = 0; GetWindow().Size = win; await Frames(3);
+			}
+			}
 			if (Want("pad")) {
 			// the gamepad (Steam Deck): Start opens the menu, B closes it, View opens the build tool and back, the left stick pans, a sheet's first control takes the focus
 			{

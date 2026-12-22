@@ -12,27 +12,38 @@ public partial class Ui
 {
 	public override void _UnhandledKeyInput(InputEvent e)
 	{
-		if (e is not InputEventKey k || !k.Pressed || k.Echo && k.Keycode is not (Key.Pageup or Key.Pagedown) || !main.InGame) return;
+		if (e is InputEventKey k && k.Pressed && OnKey(k)) GetViewport()?.SetInputAsHandled();
+	}
+
+	/// a key (all of them are in Keymap; the self-test compares). False: it does nothing now
+	public bool OnKey(InputEventKey k)
+	{
+		if (k.Echo && k.Keycode is not (Key.Pageup or Key.Pagedown)) return false;
+		if (k.Keycode == Key.F1 || k.Unicode == '?') { ToggleHelp(); return true; }
+		if (HelpOpen && k.Keycode is Key.Comma or Key.Period && HelpPage(k.Keycode == Key.Period ? 1 : -1)) return true;
+		if (!main.InGame) return false;
 		var b = main.Builder; bool building = b != null && b.Active, flying = main.World?.Plane?.On == true || main.World?.Fishing?.Drv != null;
 		bool cmd = k.MetaPressed || k.CtrlPressed;
-		if (sheet == null && !cmd && BoatKey(k.Keycode)) { GetViewport().SetInputAsHandled(); return; }
+		if (sheet == null && !cmd && BoatKey(k.Keycode)) return true;
 		switch (k.Keycode)
 		{
 			case Key.Escape:
 				if (sheet == null && CancelBuild()) break;
 				Back(); break;
 			case Key.Enter or Key.KpEnter when building && sheet == null: b.Confirm(); break;
-			case Key.Enter or Key.KpEnter when !building && !flying && sheet == null: if (!RerailNow()) return; break;
+			case Key.Enter or Key.KpEnter when !building && !flying && sheet == null: if (!RerailNow()) return false; break;
 			case Key.Z when cmd && building && sheet == null: b.UndoLast(); break;
 			case >= Key.Key1 and <= Key.Key6 when building && sheet == null && !cmd:
 				b.SetTool((BuildTool.Mode)(int)(k.Keycode - Key.Key1)); ShowBuild(b); break;
 			case Key.Backspace when building && sheet == null: if (!b.TakeLast()) b.UndoLast(); break;
 			case Key.J or Key.X or Key.V or Key.G or Key.K or Key.L or Key.N or Key.O or Key.Bracketleft or Key.Bracketright when building && sheet == null && !cmd:
-				if (!BuildKey(b, k.Keycode)) return; break;
+				if (!BuildKey(b, k.Keycode)) return false; break;
 			case Key.Pageup or Key.Pagedown when building && sheet == null:
-				if (!BuildLift(k.Keycode == Key.Pageup ? 1 : -1, k.ShiftPressed)) { if (k.Echo) return; Toast("Point at a gold ring or a junction to raise or lower it"); } break;
+				if (!BuildLift(k.Keycode == Key.Pageup ? 1 : -1, k.ShiftPressed)) { if (k.Echo) return false; Toast("Point at a gold ring or a junction to raise or lower it"); } break;
 			case Key.B when !flying && sheet == null && !cmd: if (building) main.CloseBuild(); else main.OpenBuild(); break;
 			case Key.N when flying && sheet == null && !cmd: NextGoal(k.ShiftPressed ? -1 : 1); break;
+			case Key.Backspace when main.World?.Plane?.On == true && sheet == null: AskLeave(); break;
+			case Key.H when !flying && sheet == null && !cmd: if (!GuideShow()) return false; break;
 			case Key.T when !flying && sheet == null && !cmd: ShowTrains(); break;
 			case Key.Tab when !flying && sheet == null: NextTrain(k.ShiftPressed ? -1 : 1); break;
 			case Key.Space or Key.P when !flying && sheet == null: main.Clock.Speed = main.Clock.Speed == 0 ? 1 : 0; RefreshSpeed(); break;
@@ -41,9 +52,9 @@ public partial class Ui
 					int i = Array.IndexOf(GameClock.Speeds, main.Clock.Speed), n = GameClock.Speeds.Length;
 					i = Math.Clamp((i < 0 ? 1 : i) + (k.Keycode == Key.Period ? 1 : -1), 0, n - 1); main.Clock.Speed = GameClock.Speeds[i]; RefreshSpeed(); break;
 				}
-			default: return;
+			default: return false;
 		}
-		GetViewport().SetInputAsHandled();
+		return true;
 	}
 
 	/// a key of the build bar (the letters in its buttons). False: it does nothing with this tool
@@ -75,6 +86,13 @@ public partial class Ui
 
 	/// raises or lowers the ring or junction pointed at (or chosen). False: there is none
 	public bool BuildLift(int d, bool far = false) { var b = main.Builder; return b?.Active == true && b.LiftBy(b.LiftTarget(), d * BuildTool.LiftStep * (far ? 5 : 1)); }
+
+	/// the pad's stick buttons while building: the tool before or after this one (junction and remove are the last two)
+	public bool BuildTurn(int d)
+	{
+		var b = main.Builder; if (b?.Active != true) return false; int i = ((b.Remove ? 7 : b.Branch ? 6 : (int)b.Tool) + d + 8) % 8;
+		if (i < 6) b.SetTool((BuildTool.Mode)i); else { b.SetTool(b.Tool); if (i == 6) b.ToggleBranch(); else b.ToggleRemove(); } ShowBuild(b); return true;
+	}
 
 	/// the pad's D-pad left/right while building: the curve of the next piece, turning a station's siding, or the platform's length
 	public bool BuildPad(int d)

@@ -133,7 +133,7 @@ public partial class Main : Node3D
 			if (d != null) { await StartGame(d.World, d.Preset, d); return; }
 			Log.Warn($"could not read save {b.Slot}");
 		}
-		else if (b?.P != null) { await StartGame(b.P, b.Preset, null); return; }
+		else if (b?.P != null) { await StartGame(b.P, b.Preset, null); Guide = !Settings.D.GuideSeen; return; }
 		MenuScene();
 		updater.Check(quiet: true);
 		// --newgame[=<preset index>]: press New game as soon as the menu world is up (dev: the menu → game reload path, unattended)
@@ -195,6 +195,9 @@ public partial class Main : Node3D
 		Log.Info($"game shown: {p.worldSize / 1024} km, seed {p.seed}" + (save != null ? $", from save day {save.Day + 1}" : "")); Heartbeat();
 	}
 
+	/// the first steps card (Ui.Help.cs): on in a new game until done or put away
+	public bool Guide;
+
 	void Progress(float f, string label) => ui.Loading(f, label);
 
 	/// replaces the scene: a new game, a saved game (slot) or the main menu (null)
@@ -226,7 +229,7 @@ public partial class Main : Node3D
 		return new SaveData
 		{
 			World = World.P, Preset = Preset, SimTime = Clock.SimTime, Day = Clock.Day, TimeOfDay = Clock.TimeOfDay, TimeSpeed = Clock.TimeSpeed,
-			Season = Clock.Season, Speed = Clock.Speed, Camera = new[] { Cam.Target.X, Cam.Target.Y, Cam.Target.Z, Cam.Dist, Cam.Yaw, Cam.Pitch },
+			Season = Clock.Season, Speed = Clock.Speed, Guide = Guide, Camera = new[] { Cam.Target.X, Cam.Target.Y, Cam.Target.Z, Cam.Dist, Cam.Yaw, Cam.Pitch },
 			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), Stations = N.Stations.ToList(), Signals = N.Signals.ToList(), NextId = N.NextId, MinRadius = RailSettings.MinRadius, MaxGrade = RailSettings.MaxGrade,
 			Trains = World.Trains?.Save(), Stops = World.Trains?.SaveStops(), Money = World.Money.Save(), Villages = World.Villages?.Save(), Weather = World.Weather?.Save(), Airstrips = World.Air?.Save(), Ledger = World.Ledger.Save(), Farms = World.Farms?.Save(), Owned = World.Store.Owned.ToList(), Fishing = World.Fishing?.Save(),
 		};
@@ -241,6 +244,7 @@ public partial class Main : Node3D
 
 	void ApplySave(SaveData d)
 	{
+		Guide = d.Guide;
 		Clock = new GameClock { SimTime = d.SimTime, Day = d.Day, TimeOfDay = d.TimeOfDay, TimeSpeed = d.TimeSpeed, Season = d.Season ?? "summer", Speed = Math.Clamp(d.Speed, 0, 8) };
 		if (d.Camera?.Length >= 6) { Cam.Target = new Vector3(d.Camera[0], d.Camera[1], d.Camera[2]); Cam.Dist = d.Camera[3]; Cam.Yaw = d.Camera[4]; Cam.Pitch = d.Camera[5]; }
 		else StartView();
@@ -484,7 +488,7 @@ public partial class Main : Node3D
 		var sv = args.FirstOrDefault(x => x.StartsWith("--save="));   // keep this game as a save (for --load checks)
 		if (sv != null) SaveGame(sv[7..]);
 		var sh = args.FirstOrDefault(x => x.StartsWith("--sheet="));   // a menu sheet in the picture
-		if (sh != null) { ui.Visible = true; switch (sh[8..]) { case "menu": ui.ShowGameMenu(); break; case "settings": ui.ShowSettings(null); break; case "load": ui.ShowLoad(null); break; case "new": ui.ShowNewGame(); break; case "stats": ui.ShowStats(); break; case "store": ui.ShowStore(); break; case "messages": ui.ShowMessages(); break; case "main": ui.ShowMainMenu(); break; case "log": ui.ShowLog(null); break; case "crash": ui.ShowCrashNotice(() => { }); break; } }
+		if (sh != null) { ui.Visible = true; switch (sh[8..]) { case "menu": ui.ShowGameMenu(); break; case "settings": ui.ShowSettings(null); break; case "load": ui.ShowLoad(null); break; case "new": ui.ShowNewGame(); break; case "help": ui.ShowHelp(args.FirstOrDefault(x => x.StartsWith("--tab="))?[6..]); break; case "stats": ui.ShowStats(); break; case "store": ui.ShowStore(); break; case "messages": ui.ShowMessages(); break; case "main": ui.ShowMainMenu(); break; case "log": ui.ShowLog(null); break; case "crash": ui.ShowCrashNotice(() => { }); break; } }
 		var pl = args.FirstOrDefault(x => x.StartsWith("--play="));   // --play=rail[,sheet.png]: a scripted play-through with checks (Main.Play.cs)
 		if (pl != null) { var pq = pl[7..].Split(','); if (pq[0] == "rail") await PlayRail(pq.Length > 1 ? pq[1] : null); Quit(playFails == 0 ? 0 : 1); return; }
 		var bn = args.FirstOrDefault(x => x == "--bench" || x.StartsWith("--bench="));   // --bench[=<csv>]: frame times while the camera zooms and flies (vsync off)

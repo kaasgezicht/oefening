@@ -39,7 +39,7 @@ public partial class BuildTool
 	}
 
 	/// what the bar says while a piece is red
-	public string LastHint => LastSeg == null ? "" : $"{(Pad.Active ? "B" : "⌫")} takes up the red piece ({LastSeg.L:0} m{(Net.Stations.Any(q => q.Seg == LastSeg.Id) ? ", with its station" : "")}).";
+	public string LastHint => LastSeg == null ? "" : $"{(Keymap.Tag("build.undo"))} takes up the red piece ({LastSeg.L:0} m{(Net.Stations.Any(q => q.Seg == LastSeg.Id) ? ", with its station" : "")}).";
 
 	/// takes up the red piece. False: there is none
 	public bool TakeLast()

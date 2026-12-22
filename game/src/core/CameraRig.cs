@@ -53,12 +53,11 @@ public partial class CameraRig : Camera3D
 		var fo = vp.GuiGetFocusOwner(); bool typing = fo is LineEdit or TextEdit;
 		if (!typing && !Input.IsKeyPressed(Key.Meta) && !Input.IsKeyPressed(Key.Ctrl))
 		{
-			bool K(Key a, Key b) => Input.IsKeyPressed(a) || Input.IsKeyPressed(b);
-			var k = new Vector2((K(Key.D, Key.Right) ? 1 : 0) - (K(Key.A, Key.Left) ? 1 : 0), (K(Key.S, Key.Down) ? 1 : 0) - (K(Key.W, Key.Up) ? 1 : 0));
+			var k = new Vector2(Keymap.Axis("cam.pan"), Keymap.Axis("cam.pan", 2));
 			if (k != Vector2.Zero) mv += k.Normalized() * (Input.IsKeyPressed(Key.Shift) ? 2.2f : 1);
-			float turn = (Input.IsKeyPressed(Key.E) ? 1 : 0) - (Input.IsKeyPressed(Key.Q) ? 1 : 0);
+			float turn = Keymap.Axis("cam.turn");
 			if (turn != 0) { Goal = null; Yaw -= turn * dt * 1.6f; }
-			float zoom = (Input.IsKeyPressed(Key.F) || Input.IsKeyPressed(Key.Minus) ? 1 : 0) - (Input.IsKeyPressed(Key.R) || Input.IsKeyPressed(Key.Equal) ? 1 : 0);
+			float zoom = Keymap.Axis("cam.zoom");
 			if (zoom != 0) Dist *= MathF.Exp(zoom * dt * 1.8f);
 		}
 		// screen pixels a second (Pan scales them by the distance): the mouse pushes into the view (up the screen = forwards)
