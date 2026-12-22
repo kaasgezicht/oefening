@@ -58,6 +58,7 @@ public partial class Ui
 			case Key.G when pieces: { string[] ks = { "auto", "level", "up", "down" }; b.SetSlope(ks[(Math.Max(0, Array.IndexOf(ks, b.Slope)) + 1) % ks.Length]); return true; }
 			case Key.K or Key.L when pieces && b.Dir == 0: b.AddLen(k == Key.L ? 10 : -10); return true;
 			case Key.N when pieces: b.ToggleNewLine(); return true;
+			case Key.Bracketleft or Key.Bracketright when station && b.SidingFree: b.StationTurn(k == Key.Bracketright ? 1 : -1); return true;
 			case Key.O when station: b.StationFlip(); return true;
 			case Key.G when station: b.StationGrand(); return true;
 			case Key.K or Key.L when station: b.StationLen(k == Key.L ? 1 : -1); return true;
@@ -65,11 +66,11 @@ public partial class Ui
 		return false;
 	}
 
-	/// the pad's D-pad left/right while building: the curve of the next piece, or the platform's length
+	/// the pad's D-pad left/right while building: the curve of the next piece, turning a station's siding, or the platform's length
 	public bool BuildPad(int d)
 	{
 		var b = main.Builder; if (b?.Active != true) return false;
-		return b.Tool == BuildTool.Mode.Station ? BuildKey(b, d > 0 ? Key.L : Key.K) : BuildKey(b, d > 0 ? Key.Bracketright : Key.Bracketleft);
+		return b.Tool == BuildTool.Mode.Station && !b.SidingFree ? BuildKey(b, d > 0 ? Key.L : Key.K) : BuildKey(b, d > 0 ? Key.Bracketright : Key.Bracketleft);
 	}
 
 	/// Esc while building: undo the latest unfinished step (a ghost being placed, a route being chosen, a drawn line, a remove /

@@ -15,7 +15,8 @@ public partial class TrackNet
 	public const float PlatY = 1.0f, PlatPiece = 4.1f;
 	static readonly string[] HaltNames = { "Halte Heide", "Halte Bos", "Halte Meer", "Kruispunt", "Halte Berg", "Halte Veld", "Halte Duin", "Halte Beek" };
 
-	public Seg SegById(int id) => Segs.Find(s => s.Id == id);
+	public Seg SegById(int id) => Siding != null && id == Siding.Id ? Siding : Segs.Find(s => s.Id == id);
+	public Seg Siding;   // the planned piece under a ghost station away from the line (BuildTool.Siding.cs); not track yet
 	List<Seg> LinkedAt(int nid, Seg except) => Segs.Where(o => o != except && !o.Pend && (o.A == nid || o.B == nid)).ToList();
 
 	/// the heading of travel leaving node nid along piece o
@@ -156,6 +157,12 @@ public partial class TrackNet
 	public Station PlaceStation(Station g)
 	{
 		PushUndo();
+		if (g.Seg == Siding?.Id)   // away from the line: its siding comes with it, two free ends
+		{
+			var s = Siding; Siding = null; var (ax, az, ah) = TrackGeo.Point(s, 0); var (bx, bz, bh) = TrackGeo.Point(s, s.L);
+			var a = new TNode { Id = NextId++, X = ax, Z = az, Y = s.Y0, H = TrackGeo.WrapPi(ah + Mathf.Pi) }; var b = new TNode { Id = NextId++, X = bx, Z = bz, Y = s.Y1, H = TrackGeo.WrapPi(bh) }; Nodes.Add(a); Nodes.Add(b);
+			s.Id = NextId++; s.A = a.Id; s.B = b.Id; Segs.Add(s); g.Seg = s.Id; Log.Info($"station siding laid ({s.L:0} m)");
+		}
 		int n = Stations.Count;
 		string name = HaltNames[n % HaltNames.Length]; if (Stations.Any(q => q.Name == name)) name += " " + (Stations.Count(q => q.Name.StartsWith(name)) + 1);
 		var st = new Station { Id = NextId++, Seg = g.Seg, T = g.T, Side = g.Side, Len = g.Len, Name = name, Town = g.Town };

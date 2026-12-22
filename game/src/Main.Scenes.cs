@@ -21,6 +21,19 @@ public partial class Main
 		return best;
 	}
 
+	/// for a station with its own siding: the flattest place on land away from track, a steep one, and open water
+	(Vector2 flat, Vector2 steep, Vector2 wet) SidingSpots()
+	{
+		var T = World.T; Vector2 a = default, b = default, w = default; float best = 1e9f, sb = 1e9f;
+		for (float x = 300; x < T.W - 300; x += 60) for (float z = 300; z < T.W - 300; z += 60)
+		{
+			float lo = 1e9f, hi = -1e9f; bool wet = false, dry = false; for (int i = 0; i < 24; i++) { float r = 15 + i % 3 * 15, an = i * Mathf.Tau / 8, px = x + MathF.Cos(an) * r, pz = z + MathF.Sin(an) * r, g = TrackGeo.Ground0(px, pz); lo = Math.Min(lo, g); hi = Math.Max(hi, g); if (TrackGeo.Water0(px, pz).presence > 0 || g < (T.Sea ?? -1e9f) + 2) wet = true; else dry = true; }
+			if (!dry) { w = new Vector2(x, z); continue; } if (wet || World.Net.NearestOnTrack(x, z, 200) != null) continue;
+			if (hi - lo < best) { best = hi - lo; a = new Vector2(x, z); } if (MathF.Abs(hi - lo - 60) < sb) { sb = MathF.Abs(hi - lo - 60); b = new Vector2(x, z); }
+		}
+		return (a, b, w);
+	}
+
 	/// a route by tunnel through a mountain that comes out very expensive, and the cheaper way looked up
 	async System.Threading.Tasks.Task<bool> DearRoute()
 	{
@@ -236,6 +249,12 @@ public partial class Main
 			b._UnhandledInput(new InputEventMouseMotion { Position = Cam.Unproject(new Vector3(e.X, e.Y, e.Z)) }); await Frames(3);
 			if (OS.GetCmdlineUserArgs().Contains("--taken")) { b.TakeLast(); b.TakeLast(); await Frames(3); }
 			Log.Info($"last piece: {b.LastHint}");
+		}
+		else if (kind == "siding")
+		{
+			// a station on open ground with its own track (T3): the ghost; --built: built; --steep: refused
+			var opt = OS.GetCmdlineUserArgs(); var sp = SidingSpots(); var at = opt.Contains("--steep") ? sp.steep : sp.flat; World.Money.Cash = 3e5;
+			Cam.Target = new Vector3(at.X, TrackGeo.Ground0(at.X, at.Y), at.Y); Cam.Goal = null; Cam.Dist = 150; Cam.Pitch = 0.6f; await Frames(30); b.SetTool(BuildTool.Mode.Station); await Frames(2); b.Tap(mid); b.StationTurn(2); if (opt.Contains("--built")) { b.Confirm(); await Frames(30); } Log.Info($"siding: {b.Info}");
 		}
 		else if (kind == "dearroute") Log.Info($"expensive route: {await DearRoute()}, {b.LabelFor(b.Plan)}");
 		else if (kind == "routepeek")

@@ -909,6 +909,38 @@ public partial class Main
 				Pad.Active = false; CloseBuild(); while (net.UndoCount > u0) net.Undo(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
 			}
 			}
+			if (Want("siding")) {
+			// T3: a station on open ground brings 70 m of level track; turned with keys and pad, dragged, priced together, one undo for both
+			{
+				var win = GetWindow().Size; GetWindow().Size = new Vector2I(1280, 800); await Frames(3); ui.CloseSheet(); Pad.Active = false; OpenBuild(); var b = Builder; var net = World.Net; var W0 = World.T; var vs = GetViewport().GetVisibleRect().Size; var cam0 = (Cam.Target, Cam.Dist, Cam.Pitch); double cash0 = World.Money.Cash; World.Money.Cash = 5e6;
+				var (flat, steep, wet) = SidingSpots();
+				async System.Threading.Tasks.Task Look(Vector2 at) { Cam.Target = new Vector3(at.X, W0.SampleH(at.X, at.Y), at.Y); Cam.Goal = null; Cam.Dist = 170; Cam.Pitch = 0.9f; await Frames(30); }
+				void K(Key k) => ui._UnhandledKeyInput(new InputEventKey { Keycode = k, Pressed = true });
+				await Look(flat); b.SetTool(BuildTool.Mode.Station); await Frames(2); int s0 = net.Segs.Count, n0 = net.Stations.Count, f0 = net.FreeEnds().Count(); b.Tap(vs / 2); await Frames(2);
+				string lab = b.StationLabel(); bool ghost = b.SidingFree && b.SGOk && net.Segs.Count == s0 && net.Stations.Count == n0 && b.GhostLabel == lab, both = lab.Contains("€ " + Money.F(25000 + 70 * 110)) && lab.Contains("70 m of level track");
+				float h0 = net.Siding?.H0 ?? 0; K(Key.Bracketright); float h1 = net.Siding.H0; K(Key.Bracketleft); K(Key.Bracketleft); float h2 = net.Siding.H0;
+				async System.Threading.Tasks.Task PadD(JoyButton j) { foreach (bool d in new[] { true, false }) Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = j, Pressed = d, Device = 0 }); await Frames(3); }
+				await PadD(JoyButton.DpadRight); float h3 = net.Siding.H0; Pad.Active = false; bool turns = MathF.Abs(TrackGeo.WrapPi(h1 - h0) - BuildTool.SidingTurn) < 0.001f && MathF.Abs(TrackGeo.WrapPi(h2 - h0) + BuildTool.SidingTurn) < 0.001f && MathF.Abs(TrackGeo.WrapPi(h3 - h0)) < 0.001f;
+				Check(ghost && both && turns, $"siding: a ghost with its own track on open ground {ghost}, one price {both} ({lab.Replace("\n", " | ")}), keys and D-pad turn it {turns} ({b.Info})");
+				// drag it with the mouse, a longer platform gets a longer siding, the other side
+				var hp = Cam.Unproject(net.StationFrame(b.SG).Value * new Vector3(0, 2, 4)); var x0 = net.Siding.X0; void M(InputEvent e) => b._UnhandledInput(e);
+				M(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = hp }); M(new InputEventMouseMotion { Position = hp + new Vector2(30, 20) }); M(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = hp + new Vector2(30, 20) });
+				bool dragged = b.SidingFree && MathF.Abs(net.Siding.X0 - x0) > 1; for (int i = 0; i < 4; i++) K(Key.L); float longL = net.Siding.L; int sd = b.SG.Side; K(Key.O); bool flip = b.SG.Side == -sd; for (int i = 0; i < 4; i++) K(Key.K);
+				Check(dragged && longL > 2 * TrackNet.PlatformHalf(new Station { Len = 108 }) + 20 && flip && net.Siding.L == 70, $"siding: dragged {dragged}, {longL:0} m for a 108 m platform, other side {flip}");
+				b.Tap(vs / 2); double c0 = World.Money.Cash; int u0 = net.UndoCount; World.Money.Check(net, World.Trains); c0 = World.Money.Cash; b.Confirm(); await Frames(2); World.Money.Check(net, World.Trains); double paid = c0 - World.Money.Cash; var sg = net.Segs.Last(); var st = net.Stations.LastOrDefault(); bool built = net.Segs.Count == s0 + 1 && net.Stations.Count == n0 + 1 && st?.Seg == sg.Id && sg.L == 70 && net.Siding == null && b.SG == null;
+				float dev = 0; for (float t = 0; t <= sg.L; t += 5) dev = Math.Max(dev, MathF.Abs(TrackGeo.Y(sg, t) - sg.Y0)); int ends = net.FreeEnds().Count() - f0; int steps = net.UndoCount - u0; bool grounded = MathF.Abs(W0.SampleH(st == null ? 0 : net.StationFrame(st).Value.Origin.X, st == null ? 0 : net.StationFrame(st).Value.Origin.Z) + TrackGeo.FormationDrop - sg.Y0) < 0.5f;
+				// its gold end is an ordinary end: a piece can be built on from it
+				var e0 = net.FreeEnds().Last(); var ext = Planner.Pieces(net, BuildStart.Of(e0), 0, 30, ProfileMode.Follow, 0); bool joins = ext.Ok && MathF.Abs(TrackGeo.WrapPi(ext.EndH - e0.H)) < 0.01f;
+				b.UndoLast(); bool undone = net.Segs.Count == s0 && net.Stations.Count == n0;
+				Check(built && dev < 0.01f && ends == 2 && steps == 1 && Math.Abs(paid - 32700) < 1 && grounded && joins && undone, $"siding: built {built}, level to {dev * 100:0.0} cm, {ends} gold rings, € {paid:0} paid, on the ground {grounded}, its end can be built on {joins}, one undo ({steps}) removes both {undone}");
+				await Look(steep); b.Tap(vs / 2); string why1 = b.StationLabel(); b.Confirm(); bool no1 = !b.SGOk && net.Segs.Count == s0; b.Discard(); await Look(wet); b.Tap(vs / 2); string why2 = b.StationLabel(); b.Confirm(); bool no2 = !b.SGOk && net.Segs.Count == s0; b.Discard();
+				Check(no1 && why1.Contains("steep") && no2 && why2.Contains("water"), $"siding: refused on a slope ({why1.Replace("\n", " | ")}) and on water ({why2.Replace("\n", " | ")})");
+				// near a line the station stands on the line, as before; dragged off it, it brings its own track
+				await Look(flat); b.Tap(vs / 2); b.Confirm(); await Frames(2); var q0 = TrackGeo.Point(net.Segs.Last(), 5); b.Tap(Cam.Unproject(new Vector3(q0.x, net.Segs.Last().Y0, q0.z))); bool onLine = b.SG != null && !b.SidingFree; b.Discard(); b.UndoLast();
+				Check(onLine && net.Siding == null, $"siding: near a line the station stands on the line {onLine}");
+				World.Money.Cash = cash0; CloseBuild(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
+			}
+			}
 			if (Want("routepeek")) {
 			// T1: the route follows the mouse after a rest, a click keeps it; pad: hold A. The camera stays, the search runs on a worker
 			{

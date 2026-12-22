@@ -58,6 +58,12 @@ public partial class Ghost : Node3D
 		label.Modulate = !p.Ok ? new Color(1f, 0.55f, 0.5f) : p.Warn ? new Color(1f, 0.85f, 0.45f) : new Color(0.8f, 1f, 0.82f);
 		label.Position = p.End + new Vector3(0, 3, 0);
 	}
+	/// the station tool: its label over the building and the siding it brings (plan, or null: it stands on a line)
+	public void ShowStation(string text, Vector3 at, bool ok, Plan siding, float camDist)
+	{
+		ShowPlan(siding, camDist); label.Visible = !string.IsNullOrEmpty(text); if (!label.Visible) return;
+		label.Text = text; label.Position = at; label.Modulate = ok ? new Color(0.8f, 1f, 0.82f) : new Color(1f, 0.55f, 0.5f);
+	}
 	public string LabelText => label.Visible ? label.Text : "";
 
 	/// the plan as a band; null hides it

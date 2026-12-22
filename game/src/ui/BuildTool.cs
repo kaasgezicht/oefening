@@ -34,6 +34,7 @@ public partial class BuildTool : Node
 	public Route.Prefer Prefer = Route.Prefer.Scenic;
 	public bool Busy;                  // the route search is running
 	public Station SG;                 // station: the ghost (not yet built)
+	string sgWhy = "";                 // why it cannot stand there
 	public bool SGOk; bool sgSideSet; int sgFinger = -2; bool sgMouse;
 	int routeRun;                      // a newer search (or leaving) makes the running one stop
 
@@ -123,7 +124,7 @@ public partial class BuildTool : Node
 		else if (Branch) Info = "Tap the track where the junction should be.";
 		else if (Tool == Mode.Pieces) Info = Cur != null ? Info : NewLine ? "Tap the ground where the new line should start." :
 			Net.Segs.Count > 0 ? "Tap a gold ring (a track end) to build from it, Junction to branch off, or New line." : "Tap New line, then tap the ground where your railway should start.";
-		else if (Tool == Mode.Station) Info = SG != null ? Info : Net.Segs.Count > 0 ? "Tap the track where the station should stand." : "Build some track first, then tap it to put a station there.";
+		else if (Tool == Mode.Station) Info = SG != null ? Info : "Tap the track where the station should stand, or open ground: there it brings its own piece of track.";
 		else if (Tool == Mode.Signal) Info = Net.Segs.Count == 0 ? "Build some track first." : "Tap the track to put a signal there, a signal to take it away, or a junction to switch its points.";
 		else if (Tool == Mode.Route) Info = Busy || Plan != null ? Info : RtA == null ? "Tap where the line should start: a gold ring, or open ground." : PeekHint();
 		else Info = Plan != null ? Info : Net.Segs.Count > 0 ? "Draw with one finger, from a gold ring to extend the track, or anywhere for a new line. End on a ring to join up. Two fingers move the camera." :
@@ -133,12 +134,13 @@ public partial class BuildTool : Node
 
 	// ---- station
 
-	public void StationClear() { SG = null; sgFinger = -2; sgMouse = false; main.World?.StationsView?.ShowGhost(null, false); }
+	public void StationClear() { SG = null; SidePlan = null; sgH = null; sgWhy = ""; if (Net != null) Net.Siding = null; ghost?.ShowStation(null, default, true, null, 0); sgFinger = -2; sgMouse = false; main.World?.StationsView?.ShowGhost(null, false); }
 
 	/// puts the ghost on the track near the ground point (keeps its side if the player chose one)
 	void StationAt(Vector3 h)
 	{
-		var q = Net.NearestOnTrack(h.X, h.Z, Math.Max(12, Cam.Dist * 0.06f)); if (q == null) { if (SG == null) Nope("Tap on a track to put a station there"); return; }
+		var q = Net.NearestOnTrack(h.X, h.Z, Math.Max(12, Cam.Dist * 0.06f)); if (q == null) { SidingAt(h); return; }
+		SidePlan = null; Net.Siding = null; sgH = null;
 		var (seg, t, _) = q.Value;
 		var g = SG ?? new Station { Len = 44 }; int keep = g.Side; g.Seg = seg.Id; g.T = t;
 		int cs = TrackNet.CurveSide(seg);
@@ -149,9 +151,10 @@ public partial class BuildTool : Node
 	void StationCheck()
 	{
 		if (SG == null) return;
-		var (ok, msg) = Net.CheckStation(SG); SGOk = ok;
-		Info = ok ? "This is where the station will be. Drag it along the line, ⇅ puts the building on the other side, Grand makes it a town station. ✓ builds it." : msg + ". Drag it somewhere else.";
-		main.World.StationsView.ShowGhost(SG, ok); Changed?.Invoke();
+		var (ok, msg) = sideBad != null && SidePlan != null ? (false, sideBad) : Net.CheckStation(SG); SGOk = ok; sgWhy = msg;
+		if (SidePlan != null) Info = ok ? $"A station with its own {SidePlan.Length:0} m of track: drag it, ⟲ ⟳ turn it, ⇅ puts the building on the other side. ✓ builds it; join its gold ends to your line later." : msg + ". Drag it somewhere else or turn it.";
+		else Info = ok ? "This is where the station will be. Drag it along the line, ⇅ puts the building on the other side, Grand makes it a town station. ✓ builds it." : msg + ". Drag it somewhere else.";
+		main.World.StationsView.ShowGhost(SG, ok); Show();
 	}
 
 	public void StationFlip()
@@ -161,10 +164,10 @@ public partial class BuildTool : Node
 		SG.Side = -SG.Side; sgSideSet = true; Net.FitPlatform(SG); StationCheck();
 	}
 
-	public void StationLen(int d) { if (SG == null) return; SG.Len = Math.Clamp(SG.Len + d * 16, SG.Town ? 60 : 44, 172); Net.FitPlatform(SG); StationCheck(); }
+	public void StationLen(int d) { if (SG == null) return; SG.Len = Math.Clamp(SG.Len + d * 16, SG.Town ? 60 : 44, 172); if (SidingFree) SidingMake(); else Net.FitPlatform(SG); StationCheck(); }
 
 	/// the grand station: clock tower, an island platform across the line and a footbridge (its platform is at least 60 m)
-	public void StationGrand() { if (SG == null) return; SG.Town = !SG.Town; if (SG.Town && SG.Len < 60) SG.Len = 60; Net.FitPlatform(SG); StationCheck(); }
+	public void StationGrand() { if (SG == null) return; SG.Town = !SG.Town; if (SG.Town && SG.Len < 60) SG.Len = 60; if (SidingFree) SidingMake(); else Net.FitPlatform(SG); StationCheck(); }
 
 	/// the grand station without a second track nearest the view's centre (or null)
 	public Station TwinCandidate()
@@ -190,8 +193,8 @@ public partial class BuildTool : Node
 	{
 		if (SG == null) return;
 		if (!SGOk) { Nope(Info); return; }
-		var st = Net.PlaceStation(SG); StationClear(); Fx(s => s.Place);
-		Info = $"Station {st.Name} built. Build it near a village and people will come and ride."; Changed?.Invoke();
+		bool own = SidingFree; var st = Net.PlaceStation(SG); StationClear(); Fx(s => s.Place);
+		Info = own ? $"Station {st.Name} built with its own track: join its two gold ends to your line (Route or Pieces)." : $"Station {st.Name} built. Build it near a village and people will come and ride."; Show();
 	}
 
 	/// the ghost's handle on screen (the building's front over the platform)
@@ -290,6 +293,7 @@ public partial class BuildTool : Node
 		if (Dear(Plan) && main.World?.Money?.Free != true) Plan.Warn = true;   // amber
 		ghost.ShowPlan(Plan, Cam.Dist);
 		ghost.ShowLabel(LabelFor(Plan), Plan);
+		if (Tool == Mode.Station) { var sf = SG == null ? null : Net.StationFrame(SG); if (SidePlan != null) { SidePlan.Ok = SGOk; } ghost.ShowStation(sf == null ? null : StationLabel(), sf == null ? default : sf.Value * new Vector3(0, 11, 5), SGOk, SidePlan, Cam.Dist); }
 		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, MarkerAt());
 		Changed?.Invoke();
 	}

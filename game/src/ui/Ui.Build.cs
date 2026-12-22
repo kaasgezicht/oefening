@@ -17,7 +17,7 @@ public partial class Ui
 	{
 		if (BuildButton != null) BuildButton.Text = b != null && b.Active ? "Done" : "Build";
 		if (b == null || !b.Active) { buildBar?.QueueFree(); buildBar = null; buildSig = null; return; }
-		string sig = $"{b.Tool}{b.Remove}{b.Branch}{b.NewLine}{b.Dir}{b.Slope}{b.Len}{b.Cur != null}{b.Cur?.Fixed}{b.Plan != null}{b.Plan?.Ok}{b.Prefer}{b.Busy}{b.RtA != null}{RailSettings.BridgeType}{b.SG != null}{b.SGOk}{b.SG?.Len}{b.SG?.Town}{b.TwinCandidate() != null}{buildFolded}{Pad.Active}";
+		string sig = $"{b.Tool}{b.Remove}{b.Branch}{b.NewLine}{b.Dir}{b.Slope}{b.Len}{b.Cur != null}{b.Cur?.Fixed}{b.Plan != null}{b.Plan?.Ok}{b.Prefer}{b.Busy}{b.RtA != null}{RailSettings.BridgeType}{b.SG != null}{b.SidingFree}{b.SGOk}{b.SG?.Len}{b.SG?.Town}{b.TwinCandidate() != null}{buildFolded}{Pad.Active}";
 		if (buildBar != null && sig == buildSig) { buildInfo.Text = BuildText(b); return; }
 		if (card != null) CloseCard();
 		buildSig = sig; buildBar?.QueueFree();
@@ -86,6 +86,7 @@ public partial class Ui
 		{
 			if (b.SG == null) { if (b.TwinCandidate() != null) B(Row(), "+ Second track", b.StationTwin); return; }
 			var r = Row();
+			if (b.SidingFree) { var t = Group(r); B(t, "⟲", () => b.StationTurn(-1), key: "[", pad: "◀"); B(t, "⟳", () => b.StationTurn(1), key: "]", pad: "▶"); }
 			B(r, "⇅ Other side", b.StationFlip, key: "O");
 			B(r, "Grand", b.StationGrand, on: b.SG.Town, key: "G");
 			{ var g = Group(r); B(g, "−", () => b.StationLen(-1), enabled: b.SG.Len > 44, key: "K"); g.AddChild(Val($"Platform {b.SG.Len:0} m")); B(g, "+", () => b.StationLen(1), enabled: b.SG.Len < 172, key: "L"); }

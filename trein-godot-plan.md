@@ -24,7 +24,7 @@ Handover 22 Dec (after the loop run):
      seed it from the world and place, and make sure the field found has room to lift off. (b) Item 3's `tools/check.sh`, `tools/look.sh` and a picture script
      that deletes the old file first and stops with the error when the scene throws (it now waits until the time limit). (c) F2 rest: tunnel warning, `FitPlatform`.
      Accept: 5 full self-tests in a row green; a route over € 1 M or with > 1 km of tunnel warns in amber and names what a cheaper choice costs.
-   2 ☐ T3 siding. Accept: placed on open ground it makes 70 m of level track with the station and two gold rings; turn it before building (keys, pad); too steep or
+   2 ✔ 22 Dec T3 siding (`ui/BuildTool.Siding.cs`, `Net.Siding`, `--build=siding [--built]`, self-test `siding`, `checks/port-siding.png`). Accept: placed on open ground it makes 70 m of level track with the station and two gold rings; turn it before building (keys, pad); too steep or
      wet says why; one Undo removes both; the price label shows both.
    3 ☐ T4 raise/lower. Accept: PgUp/PgDn (Shift: bigger steps), pad D-pad ▲▼ while a ring or junction is chosen; the ghost shows the new line and its grades first; within the
      game's grade limit; a station or train on the changed stretch is refused with the reason; one Undo.
@@ -110,7 +110,7 @@ Made for Mac (mouse, trackpad, keyboard) and the Steam Deck (pad, 1280×800), no
 Feel pass (user: yes, 22 Dec):
 - F1 Label next to the ghost (price, gradient %, tightest radius, length; bridge/tunnel metres), clear warning text in red/amber,
   sounds for place / reject / undo, Deck rumble on a reject; hover highlight of the ring under the mouse ✔ (22 Dec,
-  `checks/port-build-label.png`; BuildTool.LabelFor, Sfx.PlayUi). Left: the label for the station ghost, hover with the Deck cursor ☐
+  `checks/port-build-label.png`; BuildTool.LabelFor, Sfx.PlayUi). The station ghost's label ✔ 22 Dec (with T3). Left: hover with the Deck cursor ☐
 - F2 Realistic limits ✔ (22 Dec, `checks/port-limits.png`): new games 4 % / 150 m, kept per game (`RailSettings.SetLimits`,
   `SaveData.MinRadius/MaxGrade`; older saves stay at 100 % / 20 m), Settings → New track (this game); every planner keeps to them
   (`TrackGeo.LimitGrade`), Route has a last try with cheap tunnels, a refusal says why (`BuildTool.NoRoute`); numbers "11.3 %".
@@ -124,7 +124,7 @@ Track building (js/build.js, js/network.js):
   (web: press-and-hold ring, `holdBegin/holdRoute`) ✔ 22 Dec (`ui/BuildTool.Peek.cs`, `--build=routepeek`, self-test `routepeek`, `checks/port-route-preview.png`)
 - T2 Remove the last piece at a gold ring (Backspace / Deck B on a ring) (`demolish`) ✔ 22 Dec (`ui/BuildTool.Last.cs`, `--build=lastpiece [--taken]`, self-test `lastpiece`, `checks/port-last-piece.png`) (was: Remove deletes whole
   pieces only; Backspace is Undo since F3: remove only with the mouse on a ring, else undo)
-- T3 A station placed away from the track gets a straight 70 m siding with two free ends (`makeSiding`) ☐
+- T3 A station placed away from the track gets a straight 70 m siding with two free ends (`makeSiding`) ✔ 22 Dec (loop run 2, step 2)
 - T4 Raise/lower a junction or end node, the pieces regraded (PgUp/PgDn or scroll with a modifier; Deck d-pad) (`Net.regrade`) ☐
 - T5 Parallel track along an existing line, chosen side and spacing, joins at crossovers (web: only the grand station's twin,
   `addTwin` ✔ in the port) ☐
