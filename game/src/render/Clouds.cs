@@ -48,6 +48,9 @@ public partial class Clouds : Node3D
 
 	// ---- volumetric clouds (shaders/clouds.gdshader): a raymarched layer; the weather map (2D noise, tiled over Tile metres, drifting
 	// with the wind) decides where; the old puffs stay as the simple choice. Shadows come from the same map, round the camera.
+	/// the box the clouds are drawn on. Only its directions count, but all of it must lie before the camera's far end (20 km): with 64 km its sides
+	/// were cut off and the clouds stopped in a straight line 5° above the horizon
+	public const float Wide = 20000; public MeshInstance3D CloudBox => vol;
 	public bool Volumetric = true; public int Steps = 20; public Func<bool> Flying = () => false; public float Thick = 900, Tile = 24000;
 	byte[] shBytes;
 	MeshInstance3D vol; ShaderMaterial vmat; float[] wmap; const int WN = 512; Vector2 drift; bool shBusy;
@@ -149,7 +152,7 @@ public partial class Clouds : Node3D
 		{
 			near.Visible = false; far.Visible = false;
 			float y0 = Math.Min(cp.Y, Base) - 60, y1 = Math.Max(cp.Y, Base + Thick) + 60;
-			vol.Transform = new Transform3D(Basis.Identity.Scaled(new Vector3(64000, y1 - y0, 64000)), new Vector3(cp.X, (y0 + y1) / 2, cp.Z));
+			vol.Transform = new Transform3D(Basis.Identity.Scaled(new Vector3(Wide, y1 - y0, Wide)), new Vector3(cp.X, (y0 + y1) / 2, cp.Z));
 			vmat.SetShaderParameter("offs", drift); vmat.SetShaderParameter("coverage", Coverage); vmat.SetShaderParameter("steps", Steps);
 			vmat.SetShaderParameter("map_fade", Flying() ? 1f : 0.45f);
 			if ((shT -= delta) <= 0) { shT = 0.5; VolShadows(cp); }

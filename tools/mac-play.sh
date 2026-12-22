@@ -7,7 +7,6 @@ export DOTNET_ROOT=$HOME/.dotnet PATH=$HOME/.dotnet:$PATH
 G=/Applications/Godot_mono.app/Contents/MacOS/Godot
 out=$(dotnet build Trein.csproj 2>&1); echo "$out" | grep -E " error |Build succeeded" | sort -u
 [[ "$out" == *"Build succeeded"* ]] || exit 1
-# models imported before their automatic levels were turned on (project.godot): imported again
-{ find models -name '*.glb.import' -exec grep -ls 'generate_lods=false' {} + || true; } | xargs rm -f
+../tools/stale-imports.sh
 $G --headless --import >/dev/null 2>&1 || true
 exec $G --path . -- "$@"

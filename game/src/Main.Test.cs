@@ -506,6 +506,14 @@ public partial class Main
 			}
 
 			if (Want("weather")) {
+			// clouds up to the horizon: every corner of the box they are drawn on lies before the camera's far end; mountains hide them by the depth test
+			// itself. Water comes before everything else that is see-through (rain, steam, spray, names)
+			{
+				var C = World.Clouds; bool v0 = C.Volumetric; C.Volumetric = true; await Frames(2); var box = C.CloudBox; float worst = 0; for (int k = 0; k < 8 && box != null; k++) worst = MathF.Max(worst, (box.GlobalTransform * box.Mesh.GetAabb().GetEndpoint(k) - Cam.GlobalPosition).Length()); C.Volumetric = v0;
+				var code = ((box?.MaterialOverride as ShaderMaterial)?.Shader.Code ?? "").Split("render_mode")[^1]; bool test = !code.Split(';')[0].Contains("depth_test_disabled") && code.Contains("DEPTH = ");
+				int w1 = World.Water.InlandMat.RenderPriority, w2 = World.Water.SeaMat.RenderPriority; int rain = World.GetChildren().OfType<WeatherView>().First().GetChildren().OfType<GpuParticles3D>().Min(p => (p.DrawPass1 as QuadMesh)?.Material.RenderPriority ?? -9);
+				Check(worst > 5000 && worst < Cam.Far && test && w1 < 0 && w2 < 0 && rain >= 0, $"clouds: drawn up to {worst / 1000:0.0} km, the camera sees {Cam.Far / 1000:0} km; hidden by what stands in front {test}; water ({w1}, {w2}) drawn before the rain ({rain})");
+			}
 			// the weather: blends into rain (it falls, the ground gets wet), a storm brings lightning and thunder, saved; the sounds load and follow it
 			{
 				var WX = World.Weather; var A = Audio; var saved = WX.Save();

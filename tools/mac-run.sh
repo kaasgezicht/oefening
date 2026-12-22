@@ -11,6 +11,7 @@ G=/Applications/Godot_mono.app/Contents/MacOS/Godot
 [[ -s models/cottage.glb && -s webmodels/cottage@0.wm ]] || { echo "models missing: see CLAUDE.md (Mac)"; exit 1; }
 out=$(dotnet build Trein.csproj 2>&1); echo "$out" | grep -E " error |Build succeeded" | sort -u
 [[ "$out" == *"Build succeeded"* ]] || exit 1
+../tools/stale-imports.sh
 $G --headless --import 2>&1 | grep -E "ERROR" | head -5 || true
 if [[ "$1" == "--selftest" ]]; then
   gtimeout 300 $G --headless -- --selftest 2>&1 | grep -E "^FAIL|SELFTEST"; shift

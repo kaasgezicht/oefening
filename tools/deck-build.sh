@@ -9,6 +9,7 @@ cd "${0:A:h}/../game"
 export DOTNET_ROOT=$HOME/.dotnet PATH=$HOME/.dotnet:$PATH
 G=/Applications/Godot_mono.app/Contents/MacOS/Godot
 out=$(dotnet build Trein.csproj 2>&1); echo "$out" | grep -E " error |Build succeeded" | sort -u; [[ "$out" == *"Build succeeded"* ]] || exit 1
+../tools/stale-imports.sh
 $G --headless --import >/dev/null 2>&1 || true
 rm -rf build/linux && mkdir -p build/linux
 $G --headless --export-release "Linux" build/linux/trein.x86_64 2>&1 | grep -E "ERROR|error:" | grep -v EditorSettings | head -10 || true

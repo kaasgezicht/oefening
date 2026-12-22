@@ -28,7 +28,7 @@ public partial class WaterView : Node3D
 		T = t;
 		foreach (var m in inland) m.QueueFree(); inland.Clear(); sea?.QueueFree(); sea = null;
 		Current = this; var shader = GD.Load<Shader>(Ssr ? "res://shaders/water_ssr.gdshader" : "res://shaders/water.gdshader");
-		InlandMat = new ShaderMaterial { Shader = shader };
+		InlandMat = new ShaderMaterial { Shader = shader, RenderPriority = -1 };   // before everything else that is see-through: rain, steam, spray and names above the water were hidden by it
 		InlandMat.SetShaderParameter("swell", 0f);
 		// the ground height for the shader (half floats): how deep the water is at every pixel, and how steep the bottom (shore foam)
 		int n = T.N; var hb = new byte[n * n * 2];

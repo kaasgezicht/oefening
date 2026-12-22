@@ -5,7 +5,7 @@
 // glow round the sun, the sky's colours for the ambient. The scene's depth stops the ray (mountains in front of clouds). The same
 // weather map gives the shadows on the ground (Clouds.cs), so they match what is seen.
 shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, depth_test_disabled, cull_front, fog_disabled, shadows_disabled;
+render_mode unshaded, blend_mix, depth_draw_never, cull_front, fog_disabled, shadows_disabled;
 
 uniform sampler2D weather_tex : filter_linear, repeat_enable;
 uniform sampler3D detail_tex : filter_linear, repeat_enable;
@@ -60,6 +60,9 @@ void fragment() {
 	else { float ta = (base - cam.y) / rd.y, tb = (base + thick - cam.y) / rd.y; t0 = max(min(ta, tb), 0.0); t1 = max(ta, tb); }
 	t1 = min(min(t1, max_dist), scene);
 	if (t1 <= t0) discard;
+	// the place where the cloud begins, for the depth test: what lies in front of that hides it, also on a card where the depth picture stays empty (seen
+	// with MSAA on a software renderer: clouds in front of a mountain). Beyond the camera's far end: at the far end
+	vec4 at = PROJECTION_MATRIX * vec4(normalize(VERTEX) * max(t0, 1.0), 1.0); DEPTH = clamp(at.z / at.w, 0.0, 1.0);
 	// steps grow with the distance: fine near the camera, coarse far off (fixed steps along grazing rays drew pillars and streaks)
 	float L = t1 - t0, s0 = clamp(L / float(steps), 18.0, 110.0), t = t0 + s0 * ign(FRAGCOORD.xy), dt = s0;
 	float fadeHigh = mix(1.0, map_fade, smoothstep(base, base + thick, cam.y));

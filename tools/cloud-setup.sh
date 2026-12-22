@@ -60,8 +60,7 @@ cd "$R/game"
 dotnet build Trein.csproj 2>&1 | grep -E " error |Build succeeded" | sort -u
 [ "${PIPESTATUS[0]}" = 0 ] || fail "C# build"
 step "Godot import (first time: a few minutes)"
-# models imported before their automatic levels were turned on (project.godot): imported again
-{ find models -name '*.glb.import' -exec grep -ls 'generate_lods=false' {} + || true; } | xargs rm -f
+bash ../tools/stale-imports.sh
 timeout 1200 "$G" --headless --import >/dev/null 2>&1
 touch "$TC/READY"
 step "ready: . $TC/env.sh; cd game; timeout 120 \$G --headless -- --selftest=building 2>&1 | grep -E '^FAIL|SELFTEST'"

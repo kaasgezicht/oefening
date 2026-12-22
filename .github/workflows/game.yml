@@ -94,6 +94,7 @@ jobs:
           GODOT_ANDROID_KEYSTORE_RELEASE_USER: treinbench
           GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: treinbench
         run: |
+          bash tools/stale-imports.sh   # (the cache of the models brings their old import settings along)
           cd game && mkdir -p build
           $GODOT_BIN --headless --build-solutions --quit 2>&1 | tail -5
           $GODOT_BIN --headless --import 2>&1 | tail -3
