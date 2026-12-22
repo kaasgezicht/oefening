@@ -61,6 +61,7 @@ the web's FFT waves (`render/Waves.cs`), but with the web's *lake* values and mo
   W/S or D-pad ▲▼ one step a press), a wheel/rudder pointer that shows the helm (A/D, stick; springs back), speed in knots, hold as a
   filling bar, net state; only the actions that make sense now, with their key or pad button (Nets, Haul, Sell, Lights, Sonar, Camera,
   Leave), like the build bar (`SlimButton`). Readable at 1280×800; the sea stays in view; mouse can click the telegraph.
+- B5 Little sonar screen as a tilted 3D point cloud, coloured by depth (user, 22 Dec) ✔ 22 Dec (`render/SonarScope.cs`, `checks/port-sonar-screen.png`)
 - B4 Fishing gameplay ✔ 22 Dec (`world/Fishing.Trip.cs`, `checks/port-fishing.png`; `--build=boat --boatnet|--boatcatch|--boatquay --boatprices`, self-test `fishtrip`): a trip with choices, no reflex mini-game. Shoals drift round their ground, visible as gulls, dark water and on the sonar
   with their depth; set the net at a depth (shallow / middle / deep) and trawl through the shoal at 2–4 kn: a net gauge shows depth
   match, fill and strain (too fast or too full tears it, wrecks snag it but hold the best fish); haul, and the catch lands on deck by

@@ -256,7 +256,7 @@ public partial class Fishing
 	{
 		("nets1", "Better nets", "Nets fill 1.5× faster, hold 900 kg", 40000), ("nets2", "Trawl nets", "Nets fill 2.2× faster, hold 1 200 kg", 120000),
 		("engine1", "Bigger engine", "12 m/s (23 kn), quicker to speed", 60000), ("engine2", "Twin diesel", "15 m/s (29 kn), quicker still", 150000),
-		("sonar", "Sonar", "Shows the seabed round the boat (in the water and on a round screen)", 200000),
+		("sonar", "Sonar", "Shows the seabed round the boat (in the water and on a small tilted 3D screen)", 200000),
 	};
 	public bool Owns(string id) => Gear?.Has(id) == true;
 	public int NetsLv => Owns("nets2") ? 2 : Owns("nets1") ? 1 : 0;

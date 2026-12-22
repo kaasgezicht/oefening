@@ -494,7 +494,7 @@ public partial class Main : Node3D
 		var frArg = args.FirstOrDefault(x => x.StartsWith("--frames="));   // --frames=<dir>,<n>,<every>: n frames, one every <every> frames, the clock running (to see things move)
 		if (frArg != null)
 		{
-			var q = frArg[9..].Split(','); string dir = q[0]; int n = int.Parse(q[1]), ev = q.Length > 2 ? int.Parse(q[2]) : 2; DirAccess.MakeDirRecursiveAbsolute(dir); ui.Visible = false; Clock.Speed = 1;
+			var q = frArg[9..].Split(','); string dir = q[0]; int n = int.Parse(q[1]), ev = q.Length > 2 ? int.Parse(q[2]) : 2; DirAccess.MakeDirRecursiveAbsolute(dir); ui.Visible = args.Contains("--ui"); Clock.Speed = 1;
 			for (int i = 0; i < n; i++) { await Frames(ev); GetViewport().GetTexture().GetImage().SavePng($"{dir}/f{i:00}.png"); }
 			Quit(0); return;
 		}

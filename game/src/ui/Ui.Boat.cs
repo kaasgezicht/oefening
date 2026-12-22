@@ -9,7 +9,7 @@ namespace Trein;
 // what makes sense now (Space / A: set or haul the net, sell at a quay). From a harbour village's sheet: "Take a fishing boat out".
 public partial class Ui
 {
-	PanelContainer boatCard; string boatCam = "chase"; Control sonarScr;
+	PanelContainer boatCard; string boatCam = "chase"; SonarScope sonarScr;
 
 	public Coast.Harbour HarbourOf(Village v) => main.World?.Coast?.H.FirstOrDefault(h => h.V == v);
 
@@ -228,20 +228,20 @@ public partial class Ui
 		}
 	}
 
-	/// the sonar's round screen at the right edge while the sonar is on
+	/// the sonar's tilted little screen at the right edge while the sonar is on
 	void SonarTick()
 	{
 		var F = main.World?.Fishing; var sv = main.World?.SonarView;
 		if (F?.SonarShown != true || sv == null) { if (sonarScr != null) CloseSonar(); return; }
 		if (sonarScr == null || !IsInstanceValid(sonarScr))
 		{
-			sonarScr = sv.SonarScreen(); sonarScr.SetAnchorsPreset(Control.LayoutPreset.TopRight); hud.AddChild(sonarScr);
+			sonarScr = sv.Scope(); sonarScr.SetAnchorsPreset(Control.LayoutPreset.TopRight); hud.AddChild(sonarScr);
 		}
-		// right edge, just above the boat card, up to 220 (scaled) across; smaller when the window is short
+		// right edge, just above the boat card, up to 290 (scaled) across; smaller when the window is short
 		var safe = SafeInsets(); float bottom = boatCard != null && IsInstanceValid(boatCard) ? boatCard.GetGlobalRect().Position.Y - 10 * S : GetViewport().GetVisibleRect().Size.Y - 10 * S;
-		float sz = Math.Clamp(bottom - 10 * S - safe.Position.Y, 90 * S, 220 * S);
-		sonarScr.OffsetRight = -12 * S - safe.Size.X; sonarScr.OffsetLeft = sonarScr.OffsetRight - sz; sonarScr.OffsetBottom = bottom; sonarScr.OffsetTop = bottom - sz;
-		sv.UpdateScreen(sonarScr);
+		float sh = Math.Clamp(bottom - 10 * S - safe.Position.Y, 90 * S, 290 * SonarScope.Aspect * S), sz = sh / SonarScope.Aspect;
+		sonarScr.OffsetRight = -12 * S - safe.Size.X; sonarScr.OffsetLeft = sonarScr.OffsetRight - sz; sonarScr.OffsetBottom = bottom; sonarScr.OffsetTop = bottom - sh;
+		sonarScr.Step(GetProcessDeltaTime());
 	}
 
 	/// every frame while at the helm: keys and the stick, the card's text, the camera

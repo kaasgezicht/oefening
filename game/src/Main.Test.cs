@@ -704,6 +704,18 @@ public partial class Main
 					bool saved = Saves.FromJson(Saves.ToJson(Capture())).Owned?.Contains("sonar") == true;
 					Check(FI.SonarVer > 0 && MathF.Abs(dc - want) < 0.05f && wet > 100 && saved, $"sonar: {wet} seabed points, {land} on land round the quay; centre {dc:0.0} m deep (ground says {want:0.0}); gear saved: {saved}");
 					me.X += 400; Check(FI.UpgradeBlock("engine2") == "stop beside a quay", $"fishing upgrades: away from the quay → {FI.UpgradeBlock("engine2")}");
+					// the little screen: seen from the side (deeper is lower, not only darker), all of it inside its frame at every angle, it moves by itself
+					{
+						var sc = World.SonarView.Scope(); ui.AddChild(sc); sc.Size = new Vector2(290, 290 * SonarScope.Aspect); World.SonarView._Process(0.1); bool inside = true; float drop = 0, turned = 0, tilt = 0; Vector2 p0 = default;
+						for (int i = 0; i < 240; i++)
+						{
+							sc.Step(0.1); if (i == 0) p0 = sc.At(100, 0, 0); turned = Math.Max(turned, sc.At(100, 0, 0).DistanceTo(p0));
+							float lo = 1e9f, hi = -1e9f; for (int k = 0; k < 36; k++) { float a = k * Mathf.Tau / 36, x = MathF.Cos(a) * Fishing.SonarR, z = MathF.Sin(a) * Fishing.SonarR; var q = sc.At(x, z, 0); lo = Math.Min(lo, q.Y); hi = Math.Max(hi, q.Y); foreach (var w in new[] { q, sc.At(x, z, sc.DepthScale) }) inside &= new Rect2(Vector2.Zero, sc.Size).HasPoint(w); }
+							tilt = (hi - lo) / (2 * 0.47f * sc.Size.X);
+						}
+						drop = sc.At(0, 0, sc.DepthScale).Y - sc.At(0, 0, 0).Y; float deepest = FI.SonarDepth.Max();
+						Check(inside && turned > 15 && drop > 40 && tilt > 0.4f && tilt < 0.7f && sc.DepthScale >= deepest && sc.Points == N * N + 150, $"sonar screen: {sc.Points} points, tilted (a circle is {tilt:0.00} high), the deepest water ({sc.DepthScale:0} m scale, {deepest:0} m here) {drop:0} px below the surface, sways {turned:0} px, inside its frame {inside}"); sc.QueueFree();
+					}
 					foreach (var u in Fishing.Upgrades) World.Store.Owned.Remove(u.id); FI.SonarOn = false; World.Money.Free = free0;
 					FI.Leave();
 				}
