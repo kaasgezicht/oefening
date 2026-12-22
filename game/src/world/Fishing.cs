@@ -38,12 +38,32 @@ public partial class Fishing
 	static float WrapPi(float a) { while (a > MathF.PI) a -= MathF.Tau; while (a < -MathF.PI) a += MathF.Tau; return a; }
 	public BoatState Of(Coast.Boat b) => S.TryGetValue(b, out var s) ? s : null;
 	Vector2 Gate(Coast.Harbour h) => new(h.X + MathF.Cos(h.Rot) * 60, h.Z + MathF.Sin(h.Rot) * 60);
-	Vector2 Moor(Coast.Harbour h, Coast.Boat b) { float c = MathF.Cos(h.Rot), s = MathF.Sin(h.Rot), lz = b.Side * 4.6f; return new(h.X + c * b.At - s * lz, h.Z + s * b.At + c * lz); }
+	/// a boat's place at the quay. With tides it lies where the water is deep enough at low water too, a hand further from the wall (at high
+	/// water the hull rides up beside the deck); two boats on one side lie side by side
+	Vector2 Moor(Coast.Harbour h, Coast.Boat b)
+	{
+		float c = MathF.Cos(h.Rot), s = MathF.Sin(h.Rot), lz = b.Side * 4.6f, u = b.At;
+		if (C.TideMix > 0) { var d = DeepBerth(h, b); float k = C.TideMix; k = k * k * (3 - 2 * k); u += (d.X - u) * k; lz += (d.Y - lz) * k; }
+		return new(h.X + c * u - s * lz, h.Z + s * u + c * lz);
+	}
+	public Vector2 Berth(Coast.Harbour h, Coast.Boat b) => Moor(h, b);
+	public static (float u, float v)[] Hull => Pts;   // the points that float
+	public const float Keel = 1.3f;   // m of boat under the water
+	readonly Dictionary<Coast.Boat, Vector2> berths = new();
+	Vector2 DeepBerth(Coast.Harbour h, Coast.Boat b)
+	{
+		if (berths.TryGetValue(b, out var r)) return r; float c = MathF.Cos(h.Rot), s = MathF.Sin(h.Rot); int row = h.Boats.TakeWhile(q => q != b).Count(q => q.Side == b.Side);
+		float lz = b.Side * (4.9f + 4.9f * row), best = -99, u = b.At;
+		float Deep(float at) { float m = 99; for (float a = -6; a <= 6; a += 2) foreach (float v in new[] { -1.5f, 1.5f }) { float x = h.X + c * (at + a) - s * (lz + v), z = h.Z + s * (at + a) + c * (lz + v); if (x > 0 && z > 0 && x < T.W && z < T.W) m = MathF.Min(m, sea - T.SampleH(x, z)); } return m; }
+		// the first place along the quay with half a metre to spare at low water, else the deepest one (at most half a boat past its end)
+		for (float at = 8; at <= 36; at++) { float d = MathF.Min(Deep(at), Keel + 0.5f + C.TideAmp); if (d > best + 0.05f) { best = d; u = at; } }
+		return berths[b] = new Vector2(u, lz);
+	}
 
 	/// the fishing grounds: two or three spots 400–2000 m out in open, deep water, reachable in a line from each harbour's mouth
 	public void Init(Coast c, Terrain t, int seed)
 	{
-		C = c; T = t; G.Clear(); S.Clear(); Drv = null; if (!c.On) return; sea = t.Sea.Value; var rng = new Random(seed * 733 + 11); float Rn() => (float)rng.NextDouble();
+		C = c; T = t; G.Clear(); S.Clear(); berths.Clear(); Drv = null; if (!c.On) return; sea = t.Sea.Value; var rng = new Random(seed * 733 + 11); float Rn() => (float)rng.NextDouble();
 		string[] fish = { "herring", "mackerel", "cod", "plaice" }; float[] price = { 18, 22, 30, 26 };
 		foreach (var h in c.H)
 		{
@@ -72,7 +92,7 @@ public partial class Fishing
 	float Steer(Coast.Boat b, BoatState s, float tx, float tz, float dt, float vmax)
 	{
 		float want = MathF.Atan2(tz - b.Z, tx - b.X);
-		int Probe(float a) { int free = 0; foreach (float d in new[] { 12f, 25f, 45f }) { if (Sea(b.X + MathF.Cos(a) * d, b.Z + MathF.Sin(a) * d, 1.0f)) free++; else break; } return free; }
+		int Probe(float a) { int free = 0; foreach (float d in new[] { 12f, 25f, 45f }) { if (Sea(b.X + MathF.Cos(a) * d, b.Z + MathF.Sin(a) * d, C.Ebb > 0 ? Keel + C.Ebb : 1.0f)) free++; else break; } return free; }
 		float dist = new Vector2(tx - b.X, tz - b.Z).Length();
 		if (Probe(want) < 3 && dist > 40) { float best = want; int bs = -1; foreach (float o in new[] { 0.4f, -0.4f, 0.8f, -0.8f, 1.2f, -1.2f, 1.7f, -1.7f }) { int f = Probe(want + o); if (f > bs) { bs = f; best = want + o; } if (f == 3) break; } want = best; }
 		float da = WrapPi(want - b.Hd); b.Hd = WrapPi(b.Hd + Math.Clamp(da, -0.35f * dt, 0.35f * dt));
@@ -88,13 +108,14 @@ public partial class Fishing
 		if (mid) { var w = s.Nav[s.NavI]; wx = w.X; wz = w.Y; if (new Vector2(wx - b.X, wz - b.Z).Length() < 30) s.NavI++; }
 		Steer(b, s, wx, wz, dt, mid ? vmax * 1.6f : vmax); return new Vector2(tx - b.X, tz - b.Z).Length();
 	}
-	readonly Dictionary<string, List<Vector2>> routes = new();
+	readonly Dictionary<string, List<Vector2>> routes = new(); float routesEbb;
 	/// A* on a 16 m water grid round both ends (deep first; then shallower; never over land), pulled straight where the water allows
 	public List<Vector2> Route(Vector2 a, Vector2 b)
 	{
+		if (routesEbb != C.Ebb) { routesEbb = C.Ebb; routes.Clear(); }   // tides: ways that are deep enough at low water too
 		string key = $"{MathF.Round(a.X / 8)},{MathF.Round(a.Y / 8)}>{MathF.Round(b.X / 8)},{MathF.Round(b.Y / 8)}"; if (routes.TryGetValue(key, out var r0)) return r0;
 		const float Cc = 16; float dep = 1, cl = 6;
-		bool Wet(float x, float z) => Sea(x, z, dep);
+		bool Wet(float x, float z) => Sea(x, z, C.Ebb > 0 ? dep + C.Ebb + 0.3f : dep);
 		bool Los(Vector2 p, Vector2 q) { float d = p.DistanceTo(q); int n = Math.Max(1, (int)MathF.Ceiling(d / 4)); for (int k = 1; k < n; k++) { var m = p.Lerp(q, k / (float)n); if (!Wet(m.X, m.Y)) return false; } return true; }
 		List<Vector2> outp = null;
 		foreach (var (d0, c0) in new[] { (1.0f, 6f), (0.4f, 4f), (0.05f, 2f) })
@@ -136,7 +157,7 @@ public partial class Fishing
 	public event Action<float, float, float, float> BowSpray;   // x, y, z, how hard (0..1): the bow digs into a wave
 	void Phys(Coast.Boat b, BoatState s, float dt, Vector3 cam, double now)
 	{
-		if (float.IsNaN(s.Py)) { s.Py = sea; s.Vy = s.Pt = s.Wp = s.Rl = s.Wr = 0; }
+		if (float.IsNaN(s.Py)) { s.Py = C.Level; s.Vy = s.Pt = s.Wp = s.Rl = s.Wr = 0; }
 		if (new Vector2(b.X - cam.X, b.Z - cam.Z).Length() > NearPhys) { s.Py = C.Height(b.X, b.Z, now); s.Vy = s.Pt = s.Wp = s.Rl = s.Wr = 0; Pose(b, s); return; }
 		float c = MathF.Cos(b.Hd), sn = MathF.Sin(b.Hd), yr = float.IsNaN(s.Hd0) ? 0 : WrapPi(b.Hd - s.Hd0) / Math.Max(dt, 1e-3f); s.Hd0 = b.Hd; s.Yr += (yr - s.Yr) * Math.Min(1, dt * 3);
 		var h = Pts.Select(p => C.Height(b.X + c * p.u - sn * p.v, b.Z + sn * p.u + c * p.v, now)).ToArray();
@@ -229,7 +250,9 @@ public partial class Fishing
 		float tv = InThr >= 0 ? Math.Min(InThr * SpeedMax, s.Snag ? 0.5f : s.Net > 0 ? 4.5f : 99) : InThr * 3; s.V += Math.Clamp(tv - s.V, -dt * 1.2f, dt * Accel);
 		b.Hd = WrapPi(b.Hd + InSteer * Math.Clamp(MathF.Abs(s.V) / 3, 0.15f, 1) * MathF.Sign(s.V == 0 ? 1 : s.V) * 0.32f * dt);
 		float nx = b.X + MathF.Cos(b.Hd) * s.V * dt, nz = b.Z + MathF.Sin(b.Hd) * s.V * dt, sg = MathF.Sign(s.V == 0 ? 1 : s.V);
-		if (!Sea(nx + MathF.Cos(b.Hd) * Half * sg, nz + MathF.Sin(b.Hd) * Half * sg, 0.6f)) { if (MathF.Abs(s.V) > 1.5f) Say("Aground! Back off with the engine astern"); s.V = 0; }
+		float bx = MathF.Cos(b.Hd) * Half * sg, bz = MathF.Sin(b.Hd) * Half * sg; bool deep = Sea(nx + bx, nz + bz, C.Ebb > 0 ? Keel + C.Ebb : 0.6f);   // with tides: only where the keel stays off the bottom at low water
+		if (!deep && C.Ebb > 0) deep = Sea(nx + bx, nz + bz, 0.4f - C.Tide) && T.SampleH(nx + bx, nz + bz) < T.SampleH(b.X + bx, b.Z + bz);   // caught in the shallows when the tides were switched on: toward deeper water is always free
+		if (!deep) { if (MathF.Abs(s.V) > 1.5f) Say("Aground! Back off with the engine astern"); s.V = 0; }
 		else { b.X = nx; b.Z = nz; }
 		NetStep(b, s, dt);
 	}
@@ -296,7 +319,7 @@ public partial class Fishing
 		for (int j = 0; j < SonarN; j++) for (int i = 0; i < SonarN; i++)
 			{
 				float x = cx + (i - SonarN / 2 + 0.5f) * SonarStep, z = cz + (j - SonarN / 2 + 0.5f) * SonarStep;
-				SonarDepth[j * SonarN + i] = sea - T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W));
+				SonarDepth[j * SonarN + i] = C.Level - T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W));
 			}
 		SonarVer++;
 	}

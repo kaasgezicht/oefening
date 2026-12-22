@@ -24,6 +24,7 @@ public class SettingsData
 	public bool MusicOn { get; set; } = true;          // Chopin (audio/music)
 	public float MusicVolume { get; set; } = 0.55f;
 	public float AmbVolume { get; set; } = 0.8f;       // the sound of the world (birds, wind, rain, water)
+	public bool Tides { get; set; } = false;             // the sea rises and falls twice a day
 	public float BoatSway { get; set; } = 0.6f;          // how much the bridge view leans with the boat (0: steady)
 	public bool ShowFps { get; set; } = false;
 	public bool SoundFx { get; set; } = true;            // train sounds

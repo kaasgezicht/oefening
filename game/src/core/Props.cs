@@ -151,7 +151,7 @@ public partial class Props : Node3D
 			}
 	}
 
-	public int RemoveWhere(Rect2 area, Func<Vector3, bool> pred)
+	public int RemoveWhere(Rect2 area, Func<Vector3, bool> pred, Func<string, bool> kinds = null)
 	{
 		rulesVer++; Cleared?.Invoke(area);
 		int n = 0;
@@ -159,7 +159,7 @@ public partial class Props : Node3D
 		for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
 			{
 				if (!cells.TryGetValue((i, j), out var c)) continue;
-				foreach (var g in c.Groups.Values)
+				foreach (var g in c.Groups.Values.Where(q => kinds == null || kinds(q.Name)))
 					for (int k = g.T.Count - 1; k >= 0; k--)
 						if (pred(g.T[k].Origin)) { g.T.RemoveAt(k); g.C.RemoveAt(k); g.Dirty = true; Count--; n++; }
 			}

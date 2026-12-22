@@ -29,6 +29,34 @@ public class Coast
 	readonly Random rnd = new(23); float R() => (float)rnd.NextDouble();
 	public bool On => T != null && T.Sea != null;
 
+	// ---- tides (Settings > Tides, off by default). `sea` stays the mean level everything is built from; Level is where the water stands now.
+	// High water at 2:20 and 14:20 every day, from the game clock alone, so a save opens with the right level
+	public const float TideHigh = 14 + 1 / 3f, TideNew = 0.6f, TideOld = 0.15f;   // old saves have no beaches with a slope: a big tide would run far over level ground
+	public static float? TideFixed;   // --tide=-1..1: the pictures
+	public float TideAmp { get; private set; } = TideNew;
+	public float Tide { get; private set; }   // m above or below the mean level now; exactly 0 without tides
+	public float TideMix { get; private set; }   // 0 without tides .. 1 with
+	public bool TideOn { get; private set; }
+	public float Level => sea + Tide;
+	/// how much shallower the sea gets at low water: ships keep to what is deep enough then too
+	public float Ebb => TideOn ? TideAmp : 0;
+	bool tideSet; float tideWant;
+	/// -1 low water .. 1 high water
+	public static float TideWave(double hour) => MathF.Cos((float)((hour - TideHigh) / 12 % 1 * Math.Tau));
+	public void SnapTide() => tideSet = false;   // the next step puts the water where the clock says at once (a game just loaded)
+	public void StepTide(bool on, double hour, float dt)
+	{
+		if (!On) return; TideOn = on || TideFixed != null; float want = TideOn ? TideAmp * (TideFixed ?? TideWave(hour)) : 0;
+		if (!tideSet) { tideSet = true; Tide = tideWant = want; TideMix = TideOn ? 1 : 0; return; }
+		Tide = Mathf.MoveToward(Tide, want, dt * (dt > 0 ? (MathF.Abs(want - tideWant) < 0.05f ? Math.Max(MathF.Abs(want - tideWant) / dt * 1.5f, 0.12f) : 0.12f) : 0)); tideWant = want; TideMix = Mathf.MoveToward(TideMix, TideOn ? 1 : 0, dt * 0.2f);   // switched, or the clock set: the water glides there in some seconds
+	}
+	/// the next turn of the tide: rising or not, and the hour of the high (low) water it runs to
+	public static (bool rising, float at) NextTurn(double hour)
+	{
+		double p = (((hour - TideHigh) / 12 % 1) + 1) % 1; bool up = p >= 0.5; double left = (up ? 1 - p : 0.5 - p) * 12; return (up, (float)((hour + left) % 24));
+	}
+	public static string TideText(double hour) { var (up, at) = NextTurn(hour); int m = (int)MathF.Round(at * 60) % 1440; return $"{(up ? "▲ Tide rising, high" : "▼ Tide falling, low")} water {m / 60}:{m % 60:00}"; }
+
 	bool coarse; float Hc(float x, float z) => T.SampleH(x, z, T.H);
 	bool IsSea(float x, float z) => x < 0 || z < 0 || x > T.W || z > T.W || (coarse ? Hc(x, z) : T.SampleH(x, z)) < sea - 0.25f;
 	bool Deep(float x, float z, float d)
@@ -48,10 +76,10 @@ public class Coast
 	/// whose moved position lands here: found in a few steps
 	public float Height(float x, float z, double time)
 	{
-		if (T?.Sea == null) return 0; if (Swell <= 0 && Wind == null) return sea; Phases(time); float px = x, pz = z, y = 0, wa = Mathf.DegToRad(WindDir);
+		if (T?.Sea == null) return 0; float lv = sea + Tide; if (Swell <= 0 && Wind == null) return lv; Phases(time); float px = x, pz = z, y = 0, wa = Mathf.DegToRad(WindDir);
 		for (int it = 0; it < 4; it++)
 		{
-			float dep = px < 0 || pz < 0 || px > T.W || pz > T.W ? 40 : sea - Hc(px, pz), fd = Math.Clamp((dep - 0.2f) / 16, 0, 1), dx = 0, dz = 0; y = 0; if (dep <= 0) return sea;
+			float dep = px < 0 || pz < 0 || px > T.W || pz > T.W ? 40 : lv - Hc(px, pz), fd = Math.Clamp((dep - 0.2f) / 16, 0, 1), dx = 0, dz = 0; y = 0; if (dep <= 0) return lv;
 			float dc = new Vector2(px - Cam.X, pz - Cam.Z).Length(), u = Math.Clamp((dc - 1500) / 1500, 0, 1);
 			float fade = 1 - u * u * (3 - 2 * u);
 			for (int i = 0; i < 5; i++)
@@ -63,7 +91,7 @@ public class Coast
 			if (Wind != null && dc < 500) { var w = Wind(px, pz) * Shallow(dep); y += w.Y; dx += w.X; dz += w.Z; }
 			if (it < 3) { px = x - dx; pz = z - dz; }
 		}
-		return sea + y;
+		return lv + y;
 	}
 	/// how much of the wind waves is left at a depth (m): none in the last 10 cm, so the waterline does not jump over flat ground (the shader's wave_fade)
 	public static float Shallow(float dep) { float u = Math.Clamp((dep - 0.1f) / 2.1f, 0, 1); return u * u * (3 - 2 * u); }
@@ -73,7 +101,7 @@ public class Coast
 	{
 		T = t; L.Clear(); H.Clear(); Gulls.Clear(); Wrecks.Clear(); Whales.Clear(); Pods.Clear(); Schools.Clear(); if (T.Sea == null) return;
 		// places are chosen on the coarse map (sampling the fine ground made fine pages over the whole sea)
-		sea = T.Sea.Value; Swell = swell; coarse = true; float W = T.W; var rng = new Random(p.seed * 313 + 29); float Rn() => (float)rng.NextDouble();
+		sea = T.Sea.Value; TideAmp = p.shoreGen >= 1 ? TideNew : TideOld; tideSet = false; Tide = TideMix = 0; Swell = swell; coarse = true; float W = T.W; var rng = new Random(p.seed * 313 + 29); float Rn() => (float)rng.NextDouble();
 		// islands: land components on a coarse grid, with their coast cells
 		int G = Math.Min(256, T.N); float gc = W / G; var land = new bool[G * G]; var comp = new int[G * G]; Array.Fill(comp, -1);
 		var C = new List<(int id, float area, List<int> coast)>();
@@ -178,12 +206,12 @@ public class Coast
 		{
 			TurnAway(ref w.X, ref w.Z, ref w.H, 60, 20, w.Hash);
 			float v = w.St == "under" ? w.Sp * 1.3f : w.St == "breach" ? w.Sp * 0.5f : w.Sp; w.X += MathF.Cos(w.H) * v * dt; w.Z += MathF.Sin(w.H) * v * dt; w.T -= dt; w.Fl += dt * (w.St == "under" ? 1.6f : 0.9f);
-			float surf = Height(w.X, w.Z, now) - sea;
+			float surf = Height(w.X, w.Z, now) - Level;
 			if (w.St == "under") { w.Y += (-7 - w.Y) * Math.Min(1, dt * 0.5f); w.Pitch *= 1 - dt; w.Roll *= 1 - dt; if (w.T < 0) { if (R() < 0.15f) { w.St = "breach"; w.T = 4.2f; w.Vy = 9.5f; w.Y = -5; } else { w.St = "surface"; w.T = 9 + R() * 6; w.Blow = 1.2f; } } }
 			else if (w.St == "surface")
 			{
 				w.Y += (surf - 0.85f - w.Y) * Math.Min(1, dt * 1.5f); w.Pitch += (0 - w.Pitch) * Math.Min(1, dt); w.Roll = MathF.Sin(t * 0.4f + w.Hash * 9) * 0.08f;
-				if (w.Blow > 0) { w.Blow -= dt; if (w.Blow <= 0 || R() < dt * 2) Spout?.Invoke(w.X + MathF.Cos(w.H) * 4, sea + surf + 1, w.Z + MathF.Sin(w.H) * 4); }
+				if (w.Blow > 0) { w.Blow -= dt; if (w.Blow <= 0 || R() < dt * 2) Spout?.Invoke(w.X + MathF.Cos(w.H) * 4, Level + surf + 1, w.Z + MathF.Sin(w.H) * 4); }
 				if (w.T < 0) { w.St = "dive"; w.T = 6; }
 			}
 			else if (w.St == "dive")
@@ -194,7 +222,7 @@ public class Coast
 			else if (w.St == "breach")
 			{
 				w.Vy -= 9.81f * dt; w.Y += w.Vy * dt; w.Pitch = MathF.Atan2(w.Vy, w.Sp * 2) * 0.95f; w.Roll += dt * 0.6f;
-				if (w.Vy < 0 && w.Y < surf - 1 && !w.Splashed) { w.Splashed = true; Splash?.Invoke(w.X, sea + surf, w.Z); }
+				if (w.Vy < 0 && w.Y < surf - 1 && !w.Splashed) { w.Splashed = true; Splash?.Invoke(w.X, Level + surf, w.Z); }
 				if (w.T < 0 || w.Y < -6) { w.St = "under"; w.T = 30 + R() * 30; w.Splashed = false; w.Roll = 0; }
 			}
 		}

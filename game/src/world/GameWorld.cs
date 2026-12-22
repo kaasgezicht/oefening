@@ -10,6 +10,10 @@ public partial class GameWorld : Node3D
 {
 	public Terrain T;
 	public WorldParams P;
+	/// the tide goes on (real seconds while the clock runs): the water, the wet sand
+	public void StepTide(float dt) { if (Coast?.On != true) return; bool was = Coast.TideOn; Coast.StepTide(Settings.D.Tides, main.Clock.ShownTime, dt);
+		if (Coast.TideOn && !was) main.Props.RemoveWhere(new Rect2(0, 0, T.W, T.W), q => q.Y < TideTop, n => !n.StartsWith("rock"));   // no trees or bushes where high water comes (rocks may stand in it)
+		Ground.SetTide(Coast.Tide, Coast.TideAmp * Coast.TideMix); }
 	public TerrainView Ground;
 	public WaterView Water;
 	public Clouds Clouds;
@@ -91,18 +95,18 @@ public partial class GameWorld : Node3D
 				Threats = () => Trains.List.Where(tr => tr.Pose.Length > 0).Select(tr => new Vector2(tr.Pose[0].Origin.X, tr.Pose[0].Origin.Z)).ToList() };
 			Wild.Init(T, Villages, P.seed); WildView = new WildView(); AddChild(WildView); WildView.Init(Wild, T);
 			// the coast and the sea (island maps): lighthouses, fishing harbours, gulls, whales, dolphins, fish
-			Coast = new Coast(); Coast.Init(T, Villages, P, Coast.Amp(P.oceanSwell, 0.55f, 0)); Water.Coast = Coast; Coast.Wind = Water.WaveAt; 
+			Coast = new Coast(); Coast.Init(T, Villages, P, Coast.Amp(P.oceanSwell, 0.55f, 0)); Water.Coast = Coast; Coast.Wind = Water.WaveAt;
 			Fishing = new Fishing { Money = Money, Gear = Store, Say = main.Toast, Night = () => main.Sky.Night > 0.35f, Days = () => main.Clock.Day + main.Clock.TimeOfDay / 24.0, Rough = () => Math.Clamp(((Water?.WindSpeed ?? 6) - 6) / 10, 0, 1) }; Fishing.Init(Coast, T, P.seed); CoastView = new CoastView(); AddChild(CoastView); CoastView.Init(main, Coast);
-			if (T.Sea is float seaLv) { SonarView = new SonarView(); AddChild(SonarView); SonarView.Init(Fishing, seaLv); }   // the boat's sonar point cloud
+			if (T.Sea is float seaLv) { SonarView = new SonarView(); AddChild(SonarView); SonarView.Init(Fishing, seaLv); SonarView.Level = () => Coast.Level; }   // the boat's sonar point cloud
 			// the plane: on the ground or the water surface, bridges from the track's bridge spans (every 6 m along the deck)
 			Plane = new Plane { T = T, Money = Money, Say = main.Toast,
-				Ground = (x, z) => { float g = T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)); var w = T.SampleWater(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)); return w.presence > 0 ? Math.Max(g, w.surface) : (T.Sea is float sl && (x < 0 || z < 0 || x > T.W || z > T.W) ? Math.Max(g, sl) : g); },
-				Water = (x, z) => { var w = T.SampleWater(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)); return w.presence > 0 && w.surface > T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)) - 0.2f; },
+				Ground = (x, z) => { float g = T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)); var w = T.WaterNow(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W), Coast?.Tide ?? 0); return w.presence > 0 ? Math.Max(g, w.surface) : (T.Sea is float sl && (x < 0 || z < 0 || x > T.W || z > T.W) ? Math.Max(g, sl) : g); },
+				Water = (x, z) => { var w = T.WaterNow(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W), Coast?.Tide ?? 0); return w.presence > 0 && w.surface > T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)) - 0.2f; },
 				BridgeDecks = () => { var L = new System.Collections.Generic.List<(Vector3, Vector3)>(); foreach (var sg in Net.Segs) { if (sg.Spans == null) continue; foreach (var sp in sg.Spans) { if (sp.Type != 'b') continue; Vector3? prev = null; for (float t = sp.T0; t <= sp.T1 + 0.01f; t += Math.Max(2, Math.Min(6, (sp.T1 - sp.T0) / 2))) { float tt = Math.Min(t, sp.T1); var q = TrackGeo.Point(sg, tt); var cur = new Vector3(q.x, TrackGeo.Y(sg, tt), q.z); if (prev != null) L.Add((prev.Value, cur)); prev = cur; } } } return L; } };
 			PlaneView = new PlaneView(); AddChild(PlaneView); PlaneView.Init(Plane);
-			Plane.WaterY = (x, z) => { float cx = Math.Clamp(x, 0, T.W), cz = Math.Clamp(z, 0, T.W); var w = T.SampleWater(cx, cz); bool outside = x < 0 || z < 0 || x > T.W || z > T.W;
+			Plane.WaterY = (x, z) => { float cx = Math.Clamp(x, 0, T.W), cz = Math.Clamp(z, 0, T.W); var w = T.WaterNow(cx, cz, Coast?.Tide ?? 0); bool outside = x < 0 || z < 0 || x > T.W || z > T.W;
 				if (!(w.presence > 0 && w.surface > T.SampleH(cx, cz) + 0.05f) && !(outside && T.Sea != null)) return null;
-				return T.Sea is float sl && (outside || MathF.Abs(w.surface - sl) < 0.6f) && Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : w.surface; };
+				return T.Sea is float sl && (outside || MathF.Abs(T.SampleWater(cx, cz).surface - sl) < 0.6f) && Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : w.surface; };
 			// airstrips: a village upgrade; cargo flights between them
 			Air = new Air { T = T, Vil = Villages, Money = Money, Say = main.Toast, OnTrack = (x, z) => T.G.MaskAt(x, z) > 0 };
 			Air.Levelled += r => { Ground.Refresh(r); main.Props.RemoveWhere(new Rect2(r.Position.X * T.G.cs, r.Position.Y * T.G.cs, r.Size.X * T.G.cs, r.Size.Y * T.G.cs), q => Air.At(q.X, q.Z) != null || Air.List.Exists(s => new Vector2(q.X - s.X, q.Z - s.Z).Length() < 340 && MathF.Abs(-(q.X - s.X) * MathF.Sin(s.H) + (q.Z - s.Z) * MathF.Cos(s.H)) < 60)); Grass?.Reset(); };
@@ -178,8 +182,11 @@ public partial class GameWorld : Node3D
 		return o;
 	}
 	/// whether a plant may stand here (worker thread; the lists it reads may change meanwhile: a failed tile is made again)
+	/// plants stand above this with tides on: high water and the wash of the waves
+	public float TideTop => Coast?.TideOn == true ? T.Sea.Value + Coast.TideAmp + 0.1f : -1e9f;
 	bool KeepPlant(float x, float z, int kind)
 	{
+		if (kind != Vegetation.Rock && Coast?.TideOn == true && T.SampleH(x, z) < TideTop + 0.25f) return false;
 		var GG = T.G; if (GG.MaskAt(x, z) > 20 || GG.HoleAt(x, z) > 0) return false;
 		if (Villages.List.Count > 0 && Villages.Blocks(x, z)) return false;
 		if (Air != null && (Air.At(x, z) != null || Air.List.Exists(s => new Vector2(x - s.X, z - s.Z).Length() < 340 && MathF.Abs(-(x - s.X) * MathF.Sin(s.H) + (z - s.Z) * MathF.Cos(s.H)) < 60))) return false;

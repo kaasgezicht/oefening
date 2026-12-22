@@ -183,7 +183,7 @@ public partial class Ui
 		  if (mine != null) b.AddChild(Text($"Airstrip {mine.N}: fly cargo to the other strips (Menu → Fly)", 14));
 		  else if (AI != null && v.Level >= 1) b.AddChild(Btn("Build an airstrip (€ 60.000)", () => { var err = AI.Build(v); Toast(err ?? $"Airstrip built at {v.Name}"); ShowVillage(v); }, small: true));
 		  else if (AI != null) b.AddChild(Text("An airstrip can be built once it is a village", 13)); }
-		if (HarbourOf(v) is Coast.Harbour hb) { var F = main.World.Fishing; int moored = hb.Boats.Count(q => F?.Of(q)?.St == "moor"); b.AddChild(Text($"Fishing harbour: {hb.Boats.Count} boats, {moored} in", 14)); if (F != null && WishText(F.MarketOf(hb)) is { } wt) b.AddChild(Text(wt, 13)); b.AddChild(Btn("Take a fishing boat out", () => TakeBoat(hb), small: true)); }
+		if (HarbourOf(v) is Coast.Harbour hb) { var F = main.World.Fishing; int moored = hb.Boats.Count(q => F?.Of(q)?.St == "moor"); b.AddChild(Text($"Fishing harbour: {hb.Boats.Count} boats, {moored} in", 14)); if (Settings.D.Tides && main.World.Coast.On) b.AddChild(Text(Coast.TideText(main.Clock.TimeOfDay), 14)); if (F != null && WishText(F.MarketOf(hb)) is { } wt) b.AddChild(Text(wt, 13)); b.AddChild(Btn("Take a fishing boat out", () => TakeBoat(hb), small: true)); }
 	}
 
 	// ---- the train card

@@ -15,6 +15,8 @@ namespace Trein;
 public partial class TerrainView : Node3D
 {
 	public const int Q = 32, TN = Q + 3, Layers = 1024;
+	public float TideSent { get; private set; }
+	public void SetTide(float tide, float amp) { TideSent = tide; mat.SetShaderParameter("tide", tide); mat.SetShaderParameter("tide_amp", amp); }
 	Terrain T; ShaderMaterial mat; ArrayMesh grid;
 	public float DetailScale = 1f;
 	public ImageTexture MapTex, WaterTex, MtnTex, NrmTex;

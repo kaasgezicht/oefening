@@ -446,6 +446,7 @@ public partial class Ui : CanvasLayer
 		b.AddChild(Check("Clouds", D.Clouds, v => { D.Clouds = v; Changed(true); }));
 		b.AddChild(Check("Volumetric clouds (off: simple puffs)", D.VolClouds, v => { D.VolClouds = v; Changed(true); }));
 		b.AddChild(Choice("Tall grass", new[] { "Off", "Low", "Medium", "High" }, D.TallGrass, i => { D.TallGrass = i; Changed(true); if (main.World?.Grass != null) { main.World.Grass.Level = i; main.World.Grass.Reset(); } }));
+		b.AddChild(Check("Tides (the sea rises and falls twice a day)", D.Tides, v => { D.Tides = v; Changed(false); }));
 		b.AddChild(Slider("Boat's bridge sways with the waves", 0, 1, 0.1f, D.BoatSway, v => v < 0.05f ? "steady" : $"{v * 100:0} %", v => { D.BoatSway = v; Changed(true); }));
 		b.AddChild(Text("Town badges", 15, true));
 		b.AddChild(Check("Town names", D.TownNames, v => { D.TownNames = v; Settings.Save(); }));

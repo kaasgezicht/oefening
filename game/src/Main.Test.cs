@@ -1186,6 +1186,118 @@ public partial class Main
 				Pad.Active = false; World.Money.Cash = cash; CloseBuild(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
 			}
 			}
+			if (Want("tides") && World.Coast?.On == true) {
+			// tides (Settings > Tides): off = every height as before; on = water, boats, ground and sonar agree at high and low water, in fair weather
+			// and a storm; river mouths have no step, lakes stay; no boat on the bottom at a quay; no field, track or house gets wet
+			{
+				var CO = World.Coast; var TE = World.T; var FI = World.Fishing; float sl = TE.Sea.Value, tod = Clock.TimeOfDay, sw0 = CO.Swell; bool on0 = Settings.D.Tides; var cam0 = CO.Cam; var wind0 = CO.Wind; Coast.TideFixed = null;
+				void Settle() { for (int i = 0; i < 200; i++) World.StepTide(0.1f); }
+				float U(string n) => (float)World.Water.InlandMat.GetShaderParameter(n);
+				Settings.D.Tides = false; Settle(); bool off = CO.Tide == 0 && CO.TideMix == 0 && CO.Ebb == 0 && CO.Level == sl && !new SettingsData().Tides;
+				// off: the same sum as before the tides, written out here once more, at 300 places in a swell
+				CO.Wind = null; CO.Cam = new Vector3(-900, 0, 0); CO.Swell = 3; var hs = new List<float>(); double tt = 500;
+				for (int i = 0; i < 300; i++) hs.Add(CO.Height(-600 - i * 7, i * 9, tt)); float mean = hs.Average(); var pl = World.Plane; var g0 = new List<float>(); for (int i = 0; i < 400; i++) g0.Add(pl.Ground(i * TE.W / 400, (i * 37 % 400) * TE.W / 400));
+				bool plain = true; for (int i = 0; i < 400; i++) { float x = i * TE.W / 400, z = (i * 37 % 400) * TE.W / 400, g = TE.SampleH(x, z); var w = TE.SampleWater(x, z); if (g0[i] != (w.presence > 0 ? Math.Max(g, w.surface) : g)) plain = false; }
+				int Low() { int c = 0; Props.RemoveWhere(new Rect2(0, 0, TE.W, TE.W), q => { if (q.Y + 0.15f < sl + CO.TideAmp) c++; return false; }, q => !q.StartsWith("rock")); return c; }
+				int low0 = Low(); Settings.D.Tides = true; World.StepTide(0.1f); int low1 = Low(); float first = MathF.Abs(CO.Tide); int secs = 0; Clock.TimeOfDay = Coast.TideHigh; for (; secs < 300 && MathF.Abs(CO.Tide - CO.TideAmp) > 0.001f; secs++) World.StepTide(0.1f);
+				bool glide = first < 0.05f && secs > 20 && secs < 90; float amp = CO.TideAmp;
+				bool open = true; for (int i = 0; i < 300; i++) if (MathF.Abs(CO.Height(-600 - i * 7, i * 9, tt) - hs[i] - amp) > 0.002f) open = false;
+				Check(off && plain && glide && open && amp == (World.P.shoreGen >= 1 ? 0.6f : 0.15f) && MathF.Abs(mean - sl) < 1.5f, $"tides: off leaves every height as it was ({off}, {plain}); switched on, the sea glides {amp:0.00} m up in {secs / 10f:0.0} s");
+				Check(low0 > 0 && low1 == 0, $"tides: {low0} trees and bushes stood under high water, {low1} with tides on");
+				// the clock: two high waters a day, and the text says when
+				int highs = 0; for (int m = 0; m < 1440; m++) { float a = Coast.TideWave((m - 1) / 60.0), b = Coast.TideWave(m / 60.0), c = Coast.TideWave((m + 1) / 60.0); if (b > a && b >= c) highs++; }
+				Check(highs == 2 && Coast.TideText(10.5) == "▲ Tide rising, high water 14:20" && Coast.TideText(15.5) == "▼ Tide falling, low water 20:20" && Coast.TideText(23) == "▲ Tide rising, high water 2:20", $"tides: {highs} high waters a day; at 10:30 \"{Coast.TideText(10.5)}\"");
+				CO.Wind = wind0; var h0 = CO.H.FirstOrDefault();
+				foreach (int lv in new[] { 1, -1 }) foreach (float swell in new[] { Coast.Amp(4, 0.4f, 0), Coast.Amp(4, 0.8f, 1) })
+				{
+					Clock.TimeOfDay = lv > 0 ? Coast.TideHigh : Coast.TideHigh + 6; Settle(); CO.Swell = swell; await Frames(2); float want = sl + lv * amp;
+					bool level = MathF.Abs(CO.Level - want) < 0.002f && MathF.Abs(U("tide") - lv * amp) < 0.002f && MathF.Abs(World.Water.SeaY - want) < 0.002f && MathF.Abs(World.Ground.TideSent - lv * amp) < 0.002f;
+					// the boats at the quays: they float on the drawn water, over the bottom
+					float Hull(Coast.Boat b) => Fishing.Hull.Average(p => CO.Height(b.X + MathF.Cos(b.Hd) * p.u - MathF.Sin(b.Hd) * p.v, b.Z + MathF.Sin(b.Hd) * p.u + MathF.Cos(b.Hd) * p.v, Coast.ShaderTime));   // the water along the hull: a single wave under its middle says little
+					int nb = 0, bad = 0; float under = 99, dev = 0, over = 99;
+					foreach (var h in CO.H.Take(12)) foreach (var b in h.Boats)
+					{
+						var st = FI.Of(b); if (st.St != "moor") continue; float wt = st.Wait; st.Wait = 1e6f; nb++; float s1 = 0; for (int i = 0; i < 400; i++) { FI.Step(0.05f, new Vector3(b.X, 5, b.Z)); if (i >= 200) s1 += b.Y - Hull(b); }
+						st.Wait = wt; s1 /= 200; dev = MathF.Max(dev, MathF.Abs(s1)); if (MathF.Abs(s1) > 0.15f) bad++;
+						foreach (float u in new[] { -5f, 0, 5 }) under = MathF.Min(under, CO.Level - TE.SampleH(b.X + MathF.Cos(b.Hd) * u, b.Z + MathF.Sin(b.Hd) * u));
+						over = MathF.Min(over, MathF.Abs(-(b.X - h.X) * MathF.Sin(h.Rot) + (b.Z - h.Z) * MathF.Cos(h.Rot)) - 2.5f - 2.2f);
+					}
+					Check(level && nb > 0 && bad == 0 && under > 1.3f && over > 0.1f, $"tides: {(lv > 0 ? "high" : "low")} water, swell {swell:0.0} m: sea, ground and river mouths at {lv * amp:+0.00;-0.00} m ({level}); {nb} moored boats within {dev:0.00} m of the water, {under:0.0} m of it under them, {over:0.00} m from the quay's wall");
+				}
+				// low water: from every berth there is a way out to open water with the bottom under the keel (a flood fill over 4 m cells, a boat wide)
+				{
+					Clock.TimeOfDay = Coast.TideHigh + 6; Settle(); int n1 = 0, shut = 0, silted = 0;   // (silted: too shallow at the mean level already, with or without tides)
+				 string who = "";
+					foreach (var h in CO.H.Take(40)) foreach (var b in h.Boats)
+					{
+						var m = FI.Berth(h, b); n1++; float best = -9; foreach (float need in new[] { 1.9f, 1.6f, 1.3f, 1.0f, 0.6f }) { if (Out(m, need)) { best = need; break; } } if (best < Fishing.Keel) { silted++; continue; } if (best < Fishing.Keel + amp - 0.01f) { shut++; who += $" {h.V.Name} {b.Side}/{b.At:0}: {best:0.0}"; }
+					}
+					bool Out(Vector2 a, float need)
+					{
+						const int M = 90; var seen = new bool[(2 * M + 1) * (2 * M + 1)]; var q = new Queue<(int, int)>(); q.Enqueue((0, 0)); seen[M * (2 * M + 1) + M] = true;
+						while (q.TryDequeue(out var c)) { if (Math.Abs(c.Item1) == M || Math.Abs(c.Item2) == M) return true; foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }) { int x = c.Item1 + dx, z = c.Item2 + dz, k = (z + M) * (2 * M + 1) + x + M; if (seen[k]) continue; seen[k] = true; float wx = a.X + x * 4, wz = a.Y + z * 4; bool deep = true; foreach (var (ex, ez) in new[] { (0f, 0f), (3f, 0f), (-3f, 0f), (0f, 3f), (0f, -3f) }) { float px = wx + ex, pz = wz + ez; if (px > 0 && pz > 0 && px < TE.W && pz < TE.W && sl - TE.SampleH(px, pz) < need) { deep = false; break; } } if (deep) q.Enqueue((x, z)); } }
+						return false;
+					}
+					Check(shut == 0 && n1 > silted, $"tides: a way out to sea at low water from {n1 - shut - silted} of {n1} berths, {silted} silted up without tides too{who}");
+				}
+				// the player's boat at low water: 90 m out from a berth with water under the keel all the way, then at the shore: it stops with its keel free and backs off
+				{
+					CO.Swell = 0.5f; (Coast.Harbour h, Coast.Boat b, float hd)? pick = null;
+					foreach (var h in CO.H) foreach (var q in h.Boats) for (int k = 0; k < 24 && pick == null; k++) { var m = FI.Berth(h, q); float a = h.Rot + (k % 2 == 0 ? 1 : -1) * k * 0.06f; bool deep = true; for (float d = 0; d <= 110 && deep; d += 3) foreach (float v in new[] { -3f, 0, 3 }) { float x = m.X + MathF.Cos(a) * d - MathF.Sin(a) * v, z = m.Y + MathF.Sin(a) * d + MathF.Cos(a) * v; if (x > 0 && z > 0 && x < TE.W && z < TE.W && sl - TE.SampleH(x, z) < Fishing.Keel + amp) deep = false; } if (deep) pick = (h, q, a); }
+					if (pick is { } pk)
+					{
+						var b = pk.b; var st = FI.Of(b); var was = (b.X, b.Z, b.Hd); var waits = FI.S.Values.Select(q => q.Wait).ToArray(); foreach (var q in FI.S.Values) q.Wait += 1e6f; st.St = "moor"; st.Py = float.NaN; float min = 99; void Run(int n) { for (int i = 0; i < n; i++) { FI.Step(0.05f, new Vector3(b.X, 5, b.Z)); min = MathF.Min(min, CO.Level - TE.SampleH(b.X, b.Z) - Fishing.Keel); } }
+						FI.Step(0.05f, new Vector3(pk.h.X, 5, pk.h.Z)); FI.Take(pk.h, b); b.Hd = pk.hd; FI.InThr = 1; float x0 = b.X, z0 = b.Z; for (int i = 0; i < 60 && new Vector2(b.X - x0, b.Z - z0).Length() < 90; i++) Run(10); float gone = new Vector2(b.X - x0, b.Z - z0).Length(), min1 = min;
+						b.Hd = MathF.Atan2(pk.h.Z - MathF.Sin(pk.h.Rot) * 40 - b.Z, pk.h.X - MathF.Cos(pk.h.Rot) * 40 - b.X) + 0.35f; min = 99; Run(1200); bool stopped = MathF.Abs(st.V) < 0.5f; float min2 = min, ax = b.X, az = b.Z; FI.InThr = -1; Run(200); float back = new Vector2(b.X - ax, b.Z - az).Length();
+						FI.Leave(); (b.X, b.Z, b.Hd) = was; { int k = 0; foreach (var q in FI.S.Values) q.Wait = waits[k++]; } st.St = "moor"; st.V = 0; st.Py = float.NaN; st.Hd0 = float.NaN;
+						Check(gone > 80 && min1 > -0.05f && stopped && min2 > -0.3f && back > 5, $"tides: at low water your boat sails {gone:0} m out with {min1:0.0} m or more under the keel; run at the shore it stops ({stopped}) with {min2:0.0} m and backs off {back:0} m");
+					}
+					else Check(false, "tides: no harbour whose boat can sail straight out at low water");
+				}
+				// at low water the rivers run on over the bare sand, down to the sea; at the mean level and above there is no such water
+				{
+					Clock.TimeOfDay = Coast.TideHigh + 6; Settle(); for (int i = 0; i < 100 && World.Water.StreamCells == 0; i++) await Frames(1); await Frames(2); var str = TE.TideStreams(); bool low = World.Water.StreamsShown; int mouths = 0, reach = 0; int n = TE.N;
+					bool SeaC(int k) => TE.Water[k * 4 + 3] > 0 && MathF.Abs(TE.Water[k * 4] - sl) < 0.6f; var seen = new HashSet<int>();
+					foreach (int k0 in str.Keys) { if (!seen.Add(k0)) continue; var q = new Queue<int>(); q.Enqueue(k0); bool river = false, deep = false; while (q.TryDequeue(out int k)) { if (!SeaC(k)) river = true; if (TE.H[k] < sl - amp - 0.1f) deep = true; for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) { int m = k + b * n + a; if (str.ContainsKey(m) && seen.Add(m)) q.Enqueue(m); } } if (river) { mouths++; if (deep) reach++; } }
+					Clock.TimeOfDay = Coast.TideHigh; Settle(); await Frames(2); bool high = World.Water.StreamsShown;
+					Check(low && !high && mouths > 0 && reach >= mouths * 0.8f, $"tides: at low water {reach} of {mouths} rivers run on over the sand to the sea ({World.Water.StreamCells} cells; shown at low water {low}, at high water {high})");
+				}
+				// what flies, scoops and measures uses the same water; the harbour's sheet and the settings show it
+				{
+					var hv = CO.H[0]; var hb = FI.Berth(hv, hv.Boats[0]); float gx = hb.X, gz = hb.Y, bed = TE.SampleH(gx, gz); bool same = true; foreach (int lv in new[] { 1, -1 })
+					{
+						Clock.TimeOfDay = lv > 0 ? Coast.TideHigh : Coast.TideHigh + 6; Settle(); CO.Swell = 0; CO.Wind = null; float want = sl + lv * amp;
+						if (MathF.Abs(pl.Ground(gx, gz) - MathF.Max(bed, TE.SampleWater(gx, gz).surface + lv * amp)) > 0.01f || MathF.Abs((pl.WaterY(gx, gz) ?? 0) - want) > 0.01f || MathF.Abs(FI.SeaDepth(gx, gz) - MathF.Max(1, want - bed)) > 0.01f) { same = false; Log.Info($"tides: {lv}: ground {pl.Ground(gx, gz)}, water {pl.WaterY(gx, gz)}, want {want}, depth {FI.SeaDepth(gx, gz)}, bed {bed}, map {TE.SampleWater(gx, gz)}"); } CO.Wind = wind0;
+					}
+					List<string> Texts() => ui.SheetNode.FindChildren("*", "Control", true, false).Select(q => q is Label l ? l.Text : q is Button bt ? bt.Text : "").Where(q => q.Length > 0).ToList();
+					Clock.TimeOfDay = 10.5f; ui.ShowVillage(hv.V); bool said = Texts().Any(q => q == "▲ Tide rising, high water 14:20"); Settings.D.Tides = false; ui.ShowVillage(hv.V); bool hush = !Texts().Any(q => q.Contains("Tide ")); ui.ShowSettings(null); bool box = Texts().Any(q => q.StartsWith("Tides (")); ui.CloseSheet(); Settings.D.Tides = true;
+					int? gen = World.P.shoreGen; World.P.shoreGen = null; var c2 = new Coast(); c2.Init(TE, World.Villages, World.P, 1); World.P.shoreGen = gen;
+					Check(same && said && hush && box && c2.TideAmp == 0.15f, $"tides: plane, scooping and sonar use the same water ({same}); the harbour's sheet tells the tide ({said}, silent without: {hush}), a box in the settings ({box}); in a game from before the beaches {c2.TideAmp:0.00} m");
+				}
+				// the river mouths: from the sea up the water never steps down or stands under the sea at either tide; lakes and high rivers stay
+				{
+					int n = TE.N, cells = 0, lakes = 0; float worst = 0; bool still = true; var W = TE.Water; bool Sea(int k) => W[k * 4 + 3] > 0 && MathF.Abs(W[k * 4] - sl) < 0.6f;
+					for (int j = 1; j < n - 1; j++) for (int i = 1; i < n - 1; i++)
+						{
+							int k = j * n + i; if (W[k * 4 + 3] <= 0 || Sea(k)) continue; float sh = TE.TideShare(k); if (W[k * 4] > sl + Terrain.TideReach + 0.01f && sh != 0) still = false; if (sh > 0) cells++; else if (W[k * 4] < sl + 2) lakes++;
+							foreach (int m in new[] { k - 1, k + 1, k - n, k + n }) { if (W[m * 4 + 3] <= 0) continue; float d0 = W[k * 4] - W[m * 4], ds = Sea(m) ? 1 : TE.TideShare(m); foreach (int lv in new[] { -1, 1 }) { float d1 = W[k * 4] + lv * amp * sh - W[m * 4] - lv * amp * ds; worst = MathF.Max(worst, MathF.Max(-MathF.Sign(d0) * d1, MathF.Abs(d1 - d0) - 0.45f * MathF.Abs(d0) - 0.02f)); } }
+						}
+					Check(cells > 0 && still && worst < 0.12f, $"tides: {cells} river cells at the mouths follow the sea, the worst new step between two of them {worst:0.00} m; {lakes} low cells inland stay");
+				}
+				// high water: no village site, house, field or track gets wet
+				{
+					Clock.TimeOfDay = Coast.TideHigh; Settle(); float top = CO.Level, h1 = 99, h2 = 99, h3 = 99; bool Near(float x, float z) { for (int q = 0; q < 8; q++) { var d = Vector2.FromAngle(q * MathF.PI / 4) * 24; var w = TE.SampleWater(Math.Clamp(x + d.X, 0, TE.W), Math.Clamp(z + d.Y, 0, TE.W)); if (w.presence > 0 && MathF.Abs(w.surface - sl) < 0.6f) return true; } return false; }
+					foreach (var v in World.Villages.List) foreach (var b in v.Houses) h1 = MathF.Min(h1, TE.SampleH(b.X, b.Z) - top);
+					foreach (var q in World.Farms.Fields) h2 = MathF.Min(h2, TE.SampleH(q.X, q.Z) - top);
+					foreach (var sg in World.Net.Segs) for (float t = 0; t <= sg.L; t += 10) h3 = MathF.Min(h3, TrackGeo.Y(sg, t) - top);
+					for (int j = 2; j < TE.N - 2; j += 2) for (int i = 2; i < TE.N - 2; i += 2) { float x = (i + 0.5f) * TE.cs, z = (j + 0.5f) * TE.cs; if (TE.H[j * TE.N + i] > sl + 2 || TE.SampleWater(x, z).presence > 0) continue; h3 = MathF.Min(h3, TrackGeo.Ground0(x, z) + TrackGeo.FormationDrop - top); }   // (and where a line could be laid: on the lowest dry ground)
+					Check(h1 > 0 && h2 > 0 && h3 > 0, $"tides: at high water the lowest house stands {h1:0.0} m, field {h2:0.0} m, rail {h3:0.0} m over the sea");
+				}
+				Clock.TimeOfDay = 9; Settle(); Clock.TimeOfDay = 13; CO.SnapTide(); World.StepTide(0); bool snap = MathF.Abs(CO.Tide - amp * Coast.TideWave(13)) < 1e-4f && CO.Tide > 0.3f;   // a loaded game: at once
+				CO.Swell = sw0; CO.Cam = cam0; CO.Wind = wind0; Settings.D.Tides = false; Settle(); Settings.D.Tides = on0; Clock.TimeOfDay = tod; World.StepTide(0);
+				Check(CO.Tide == 0 && snap, "tides: a loaded game has the water of its hour at once; switched off again, the sea is back at its mean level");
+			}
+			}
 			if (Want("help")) {
 			// U1: the help is the table of keys (Keymap). Every key and button is pressed in every situation: what does something is in the table, what is in the table does something
 			{

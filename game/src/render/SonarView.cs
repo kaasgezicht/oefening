@@ -75,6 +75,7 @@ void fragment() {
 		AddChild(mi);
 	}
 
+	public Func<float> Level;   // the sea now (tides)
 	public override void _Process(double delta)
 	{
 		if (F == null) return; bool on = F.SonarShown; mi.Visible = on; if (!on) return;
@@ -82,7 +83,7 @@ void fragment() {
 		{
 			ver = F.SonarVer; Buffer.BlockCopy(F.SonarDepth, 0, buf, 0, buf.Length);
 			img.SetData(Fishing.SonarN, Fishing.SonarN, false, Image.Format.Rf, buf); tex.Update(img);
-			mi.Position = new Vector3(F.SonarX, sea, F.SonarZ);
+			mi.Position = new Vector3(F.SonarX, Level?.Invoke() ?? sea, F.SonarZ);
 		}
 		var b = F.Drv; { var q = F.NearestShoal(b.X, b.Z); mat.SetShaderParameter("shoal", q is { } s && s.d < 200 ? new Vector4(s.at.X - F.SonarX, s.at.Z - F.SonarZ, s.at.Y * F.SeaDepth(s.at.X, s.at.Z), 24) : Vector4.Zero); }
 		mat.SetShaderParameter("boat_off", new Vector2(b.X - F.SonarX, b.Z - F.SonarZ));

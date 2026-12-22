@@ -21,6 +21,19 @@ public partial class Main
 		return best;
 	}
 
+	/// where the river with the most water flows into the sea
+	(float x, float z, float flow)? Mouth()
+	{
+		var T = World.T; float sl = T.Sea.Value; int n = T.N; (float, float, float)? best = null; bool Sea(int k) => T.Water[k * 4 + 3] > 0 && MathF.Abs(T.Water[k * 4] - sl) < 0.6f;
+		for (int j = 6; j < n - 6; j++) for (int i = 6; i < n - 6; i++)
+			{
+				int k = j * n + i; if (T.Water[k * 4 + 3] <= 0 || Sea(k) || T.TideShare(k) < 0.5f || !(Sea(k - 1) || Sea(k + 1) || Sea(k - n) || Sea(k + n))) continue;
+				float f = 0; for (int b = -3; b <= 3; b++) for (int a = -3; a <= 3; a++) { int m = k + b * n + a; if (T.Water[m * 4 + 3] > 0 && !Sea(m)) f += new Vector2(T.Water[m * 4 + 1], T.Water[m * 4 + 2]).Length(); }
+				if (best == null || f > best.Value.Item3) best = ((i + 0.5f) * T.cs, (j + 0.5f) * T.cs, f);
+			}
+		return best;
+	}
+
 	/// for a station with its own siding: the flattest place on land away from track, a steep one, and open water
 	(Vector2 flat, Vector2 steep, Vector2 wet) SidingSpots()
 	{
@@ -85,6 +98,24 @@ public partial class Main
 			if (bd < 0) { Log.Warn($"{kind} scenario: no such water"); return; }
 			Cam.Follow = null; Cam.Target = best; Cam.Dist = 40; Cam.Pitch = 0.15f; Log.Info($"{kind} scenario: {bd:0.0} m deep at {best}");
 			await Frames(30); return;
+		}
+		if (kind == "tide")
+		{
+			// the tide: --tide=-1|0|1, --view=beach (the flattest shore), harbour or mouth (where the widest river meets the sea)
+			var T = World.T; var CO = World.Coast; if (T.Sea is not float sl) { Log.Warn("tide scenario: no sea"); return; }
+			string view = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--view="))?[7..] ?? "harbour"; Vector3 at = default; Cam.Follow = null; Cam.Dist = 70; Cam.Pitch = 0.45f;
+			if (view == "harbour" && CO.H.Count > 0) { var h = CO.H[0]; at = new Vector3(h.X + MathF.Cos(h.Rot) * 16, sl, h.Z + MathF.Sin(h.Rot) * 16); Cam.Dist = 46; Cam.Pitch = 0.3f; Cam.Yaw = -h.Rot + 0.75f; }
+			else
+			{
+				if (view == "mouth") { if (Mouth() is not { } m) { Log.Warn("tide scenario: no river mouth"); return; } at = new Vector3(m.x, sl, m.z); Cam.Dist = 150; }
+				else { var s = FlatShore(); at = new Vector3(s.x, sl, s.z); }
+				Vector2 toSea = Vector2.Zero; for (int q = 0; q < 24; q++) { var d = Vector2.FromAngle(q / 24f * MathF.Tau); foreach (float r in new[] { 60f, 120f, 200f }) toSea += d * Math.Clamp(sl - T.SampleH(at.X + d.X * r, at.Z + d.Y * r), -4, 4); }
+				Cam.Yaw = MathF.Atan2(-toSea.X, -toSea.Y) + (view == "mouth" ? 0 : 0.6f);
+			}
+			Cam.Target = at; await Frames(3); foreach (var bo in CO.H.SelectMany(h => h.Boats)) World.Fishing.Of(bo).Py = float.NaN; for (int i = 0; i < 60; i++) World.Fishing.Step(0.05f, at);   // (the clock stands still: the boats settle on this water)
+			if (OS.GetCmdlineUserArgs().Contains("--ebb")) { Coast.TideFixed = -1; Clock.Speed = 1; await Frames(2); Log.Info("tide scenario: the water falls"); return; }   // for --frames: from here to low water in some seconds
+			for (int i = 0; i < 6; i++) await Frames(10);
+			Log.Info($"tide scenario: {view} at {at}, water {CO.Tide:+0.00;-0.00;0} m, {Coast.TideText(Clock.TimeOfDay)}"); return;
 		}
 		if (kind == "flatshore")
 		{

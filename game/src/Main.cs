@@ -113,6 +113,7 @@ public partial class Main : Node3D
 			Clock.Speed = 0;   // pictures and checks: the clock stands still
 			var wa = args.FirstOrDefault(a => a.StartsWith("--weather="));   // --weather=rain|storm|snow|mist…: that weather at once
 			if (wa != null && World.Weather != null) { World.Weather.Mode = wa[10..]; World.Weather.SetNow(wa[10..]); }
+			var ti = args.FirstOrDefault(a => a.StartsWith("--tide=")); if (ti != null) Coast.TideFixed = float.Parse(ti[7..], System.Globalization.CultureInfo.InvariantCulture); World.Coast?.SnapTide(); World.StepTide(0);   // --tide=-1|0|1: low, middle or high water
 			var sa = args.FirstOrDefault(a => a.StartsWith("--season="));   // --season=autumn|winter…: that season at once (with snow lying in winter)
 			if (sa != null && World.Weather != null) { Clock.Season = sa[9..]; int si = Array.IndexOf(GameClock.SeasonNames, Clock.Season); for (int i = 0; i < 4; i++) World.Weather.SeasonW[i] = i == si ? 1 : 0; if (Clock.Season == "winter") { World.Weather.SnowCover = 0.85f; World.Weather.Ice = 1; } }
 			var tod = args.FirstOrDefault(a => a.StartsWith("--time="));
@@ -179,6 +180,7 @@ public partial class Main : Node3D
 		await loaded.Task;
 		ui.Loading(1, null);
 		if (save != null) ApplySave(save); else { StartView(); Clock = new GameClock(); }
+		World.Coast?.SnapTide(); World.StepTide(0);   // the tide of that hour
 		World.Settle(Cam.Target);   // the villages and plants round where the game starts (big worlds)
 		Clock.Tick += dt => { using (Prof.S("TrainsStep")) World.Trains?.Step(dt); };
 		Clock.Tick += dt => { using (Prof.S("VillagesStep")) World.Villages?.Step(dt); };
@@ -330,7 +332,7 @@ public partial class Main : Node3D
 		using var __prof = Prof.S("Main");
 		using (Prof.S("Jobs")) Jobs.Pump();
 		using (Prof.S("Air")) if (InGame && Clock.Speed > 0) { World?.Plane?.Update((float)Math.Min(delta, 0.05)); World?.Air?.Step(World.Plane, (float)Math.Min(delta, 0.05)); World?.Rescue?.Step((float)Math.Min(delta, 0.05)); World?.Fires?.Step((float)delta); }   // flying: real time, held while paused
-		using (Prof.S("Sea")) if (InGame) { World?.Coast?.Step((float)Math.Min(delta, 0.1)); World?.Fishing?.Step((float)delta * Clock.Speed, Cam.World); }   // sea life in real time; the boats at game speed (held when paused)
+		using (Prof.S("Sea")) if (InGame) { World?.StepTide(Clock.Speed > 0 ? (float)Math.Min(delta, 0.1) : 0); World?.Coast?.Step((float)Math.Min(delta, 0.1)); World?.Fishing?.Step((float)delta * Clock.Speed, Cam.World); }   // sea life in real time; the boats at game speed (held when paused)
 		if (InGame && World?.T != null)
 		{
 			using (Prof.S("Clock")) Clock.Advance(delta);

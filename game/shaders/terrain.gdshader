@@ -18,6 +18,8 @@ global uniform vec3 world_origin;
 uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
 uniform float world_size = 8192.0;
 uniform float sea_level = -1000.0;
+uniform float tide = 0.0;       // the sea now, above or below sea_level (Coast.Tide)
+uniform float tide_amp = 0.0;   // high water above sea_level; 0 without tides
 uniform float snow_height = 900.0;
 global uniform vec4 season;    // spring, summer, autumn, winter weights (WeatherView)
 global uniform vec4 weather;   // rain, snow, wet, snow cover
@@ -55,6 +57,7 @@ void fragment() {
 	float wet = m.r, sed = m.g, shore = m.b, forest = m.a;
 	float mtn = texture(mtn_tex, uv).r;
 	vec2 wt = texture(water_tex, uv).rg;
+	wt.x += tide * step(-900.0, sea_level) * (1.0 - smoothstep(0.0, 2.5, wt.x - sea_level));   // the sea and the river mouths go up and down
 	// the normal: from the node's own heights where they are finer than the coarse map, else from the coarse map's normals
 	float sp = node.z / 32.0; vec2 gg = (wpos.xz - node.xy - half_cell) / sp;
 	vec3 nn0 = normalize(vec3(hgt(gg - vec2(1.0, 0.0)) - hgt(gg + vec2(1.0, 0.0)), 2.0 * sp, hgt(gg - vec2(0.0, 1.0)) - hgt(gg + vec2(0.0, 1.0))));
@@ -101,6 +104,16 @@ void fragment() {
 	float beach = sea * (1.0 - smoothstep(sea_level + 1.2, sea_level + 3.5 + 1.5 * mid, wpos.y)) * (1.0 - smoothstep(0.25, 0.45, slope));
 	float sand = max(smoothstep(0.25, 0.75, shore), beach);
 	c = mix(c, srgb(vec3(0.90, 0.82, 0.62)) * (0.92 + 0.16 * fine), sand);
+	// tides: between low and high water the ground is wet (darkest at the water), rock grows weed, and high water leaves a line of wrack on the sand
+	float tidal = 0.0;
+	if (tide_amp > 0.01) {
+		float y = wpos.y + (mid - 0.5) * 0.12 + (fine - 0.5) * 0.08, hi = sea_level + tide_amp, lv = sea_level + tide;
+		tidal = (1.0 - smoothstep(hi - 0.02, hi + 0.14, y)) * mix(1.0, 0.5, clamp((y - lv) / (2.0 * tide_amp), 0.0, 1.0));
+		c = mix(c, srgb(vec3(0.27, 0.30, 0.13)), rockAmt * tidal * 0.7);
+		c *= mix(vec3(1.0), vec3(0.40, 0.37, 0.33), tidal * (1.0 - smoothstep(0.0, 0.5, lv - y)));
+		float wr = 1.0 - smoothstep(0.03, 0.09, abs(y - hi - 0.1)); wr *= smoothstep(0.42, 0.6, dn(wpos.xz / 2.3)) * (1.0 - smoothstep(120.0, 300.0, dist));
+		c = mix(c, srgb(vec3(0.30, 0.25, 0.14)), wr * beach * 0.6 * smoothstep(0.1, 0.5, tide_amp));
+	}
 	// snow: high up, on gentler slopes first, with a ragged line
 	float snow = smoothstep(snow_height - 60.0, snow_height + 60.0, wpos.y + (mid - 0.5) * 140.0) * (1.0 - smoothstep(0.5, 0.75, slope));
 	// spring flowers: small white and yellow dots in the grass up close
@@ -115,13 +128,13 @@ void fragment() {
 	c = mix(c, vec3(0.93, 0.94, 0.96), snow);
 	// under water: river and lake beds darken and tint toward the water
 	float depth = (wt.y > 0.0) ? max(wt.x - wpos.y, 0.0) : 0.0;
-	if (sea > 0.5 && wpos.y < sea_level) depth = max(depth, sea_level - wpos.y);
+	if (sea > 0.5 && wpos.y < sea_level + tide) depth = max(depth, sea_level + tide - wpos.y);
 	vec3 bed = mix(c, srgb(vec3(0.55, 0.50, 0.38)), 0.5);
 	c = mix(c, bed * vec3(0.55, 0.75, 0.78), smoothstep(0.0, 2.5, depth));
 	c *= mix(1.0, 0.45, smoothstep(1.0, 12.0, depth));
 	c *= 1.0 - texture(cloud_shadow, (wpos.xz - cloud_map.xy) / cloud_map.z).r * cloud_map.w;   // cloud shadows drifting over the land
 	ALBEDO = c;
-	ROUGHNESS = mix(mix(0.92, 0.5, weather.z * (1.0 - snow)), 0.55, snow);
+	ROUGHNESS = mix(mix(0.92, 0.5, max(weather.z, tidal) * (1.0 - snow)), 0.55, snow);
 	SPECULAR = 0.25;
 	// small-scale bumps from the detail noise (strongest on rock)
 	vec3 bump = vec3(dn(wpos.xz / 9.0 + vec2(0.01, 0.0)) - fine0, 0.0, dn(wpos.xz / 9.0 + vec2(0.0, 0.01)) - fine0);

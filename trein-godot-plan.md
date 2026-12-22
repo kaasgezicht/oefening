@@ -11,10 +11,10 @@ This file is the source of truth for the port. With every commit: update "Next u
 
 
 ## Next up (in order; update with every commit, one line each)
-Handover 22 Dec (after the loop run):
-- Done: the loop run, 8 of 8 (list below), plus two requests of the user in between: flat shores (S3) and the tilted sonar screen (B5).
-- Open: nothing of the run has been seen on a real GPU: measure and try the list in item 1. The plane self-test's take-off fails at random now and then.
-- Next: **Loop run 2** below, first ☐ step. Item 1 (user, Mac + Deck) can happen at any time beside it.
+Handover 22 Dec (after loop run 2):
+- Done: loop run 2, 8 of 8 (0b below): dear routes, stations with a siding, raise/lower, parallel track, heights and aim, steam + derailment, help + first steps, tides.
+- Open: nothing of both runs has been seen on a real GPU: measure and try the list in item 1. A lowered line leaves a village square's paving over it; some harbours are silted up (see S4).
+- Next: item 1 (user, Mac + Deck).
 0. **Loop run** (user, 22 Dec: 8 steps without input; one commit per step, details in the sections below; mark ✔ + date, or ✖ + why):
    1 ✔ 22 Dec S1 real waves · 2 ✔ 22 Dec S2 foam, surf and colour · 3 ✔ 22 Dec B1 the boat sits in the water · 4 ✔ 22 Dec B2 compass (boat + aircraft) ·
    5 ✔ 22 Dec B3 boat interface · 6 ✔ 22 Dec B4 fishing gameplay · 7 ✔ 22 Dec T1 route to the cursor · 8 ✔ 22 Dec T2 remove the last piece
@@ -34,13 +34,16 @@ Handover 22 Dec (after the loop run):
    6 ✔ 22 Dec (`render/TrainView.Steam.cs`, `rail/Derail.cs`, `--build=steam|derail`, self-tests `steam`, `derail`, `checks/port-steam.png`, `port-derail.png`) R5 + R2: drain-cock steam and whistle puff; then derailment (setting, off by default). Accept: off = trains run exactly as now; the autopilot never derails;
      a derailed train blocks its track, survives saving, and Rerail works by mouse, key and pad.
    7 ✔ U1 + U2: help screen and first-steps guide (see "Player help" below).
-   8 ☐ S4 tides, as a setting (see S4). Last on purpose: it touches the most systems and is off by default.
+   8 ✔ 22 Dec S4 tides, as a setting, off by default (see S4; `Coast.Level`, `--build=tide --tide=-1|0|1 --view=harbour|beach|mouth`, self-test `tides`, `checks/port-tides.png`).
 1. **After the loop run, to measure and try** (`tools/bench.sh`; Mac and Deck): fps at sea (86k-triangle sea mesh, surf and foam, boat wake), a flat coast in a new
    full-size game; by hand: bridge-view sway, seaplane wake and spray (never seen in a picture), compass and D-pad, boat controls with the real pad and
    triggers, fishing pace (strain, prices), sonar sway and pulse speed, raising track with the D-pad (▲▼), the Parallel tool with the crosshair, steam at the cylinders and the whistle (look, fps with many trains), the crash sound, help and first steps on the Deck (readable? L3/R3 to change tools, View twice to leave an aircraft), derailing by hand (Settings > Trains; tolerance 3 m/s² right?), the highlight under the crosshair (size, calm enough? cost of a look in a big network), route preview speed in mountains (hold A on the Deck), Backspace / B on a gold ring.
+   Tides (Settings > Tides): fps with them on against off, the look of wet sand, wrack line and quay weed, is ±0.6 m twice a day right, a boat trip at low water.
    **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?
    6 % / 100 m is the milder choice), sounds and label (F1). Fix what is marked.
+   Signals, tested 22 Dec (user asked "are they working?"): trains obey them, but ☐ a lamp stays green once a train has passed (`Trains.face` is never cleared; web network.js l.92 + 143: clear each step, else
+   red when a block beside it is taken); ☐ two trains meeting at a passing loop both take the shortest track and wait nose to nose for ever (`AutoRoute` ignores what is taken; the web too).
 2. **Track & trains polish** (user, 21 Dec: "make the track building and train part really good and polished"; all T, R and F
    items below go in, order free; one or two per session, each with a self-test check + `--build` scenario). T1, T2 done 22 Dec; T3–T6, R2, R5 are in loop run 2.
 3. **Token-saving tools**: `tools/check.sh`, `tools/shot.sh`, `tools/look.sh` ✔ 22 Dec (docs/dev.md); left: `tools/index.sh` → `docs/index.txt` (file, class, method, line) to grep before reading.
@@ -63,13 +66,15 @@ the web's FFT waves (`render/Waves.cs`), but with the web's *lake* values and mo
 - S3 Flat shores ✔ 22 Dec (user: "the water looks glitchy at very flat areas, you see the polygons"; `checks/port-flat-shore.png`: before · old save now · new game · storm;
   `--build=flatshore --preset=green --size=4096`, `--oldshore` = the old land): new games get a beach profile at the sea (`WorldGen.Shore.cs`: ≥ 6 % slope through
   the waterline, smoothed coastline); all worlds: waves and foam end before the last 10 cm of water. Old saves keep their land (`WorldParams.shoreGen` null), so their coast can stay blocky.
-- S4 Tides ☐ (user, 22 Dec: "cool to add later"; "the tides should be an optional setting"): Settings → "Tides", **off by default**, switched on or off while playing (the level
+- S4 Tides ✔ 22 Dec (user, 22 Dec: "cool to add later"; "the tides should be an optional setting"): Settings → "Tides", **off by default**, switched on or off while playing (the level
   glides to its new place in some seconds). On: ±0.6 m, twice a game day, from the game clock (so a save has the right level); old saves without the beach profile ±0.15 m.
   - Keep `Terrain.Sea` and the water grid as the fixed mean level: world generation, the cache, village and farm rules and every "is this the sea" test (|surface − Sea| < 0.6) use it.
     Add one live level (`Coast.Level` = Sea + tide) and use it only for what moves: sea mesh (`WaterView`), `Coast.Height`, terrain shader (wet sand, depth), sonar, boats, rescue, scooping.
   - River mouths: blend the last stretch of the river to the live level (no step in the water). Lakes stay. Quays: boats ride up and down beside them, steps/piles long enough, no boat through the deck.
   - Low water: boats at sea and the player's boat never sit on the bottom at a harbour (check the depth at −0.6 m; dredge or keep the quay's end deep enough). High water: no field, track or house gets wet.
   - Show it: tide arrow and "high water 14:20" in the harbour's sheet; wet sand and weed on quay walls between low and high water.
+  - As built: high water at 2:20 and 14:20 every day. Boats keep to depths with their keel (1.3 m) free at low water; with tides on they lie further along the quay, two on one side abreast.
+    River cells joined to the sea follow it by `Terrain.TideShare` (1 at the sea's level .. 0 from 2.5 m above). At low water a shallow stream (`Terrain.TideStreams`) carries each river over the bare sand. No trees or bushes below high water while tides are on (they come back as the tiles load again after switching off). ☐ Seen on seed 1234 (4 km): a harbour behind a bar too shallow for its own boats, with or without tides.
   - Accept: off = every height the same as before (self-test compares); on = level and boats agree at high and low water, in calm weather and storm; `--build=tide --tide=-1|0|1` pictures of a beach, a harbour, a river mouth.
 - S2 Foam, surf and colour ✔ 22 Dec (`checks/port-sea-foam.png`: harbour before / after, sea, storm): whitecaps on breaking crests that linger and stretch with the wind, more in a storm; surf at beaches
   (lines of foam that roll in and wash back, `sw` in FS_WATER), foam round rocks, quays and piers; light through the crests; the web's

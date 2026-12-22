@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Godot;
 
 namespace Trein;
 
@@ -40,6 +41,57 @@ public partial class Terrain
 	{
 		int i = M.Clamp((int)Math.Round(x / cs - 0.5f), 0, N - 1), j = M.Clamp((int)Math.Round(z / cs - 0.5f), 0, N - 1), k = (j * N + i) * 4;
 		return Water != null ? (Water[k], Water[k + 3]) : (0, 0);
+	}
+
+	// ---- the tide in river mouths: how much a cell's water follows the sea (1 at its level .. 0 from 2.5 m above it), for rivers that flow
+	// into the sea and the banks beside them. Lakes stay
+	public const float TideReach = 2.5f;
+	System.Lazy<Dictionary<int, float>> mouths;
+	Dictionary<int, float> Mouths()
+	{
+		var o = new Dictionary<int, float>(); if (Sea is not float sl || Water == null) return o; var q = new Queue<int>(); int n = N;
+		bool IsSea(int k) => Water[k * 4 + 3] > 0 && MathF.Abs(Water[k * 4] - sl) < 0.6f;
+		float Share(float y) { float t = Math.Clamp((y - sl) / TideReach, 0, 1); return 1 - t * t * (3 - 2 * t); }
+		void Round(int k, bool fromSea)
+		{
+			int i = k % n, j = k / n;
+			for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++)
+				{
+					int x = i + a, y = j + b; if (x < 0 || y < 0 || x >= n || y >= n) continue; int m = y * n + x; if (o.ContainsKey(m)) continue; float h = Water[m * 4], p = Water[m * 4 + 3];
+					if (h > sl + TideReach || h < sl - 0.6f) continue;
+					if (p > 0) { if (IsSea(m)) { if (!fromSea) o[m] = Share(h); continue; } o[m] = Share(h); q.Enqueue(m); }
+					else if (!fromSea) o[m] = Share(h);   // the bank beside the river: its vertex goes along
+				}
+		}
+		for (int k = 0; k < n * n; k++) if (IsSea(k)) { int i = k % n, j = k / n; if (i > 0 && j > 0 && i < n - 1 && j < n - 1 && !(IsSea(k - 1) && IsSea(k + 1) && IsSea(k - n) && IsSea(k + n))) Round(k, true); }
+		while (q.TryDequeue(out int k)) Round(k, false);
+		return o;
+	}
+	public float TideShare(int cell) => System.Threading.LazyInitializer.EnsureInitialized(ref mouths, () => new System.Lazy<Dictionary<int, float>>(Mouths)).Value.GetValueOrDefault(cell);
+	/// at low water the rivers run on over the bare sand: cells with water there, and which way it flows. From every last river cell the way
+	/// down the bed to where the sea stays (0.9 m under the mean level)
+	public Dictionary<int, Vector2> TideStreams()
+	{
+		TideShare(0); var o = new Dictionary<int, Vector2>(); if (Sea is not float sl || Water == null) return o; int n = N;
+		bool IsSea(int k) => Water[k * 4 + 3] > 0 && MathF.Abs(Water[k * 4] - sl) < 0.6f;
+		foreach (int k0 in mouths.Value.Keys)
+		{
+			if (Water[k0 * 4 + 3] <= 0 || IsSea(k0) || Water[k0 * 4] > sl + 1.5f) continue; o.TryAdd(k0, new Vector2(Water[k0 * 4 + 1], Water[k0 * 4 + 2]));
+			int i0 = k0 % n, j0 = k0 / n; bool last = false; for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) { int x = i0 + a, y = j0 + b; if (x >= 0 && y >= 0 && x < n && y < n && IsSea(y * n + x)) last = true; }
+			if (!last) continue; var path = new HashSet<int> { k0 }; int k = k0;
+			for (int step = 0; step < 16 && H[k] > sl - 0.9f; step++)
+			{
+				int i = k % n, j = k / n, best = -1; float bh = 1e9f; for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) { int x = i + a, y = j + b, m = y * n + x; if (x < 0 || y < 0 || x >= n || y >= n || path.Contains(m) || !IsSea(m)) continue; float h = H[m] + (a != 0 && b != 0 ? 0.02f : 0); if (h < bh) { bh = h; best = m; } }
+				if (best < 0) break; var d = new Vector2(best % n - i, best / n - j).Normalized() * 0.5f; o[best] = o.TryGetValue(best, out var was) ? (was + d) / 2 : d; path.Add(best); k = best;
+			}
+		}
+		return o;
+	}
+	/// the water at (x, z) with this much tide (m): the sea goes with it, a river's mouth partly, a lake not
+	public (float surface, float presence) WaterNow(float x, float z, float tide)
+	{
+		var w = SampleWater(x, z); if (tide == 0 || w.presence <= 0 || Sea is not float sl) return w; if (MathF.Abs(w.surface - sl) < 0.6f) return (w.surface + tide, w.presence);
+		return (w.surface + tide * TideShare(Math.Clamp((int)Math.Round(z / cs - 0.5f), 0, N - 1) * N + Math.Clamp((int)Math.Round(x / cs - 0.5f), 0, N - 1)), w.presence);
 	}
 
 	/// the visible ground or water surface (for the camera and anything that floats)

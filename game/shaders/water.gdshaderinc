@@ -30,6 +30,7 @@ uniform sampler2D wake_tex : filter_linear, repeat_enable, hint_default_black;  
 uniform vec3 wake_c = vec3(0.0);       // its middle x, z and whether it is used
 uniform vec4 shoal = vec4(0.0);          // the nearest shoal of fish: x, z, how dark, radius
 uniform bool is_sea = false;
+uniform float tide = 0.0;                // the tide now (m): a river's last stretch goes up and down with the sea (COLOR.a: how much; the sea's own mesh is moved as a whole)
 uniform float flow_scale = 6.0;
 uniform vec3 sky_zenith : source_color = vec3(0.30, 0.52, 0.88);
 uniform vec3 sky_horizon : source_color = vec3(0.70, 0.82, 0.95);
@@ -125,6 +126,7 @@ float hull_half(float u, float y) {
 }
 
 void vertex() {
+	if (!is_sea) VERTEX.y += tide * COLOR.a;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz + world_origin;
 	surf = wpos.y;
 	flowv = is_sea ? vec2(0.0) : (COLOR.rg * 2.0 - 1.0) / flow_scale;

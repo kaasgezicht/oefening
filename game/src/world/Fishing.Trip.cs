@@ -37,7 +37,7 @@ public partial class Fishing
 		foreach (var g in G) { if (MathF.Abs(g.X - x) - 60 > bd || MathF.Abs(g.Z - z) - 60 > bd) continue; var p = Shoal(g); float d = new Vector2(p.X - x, p.Z - z).Length(); if (d < bd) { bd = d; b = g; bp = p; } }
 		return b == null ? null : (b, bd, bp);
 	}
-	public float SeaDepth(float x, float z) => Math.Max(1, sea - T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)));
+	public float SeaDepth(float x, float z) => Math.Max(1, C.Level - T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)));
 	/// the depth is known: the sonar shows it, or the net is down among the fish
 	public bool DepthKnown => Drv != null && NearestShoal(Drv.X, Drv.Z) is { } q && q.d < 144 && (SonarShown || Of(Drv).NetSt == "out" && Of(Drv).Near > 0.1f);
 	static float Sm(float a, float b, float x) { float u = Math.Clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); }

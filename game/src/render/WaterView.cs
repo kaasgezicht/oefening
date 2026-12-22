@@ -111,6 +111,35 @@ public partial class WaterView : Node3D
 		return m;
 	}
 
+	// ---- the rivers' shallow streams over the bare sand at low water (Terrain.TideStreams): made the first time the tide goes out, hidden without tides
+	MeshInstance3D streams; bool streamsAsked; public int StreamCells { get; private set; }
+	public const float StreamDeep = 0.2f;
+	public bool StreamsShown => streams?.Visible == true;
+	void StepStreams()
+	{
+		float out_ = Math.Clamp((-Coast.Tide - 0.05f) / 0.2f, 0, 1); if (streams != null) { streams.Visible = out_ > 0; streams.Position = new Vector3(0, (out_ - 1) * 0.3f, 0); }   // it comes up out of the sand as the sea draws back
+		if (out_ <= 0 || streamsAsked) return; streamsAsked = true;
+		Jobs.Run(() => StreamArrays(T.TideStreams()), r =>
+		{
+			if (r.arr == null) return; StreamCells = r.n; var mesh = new ArrayMesh(); mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, r.arr);
+			streams = new MeshInstance3D { Name = "Streams", Mesh = mesh, MaterialOverride = InlandMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false }; AddChild(streams);
+		});
+	}
+	(Godot.Collections.Array arr, int n) StreamArrays(Dictionary<int, Vector2> S)
+	{
+		int N = T.N; float cs = T.cs; var pos = new List<Vector3>(); var flow = new List<Color>(); var idx = new List<int>(); var map = new Dictionary<int, int>();
+		int V(int k)
+		{
+			if (map.TryGetValue(k, out int v)) return v; bool wet = S.TryGetValue(k, out var f);   // the banks' corners lie under the sand, so the edge follows the ground
+			float y = wet ? T.H[k] + StreamDeep : T.H[k] - 0.35f; if (wet && T.Water[k * 4 + 3] > 0) y = MathF.Min(y, T.Water[k * 4] - 0.02f);
+			pos.Add(new Vector3((k % N + 0.5f) * cs, y, (k / N + 0.5f) * cs)); flow.Add(new Color(Math.Clamp(f.X * FlowScale, -1f, 1f) * 0.5f + 0.5f, Math.Clamp(f.Y * FlowScale, -1f, 1f) * 0.5f + 0.5f, 0, 0)); return map[k] = pos.Count - 1;
+		}
+		var quads = new HashSet<int>(); foreach (int k in S.Keys) foreach (int q in new[] { k, k - 1, k - N, k - N - 1 }) if (q >= 0 && q % N < N - 1 && q / N < N - 1) quads.Add(q);
+		foreach (int q in quads) { int a = V(q), b = V(q + 1), c = V(q + N), d = V(q + N + 1); idx.Add(a); idx.Add(b); idx.Add(d); idx.Add(a); idx.Add(d); idx.Add(c); }
+		if (idx.Count == 0) return (null, 0); var nrm = new Vector3[pos.Count]; Array.Fill(nrm, Vector3.Up); var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
+		arr[(int)Mesh.ArrayType.Vertex] = pos.ToArray(); arr[(int)Mesh.ArrayType.Normal] = nrm; arr[(int)Mesh.ArrayType.Color] = flow.ToArray(); arr[(int)Mesh.ArrayType.Index] = idx.ToArray(); return (arr, S.Count);
+	}
+
 	Godot.Collections.Array InlandArrays(int i0, int j0, int C)
 	{
 		int N = T.N; float cs = T.cs; var Wt = T.Water; float seaL = T.Sea ?? -1e9f;
@@ -128,7 +157,7 @@ public partial class WaterView : Node3D
 			int k = key * 4; float h = Wt[k];
 			// a dry cell takes the neighbouring water's surface (the generator already did that); keep it just under the bank
 			pos.Add(new Vector3((i + 0.5f) * cs, h, (j + 0.5f) * cs));
-			flow.Add(new Color(Math.Clamp(Wt[k + 1] * FlowScale, -1f, 1f) * 0.5f + 0.5f, Math.Clamp(Wt[k + 2] * FlowScale, -1f, 1f) * 0.5f + 0.5f, Wt[k + 3] >= 1.5f ? 1 : 0, Wt[k + 3] > 0 ? 1 : 0));
+			flow.Add(new Color(Math.Clamp(Wt[k + 1] * FlowScale, -1f, 1f) * 0.5f + 0.5f, Math.Clamp(Wt[k + 2] * FlowScale, -1f, 1f) * 0.5f + 0.5f, Wt[k + 3] >= 1.5f ? 1 : 0, T.TideShare(key)));
 			map[key] = pos.Count - 1; return pos.Count - 1;
 		}
 		for (int j = j0; j < j0 + C && j < N - 1; j++) for (int i = i0; i < i0 + C && i < N - 1; i++)
@@ -231,13 +260,15 @@ public partial class WaterView : Node3D
 		if (Wake.Changed) { Wake.Changed = false; SeaMat.SetShaderParameter("wake_tex", Wake.Tex); SeaMat.SetShaderParameter("wake_c", new Vector3(Wake.Centre.X, Wake.Centre.Y, Wake.Active ? 1 : 0)); }
 	}
 
+	public float SeaY => sea?.Position.Y ?? 0;   // where the sea's mesh lies
 	public void Update(Vector3 cam)
 	{
 		if (InlandMat != null) StepWaves();
 		if (sea == null) return;
 		// the swell as everything that floats knows it (Coast), so the water and the boats never drift apart
 		if (Coast != null && !NoSwell) { SeaMat.SetShaderParameter("swell", Coast.Swell); SeaMat.SetShaderParameter("swell_ph", Coast.Phases(Coast.ShaderTime)); Coast.Cam = cam; }
+		if (Coast != null) { InlandMat.SetShaderParameter("tide", Coast.Tide); StepStreams(); }   // the river mouths follow the sea (the vertices' share: Terrain.TideShare)
 		float g = 5f;   // snap so the wave grid does not swim: a whole number of quads near the camera
-		sea.Position = new Vector3(Mathf.Round(cam.X / g) * g, T.Sea.Value, Mathf.Round(cam.Z / g) * g);
+		sea.Position = new Vector3(Mathf.Round(cam.X / g) * g, Coast?.On == true ? Coast.Level : T.Sea.Value, Mathf.Round(cam.Z / g) * g);
 	}
 }

@@ -197,7 +197,7 @@ public partial class Ui
 	public bool PickBoat(Vector2 at)
 	{
 		var F = main.World?.Fishing; var C = main.World?.Coast; var cam = GetViewport().GetCamera3D(); if (F == null || C == null || cam == null || !C.On) return false;
-		Coast.Boat best = null; Coast.Harbour bh = null, quay = null; float bd = 45 * S, qd = 45 * S; float sea = main.World.T.Sea ?? 0;
+		Coast.Boat best = null; Coast.Harbour bh = null, quay = null; float bd = 45 * S, qd = 45 * S; float sea = C.Level;
 		float Px(Vector3 w) => cam.IsPositionBehind(w - Origin.Shift) ? 1e9f : cam.UnprojectPosition(w - Origin.Shift).DistanceTo(at);
 		foreach (var h in C.H)
 		{

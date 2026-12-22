@@ -84,6 +84,26 @@ public partial class CoastView : Node3D
 		return new Basis(new Vector3(MathF.Cos(r), 0, MathF.Sin(r)), Vector3.Up, new Vector3(-MathF.Sin(r), 0, MathF.Cos(r))) * new Basis(Vector3.Right, b.Pitch) * new Basis(Vector3.Back, b.Roll);
 	}
 
+	// ---- weed and wet stone on the quay's walls between low and high water: a skin just outside the stones, there only with tides
+	static ArrayMesh weed; static readonly ShaderMaterial weedMat = new() { Shader = GD.Load<Shader>("res://shaders/quay_weed.gdshader") };
+	static ArrayMesh QuayWeed()
+	{
+		if (weed != null) return weed; var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); const float X0 = -6, X1 = 34.03f, Z = 2.55f, Y0 = -1.6f, Y1 = 1.1f;
+		void Wall(float ax, float az, float bx, float bz, Vector3 n)
+		{
+			Vector3 a = new(ax, Y0, az), b = new(bx, Y0, bz), c = new(bx, Y1, bz), d = new(ax, Y1, az);
+			foreach (var p in new[] { a, b, c, a, c, d }) { st.SetNormal(n); st.AddVertex(p); }
+		}
+		Wall(X0, Z, X1, Z, Vector3.Back); Wall(X0, -Z, X1, -Z, Vector3.Forward); Wall(X1, -Z, X1, Z, Vector3.Right);
+		return weed = st.Commit();
+	}
+	void StepWeed()
+	{
+		if (C.TideMix > 0) { weedMat.SetShaderParameter("level", C.Level); weedMat.SetShaderParameter("mean", sea); weedMat.SetShaderParameter("amp", C.TideAmp * C.TideMix); weedMat.SetShaderParameter("mix_k", C.TideMix); }
+		if (weedOn == C.TideMix > 0) return; weedOn = C.TideMix > 0; foreach (var q in quays.Values) if (q.GetNodeOrNull<Node3D>("Weed") is { } n) n.Visible = weedOn;
+	}
+	bool weedOn;
+
 	/// boats within 2.2 km and wrecks within 1.5 km get their nodes; farther ones are freed
 	void Local(Vector3 cp)
 	{
@@ -91,7 +111,7 @@ public partial class CoastView : Node3D
 		foreach (var h in C.H)
 		{
 			float d = D(h.X, h.Z), r = h.Rot;
-			if (d < 4000 && !quays.ContainsKey(h) && made++ < 4) { var n = WebModels.Place("quay", new Transform3D(new Basis(new Vector3(MathF.Cos(r), 0, MathF.Sin(r)), Vector3.Up, new Vector3(-MathF.Sin(r), 0, MathF.Cos(r))), new Vector3(h.X, sea, h.Z)), new Color(0.5f, 0.5f, 10, 0)); if (n != null) { AddChild(n); quays[h] = n; } }
+			if (d < 4000 && !quays.ContainsKey(h) && made++ < 4) { var n = WebModels.Place("quay", new Transform3D(new Basis(new Vector3(MathF.Cos(r), 0, MathF.Sin(r)), Vector3.Up, new Vector3(-MathF.Sin(r), 0, MathF.Cos(r))), new Vector3(h.X, sea, h.Z)), new Color(0.5f, 0.5f, 10, 0)); if (n != null) { AddChild(n); quays[h] = n; n.AddChild(new MeshInstance3D { Name = "Weed", Transform = n.Multimesh.GetInstanceTransform(0), Mesh = QuayWeed(), MaterialOverride = weedMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = C.TideMix > 0 }); } }
 			else if (d > 4600 && quays.Remove(h, out var o)) o.QueueFree();
 		}
 		foreach (var h in C.H) foreach (var b in h.Boats)
@@ -175,9 +195,10 @@ public partial class CoastView : Node3D
 			foreach (int e in new[] { -1, 1 }) buf["coast_wing"].Add(new Transform3D(F.Basis * new Basis(Vector3.Right, -e * fl) * Basis.FromScale(new Vector3(1, 1, e)), F.Origin));
 		}
 		// whales with their flukes, dolphins, shoals and leaping fish
+		StepWeed();
 		foreach (var w in C.Whales)
 		{
-			if (!Near(w.X, w.Z, 3000) || w.Y < -6.5f) continue; float y = sea + w.Y; var F = Mat(w.X, y, w.Z, w.H, w.Pitch, w.Roll, 1); buf["sea_whale"].Add(F);
+			if (!Near(w.X, w.Z, 3000) || w.Y < -6.5f) continue; float y = C.Level + w.Y; var F = Mat(w.X, y, w.Z, w.H, w.Pitch, w.Roll, 1); buf["sea_whale"].Add(F);
 			var tail = F.Basis * new Vector3(-6.6f, 0, 0); float fa = MathF.Sin(w.Fl * 2) * 0.35f + w.FlUp * 0.9f;
 			buf["sea_fluke"].Add(new Transform3D(F.Basis * new Basis(Vector3.Back, fa), F.Origin + tail));
 		}
