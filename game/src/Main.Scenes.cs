@@ -258,6 +258,7 @@ public partial class Main
 			var tr = World.Trains.Add(new Vector3(X + 70, y, Z), 2, false); if (tr.Head.Dir * MathF.Cos(TrackGeo.Point(n.SegById(tr.Head.Sid), 0).h) < 0) tr.Rev = -1; await Frames(3);
 			if (steam) { tr.Throttle = opt.Contains("--before") ? 0 : 0.5f; tr.Brake = opt.Contains("--before") ? 1 : 0; }
 			var o = tr.Pose[0]; Cam.Goal = null; Cam.Target = o.Origin + o.Basis.X * 2 + Vector3.Up * 2; Cam.Dist = 26; Cam.Pitch = 0.28f; Cam.Yaw = MathF.Atan2(-o.Basis.Z.X, -o.Basis.Z.Z) - 0.75f;
+			if (!steam) { Trains.DerailOn = true; tr.V = 26 * tr.Rev; for (int i = 0; i < 200 && (tr.Derailed == 0 || tr.V != 0 || tr.DerailT < 1); i++) World.Trains.Step(0.1); o = tr.Pose[0]; Cam.Target = tr.Pose[1].Origin + Vector3.Up; Cam.Dist = 44; Cam.Pitch = 0.45f; Cam.Yaw += 0.2f; ui.ShowCard(tr); await Frames(4); Log.Info($"derail: {tr.Status}, side {tr.Derailed}"); }
 			if (steam) { Clock.Speed = 1; await Frames(1); void Again() { if (!World.Trains.List.Contains(tr)) return; World.Trains.Blow(tr); GetTree().CreateTimer(1).Timeout += Again; } if (!opt.Contains("--before")) Again(); await Frames(OS.GetCmdlineUserArgs().Any(q => q.StartsWith("--frames")) ? 1 : 14); Log.Info($"steam: {World.TrainsView.SteamOf(tr)}, {tr.Kmh:0.0} km/h"); }
 		}
 		else if (kind == "aim")

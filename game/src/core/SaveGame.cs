@@ -47,7 +47,7 @@ public static class Saves
 {
 	const string Dir = "user://saves";
 	public const string Auto = "autosave";
-	static readonly JsonSerializerOptions Opt = new() { IncludeFields = true };
+	public static readonly JsonSerializerOptions Opt = new() { IncludeFields = true };
 
 	public static string ToJson(SaveData d) => JsonSerializer.Serialize(d, Opt);
 	public static SaveData FromJson(string s) => JsonSerializer.Deserialize<SaveData>(s, Opt);

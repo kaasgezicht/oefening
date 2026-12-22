@@ -216,7 +216,7 @@ public partial class Main : Node3D
 		var to = best - at; Cam.Yaw = Mathf.Atan2(-to.X, -to.Z);
 	}
 
-	public void ApplySettings() { Settings.Apply(GetViewport(), Sky, Props, World?.Clouds); Trains.WearOn = Settings.D.TrackWear; RailSettings.FollowProfile = !Settings.D.EvenTrack; }
+	public void ApplySettings() { Settings.Apply(GetViewport(), Sky, Props, World?.Clouds); Trains.WearOn = Settings.D.TrackWear; Trains.DerailOn = Settings.D.Derail; Trains.DerailAccel = Math.Clamp(Settings.D.DerailAccel, 1, 8); RailSettings.FollowProfile = !Settings.D.EvenTrack; }
 
 	// ---- saving
 

@@ -50,7 +50,7 @@ public partial class Pad : CanvasLayer
 				case JoyButton.Start: if (!Sheet) ui.ShowGameMenu(); else ui.Back(); Handled(); break;
 				case JoyButton.B: if (!Flying || Sheet) { if (Sheet || !ui.CancelBuild() && !(main.Builder.Active && main.Builder.TakeLast())) ui.Back(); Handled(); } break;
 				case JoyButton.Back: if (!Sheet && !Flying) { if (main.Builder.Active) main.CloseBuild(); else main.OpenBuild(); Handled(); } break;
-				case JoyButton.X: if (!Sheet && !Flying && main.Builder.Active) { main.Builder.Confirm(); Handled(); } break;
+				case JoyButton.X: if (!Sheet && !Flying && main.Builder.Active) { main.Builder.Confirm(); Handled(); } else if (!Sheet && !Flying && ui.RerailNow()) Handled(); break;
 				case JoyButton.Y: if (!Sheet && !Flying) { if (main.Builder.Active) main.Builder.UndoLast(); else ui.ShowTrains(); Handled(); } break;
 				case JoyButton.LeftShoulder: case JoyButton.RightShoulder:
 					if (!Sheet && !Flying) { int i = Array.IndexOf(GameClock.Speeds, main.Clock.Speed), n = GameClock.Speeds.Length; i = Math.Clamp(i + (b.ButtonIndex == JoyButton.RightShoulder ? 1 : -1), 0, n - 1); main.Clock.Speed = GameClock.Speeds[i]; ui.RefreshSpeed(); Handled(); }

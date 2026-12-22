@@ -44,6 +44,7 @@ public partial class Ui
 			b.AddChild(Text($"{t.Name}: {Consist(t)}, {t.Length:0} m", 16, true));
 			var st = Text("", 14); b.AddChild(st); st.SetMeta("train", t.Id);
 			var r = Flow(b);
+			if (t.Derailed != 0) r.AddChild(Btn("Rerail", () => { T.Rerail(t); ShowTrains(); }, primary: true, small: true));
 			r.AddChild(Btn("Show", () => { CloseSheet(); main.Cam.Follow = () => Lead(t); if (main.Cam.Dist > 160) main.Cam.Dist = 70; ShowCard(t); }, small: true));
 			var sg = Grp(r);
 			sg.AddChild(Btn("−", () => { t.AutoKmh = Math.Max(15, t.AutoKmh - 5); ShowTrains(); }, small: true));
@@ -105,7 +106,8 @@ public partial class Ui
 		if (card != null && cardTrain != null)
 		{
 			if (main.World?.Trains?.List.Contains(cardTrain) != true) { CloseCard(); return; }
-			cardStatus.Text = Line(cardTrain);
+			if (cardDerailed != (cardTrain.Derailed != 0)) { ShowCard(cardTrain); return; }
+			cardStatus.Text = Line(cardTrain) + (main.World.Trains.CurveWarning(cardTrain) is { } cw ? $" · {(cardTrain.Kmh > cw ? "⚠ too fast for the curve" : "curve")}: at most {MathF.Floor(cw):0} km/h" : "");
 			var d = main.World.Trains.Dest(cardTrain);
 			cardInfo.Text = (d != null ? $"Next: {d.Name}" : "No stations yet") + (cardTrain.Orders.Count > 0 ? $" · {cardTrain.Orders.Count} stops in its orders" : " · calls everywhere")
 				+ (cardTrain.Interval > 0 ? $" · leaves every {cardTrain.Interval} min" : "") + $" · earned € {Money.F(cardTrain.Earned)}";
@@ -201,6 +203,7 @@ public partial class Ui
 		cardInfo = Text("", 14); col.AddChild(cardInfo);
 		var r = Flow(col);
 		bool inCab = main.Cam.Cab != null;
+		cardDerailed = tr.Derailed != 0; if (cardDerailed) r.AddChild(Btn(Pad.Active ? "Rerail  X" : "Rerail  ⏎", () => RerailNow(), primary: true, small: true));
 		r.AddChild(Btn("Follow", () => { LeaveCab(); main.Cam.Follow = () => Lead(tr); if (main.Cam.Dist > 160) main.Cam.Dist = 70; }, small: true));
 		r.AddChild(Btn(inCab ? "Leave cab" : "Cab", () => { if (main.Cam.Cab != null) LeaveCab(); else EnterCab(tr); ShowCard(tr); }, small: true));
 		r.AddChild(Btn(tr.Auto ? "Driver: on" : "Driver: off", () => { tr.Auto = !tr.Auto; if (!tr.Auto) { tr.Throttle = 0; tr.Brake = MathF.Abs(tr.V) < 0.5f ? 1 : 0; } ShowCard(tr); }, small: true));
@@ -253,6 +256,14 @@ public partial class Ui
 		if (cardTrain != null) main.Cam.Follow = () => Lead(cardTrain);
 	}
 	public bool InCab => main.Cam.Cab != null;
+	bool cardDerailed;
+	/// puts the selected train back on the rails, or else the derailed one nearest the view (Enter, pad X). False: none lies beside them
+	public bool RerailNow()
+	{
+		var T = main.World?.Trains; if (T == null) return false;
+		var tr = cardTrain?.Derailed != 0 && cardTrain != null ? cardTrain : T.List.Where(q => q.Derailed != 0 && q.Pose.Length > 0).OrderBy(q => q.Pose[0].Origin.DistanceSquaredTo(main.Cam.Target)).FirstOrDefault();
+		if (!T.Rerail(tr)) return false; if (cardTrain == tr) ShowCard(tr); return true;
+	}
 	public Train Selected => cardTrain; public Control CardNode => card;
 
 	// ---- orders: which stations it calls at, and a timetable

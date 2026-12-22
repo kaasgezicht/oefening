@@ -31,13 +31,13 @@ Handover 22 Dec (after the loop run):
    4 ✔ 22 Dec T5 parallel track (`rail/Parallel.cs`, `ui/BuildTool.Parallel.cs`, tool key 6, `--build=parallel [--built]`, self-test `parallel`, `checks/port-parallel.png`). Accept: click an existing line, choose side (O) and spacing (at least the twin's 7.2 m beside a platform, 4.5 m elsewhere), follow it to a second click; clears bridges,
      tunnels, stations and other track or says why; optional joins at both ends that respect the curve limit; trains and signals use it.
    5 ✔ 22 Dec (`ui/BuildTool.Aim.cs`, `Net.CheckEven`, `--build=aim [--tool=…] [--ground|--even]`, self-test `aim`, `checks/port-aim.png`) T6 + F1 rest: profile setting in the build bar, station ghost label, highlight under the Deck crosshair in every tool.
-   6 ☐ R5 + R2: drain-cock steam and whistle puff; then derailment (setting, off by default). Accept: off = trains run exactly as now; the autopilot never derails;
+   6 ✔ 22 Dec (`render/TrainView.Steam.cs`, `rail/Derail.cs`, `--build=steam|derail`, self-tests `steam`, `derail`, `checks/port-steam.png`, `port-derail.png`) R5 + R2: drain-cock steam and whistle puff; then derailment (setting, off by default). Accept: off = trains run exactly as now; the autopilot never derails;
      a derailed train blocks its track, survives saving, and Rerail works by mouse, key and pad.
    7 ☐ U1 + U2: help screen and first-steps guide (see "Player help" below).
    8 ☐ S4 tides, as a setting (see S4). Last on purpose: it touches the most systems and is off by default.
 1. **After the loop run, to measure and try** (`tools/bench.sh`; Mac and Deck): fps at sea (86k-triangle sea mesh, surf and foam, boat wake), a flat coast in a new
    full-size game; by hand: bridge-view sway, seaplane wake and spray (never seen in a picture), compass and D-pad, boat controls with the real pad and
-   triggers, fishing pace (strain, prices), sonar sway and pulse speed, raising track with the D-pad (▲▼), the Parallel tool with the crosshair, the highlight under the crosshair (size, calm enough? cost of a look in a big network), route preview speed in mountains (hold A on the Deck), Backspace / B on a gold ring.
+   triggers, fishing pace (strain, prices), sonar sway and pulse speed, raising track with the D-pad (▲▼), the Parallel tool with the crosshair, steam at the cylinders and the whistle (look, fps with many trains), the crash sound, derailing by hand (Settings > Trains; tolerance 3 m/s² right?), the highlight under the crosshair (size, calm enough? cost of a look in a big network), route preview speed in mountains (hold A on the Deck), Backspace / B on a gold ring.
    **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?
    6 % / 100 m is the milder choice), sounds and label (F1). Fix what is marked.
@@ -132,7 +132,7 @@ Track building (js/build.js, js/network.js):
 Trains (js/train.js, js/upkeep.js, js/fleet.js):
 - R1 Second locomotive: the green tank-style loco + tender (`LOCOS.std`, models `loco`/`tender` already exported), choice in
   the Store / train card, "no room for the longer loco" check (`setLoco`) ☐
-- R2 Derailment on curves taken too fast (setting, off by default; `P.derail`, `derailAccel`), crash sound, Rerail button ☐
+- R2 Derailment on curves taken too fast (setting, off by default; `P.derail`, `derailAccel`), crash sound, Rerail button ✔ 22 Dec (loop run 2, step 6)
 - R3 Coal and water: fuel used by pull, "out of coal and water", Refuel in the train list for a price (`P.trainFuel`, `refuel`) ☐
 - R4 Breakdowns (setting): hot axle box etc., the crew mends it after `repairTime` or Repair for €1500 (`P.breakdowns`) ☐
 - R5 Steam from the drain cocks when starting, a whistle puff of steam (`Particles.drain/whistle`) ✔ 22 Dec (`render/TrainView.Steam.cs`, `--build=steam`, self-test `steam`, `checks/port-steam.png`)

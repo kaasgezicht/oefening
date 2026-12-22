@@ -9,7 +9,7 @@ namespace Trein;
 // nothing plays when the setting is off or the place is far from the camera.
 public partial class Sfx : Node3D
 {
-	public AudioStreamWav Chuff, Whistle, Clack, Place, Reject, Undo;   // the last three: the build tool (not in the world)
+	public AudioStreamWav Chuff, Whistle, Clack, Crash, Place, Reject, Undo;   // the last three: the build tool (not in the world)
 	AudioStreamPlayer ui;
 	readonly List<AudioStreamPlayer3D> pool = new(); int next;
 	const int Rate = 22050;
@@ -27,6 +27,7 @@ public partial class Sfx : Node3D
 			float a = t < 0.03f ? MathF.Exp(-t * 180) : 0, b = t > 0.09f ? MathF.Exp(-(t - 0.09f) * 180) : 0;
 			return (a + b * 0.8f) * (0.6f * MathF.Sin(2 * MathF.PI * 1900 * t) + 0.4f * (float)(rnd.NextDouble() * 2 - 1));
 		}, 1f);
+		Crash = Make(1.3f, (t, rnd) => ((float)(rnd.NextDouble() * 2 - 1) * MathF.Exp(-t * 4.5f) + 0.5f * MathF.Sin(2 * MathF.PI * 58 * t) * MathF.Exp(-t * 7) + (t > 0.18f ? 0.25f * MathF.Sin(2 * MathF.PI * 410 * t) * MathF.Exp(-(t - 0.18f) * 9) : 0)) * MathF.Min(1, t * 400), 0.35f);   // a dull bang with some iron in it
 		// build tool: a soft wooden tock (placed), two low muffled buzzes (cannot), a falling blip (undo)
 		Place = Make(0.2f, (t, rnd) => MathF.Exp(-t * 32) * (0.7f * MathF.Sin(2 * MathF.PI * 190 * t) + 0.3f * MathF.Sin(2 * MathF.PI * 520 * t)) + (t < 0.012f ? 0.5f * (float)(rnd.NextDouble() * 2 - 1) : 0), 0.6f);
 		Reject = Make(0.3f, (t, rnd) =>

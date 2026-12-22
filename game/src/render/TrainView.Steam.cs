@@ -41,6 +41,6 @@ public partial class TrainView
 		s.Whistle.GlobalPosition = x * WhistleAt - o;
 	}
 	/// the drain cocks are open: starting off
-	public static bool Drains(Train tr) => tr.Throttle > 0.15f && MathF.Abs(tr.V) < 4;
+	public static bool Drains(Train tr) => tr.Throttle > 0.15f && MathF.Abs(tr.V) < 4 && tr.Derailed == 0;
 	public (bool drain, bool whistle) SteamOf(Train tr) => shown.TryGetValue(tr, out var s) ? (s.DrainL.Emitting && s.DrainR.Emitting, s.Whistle.Emitting) : default;
 }

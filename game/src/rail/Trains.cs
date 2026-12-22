@@ -57,6 +57,7 @@ public class Train
 	public int LastStation; public Station NextStation;
 	public float Dwell, Shake; public float? RedAt, VCap, StopRem, WearCap; public float DepAt = -1;
 	public int StopId; public string ResB; public bool Arrived, Whistle;
+	public int Derailed; public float DerailT;   // off the rails: −1 / +1 the side it lies on (0: on them), and how far it has fallen (0..1)
 	// placement: each vehicle's transform now and one tick ago (drawn in between), its grade and the curvature under it
 	public Transform3D[] Pose = Array.Empty<Transform3D>(), Prev = Array.Empty<Transform3D>();
 	public float[] Grade = Array.Empty<float>();
@@ -68,7 +69,7 @@ public class Train
 	public bool Goods => Veh.Any(v => v.Kind == "wagon");
 }
 
-public class Trains
+public partial class Trains
 {
 	public const float Couple = 0.7f;
 	// the web version's defaults (js/core.js: locoTE 180 kN, locoPower 1100 kW, adhesion 1, brakeStrength 1, rollingRes 0.002,
@@ -142,7 +143,7 @@ public class Trains
 			if (f == null || r == null) continue;
 			var X = f.Value.p - r.Value.p; X = X.LengthSquared() < 1e-8f ? new Vector3(MathF.Cos(f.Value.h), 0, MathF.Sin(f.Value.h)) : X.Normalized();
 			var Y = (Vector3.Up - X * X.Y).Normalized(); var Z = X.Cross(Y);
-			tr.Pose[i] = new Transform3D(new Basis(X, Y, Z), f.Value.p - X * v.Pf);
+			tr.Pose[i] = new Transform3D(new Basis(X, Y, Z), f.Value.p - X * v.Pf); if (tr.Derailed != 0) tr.Pose[i] = Fallen(tr.Pose[i], i, tr);
 			tr.Grade[i] = (f.Value.grade + r.Value.grade) / 2;
 			if (i == 0) tr.K = f.Value.k;
 		}
@@ -404,7 +405,8 @@ public class Trains
 		Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length); tr.PrevDist = tr.Dist;
 		float g = 9.81f * Gravity, M = tr.Veh.Sum(v => v.Mass), v = tr.V;
 		WearCheck(tr);
-		if (tr.Auto) AutoDrive(tr, dt);
+		if (tr.Derailed != 0) { tr.Status = "Derailed"; tr.ResB = null; tr.RedAt = null; tr.VCap = null; tr.Throttle = 0; tr.DerailT = MathF.Min(1, tr.DerailT + dt * 1.4f); }
+		else if (tr.Auto) AutoDrive(tr, dt);
 		else
 		{
 			tr.Status = MathF.Abs(v) < 0.1f ? "Standing" : "Driven by you"; tr.ResB = null; tr.RedAt = null; tr.VCap = null;
@@ -415,7 +417,7 @@ public class Trains
 		float Ft = tr.Throttle * MathF.Min(TE * 1000, Power * 1000 / vs) * tr.Rev * TePull;
 		float adh = 0.26f * (tr.Veh[0].M + 10000) * 9.81f * Adhesion; if (MathF.Abs(Ft) > adh) Ft = MathF.Sign(Ft) * adh * 0.75f;
 		float Rr = MathF.Abs(tr.K) > 1e-6f ? 1 / MathF.Abs(tr.K) : 1e9f;
-		float resist = M * g * RollingRes + M * g * MathF.Min(0.012f, 0.5f / MathF.Max(Rr, 60)) + tr.Brake * 0.14f * M * g * BrakeStrength;
+		float resist = M * g * RollingRes + M * g * MathF.Min(0.012f, 0.5f / MathF.Max(Rr, 60)) + tr.Brake * 0.14f * M * g * BrakeStrength + (tr.Derailed != 0 ? M * 9.81f * 0.55f : 0);
 		float Fa = 0.5f * 1.2f * (9 + 2.5f * (tr.Veh.Count - 2)) * v * MathF.Abs(v), Fn = Ft + Fg - Fa;
 		float nv;
 		if (MathF.Abs(v) < 0.05f && MathF.Abs(Fn) <= resist) nv = 0;
@@ -433,13 +435,14 @@ public class Trains
 			if (s <= 0.3f) nv = 0;
 			else { float need = av * av / (2 * s); if (need > 0.9f && MathF.Abs(nv) > 0) { nv = MathF.Sign(nv) * MathF.Max(0, av - need * 1.08f * dt); tr.Status = "Emergency stop: red signal"; tr.Throttle = 0; tr.Brake = 1; } }
 		}
+		DerailCheck(tr, nv);
 		tr.V = nv;
 		float ds = tr.V * dt;
 		if (MathF.Abs(ds) > 0)
 		{
 			var front = ds > 0 ? tr.Head : Advance(tr.Head, -tr.Length + Couple).pos;
 			var a = Advance(front, ds, true);
-			if (a.blocked) { if (MathF.Abs(tr.V) > 2.5f) { Say?.Invoke($"{tr.Name} hit the buffers at {MathF.Abs(tr.V) * 3.6f:0} km/h"); tr.Shake = 0.6f; } tr.V = 0; }
+			if (a.blocked) { if (MathF.Abs(tr.V) > 2.5f) { Say?.Invoke($"{tr.Name} hit the buffers at {MathF.Abs(tr.V) * 3.6f:0} km/h"); tr.Shake = 0.6f; Crash?.Invoke(tr); } tr.V = 0; }
 			else
 			{
 				tr.Head = ds > 0 ? a.pos : Advance(a.pos, tr.Length - Couple).pos; tr.Dist += ds;
@@ -449,7 +452,7 @@ public class Trains
 		Place(tr); tr.Shake = MathF.Max(0, tr.Shake - dt);
 		// exhaust beats: four per turn of the 2 m driving wheels; a rail joint every 18 m
 		int b = (int)MathF.Floor(MathF.Abs(tr.Dist) / (2 * MathF.PI * 1.0f / 4));
-		if (b != tr.Beat) { tr.Beat = b; Puff?.Invoke(tr); }
+		if (b != tr.Beat) { tr.Beat = b; if (tr.Derailed == 0) Puff?.Invoke(tr); }
 		int j = (int)MathF.Floor(tr.Dist / 18); if (j != tr.Joint) { tr.Joint = j; JointClick?.Invoke(tr); }
 	}
 
@@ -493,6 +496,7 @@ public class Trains
 		}
 		float vmax = tr.AutoKmh / 3.6f, vt = MathF.Min(vmax, MathF.Sqrt(2 * 0.6f * MathF.Max(0, stop - 1.5f)));
 		tr.Wait = why; tr.VCap = why != "" ? vt : null;
+		if (DerailOn) { float c = 0.88f * CurveCap(tr, v * v / (2 * 0.5f) + 60, 0.5f); if (c < vt) { vt = c; tr.VCap = c; } }   // slow for curves in time
 		if (stop < 2.5f && v < 0.3f)
 		{
 			tr.Throttle = 0; tr.Brake = 1; tr.V = 0;
@@ -559,7 +563,7 @@ public class Trains
 				foreach (var pa in A.Pose) foreach (var pb in B.Pose)
 						if (pa.Origin.DistanceTo(pb.Origin) < 9)
 						{
-							if (MathF.Abs(A.V) + MathF.Abs(B.V) > 1.5f) { Say?.Invoke($"{A.Name} and {B.Name} collided!"); A.Shake = B.Shake = 0.8f; }
+							if (MathF.Abs(A.V) + MathF.Abs(B.V) > 1.5f) { Say?.Invoke($"{A.Name} and {B.Name} collided!"); A.Shake = B.Shake = 0.8f; Crash?.Invoke(A); }
 							A.V = B.V = 0; goto next;
 						}
 				next:;
@@ -571,12 +575,12 @@ public class Trains
 	{
 		public TPos Head { get; set; } public int Coaches { get; set; } public int Livery { get; set; } public List<string> Cars { get; set; } public List<float> Loads { get; set; }
 		public bool Auto { get; set; } = true; public float AutoKmh { get; set; } = 45; public string Name { get; set; } public int Rev { get; set; } = 1; public int LastStation { get; set; }
-		public List<int> Orders { get; set; } public int OrderIdx { get; set; } public int Interval { get; set; } public List<Pax> Pax { get; set; } public double Earned { get; set; }
+		public List<int> Orders { get; set; } public int OrderIdx { get; set; } public int Interval { get; set; } public List<Pax> Pax { get; set; } public double Earned { get; set; } public int Derailed { get; set; }
 	}
 	public List<Saved> Save() => List.Select(t => new Saved
 	{
 		Head = t.Head, Cars = t.Veh.Skip(2).Select(v => v.Code).ToList(), Loads = t.Veh.Skip(2).Select(v => v.Load).ToList(),
-		Auto = t.Auto, AutoKmh = t.AutoKmh, Name = t.Name, Rev = t.Rev, LastStation = t.LastStation, Orders = t.Orders.ToList(), OrderIdx = t.OrderIdx, Interval = t.Interval, Pax = t.Pax.ToList(), Earned = t.Earned,
+		Auto = t.Auto, AutoKmh = t.AutoKmh, Name = t.Name, Rev = t.Rev, LastStation = t.LastStation, Orders = t.Orders.ToList(), OrderIdx = t.OrderIdx, Interval = t.Interval, Pax = t.Pax.ToList(), Earned = t.Earned, Derailed = t.Derailed,
 	}).ToList();
 	public void Load(List<Saved> d)
 	{
@@ -588,7 +592,7 @@ public class Trains
 			if (o.Cars != null) for (int i = 0; i < o.Cars.Count; i++) { var v = Veh.Of(o.Cars[i]); if (o.Loads != null && i < o.Loads.Count) v.Load = o.Loads[i]; veh.Add(v); }
 			else for (int i = 0; i < o.Coaches; i++) veh.Add(Veh.Coach(o.Livery));
 			var tr = new Train { Id = NextId++, Head = o.Head, Veh = veh, Auto = o.Auto, AutoKmh = o.AutoKmh, Name = o.Name ?? $"Train {List.Count + 1}", Rev = o.Rev == 0 ? 1 : o.Rev, LastStation = o.LastStation,
-				Orders = o.Orders ?? new(), OrderIdx = o.OrderIdx, Interval = o.Interval, Pax = o.Pax ?? new(), Earned = o.Earned };
+				Orders = o.Orders ?? new(), OrderIdx = o.OrderIdx, Interval = o.Interval, Pax = o.Pax ?? new(), Earned = o.Earned, Derailed = Math.Sign(o.Derailed), DerailT = o.Derailed != 0 ? 1 : 0 };
 			List.Add(tr); Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length);
 		}
 	}

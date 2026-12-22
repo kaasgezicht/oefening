@@ -468,6 +468,8 @@ public partial class Ui : CanvasLayer
 			b.AddChild(Text("Trains", 15, true));
 			b.AddChild(Check("Train sounds", D.SoundFx, v => { D.SoundFx = v; Changed(false); }));
 			b.AddChild(Check("Track wear (worn track slows trains until repaired)", D.TrackWear, v => { D.TrackWear = v; Trains.WearOn = v; Changed(false); }));
+			b.AddChild(Check("Derail when driven too fast through a curve (the driver never does)", D.Derail, v => { D.Derail = v; Changed(false); }));
+			b.AddChild(Slider("Curve speed tolerance", 1, 8, 0.1f, D.DerailAccel, v => $"{v:0.0} m/s² ({MathF.Sqrt(v * 150) * 3.6f:0} km/h at 150 m)", v => { D.DerailAccel = v; Changed(false); }));
 			b.AddChild(Text("New track (this game)", 15, true));
 			int Near(float[] a, float v) => Enumerable.Range(0, a.Length).MinBy(i => Math.Abs(a[i] - v));
 			void Limits(float r, float g) { RailSettings.SetLimits(r, g); if (main.Builder?.Active == true) main.Builder.Refresh(); }

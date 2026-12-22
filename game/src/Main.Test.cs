@@ -909,6 +909,41 @@ public partial class Main
 				Pad.Active = false; CloseBuild(); while (net.UndoCount > u0) net.Undo(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
 			}
 			}
+			if (Want("derail")) {
+			// R2: too fast through a curve by hand (only with the setting on): off the rails, holding its block, kept in a save, put back by mouse, key or pad; the driver slows down in time
+			{
+				var net = World.Net; var TR = World.Trains; ui.CloseSheet(); CloseBuild(); int u0 = net.UndoCount; double cash0 = World.Money.Cash; World.Money.Cash = 5e7; var had = TR.List.ToList(); TR.List.Clear(); bool on0 = Trains.DerailOn; float ac0 = Trains.DerailAccel; Trains.DerailAccel = 3;
+				float W6 = World.T.W, y6 = 0; for (float x = 50; x < W6; x += 25) for (float z = 50; z < W6; z += 25) y6 = Math.Max(y6, TrackGeo.Ground0(x, z)); y6 += 12; float mx = W6 / 2, mz = W6 / 2;
+				var p1 = new Piece { X0 = mx - 380, Z0 = mz, L = 380, Y0 = y6, Y1 = y6 }; var p2 = new Piece { X0 = mx, Z0 = mz, K = 1 / 90f, L = 140, Y0 = y6, Y1 = y6 }; var q2 = TrackGeo.Point(p2, 140); int k0 = net.Segs.Count; net.AddPieces(null, new List<Piece> { p1, p2, new() { X0 = q2.x, Z0 = q2.z, H0 = q2.h, L = 200, Y0 = y6, Y1 = y6 } }); var L = net.Segs.Skip(k0).ToList(); float lim = MathF.Sqrt(3 * 90) * 3.6f;
+				Train Put(bool auto, float x) { var t = TR.Add(new Vector3(x, y6, mz), 2, auto); t.Head.Dir = 1; TR.Place(t); Array.Copy(t.Pose, t.Prev, t.Pose.Length); t.Rev = 1; return t; }
+				// off: the same dash does nothing; on: over it goes
+				(bool off, float at, float len) Dash(float v0) { var t = Put(false, mx - 150); t.V = v0 / 3.6f; t.Throttle = 0; t.Brake = 0; float at = 0, x0 = 0; for (int i = 0; i < 400; i++) { TR.Step(0.1); if (t.Derailed != 0 && at == 0) { at = t.Kmh; x0 = t.Dist; } if (t.Derailed != 0 && t.V == 0) break; if (t.Derailed == 0 && TrackGeo.Nearest(L[2], t.Pose[^1].Origin.X, t.Pose[^1].Origin.Z).t > 5) break; } var r = (t.Derailed != 0, at, t.Dist - x0); TR.List.Remove(t); return r; }
+				Trains.DerailOn = false; var a = Dash(100); Trains.DerailOn = true; var slow = Dash(lim - 6); var b = Dash(100); Trains.DerailAccel = 8; var tol = Dash(80); Trains.DerailAccel = 3;
+				Check(!a.off && !slow.off && b.off && !tol.off && b.at > lim, $"derail: at 100 km/h in a 90 m curve: setting off {a.off}, on {b.off} (still {b.at:0} km/h, stops after {b.len:0} m); at {lim - 6:0} km/h {slow.off}; 80 km/h with tolerance 8 m/s² {tol.off}");
+				// the driver: 120 km/h asked for, slows for the curve in time, both ways, and gets on with it
+				{
+					float Worst(bool on, out bool through) { Trains.DerailOn = on; var t = Put(true, mx - 250); t.AutoKmh = 120; float w = 0; through = false; int turns = 0; int rev = t.Rev; for (int i = 0; i < 6000; i++) { TR.Step(0.1); w = Math.Max(w, MathF.Abs(t.V) / Trains.CurveSpeed(t.K)); if (t.Derailed != 0) { w = 99; break; } if (t.Rev != rev) { rev = t.Rev; if (++turns == 2) { through = true; break; } } } TR.List.Remove(t); return w; }
+					float wOn = Worst(true, out bool th), wOff = Worst(false, out _); Trains.DerailOn = true; Check(th && wOn < 0.97f && wOff > 1.02f, $"derail: the driver at 120 km/h takes the curve at {wOn * 100:0} % of its limit, there and back {th} (with the setting off {wOff * 100:0} %)");
+				}
+				// lying there: the block stays red, another train waits; saved and loaded; the rails are off limits to nothing else
+				{
+					var sg = net.AddSignal(L[0], 250); var t = Put(false, mx - 40); t.V = 28; for (int i = 0; i < 200; i++) TR.Step(0.1); bool lies = t.Derailed != 0 && t.V == 0 && t.Status == "Derailed"; var up = t.Pose[0].Basis.Y; t.Throttle = 1; for (int i = 0; i < 50; i++) TR.Step(0.1); lies &= t.V == 0; float outward = -t.Pose[0].Origin.Z + new Func<float>(() => { var (tt, _) = TrackGeo.Nearest(L[1], t.Pose[0].Origin.X, t.Pose[0].Origin.Z); return TrackGeo.Point(L[1], tt).z; })();
+					var w = TR.Add(new Vector3(mx - 330, y6, mz), 0, true); if (w.Head.Dir < 0) w.Rev = -1; for (int i = 0; i < 900; i++) TR.Step(0.1); bool waits = w.Kmh < 0.5f && TR.SignalRed(sg) && w.Derailed == 0; TR.List.Remove(w);
+					string js = System.Text.Json.JsonSerializer.Serialize(TR.Save(), Saves.Opt); var keep = TR.List.ToList(); TR.Load(System.Text.Json.JsonSerializer.Deserialize<List<Trains.Saved>>(js, Saves.Opt)); var l = TR.List.FirstOrDefault(); bool saved = l != null && l.Derailed == t.Derailed && l.Pose[0].Origin.DistanceTo(t.Pose[0].Origin) < 0.05f && l.Pose[0].Basis.Y.Y < 0.9f; for (int i = 0; i < 30; i++) TR.Step(0.1); saved &= l.Derailed != 0; TR.Load(System.Text.Json.JsonSerializer.Deserialize<List<Trains.Saved>>(js.Replace($",\"Derailed\":{t.Derailed}", ""), Saves.Opt)); bool old = TR.List.Count == 1 && TR.List[0].Derailed == 0; TR.List.Clear(); TR.List.AddRange(keep);
+					Check(lies && up.Y < 0.85f && outward > 0 && waits && saved && old, $"derail: lies on its side ({Mathf.RadToDeg(MathF.Acos(up.Y)):0}°, to the outside {outward:0.0} m), stays put {lies}, the next train waits at red {waits}, kept in a save {saved}, a save from before loads {old}");
+					// Rerail: the card's button, Enter, pad X; also from the list
+					void Down() { t.Derailed = -1; t.DerailT = 1; TR.Place(t); } bool Up() { var y = t.Pose[0].Basis.Y; return t.Derailed == 0 && y.Y > 0.98f && t.V == 0; }
+					ui.ShowCard(t); await Frames(2); Button Card(string s) => ui.CardNode?.FindChildren("*", "Button", true, false).OfType<Button>().FirstOrDefault(q => q.Text.StartsWith(s)); var cb = Card("Rerail"); bool mouse = cb != null; cb?.EmitSignal(BaseButton.SignalName.Pressed); mouse &= Up(); await Frames(2); mouse &= Card("Rerail") == null;
+					Down(); ui._UnhandledKeyInput(new InputEventKey { Keycode = Key.Enter, Pressed = true }); bool key = Up(); ui.CloseCard();
+					Down(); foreach (bool d in new[] { true, false }) { Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.X, Pressed = d, Device = 0 }); await Frames(2); } bool pad = Up(); Pad.Active = false;
+					Down(); ui.ShowTrains(); await Frames(1); var lb = ui.SheetNode.FindChildren("*", "Button", true, false).OfType<Button>().FirstOrDefault(q => q.Text == "Rerail"); lb?.EmitSignal(BaseButton.SignalName.Pressed); bool list = lb != null && Up(); ui.CloseSheet();
+					t.Rev = 1; t.Brake = 0; t.Throttle = 0.5f; float d0 = t.Dist; for (int i = 0; i < 100; i++) TR.Step(0.1); bool runs = t.Dist > d0 + 2 && t.Derailed == 0; Check(mouse && key && pad && list && runs && !ui.RerailNow(), $"derail: Rerail by the card {mouse}, Enter {key}, pad X {pad}, the list {list}; it drives on {runs}");
+					// the warning at the throttle
+					TR.List.Remove(t); var c = Put(false, mx - 200); c.V = 25; string warn = $"{TR.CurveWarning(c):0}"; c.Auto = true; Check(warn == $"{lim:0}" && TR.CurveWarning(c) == null, $"derail: the card warns of the curve ahead ({warn} km/h), not when the driver drives"); TR.List.Remove(c);
+				}
+				TR.List.Clear(); TR.List.AddRange(had); Trains.DerailOn = on0; Trains.DerailAccel = ac0; while (net.UndoCount > u0) net.Undo(); World.Money.Cash = cash0; Pad.Active = false; await Frames(3);
+			}
+			}
 			if (Want("steam")) {
 			// R5: steam from the drain cocks while starting, a puff with every whistle; none standing, at speed or while the game is paused
 			{

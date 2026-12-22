@@ -28,6 +28,8 @@ public class SettingsData
 	public bool ShowFps { get; set; } = false;
 	public bool SoundFx { get; set; } = true;            // train sounds
 	public bool EvenTrack { get; set; } = false;         // drawn and routed track: one even grade (else along the ground)
+	public bool Derail { get; set; } = false;            // too fast in a curve by hand: off the rails
+	public float DerailAccel { get; set; } = 3;          // how much sideways m/s² the curves take (1..8)
 	public bool TrackWear { get; set; } = false;         // trains wear the track (repair costs money)
 	// town badges (render/VillageView.Badge)
 	public bool TownNames { get; set; } = true;
