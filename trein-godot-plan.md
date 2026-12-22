@@ -17,7 +17,8 @@ Handover 22 Dec:
   starts when the session opens in this repo, else run `bash tools/cloud-setup.sh`.
 - Next (works in the cloud): item 2 — T1 route to the cursor + T2 remove the last piece.
 1. **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
-   (point size, colours, pulse speed). Fix what is marked.
+   (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?
+   6 % / 100 m is the milder choice), sounds and label (F1). Fix what is marked.
 2. **Track & trains polish** (user, 21 Dec: "make the track building and train part really good and polished"; all T, R and F
    items below go in, order free; one or two per session, each with a self-test check + `--build` scenario). Next: T1, T2.
 3. **Token-saving tools** (19 Dec handover, rest): `tools/check.sh <sections>` (build + selftest, FAIL lines only); `--shot` ~960 px +
@@ -36,14 +37,17 @@ Feel pass (user: yes, 22 Dec):
   `checks/port-build-label.png`; BuildTool.LabelFor, Sfx.PlayUi). Left: the label for the station ghost, hover with the Deck cursor ☐
 - F2 Realistic limits ✔ (22 Dec, `checks/port-limits.png`): new games 4 % / 150 m, kept per game (`RailSettings.SetLimits`,
   `SaveData.MinRadius/MaxGrade`; older saves stay at 100 % / 20 m), Settings → New track (this game); every planner keeps to them
-  (`TrackGeo.LimitGrade`), Route has a last try with cheap tunnels, a refusal says why (`BuildTool.NoRoute`); numbers "11.3 %"
+  (`TrackGeo.LimitGrade`), Route has a last try with cheap tunnels, a refusal says why (`BuildTool.NoRoute`); numbers "11.3 %".
+  Left: check that levelling a platform (`FitPlatform`) keeps the track beside it within the grade ☐; a mountain route can be a spiral
+  tunnel of millions of euros: offer a cheaper way or warn (user to decide) ☐
 - F3 Slim build bar for Mac/Deck ✔ (22 Dec, `checks/port-build-bar.png`; phone layout kept): tools and options share a row (two
   for Pieces), the key in each button, pad buttons while a controller is used. Keys: 1–5 tools, J junction, X remove, ⌫ undo,
   [ ] curve, G slope/grand, K/L shorter/longer, N new line, V bridge, O other side; D-pad ◀▶ curve, pad B cancels a step first
 Track building (js/build.js, js/network.js):
 - T1 Route to the cursor: in Route mode the planned route follows the mouse after a short pause (Deck: hold A), click to keep
   (web: press-and-hold ring, `holdBegin/holdRoute`) ☐
-- T2 Remove the last piece at a gold ring (Backspace / Deck B on a ring) (`demolish`) ☐ (port: Remove deletes whole pieces only)
+- T2 Remove the last piece at a gold ring (Backspace / Deck B on a ring) (`demolish`) ☐ (port: Remove deletes whole
+  pieces only; Backspace is Undo since F3: remove only with the mouse on a ring, else undo)
 - T3 A station placed away from the track gets a straight 70 m siding with two free ends (`makeSiding`) ☐
 - T4 Raise/lower a junction or end node, the pieces regraded (PgUp/PgDn or scroll with a modifier; Deck d-pad) (`Net.regrade`) ☐
 - T5 Parallel track along an existing line, chosen side and spacing, joins at crossovers (web: only the grand station's twin,
@@ -108,7 +112,7 @@ W8 128 km preset, bench at 128 km on the Mac and the Deck ☐. Then goods: mines
 
 
 ## Layout
-- `game/` — the Godot 4.7.2 .NET project (C#, net9.0). Android first (Pixel 9a), Linux (Steam Deck) later from the same project.
+- `game/` — the Godot 4.7.2 .NET project (C#, net9.0). Steam Deck (Linux) first, developed on the Mac; Android on hold.
 - `art/` — Blender model scripts (`art/models/*.py`, shared helpers in `art/lib/`), run with Blender as a Python module
   (`pip install bpy==5.2.5`, Python 3.13): `python art/build.py` writes `game/models/*.glb` (+ a preview sheet in `art/out/`).
   Models are built in code: bevels, subdivision, smooth shading, UVs, **baked ambient occlusion in vertex colours** (cheap and
