@@ -14,12 +14,12 @@ This file is the source of truth for the port. With every commit: update "Next u
 Handover 22 Dec (plan for loop run 3 written; no game code changed yet):
 - Done: loop runs 1 and 2, 8 of 8 each (details: `trein-godot-log.md` → "Loop runs 1 and 2"). CI green on tides (`a8e77fd`).
 - Open: nothing of both runs has been seen on a real GPU: measure and try the list in item 1. A lowered line leaves a village square's paving over it; some harbours are silted up (see S4).
-- Next: loop run 3 (item 0), or item 1 when the user is at the Mac or the Deck.
+- Next: loop run 3 (item 0; running since 22 Dec), or item 1 when the user is at the Mac or the Deck.
 0. **Loop run 3** (user, 22 Dec: "add all of the above to the plan … then a loop to do it"): first a quick and quiet base, then the interface, then the submarine, then a livelier world.
    One step per iteration, mark ✔ + date or ✖ + why. A step too big for one go: split it here into a/b/c, one iteration each. The order lets you stop after any step with a good game.
    What to build and the "Accept" lines: the section named with each step. Done means: every "Accept" line is a self-test check or was seen in a picture.
    Part A, base:
-   1 ☐ **X1** signals and passing trains put right · 2 ☐ **P1** no work when nothing changes · 3 ☐ **P2** no stalls · 4 ☐ **P3** fewer triangles, same picture · 5 ☐ **P4** speed settings (looks a little less, player's choice)
+   1 ✔ 22 Dec **X1** signals and passing trains put right (`rail/Dispatch.cs`, `--build=passing`, self-test `passing [--rnd=N]`, `checks/port-passing.png`) · 2 ☐ **P1** no work when nothing changes · 3 ☐ **P2** no stalls · 4 ☐ **P3** fewer triangles, same picture · 5 ☐ **P4** speed settings (looks a little less, player's choice)
    Part B, interface (see "Interface"):
    6 ☐ **I1** frame: top bar, short menu, Vehicles, Company, settings in tabs · 7 ☐ **I2** stations answer a click, money you can see · 8 ☐ **I3** train list and "what needs me" · 9 ☐ **I4** map · 10 ☐ **I5** goals, clock panel, new-game screen
    Part C, under water (see "Submarine" and "Sea monsters while fishing"):
@@ -31,7 +31,7 @@ Handover 22 Dec (plan for loop run 3 written; no game code changed yet):
      Accept: the lamp behind a passed train is red until its block is free, then green; two trains on one line with a passing loop make ≥ 6 calls each in 30 game minutes and none stands > 3 minutes; the same with three trains and two loops; all old `trains` checks unchanged.
 1. **To measure and try** (user, best before loop run 3: what is wrong there gets built upon) (`tools/bench.sh`; Mac and Deck): fps at sea (86k-triangle sea mesh, surf and foam, boat wake), a flat coast in a new
    full-size game; by hand: bridge-view sway, seaplane wake and spray (never seen in a picture), compass and D-pad, boat controls with the real pad and
-   triggers, fishing pace (strain, prices), sonar sway and pulse speed, raising track with the D-pad (▲▼), the Parallel tool with the crosshair, steam at the cylinders and the whistle (look, fps with many trains), the crash sound, help and first steps on the Deck (readable? L3/R3 to change tools, View twice to leave an aircraft), derailing by hand (Settings > Trains; tolerance 3 m/s² right?), the highlight under the crosshair (size, calm enough? cost of a look in a big network), route preview speed in mountains (hold A on the Deck), Backspace / B on a gold ring.
+   triggers, fishing pace (strain, prices), sonar sway and pulse speed, raising track with the D-pad (▲▼), the Parallel tool with the crosshair, two trains passing in a loop (Parallel tool, joined at both ends: signals come by themselves), steam at the cylinders and the whistle (look, fps with many trains), the crash sound, help and first steps on the Deck (readable? L3/R3 to change tools, View twice to leave an aircraft), derailing by hand (Settings > Trains; tolerance 3 m/s² right?), the highlight under the crosshair (size, calm enough? cost of a look in a big network), route preview speed in mountains (hold A on the Deck), Backspace / B on a gold ring.
    Tides (Settings > Tides): fps with them on against off, the look of wet sand, wrack line and quay weed, is ±0.6 m twice a day right, a boat trip at low water.
    **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?

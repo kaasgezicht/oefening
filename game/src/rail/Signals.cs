@@ -13,12 +13,23 @@ public partial class TrackNet
 	public sealed class Junc { public Seg Trunk; public Seg[] Branches; }
 	readonly Dictionary<int, Junc> jc = new();
 	readonly Dictionary<string, Dictionary<string, float>> dms = new();
-	(Dictionary<int, float[]> sig, Dictionary<string, string> parent)? blocks;
+	(Dictionary<int, float[]> sig, Dictionary<string, string> parent)? blocks; readonly Dictionary<int, Signal[]> sigsOn = new();
 
 	/// forget everything worked out from the layout (called on every change)
-	public void ClearRouting() { jc.Clear(); dms.Clear(); blocks = null; }
+	public void ClearRouting() { jc.Clear(); dms.Clear(); blocks = null; links.Clear(); }
 
-	public List<Seg> Linked(int nid) => Segs.Where(s => !s.Pend && (s.A == nid || s.B == nid)).ToList();
+	readonly Dictionary<int, List<Seg>> links = new(); (List<Seg> of, int n) linksOf;   // the pieces at each node, until the track changes
+	/// the pieces that meet at a node (a kept list: do not change it)
+	public List<Seg> Linked(int nid)
+	{
+		if (links.Count == 0 || linksOf.of != Segs || linksOf.n != Segs.Count)
+		{
+			links.Clear(); linksOf = (Segs, Segs.Count);
+			foreach (var s in Segs) { if (s.Pend) continue; foreach (int k in s.A == s.B ? new[] { s.A } : new[] { s.A, s.B }) { if (!links.TryGetValue(k, out var l)) links[k] = l = new(); l.Add(s); } }
+		}
+		return links.TryGetValue(nid, out var r) ? r : none;
+	}
+	static readonly List<Seg> none = new();
 
 	public Junc Junction(int nid)
 	{
@@ -101,7 +112,7 @@ public partial class TrackNet
 			for (int i = 1; i < keys.Count; i++) parent[Find(keys[0])] = Find(keys[i]);
 		}
 		foreach (var k in parent.Keys.ToList()) Find(k);
-		blocks = (sig, parent);
+		blocks = (sig, parent); sigsOn.Clear(); foreach (var g in Signals.GroupBy(g => g.Seg)) sigsOn[g.Key] = g.OrderBy(q => q.T).ToArray();
 	}
 	/// the block a point of the track is in (the same string for every point between the same signals)
 	public string BlockAt(int sid, float t)
@@ -111,10 +122,38 @@ public partial class TrackNet
 		int i = 0; while (i < ts.Length && t > ts[i]) i++;
 		var k = sid + ":" + i; while (parent[k] != k) k = parent[k]; return k;
 	}
+	/// the blocks a piece lies in, from its start
+	public IEnumerable<string> BlocksOn(int sid)
+	{
+		if (blocks == null) BuildBlocks();
+		var (sig, parent) = blocks.Value; if (!sig.TryGetValue(sid, out var ts)) yield break;
+		for (int i = 0; i <= ts.Length; i++) { var k = sid + ":" + i; while (parent[k] != k) k = parent[k]; yield return k; }
+	}
+	/// the signals on a piece in the order a train running in dir meets them
+	public IEnumerable<Signal> SignalsOn(int sid, int dir)
+	{
+		if (blocks == null) BuildBlocks(); if (!sigsOn.TryGetValue(sid, out var a)) yield break;
+		for (int i = dir > 0 ? 0 : a.Length - 1; i >= 0 && i < a.Length; i += dir) yield return a[i];
+	}
 	public int BlockCount() { if (blocks == null) BuildBlocks(); var p = blocks.Value.parent; return p.Keys.Count(k => p[k] == k); }
 
 	// ---- editing signals
 	public Signal AddSignal(Seg s, float t) { PushUndo(); var g = new Signal { Id = NextId++, Seg = s.Id, T = Math.Clamp(t, 0.5f, s.L - 0.5f) }; Signals.Add(g); RaiseChanged(); return g; }
+	/// signals for a new passing loop (its second track, joined at both ends): one at each end of both tracks, just clear of the points, so that trains
+	/// can pass each other there; part of the same undo step. None when signals stand there already or no train fits between them. How many were placed
+	public int LoopSignals(List<Seg> laid)
+	{
+		if (laid.Count == 0) return 0; var put = new List<Signal>(); var ends = new[] { laid[0].A, laid[^1].B };
+		foreach (int nid in ends)
+		{
+			var J = Junction(nid); if (J == null || !J.Branches.Any(laid.Contains)) return 0;
+			(Seg seg, float t, int dir, bool blocked) At(Seg b, float d) => Advance(b, b.A == nid ? 0 : b.L, b.A == nid ? 1 : -1, d);
+			float d = 10; for (; d < 90; d += 1) { var (p, q) = (At(J.Branches[0], d), At(J.Branches[1], d)); if (p.blocked || q.blocked) return 0; var (u, v) = (TrackGeo.Point(p.seg, p.t), TrackGeo.Point(q.seg, q.t)); if ((u.x - v.x) * (u.x - v.x) + (u.z - v.z) * (u.z - v.z) > 4.2f * 4.2f) break; }
+			foreach (var b in J.Branches) { var a = At(b, d + 4); put.Add(new Signal { Seg = a.seg.Id, T = Math.Clamp(a.t, 0.5f, a.seg.L - 0.5f) }); if (Signals.Any(g => g.Seg == a.seg.Id || g.Seg == b.Id)) return 0; }
+		}
+		if (laid.Sum(q => q.L) < 150) return 0;
+		foreach (var g in put) { g.Id = NextId++; Signals.Add(g); } RaiseChanged(); return put.Count;
+	}
 	public void RemoveSignal(Signal g) { PushUndo(); Signals.Remove(g); RaiseChanged(); }
 	public Signal SignalNear(float x, float z, float reach)
 	{

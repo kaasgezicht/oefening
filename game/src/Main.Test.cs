@@ -1006,6 +1006,7 @@ public partial class Main
 				while (net.UndoCount > u0) net.Undo(); foreach (var (i, j, h) in old5) G5.SetH0(i, j, h); World.Money.Cash = cash0; b.SetFollow(!even0); CloseBuild(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
 			}
 			}
+			if (Want("passing")) TestPassing(Check);
 			if (Want("parallel")) {
 			// T5: a second track beside a stretch of line, at a chosen side and distance, with crossovers at the ends, clear of what stands there
 			{
@@ -1035,6 +1036,12 @@ public partial class Main
 					if (tr != null) { tr.Rev = tr.Head.Dir; for (int i = 0; i < 4000 && !back; i++)   // Rev: away from the loose end, whichever way the engine faces
 					 { tr.Throttle = tr.Kmh < 45 ? 0.6f : 0; tr.Brake = 0; World.Trains.Step(0.05); bool All(bool on) => tr.Pose.All(w => (laid.Min(q => { var (t, d) = TrackGeo.Nearest(q, w.Origin.X, w.Origin.Z); return t < 0 || t > q.L ? 99 : d; }) < 0.6f) == on); if (!over) over = ids.Contains(tr.Head.Sid) && All(true); else if (!ids.Contains(tr.Head.Sid) && All(false)) back = true; } var hp = tr.Pose[0].Origin; where = $"{tr.Veh.Sum(v => v.Len):0} m long, at x {hp.X - mx:0}, {tr.Kmh:0} km/h, {tr.Status}"; World.Trains.List.Remove(tr); }
 					Check(tr != null && over && back && sig, $"parallel: a train goes over it {over} and back onto the line {back} ({where}); two signals on it make a block of their own {sig}");
+				}
+				// the loop gets its signals: one at each end of both tracks, clear of the points, posts not in the other train's way; the same undo takes them
+				{
+					int g0 = net.Signals.Count, uu = net.UndoCount, k = net.LoopSignals(laid); var ids = laid.Select(q => q.Id).ToHashSet(); var gs = net.Signals.Skip(g0).ToList(); await Frames(2);
+					bool clear = gs.All(g => { var q = TrackGeo.Point(net.SegById(g.Seg), g.T); return net.Segs.Where(o => o.Id != g.Seg && ids.Contains(o.Id) != ids.Contains(g.Seg)).Min(o => { var (t, d) = TrackGeo.Nearest(o, q.x, q.z); return t < -0.5f || t > o.L + 0.5f ? 99 : d; }) > 4.1f; });
+					int again = net.LoopSignals(laid), blocks = net.BlockCount(); Check(k == 4 && gs.Count(g => ids.Contains(g.Seg)) == 2 && clear && again == 0 && net.UndoCount == uu && World.SignalsView.Moved == 2, $"parallel: the loop gets {k} signals, two on the new track, clear of the points {clear}, {World.SignalsView.Moved} posts on the outer side, {blocks} blocks; not twice ({again})");
 				}
 				net.Undo(); while (net.Segs.Any(q => q.Id == laid[0].Id)) net.Undo();
 				// what stands beside the line

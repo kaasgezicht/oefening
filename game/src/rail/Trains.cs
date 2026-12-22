@@ -56,7 +56,10 @@ public class Train
 	public string Status = "Standing", Wait = "";
 	public int LastStation; public Station NextStation;
 	public float Dwell, Shake; public float? RedAt, VCap, StopRem, WearCap; public float DepAt = -1;
-	public int StopId; public string ResB; public bool Arrived, Whistle;
+	public int StopId; public bool Arrived, Whistle;
+	public List<string> Res; public int ResSig;      // the blocks it has claimed ahead, and the signal that guards them
+	public int Bump;                                 // the train it ran into last step (0: none)
+	public List<int> WaitFor; public float RedT; public double BackAt = -1e9;     // the trains it waits for at a red (null: none), and for how long
 	public int Derailed; public float DerailT;   // off the rails: −1 / +1 the side it lies on (0: on them), and how far it has fallen (0..1)
 	// placement: each vehicle's transform now and one tick ago (drawn in between), its grade and the curvature under it
 	public Transform3D[] Pose = Array.Empty<Transform3D>(), Prev = Array.Empty<Transform3D>();
@@ -97,7 +100,7 @@ public partial class Trains
 	public event Action<Train, double, string> Paid;   // a train earned money at a station
 	readonly TrackNet net;
 	readonly Dictionary<string, HashSet<int>> occ = new();
-	readonly Dictionary<int, bool> face = new();   // each signal's lamp as last seen by a train: red?
+	readonly Dictionary<int, bool> face = new();   // what each signal shows the train that comes up to it, this step: red?
 	public readonly Dictionary<int, float> Waiting = new();             // passengers waiting per station
 	public readonly Dictionary<int, Dictionary<string, float>> Stock = new();   // goods waiting per station
 
@@ -184,8 +187,8 @@ public partial class Trains
 
 	bool Overlaps(TPos head, float L, Train skip)
 	{
-		var pts = new List<Vector3>(); for (float d = 0; d <= L; d += 6) { var i = Info(Advance(head, -d).pos); if (i != null) pts.Add(i.Value.p); }
-		foreach (var o in List) { if (o == skip) continue; foreach (var p in o.Pose) foreach (var q in pts) if (p.Origin.DistanceTo(q) < 9) return true; }
+		var pts = new List<Transform3D>(); for (float d = 0; d <= L; d += 6) { var i = Info(Advance(head, -d).pos); if (i != null) pts.Add(new Transform3D(new Basis(Vector3.Up, -i.Value.h), i.Value.p)); }
+		foreach (var o in List) { if (o == skip) continue; foreach (var p in o.Pose) foreach (var q in pts) if (Touch(p, q)) return true; }
 		return false;
 	}
 
@@ -236,23 +239,23 @@ public partial class Trains
 	// ---- blocks and signals
 	void UpdateOcc()
 	{
-		occ.Clear(); if (net.Signals.Count == 0) return;
+		occ.Clear(); face.Clear(); onward.Clear(); if (net.Signals.Count == 0) return;
 		foreach (var tr in List)
 		{
 			float off = 0;
 			foreach (var v in tr.Veh) { foreach (var d in new[] { off, off + v.Len * 0.5f, off + v.Len }) { var p = Advance(tr.Head, -d).pos; AddOcc(net.BlockAt(p.Sid, p.T), tr.Id); } off += v.Len + Couple; }
 		}
-		foreach (var tr in List) if (tr.ResB != null) AddOcc(tr.ResB, tr.Id);
+		foreach (var tr in List) if (tr.Res != null) foreach (var b in tr.Res) AddOcc(b, tr.Id);
 	}
 	void AddOcc(string b, int id) { if (b == null) return; if (!occ.TryGetValue(b, out var s)) occ[b] = s = new(); s.Add(id); }
 	bool RedFor(string b, int id) => b != null && occ.TryGetValue(b, out var s) && s.Any(q => q != id);
 
-	/// is this signal showing red (the block beyond it, seen by the last train that looked, holds another train)
-	public bool SignalRed(Signal g) => face.TryGetValue(g.Id, out var r) && r;
+	/// is this signal showing red: what the train coming up to it sees, or with none coming: a train in the track on either side
+	public bool SignalRed(Signal g) => face.TryGetValue(g.Id, out var r) ? r : occ.ContainsKey(net.BlockAt(g.Seg, g.T - 0.2f) ?? "") || occ.ContainsKey(net.BlockAt(g.Seg, g.T + 0.2f) ?? "");
 
 	public record Ev(string Type, float D, object O, int Sid, float T, int Dir);
 
-	/// what lies ahead of the train's leading end: signals, stations and the end of the line, nearest first
+	/// what lies ahead of the train's leading end: signals, points to choose at, stations and the end of the line, nearest first
 	public List<Ev> Scan(Train tr, float maxD)
 	{
 		var pos = Lead(tr);
@@ -263,19 +266,20 @@ public partial class Trains
 			foreach (var st in net.Stations) if (st.Seg == s.Id) { float dd = dir > 0 ? st.T - t : t - st.T; if (dd > 0.5f) ev.Add(new("station", d + dd, st, s.Id, st.T, dir)); }
 			d += dir > 0 ? s.L - t : t; int node = dir > 0 ? s.B : s.A;
 			var n = net.Next(s, node, false); if (n == null) { ev.Add(new("end", d, null, s.Id, 0, dir)); break; }
+			if (net.Junction(node) is { } J && J.Trunk == s) ev.Add(new("points", d, net.Node(node), s.Id, 0, dir));
 			if (n.A == node) { t = 0; dir = 1; } else { t = n.L; dir = -1; }
 			s = n;
 		}
 		ev.Sort((a, b) => a.D.CompareTo(b.D)); return ev;
 	}
 
-	(Ev e, string b, bool red)? SigAhead(Train tr, List<Ev> ev)
+	/// the first signal ahead, for a train driven by hand: red when another train is in the block beyond it
+	(Ev e, bool red)? SigAhead(Train tr, List<Ev> ev)
 	{
 		foreach (var e in ev)
 		{
 			if (e.Type == "end") break; if (e.Type != "signal") continue;
-			var b = net.BlockAt(e.Sid, e.T + e.Dir * 0.2f); bool red = RedFor(b, tr.Id);
-			var g = (Signal)e.O; face[g.Id] = red; return (e, b, red);
+			bool red = Ask(tr, e, null).by != null; face[((Signal)e.O).Id] = red; return (e, red);
 		}
 		return null;
 	}
@@ -307,6 +311,16 @@ public partial class Trains
 
 	/// sets the points ahead (facing junctions within 300 m) toward the destination, unless a train stands on them
 	public void SetPointsAhead(Train tr) => AutoRoute(tr);
+	/// a train stands on these points (the engine that waits before them, d metres away, does not)
+	bool OnPoints(TNode n, Train tr, float d)
+	{
+		foreach (var o in List) for (int i = 0; i < o.Pose.Length; i++)
+			{
+				if (o == tr && d > 1.5f && i == (tr.Rev >= 0 ? 0 : o.Pose.Length - 1)) continue;
+				var p = o.Pose[i].Origin; if ((p.X - n.X) * (p.X - n.X) + (p.Z - n.Z) * (p.Z - n.Z) < 14 * 14) return true;
+			}
+		return false;
+	}
 	void AutoRoute(Train tr)
 	{
 		var st = Dest(tr); if (st == null) return;
@@ -314,13 +328,12 @@ public partial class Trains
 		var s = net.SegById(pos.Sid); int dir = pos.Dir, g = 0; float t = pos.T, d = 0;
 		while (s != null && d < 300 && g++ < 40)
 		{
-			if (s.Id == st.Seg) break;
+			if (s.Id == st.Seg && (st.T - t) * dir > -1) break;   // it lies ahead on this piece (behind: the train has to come round)
 			d += dir > 0 ? s.L - t : t; int node = dir > 0 ? s.B : s.A; var J = net.Junction(node); var n = net.Node(node);
 			if (J != null && s == J.Trunk && n != null)
 			{
-				int bi = -1; float bv = float.MaxValue;
-				for (int i = 0; i < J.Branches.Length; i++) { var b = J.Branches[i]; if (D.TryGetValue(b.Id + (b.A == node ? "+" : "-"), out var v) && v < bv) { bv = v; bi = i; } }
-				if (bi >= 0 && n.Sw != bi && !List.Any(o => o.Pose.Any(p => new Vector2(p.Origin.X - n.X, p.Origin.Z - n.Z).Length() < 14))) { n.Sw = bi; net.PointsMoved(); }
+				int bi = Pick(tr, J, node, D).i;
+				if (bi >= 0 && n.Sw != bi && !OnPoints(n, tr, d)) { n.Sw = bi; net.PointsMoved(); }
 			}
 			var nx = net.Next(s, node, false); if (nx == null) break;
 			dir = nx.A == node ? 1 : -1; t = dir > 0 ? 0 : nx.L; s = nx;
@@ -397,7 +410,7 @@ public partial class Trains
 		}
 		UpdateOcc();
 		foreach (var tr in List) StepOne(tr, dt);
-		Collisions();
+		Collisions(); Untangle();
 	}
 
 	void StepOne(Train tr, float dt)
@@ -405,11 +418,11 @@ public partial class Trains
 		Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length); tr.PrevDist = tr.Dist;
 		float g = 9.81f * Gravity, M = tr.Veh.Sum(v => v.Mass), v = tr.V;
 		WearCheck(tr);
-		if (tr.Derailed != 0) { tr.Status = "Derailed"; tr.ResB = null; tr.RedAt = null; tr.VCap = null; tr.Throttle = 0; tr.DerailT = MathF.Min(1, tr.DerailT + dt * 1.4f); }
+		if (tr.Derailed != 0) { tr.Status = "Derailed"; tr.Res = null; tr.WaitFor = null; tr.RedAt = null; tr.VCap = null; tr.Throttle = 0; tr.DerailT = MathF.Min(1, tr.DerailT + dt * 1.4f); }
 		else if (tr.Auto) AutoDrive(tr, dt);
 		else
 		{
-			tr.Status = MathF.Abs(v) < 0.1f ? "Standing" : "Driven by you"; tr.ResB = null; tr.RedAt = null; tr.VCap = null;
+			tr.Status = MathF.Abs(v) < 0.1f ? "Standing" : "Driven by you"; tr.Res = null; tr.WaitFor = null; tr.RedAt = null; tr.VCap = null;
 			if (net.Signals.Count > 0) { var sa = SigAhead(tr, Scan(tr, v * v / 1.2f + 40)); if (sa != null && sa.Value.red) tr.RedAt = sa.Value.e.D; }
 		}
 		float Fg = 0; for (int i = 0; i < tr.Veh.Count && i < tr.Grade.Length; i++) { float gr = tr.Grade[i]; Fg -= tr.Veh[i].Mass * g * gr / MathF.Sqrt(1 + gr * gr); }
@@ -469,15 +482,26 @@ public partial class Trains
 
 	void AutoDrive(Train tr, float dt)
 	{
-		AutoRoute(tr);
-		float v = MathF.Abs(tr.V), look = v * v / (2 * 0.55f) + 60; var ev = Scan(tr, look); float stop = 1e9f; string why = ""; float L = tr.Length;
-		var sa = SigAhead(tr, ev); tr.ResB = null; tr.RedAt = sa != null && sa.Value.red ? sa.Value.e.D : null;
-		if (sa != null && !sa.Value.red && sa.Value.b != null && sa.Value.e.D < v * v / 1.2f + 25) { tr.ResB = sa.Value.b; AddOcc(sa.Value.b, tr.Id); }
-		var dest = Dest(tr);
+		AutoRoute(tr); int bump = tr.Bump; tr.Bump = 0;
+		float v = MathF.Abs(tr.V), look = v * v / (2 * 0.55f) + 180; var ev = Scan(tr, look); float stop = 1e9f; string why = ""; float L = tr.Length;
+		var dest = Dest(tr); var D = dest == null ? null : net.DistMap(dest); int res = tr.Res != null ? tr.ResSig : 0; tr.Res = null; tr.RedAt = null; List<int> by = null;
+		float pts = float.NaN; bool first = true;   // the last points before the next signal; the first signal has been looked at
 		foreach (var e in ev)
 		{
 			if (e.Type == "end") { if (e.D - 6 < stop) { stop = e.D - 6; why = "end"; } break; }
-			if (e.Type == "signal") { var b = net.BlockAt(e.Sid, e.T + e.Dir * 0.2f); if (RedFor(b, tr.Id)) { if (e.D - 8 < stop) { stop = e.D - 8; why = "signal"; } break; } }
+			if (e.Type == "points")
+			{
+				pts = e.D; if (D == null || net.Signals.Count == 0) continue;
+				by = Pick(tr, net.Junction(((TNode)e.O).Id), ((TNode)e.O).Id, D).by; if (by != null) { stop = e.D - 8; why = "signal"; break; }   // no track free: wait before the points
+			}
+			if (e.Type == "signal")
+			{
+				var g = (Signal)e.O; var (need, b) = Ask(tr, e, D); float from = e.D - pts < L + 8 ? pts : e.D; pts = float.NaN;
+				if (first) face[g.Id] = b != null;
+				if (b != null) { by = b; if (first) tr.RedAt = e.D; stop = from - 8; why = "signal"; break; }
+				if (first && (res == g.Id || from < v * v / 1.2f + 25)) { tr.Res = need; tr.ResSig = g.Id; foreach (var q in need) AddOcc(q, tr.Id); }   // its way from here is its own
+				first = false;
+			}
 			if (e.Type == "station")
 			{
 				var st = (Station)e.O; if (tr.LastStation == st.Id) continue;
@@ -495,8 +519,13 @@ public partial class Trains
 			if (tr.StopRem < -20 || tr.NextStation == null) { tr.StopRem = null; if (why == "station") { why = ""; stop = 1e9f; } }
 		}
 		float vmax = tr.AutoKmh / 3.6f, vt = MathF.Min(vmax, MathF.Sqrt(2 * 0.6f * MathF.Max(0, stop - 1.5f)));
-		tr.Wait = why; tr.VCap = why != "" ? vt : null;
+		tr.Wait = why; tr.WaitFor = why == "signal" ? by : null; tr.VCap = why != "" ? vt : null;
 		if (DerailOn) { float c = 0.88f * CurveCap(tr, v * v / (2 * 0.5f) + 60, 0.5f); if (c < vt) { vt = c; tr.VCap = c; } }   // slow for curves in time
+		if (bump != 0 && why != "station" && Now > tr.BackAt + 20)   // nose to nose with another train: one of the two backs away
+		{
+			tr.WaitFor = new() { bump }; tr.Throttle = 0; tr.Status = $"Stopped by {ById(bump)?.Name}";
+			tr.RedT += dt; return;
+		}
 		if (stop < 2.5f && v < 0.3f)
 		{
 			tr.Throttle = 0; tr.Brake = 1; tr.V = 0;
@@ -510,9 +539,10 @@ public partial class Trains
 				return;
 			}
 			tr.Status = why == "signal" ? "Waiting at a red signal" : "Stopped";
+			if (why == "signal") tr.RedT += dt;
 			return;
 		}
-		tr.Dwell = 0; tr.Arrived = false;
+		tr.Dwell = 0; tr.Arrived = false; if (v > 1 || why != "signal") tr.RedT = 0;
 		tr.Status = why == "signal" ? "Slowing for a red signal" : why == "station" ? $"Arriving at {tr.NextStation?.Name}" : dest != null ? $"Running to {dest.Name}" : "Running";
 		float vn = MathF.Abs(tr.V), err = vt - vn;
 		tr.Throttle = why != "" && vn > vt - 0.4f ? 0 : Math.Clamp(err * 0.4f + 0.12f, 0, 1);
@@ -554,6 +584,9 @@ public partial class Trains
 		return null;
 	}
 
+	/// two vehicles in each other's way: close, and not side by side on two tracks
+	static bool Touch(Transform3D a, Transform3D b) { var d = b.Origin - a.Origin; return d.LengthSquared() < 81 && (MathF.Abs(d.Dot(a.Basis.Z)) < 3 || MathF.Abs(d.Dot(b.Basis.Z)) < 3); }
+
 	void Collisions()
 	{
 		for (int a = 0; a < List.Count; a++)
@@ -561,10 +594,12 @@ public partial class Trains
 			{
 				var A = List[a]; var B = List[b];
 				foreach (var pa in A.Pose) foreach (var pb in B.Pose)
-						if (pa.Origin.DistanceTo(pb.Origin) < 9)
+						if (Touch(pa, pb))
 						{
+							float closing = (pb.Basis.X * B.V - pa.Basis.X * A.V).Dot((pb.Origin - pa.Origin).Normalized());
+							if (closing > 1e-4f) goto next;   // drawing apart again
 							if (MathF.Abs(A.V) + MathF.Abs(B.V) > 1.5f) { Say?.Invoke($"{A.Name} and {B.Name} collided!"); A.Shake = B.Shake = 0.8f; Crash?.Invoke(A); }
-							A.V = B.V = 0; goto next;
+							A.V = B.V = 0; A.Bump = B.Id; B.Bump = A.Id; goto next;
 						}
 				next:;
 			}

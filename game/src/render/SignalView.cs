@@ -19,6 +19,7 @@ public partial class SignalView : Node3D
 	public int Blades { get; private set; }
 	public int Count => lamps.Count;
 	public int Arrows { get; private set; }
+	public int Moved { get; private set; }   // posts on the other side of their track: a second track is in the way
 
 	public void Init(TrackNet n)
 	{
@@ -64,12 +65,14 @@ public partial class SignalView : Node3D
 	public void Sync()
 	{
 		foreach (var c in built.GetChildren()) c.QueueFree();
-		lamps.Clear(); Arrows = 0;
+		lamps.Clear(); Arrows = 0; Moved = 0;
 		var m = Models.Get("signal");
 		foreach (var g in net.Signals)
 		{
 			var s = net.SegById(g.Seg); if (s == null) continue;
 			var fr = At(s, g.T, false, -Side, 0);
+			// a second track on that side: the post goes to the other one
+			bool Clear(Transform3D f) => net.NearestOnTrack(f.Origin.X, f.Origin.Z, 2.3f) == null; if (!Clear(fr)) { var f2 = At(s, g.T, false, Side, 0); if (Clear(f2)) { fr = f2; Moved++; } }
 			if (m != null)
 				for (int l = 0; l < m.Lods.Length; l++)
 				{

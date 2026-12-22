@@ -125,7 +125,7 @@ public partial class BuildTool : Node
 		else if (Tool == Mode.Pieces) Info = Cur != null ? Info : NewLine ? "Tap the ground where the new line should start." :
 			Net.Segs.Count > 0 ? "Tap a gold ring (a track end) to build from it, Junction to branch off, or New line." : "Tap New line, then tap the ground where your railway should start.";
 		else if (Tool == Mode.Station) Info = SG != null ? Info : "Tap the track where the station should stand, or open ground: there it brings its own piece of track.";
-		else if (Tool == Mode.Signal) Info = Net.Segs.Count == 0 ? "Build some track first." : "Tap the track to put a signal there, a signal to take it away, or a junction to switch its points.";
+		else if (Tool == Mode.Signal) Info = Net.Segs.Count == 0 ? "Build some track first." : "Tap the track to put a signal there, a signal to take it away, or a junction to switch its points. To let trains pass: a signal at each end of both tracks of a loop.";
 		else if (Tool == Mode.Parallel) Info = ParA == null ? Net.Segs.Count == 0 ? "Build some track first." : "Click the line where its second track should start." : Plan != null ? Info : "Follow the line and click where the second track should end.";
 		else if (Tool == Mode.Route) Info = Busy || Plan != null ? Info : RtA == null ? "Tap where the line should start: a gold ring, or open ground." : PeekHint();
 		else Info = Plan != null ? Info : Net.Segs.Count > 0 ? "Draw with one finger, from a gold ring to extend the track, or anywhere for a new line. End on a ring to join up. Two fingers move the camera." :

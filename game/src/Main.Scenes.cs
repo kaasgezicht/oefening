@@ -325,7 +325,7 @@ public partial class Main
 				await Frames(12); Log.Info($"aim: {tool}: {b.AimNow?.Kind} {b.AimNow?.Bad}, lit {b.AimLit}");
 			}
 		}
-		else if (kind == "parallel")
+		else if (kind == "parallel" || kind == "passing")
 		{
 			// a second track along a line past a village (T5): the plan; --built: laid
 			var opt = OS.GetCmdlineUserArgs(); var at = SidingSpots().flat; World.Money.Cash = 3e5; var n = World.Net;
@@ -338,7 +338,15 @@ public partial class Main
 				var q = Planner.Make(bs, new List<Piece> { p0, p1, p2 }, null, ProfileMode.Follow); if (q.Ok && (pl == null || Cost(q) < Cost(pl))) pl = q;
 			}
 			int k = n.Segs.Count; n.AddPieces(null, pl.Pieces); await Frames(10); b.SetTool(BuildTool.Mode.Parallel); var pm = TrackGeo.Point(pl.Pieces[1], 45); Cam.Goal = null; Cam.Target = new Vector3(pm.x, TrackGeo.Ground0(pm.x, pm.z), pm.z); Cam.Dist = 210; Cam.Pitch = 0.62f; await Frames(20);
-			b.ParA = (n.Segs[k], 10); b.ParB = (n.Segs[k + 2], 80); b.ParSet = true; b.ParSide = 1; b.ParMake(); if (b.Plan?.Ok != true) b.ParFlip(); Log.Info($"parallel: {pl.Msg}; {b.Info}"); if (opt.Contains("--built")) { b.Confirm(); await Frames(30); }
+			b.ParA = (n.Segs[k], 10); b.ParB = (n.Segs[k + 2], 80); b.ParSet = true; b.ParSide = 1; b.ParMake(); if (b.Plan?.Ok != true) b.ParFlip(); Log.Info($"parallel: {pl.Msg}; {b.Info}"); if (opt.Contains("--built") || kind == "passing") { b.Confirm(); await Frames(30); }
+			if (kind == "passing")
+			{
+				// X1: two trains pass each other in the loop, the lamps show who may go
+				CloseBuild(); var T = World.Trains; Log.Info(b.Info); T.Add(new Vector3(pm.x, 0, pm.z), 1);
+				foreach (int sd in new[] { 1, -1 }) { if (T.List.Count == 2) break; float nx = pm.x - MathF.Sin(pm.h) * 4.5f * sd, nz = pm.z + MathF.Cos(pm.h) * 4.5f * sd; if (n.NearestOnTrack(nx, nz, 1) != null) T.Add(new Vector3(nx, 0, nz), 1); }
+				if (T.List.Count == 2) { var (a, c) = (T.List[0], T.List[1]); c.Rev = a.Pose[0].Basis.X.Dot(c.Pose[0].Basis.X) > 0 ? -1 : 1; for (int i = 0; i < 70; i++) T.Step(0.1); }
+				Log.Info("passing: " + string.Join(" | ", T.List.Select(t => $"{t.Name} {t.Status} {t.Kmh:0} km/h")) + $"; red: {n.Signals.Count(T.SignalRed)} of {n.Signals.Count}, posts moved {World.SignalsView.Moved}"); Clock.Speed = 0; Cam.Dist = 150; Cam.Pitch = 0.5f; await Frames(40);
+			}
 		}
 		else if (kind == "lift")
 		{

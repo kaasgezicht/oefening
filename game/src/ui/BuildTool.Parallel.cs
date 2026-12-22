@@ -48,7 +48,7 @@ public partial class BuildTool
 	void ParBuild()
 	{
 		if (Par?.Plan == null) { Nope("First click where the second track starts and ends"); return; } if (!Par.Plan.Ok) { Nope("Cannot build: " + Par.Bad); return; }
-		var p = Par; Net.BuildParallel(p); Fx(s => s.Place); ParClear(); Show();
-		Info = p.JoinA && p.JoinB ? "Second track built, with switches at both ends." : p.JoinA || p.JoinB ? "Second track built. Its loose end has a gold ring." : "Second track built. Join its gold ends with Pieces or Route."; Changed?.Invoke();
+		var p = Par; var laid = Net.BuildParallel(p); int sg = p.JoinA && p.JoinB ? Net.LoopSignals(laid) : 0; Fx(s => s.Place); ParClear(); Show();
+		Info = p.JoinA && p.JoinB ? $"Second track built, with switches at both ends{(sg > 0 ? $" and {sg} signals: trains can pass each other here" : "")}." : p.JoinA || p.JoinB ? "Second track built. Its loose end has a gold ring." : "Second track built. Join its gold ends with Pieces or Route."; Changed?.Invoke();
 	}
 }
