@@ -304,6 +304,26 @@ public partial class Main
 					var hi = new TNode { X = e1.X + zd.X * 200, Z = e1.Z + zd.Y * 200, Y = e1.Y + 30, H = e1.H + Mathf.Pi };
 					var cl = Planner.Make(BuildStart.Of(e1), new List<Piece> { Planner.PieceGeom(BuildStart.Of(e1), 0, 200) }, hi, ProfileMode.Follow); Check(!cl.Ok && cl.Msg.Contains("%"), $"limits: 30 m up over 200 m is refused ({cl.Msg})");
 					string no = BuildTool.NoRoute(new Route.End { X = e1.X, Z = e1.Z, Y = e1.Y }, new Route.End { Node = hi, X = hi.X, Z = hi.Z }, Route.Prefer.Scenic); Check(no.Contains("30 m higher") && no.Contains("750 m of track"), $"limits: no route says why ({no})");
+					// a platform on a climb: the line beside it stays within the limit (it was up to 7.7 % on a 4 % climb); no room for that: refused
+					{
+						(Station st, string msg, float worst, float dev, float moved) Climb(float up, float flat)
+						{
+							var ps = new List<Piece>(); float y = 300, x = 200; foreach (var (l, g) in new[] { (flat, 0f), (up, gm), (flat, 0f) }) { if (l <= 0) continue; ps.Add(new Piece { X0 = x, Z0 = 900, L = l, Y0 = y, Y1 = y + g * l, G0 = g, G1 = g }); x += l; y += g * l; }
+							int k0 = net.Segs.Count; net.AddPieces(null, ps); var sg = net.Segs[k0 + (flat > 0 ? 1 : 0)]; var gs = new Station { Seg = sg.Id, T = sg.L / 2, Side = 1, Len = 44 }; var old = net.Segs.Skip(k0).ToList();
+							string m = net.WhyNotLevel(gs); if (m != null) { net.Undo(); return (null, m, 0, 0, 0); }
+							var st2 = net.PlaceStation(gs); var segs = net.Segs.Skip(k0).ToList(); float w = segs.Max(q => { float b = 0; for (float t = 1; t < q.L; t += 2) b = Math.Max(b, MathF.Abs(TrackGeo.Y(q, t + 1) - TrackGeo.Y(q, t - 1)) / 2); return b; }), hh2 = TrackNet.PlatformHalf(st2), d = 0, f = net.StationFrame(st2).Value.Origin.Y;
+							foreach (float u in new[] { -hh2, -hh2 / 2, 0, hh2 / 2, hh2 }) d = Math.Max(d, MathF.Abs(net.PlatformFrame(st2, u).Value.Origin.Y - f)); float mv = MathF.Abs(TrackGeo.Y(segs[0], 0) - TrackGeo.Y(old[0], 0)); net.Undo(); net.Undo(); return (st2, "", w, d, mv);
+						}
+						var c1 = Climb(160, 400); var c2 = Climb(700, 0); var c3 = Climb(2200, 0);
+						Check(c1.st != null && c1.worst <= gm * 1.02f && c1.dev < 0.02f && c1.moved < 0.01f, $"station on a {gm * 100:0.#} % climb: level to {c1.dev * 100:0.0} cm, the line beside it at most {c1.worst * 100:0.00} %, its far end stays ({c1.moved:0.00} m) {c1.msg}");
+						Check(c2.st != null && c2.worst <= gm * 1.02f && c2.dev < 0.02f && c2.moved is > 0.3f and < 3, $"station on a line that climbs to its free ends: at most {c2.worst * 100:0.00} %, the end moves {c2.moved:0.0} m {c2.msg}");
+						Check(c3.st == null && c3.msg.Contains("flatter"), $"station on an endless climb is refused: {c3.msg}");
+					}
+					// a very expensive plan says so, in amber
+					{
+						var dearP = new Plan { Ok = true, Msg = "2000 m", Tunnel = 1200, Pieces = new List<Piece> { new() { L = 2000, Spans = new List<Span> { new() { T0 = 0, T1 = 1200, Type = 't' } } } } }; var cheapP = new Plan { Ok = true, Msg = "2000 m", Pieces = new List<Piece> { new() { L = 2000 } } };
+						string dl = Builder.LabelFor(dearP), cl2 = Builder.LabelFor(cheapP); Check(dl.Contains("Very expensive: 1.2 km of tunnel") && !cl2.Contains("expensive"), $"expensive line: {dl.Replace("\n", " | ")}; an ordinary one: {cl2.Replace("\n", " | ")}");
+					}
 					Check($"{11.3f:0.0} %" == "11.3 %" && Money.F(19282) == "19.282", "numbers: a point in percentages, Dutch thousands in money");
 				}
 				var e2 = net.AddPieces(e1, pr.Pieces, pr.Snap);
@@ -725,13 +745,21 @@ public partial class Main
 			// the plane: from a field at full throttle it lifts off and climbs; started in the air with the assists it keeps flying
 			if (World.Plane != null)
 			{
-				var PL = World.Plane; PL.Spawn(World.T.W / 2, World.T.W / 2, 0, Plane.Stag); bool onField = PL.OnG > 0 || PL.Speed < 1; float g0 = PL.P.Y;
-				{   // face the longest gentle stretch of dry ground (rising ground ahead made the run a coin toss)
-					float best = -1, ba = 0; for (int q = 0; q < 24; q++) { float an = q / 24f * MathF.Tau; int run = 0; for (float d = 10; d < 600; d += 10) { float px = PL.P.X + MathF.Cos(an) * d, pz = PL.P.Z + MathF.Sin(an) * d; if (MathF.Abs(PL.Ground(px, pz) - PL.Ground(PL.P.X, PL.P.Z)) > 2 + d * 0.01f || PL.WaterY(px, pz) != null) break; run++; } if (run > best) { best = run; ba = an; } }
-					PL.Q = new Quaternion(Vector3.Up, -ba);
+				// a take-off from the field it finds itself, in the direction it stands. A mountain world may have none: a meadow is laid on the land
+				// for this check and taken away again; every field found from 16 places must work, and the same place must give the same field
+				var PL = World.Plane; var G4 = World.T.G; float W4 = World.T.W, top4 = 0; for (float x = 50; x < W4; x += 50) for (float z = 50; z < W4; z += 50) top4 = Math.Max(top4, World.T.SampleH(x, z));
+				var old4 = new List<(int i, int j, float h)>(); int ci = (int)(W4 / 2 / G4.cs), cj = ci; for (int j = cj - (int)(200 / G4.cs); j < cj + 200 / G4.cs; j++) for (int i = ci - (int)(600 / G4.cs); i < ci + 600 / G4.cs; i++) { old4.Add((i, j, G4.Sample((i + 0.5f) * G4.cs, (j + 0.5f) * G4.cs))); }
+				foreach (var (i, j, _) in old4) G4.SetH(i, j, top4 + 1);
+				int fields = 0, bad = 0; float vr = 0, low = 1e9f; ulong slowest = 0; string why = ""; bool same = true, meadow = false;
+				for (int q = 0; q < 17; q++)
+				{
+					float qx = q == 16 ? W4 / 2 : W4 * (0.2f + q % 4 * 0.2f), qz = q == 16 ? W4 / 2 : W4 * (0.2f + q / 4 * 0.2f); var t0 = Time.GetTicksMsec(); PL.Spawn(qx, qz, 0, Plane.Stag); slowest = Math.Max(slowest, Time.GetTicksMsec() - t0); if (PL.V.Length() > 1) continue;
+					fields++; var at = PL.P; var q1 = PL.Q; meadow |= MathF.Abs(World.T.SampleH(at.X, at.Z) - top4 - 1) < 0.1f; PL.Spawn(qx, qz, 0, Plane.Stag); same &= at.DistanceTo(PL.P) < 0.01f && q1.IsEqualApprox(PL.Q); PL.Thr = 1; float top = 0, v = 0;
+					for (int i = 0; i < 4000 && !PL.Crashed; i++) { PL.Pitch = PL.Speed > 34 ? 0.35f : 0; PL.Update(0.01f); float alt = PL.P.Y - PL.Ground(PL.P.X, PL.P.Z); top = Math.Max(top, alt); if (v == 0 && PL.OnG == 0 && alt > 3) v = PL.Speed * 3.6f; }
+					low = Math.Min(low, top); vr = Math.Max(vr, v); if (PL.Crashed || top < 30) { bad++; why += $" ({at.X:0}, {at.Z:0}): {PL.Why}, {top:0} m high, {at.DistanceTo(PL.P):0} m on;"; }
 				}
-				PL.Thr = 1; float maxAlt = 0, vr = 0; for (int i = 0; i < 6000 && !PL.Crashed; i++) { if (PL.Speed > 34) PL.Pitch = 0.35f; else PL.Pitch = 0; PL.Update(0.01f); float alt = PL.P.Y - PL.Ground(PL.P.X, PL.P.Z); maxAlt = Math.Max(maxAlt, alt); if (vr == 0 && PL.OnG == 0 && alt > 3) vr = PL.Speed * 3.6f; }
-				Check(!PL.Crashed && maxAlt > 30, $"plane: {(onField ? "from a field" : "in the air")} at full throttle it lifted off at {vr:0} km/h and climbed to {maxAlt:0} m ({(PL.Crashed ? PL.Why : "no crash")})");
+				foreach (var (i, j, h) in old4) G4.SetH(i, j, h);
+				Check(fields > 0 && meadow && bad == 0 && same, $"plane: from a field at full throttle it lifts off ({fields} of 17 starts on a field, {bad} fail{why}; lift-off at up to {vr:0} km/h, at least {low:0} m high; the same place gives the same field {same}; found in at most {slowest} ms)");
 				PL.Spawn(World.T.W / 2, World.T.W / 2, 0, Plane.Stag); PL.Q = new Quaternion(Vector3.Up, 0.3f); PL.P = new Vector3(PL.P.X, PL.Ground(PL.P.X, PL.P.Z) + 400, PL.P.Z); PL.V = PL.Q * new Vector3(60, 0, 0); PL.Gear = 0; PL.GearPos = 0; PL.Brake = 0; PL.ParkBrake = false;
 				PL.Thr = 0.7f; PL.Pitch = 0; PL.Roll = 0; for (int i = 0; i < 6000 && !PL.Crashed; i++) PL.Update(0.01f);
 				Check(!PL.Crashed && PL.P.Y - PL.Ground(PL.P.X, PL.P.Z) > 50 && PL.Speed > 30, $"plane: hands off with the assists it keeps flying ({PL.Speed * 3.6f:0} km/h, {PL.P.Y - PL.Ground(PL.P.X, PL.P.Z):0} m up after a minute)");
@@ -916,6 +944,10 @@ public partial class Main
 				Cam.Target = wB; await Until(() => b.Peek && b.Plan != p3 && !b.Hunting && aims(b.Plan, vs / 2), 20000); var p4 = b.Plan; held &= p4 != p3 && aims(p4, vs / 2); await PadA(false); bool let = b.RtB != null && !b.Peek && b.Plan == p4;
 				Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.B, Pressed = true, Device = 0 }); Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.B, Pressed = false, Device = 0 }); await Frames(3); bool off = b.Active && b.RtA == null && b.Plan == null;
 				Check(st && quiet && held && let && off, $"route on the pad: A starts {st}, nothing without holding {quiet}, holding A follows the crosshair {held}, letting go keeps it {let}, B cancels {off}; {why}");
+				// through a mountain by tunnel: over € 1 million or a kilometre of tunnel, said in amber, with the price of the cheaper way once that is found
+				b.RouteClear(); bool dearOk = await DearRoute(); string dl = b.LabelFor(b.Plan); var mt = System.Text.RegularExpressions.Regex.Match(dl, "Cheaper: (\\w+), € ([0-9.]+)");
+				bool named = mt.Success && double.Parse(mt.Groups[2].Value.Replace(".", "")) < Money.PlanCost(b.Plan) || dl.Contains("No cheaper way");
+				Check(dearOk && BuildTool.Dear(b.Plan) && b.Plan.Warn && named, $"expensive route: {dearOk}, {dl.Replace("\n", " | ")}"); b.RouteClear();
 				Pad.Active = false; World.Money.Cash = cash; CloseBuild(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
 			}
 			}

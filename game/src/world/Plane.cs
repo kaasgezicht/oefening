@@ -113,26 +113,43 @@ public class Plane
 			Thr = 0; Pitch = Roll = Yaw = 0; Brake = 1; ParkBrake = true; Gear = 1; GearPos = 1; Flaps = 0; FlapPos = 0; Crashed = false; On = true; Prop = 0; Bridges = 0; prevP = null;
 			Say("On the airstrip: stop on another strip to deliver cargo (the crates load when you stop here with the throttle back)"); return;
 		}
-		var rnd = new Random(); float R() => (float)rnd.NextDouble();
-		float Flat(float x0, float z0, float hd, float L)
-		{
-			float mn = 1e9f, mx = -1e9f;
-			for (float t = 0; t <= L; t += 10) { float px = x0 + MathF.Cos(hd) * t, pz = z0 + MathF.Sin(hd) * t; if (px < 40 || pz < 40 || px > T.W - 40 || pz > T.W - 40 || Water(px, pz)) return 1e9f; float g = T.SampleH(px, pz); mn = Math.Min(mn, g); mx = Math.Max(mx, g); }
-			return mx - mn;
-		}
-		(float x, float z, float h, float f)? best = null;
-		for (int k = 0; k < 1500 && !(best != null && best.Value.f < 1.5f); k++)
-		{
-			float sp = k < 700 ? 2500 : T.W, px = cx + (R() - 0.5f) * sp, pz = cz + (R() - 0.5f) * sp, hd = R() * 6.283f, f = Flat(px, pz, hd, 380);
-			float Sc((float x, float z, float h, float f) b) => b.f + new Vector2(b.x - cx, b.z - cz).Length() * 0.002f;
-			if (f < 5 && (best == null || Sc((px, pz, hd, f)) < Sc(best.Value))) best = (px, pz, hd, f);
-		}
+		var best = Field(cx, cz);
 		bool air = best == null; float x = air ? cx : best.Value.x, z = air ? cz : best.Value.z, h = air ? camYaw : best.Value.h;
 		var q0 = new Quaternion(Vector3.Up, -h); var qp = new Quaternion(Vector3.Back, air ? 0 : 0.19f); Q = (q0 * qp).Normalized();
 		P = new Vector3(x, air ? Math.Max(T.SampleH(x, z), Ground(x, z)) + 300 : T.SampleH(x, z) + 2.2f, z);
 		V = air ? q0 * new Vector3(60, 0, 0) : Vector3.Zero; W = Vector3.Zero; if (!air) Settle();
 		Thr = air ? 0.7f : 0; Pitch = Roll = Yaw = 0; Brake = air ? 0 : 1; ParkBrake = !air; Gear = air ? 0 : 1; GearPos = Gear; Flaps = 0; FlapPos = 0; Crashed = false; On = true; Prop = 0; Bridges = 0; prevP = null;
 		Say(air ? "Flying: no flat ground nearby, so you start in the air" : "Ready on a flat field: full throttle, keep it straight, lift off at about 110 km/h");
+	}
+
+	/// the same place gives the same field every time
+	Random PlaceRandom(float cx, float cz) => new((int)cx * 7919 ^ (int)cz * 104729 ^ T.N);
+
+	/// a stretch to take off from: dry, 480 m long and 24 m wide, no steeper than 1 in 30, without bumps, and the land beyond it stays under
+	/// the climb. The nearest and flattest one within 3 km (then anywhere); null: none
+	public (float x, float z, float h, float f)? Field(float cx, float cz)
+	{
+		var rnd = PlaceRandom(cx, cz); float R() => (float)rnd.NextDouble();
+		float G(float x, float z) => x < 40 || z < 40 || x > T.W - 40 || z > T.W - 40 || Water(x, z) ? float.NaN : T.SampleH(x, z);
+		float Rough(float x0, float z0, float hd)
+		{
+			float c = MathF.Cos(hd), s = MathF.Sin(hd), g0 = G(x0, z0), last = g0, worst = 0; if (float.IsNaN(g0)) return 1e9f;
+			for (float t = -10; t <= 480; t += 10)
+			{
+				float g = G(x0 + c * t, z0 + s * t); if (float.IsNaN(g) || t > -10 && MathF.Abs(g - last) > 0.6f || MathF.Abs(g - g0) > 1 + MathF.Abs(t) / 30) return 1e9f; last = g;
+				foreach (int sd in new[] { -12, 12 }) { float e = G(x0 + c * t - s * sd, z0 + s * t + c * sd); if (float.IsNaN(e) || MathF.Abs(e - g) > 1.2f) return 1e9f; }
+				worst = Math.Max(worst, MathF.Abs(g - g0));
+			}
+			for (float t = 480; t <= 1800; t += 30) { float x = x0 + c * t, z = z0 + s * t; if (x < 0 || z < 0 || x > T.W || z > T.W) break; if (T.SampleH(x, z) > g0 + (t - 440) * 0.07f) return 1e9f; }
+			return worst;
+		}
+		(float x, float z, float h, float f)? best = null; float bs = 1e9f;
+		for (int k = 0; k < 4000 && !(k >= 2500 && best != null); k++)
+		{
+			float sp = k < 2500 ? 6000 : T.W * 2, x = cx + (R() - 0.5f) * sp, z = cz + (R() - 0.5f) * sp, far = new Vector2(x - cx, z - cz).Length() * 0.004f, h0 = R() * 6.283f; if (far > bs) continue;
+			for (int q = 0; q < 8; q++) { float h = h0 + q * Mathf.Pi / 4, f = Rough(x, z, h); if (f + far < bs) { bs = f + far; best = (x, z, h, f); } }
+		}
+		return best;
 	}
 
 	public void Update(float dt)
@@ -238,7 +255,7 @@ public class Plane
 	/// the Beaver: on open water near the view (a straight 600 m of water at least 1.2 m deep), floats in, wheels up
 	bool SpawnOnWater(float cx, float cz)
 	{
-		var rnd = new Random(); float R() => (float)rnd.NextDouble();
+		var rnd = PlaceRandom(cx, cz); float R() => (float)rnd.NextDouble();
 		for (int k = 0; k < 900; k++)
 		{
 			float r = k < 400 ? 2500 : T.W, x = cx + (R() - 0.5f) * r, z = cz + (R() - 0.5f) * r, h = R() * 6.283f; if (WaterY(x, z) == null) continue;

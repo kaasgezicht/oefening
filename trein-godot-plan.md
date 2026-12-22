@@ -20,7 +20,7 @@ Handover 22 Dec (after the loop run):
    5 ✔ 22 Dec B3 boat interface · 6 ✔ 22 Dec B4 fishing gameplay · 7 ✔ 22 Dec T1 route to the cursor · 8 ✔ 22 Dec T2 remove the last piece
 0b. **Loop run 2** (user, 22 Dec: track and trains, then tides; one step per iteration, one commit or more per step; mark ✔ + date, or ✖ + why).
    Done means: every "Accept" line is a self-test check or was seen in a picture.
-   1 ☐ Reliable base. (a) The take-off self-test fails at random: `Plane.Spawn` picks its field with an unseeded `new Random()` (Plane.cs, two places);
+   1 ✔ 22 Dec Reliable base (`checks/port-dear-route.png`, `--build=dearroute`; `rail/Profile.cs`, `ui/BuildTool.Dear.cs`, `tools/check.sh|shot.sh|look.sh`). (a) The take-off self-test fails at random: `Plane.Spawn` picks its field with an unseeded `new Random()` (Plane.cs, two places);
      seed it from the world and place, and make sure the field found has room to lift off. (b) Item 3's `tools/check.sh`, `tools/look.sh` and a picture script
      that deletes the old file first and stops with the error when the scene throws (it now waits until the time limit). (c) F2 rest: tunnel warning, `FitPlatform`.
      Accept: 5 full self-tests in a row green; a route over € 1 M or with > 1 km of tunnel warns in amber and names what a cheaper choice costs.
@@ -43,8 +43,7 @@ Handover 22 Dec (after the loop run):
    6 % / 100 m is the milder choice), sounds and label (F1). Fix what is marked.
 2. **Track & trains polish** (user, 21 Dec: "make the track building and train part really good and polished"; all T, R and F
    items below go in, order free; one or two per session, each with a self-test check + `--build` scenario). T1, T2 done 22 Dec; T3–T6, R2, R5 are in loop run 2.
-3. **Token-saving tools** (19 Dec handover, rest): `tools/check.sh <sections>` (build + selftest, FAIL lines only); `--shot` ~960 px +
-   `tools/look.sh <png> [x,y,r]` (crop/shrink); `tools/index.sh` → `docs/index.txt` (file, class, method, line) to grep before reading.
+3. **Token-saving tools**: `tools/check.sh`, `tools/shot.sh`, `tools/look.sh` ✔ 22 Dec (docs/dev.md); left: `tools/index.sh` → `docs/index.txt` (file, class, method, line) to grep before reading.
 4. **Lighting tuning**: measure each part with `bench.sh --opt`, then set `Settings.LightPreset` (High 26–34 fps, Ultra 15–18 on M1).
 5. **Big worlds**: W2b prop hitches · W6 streamed water · W7 villages/fields/coast/wildlife per region · W8 128 km bench on Mac + Deck.
 6. Then: Mines + coal/iron/steel goods (G) · shell (map, exploration mode, fleet) · CI screenshot sheet.
@@ -115,8 +114,8 @@ Feel pass (user: yes, 22 Dec):
 - F2 Realistic limits ✔ (22 Dec, `checks/port-limits.png`): new games 4 % / 150 m, kept per game (`RailSettings.SetLimits`,
   `SaveData.MinRadius/MaxGrade`; older saves stay at 100 % / 20 m), Settings → New track (this game); every planner keeps to them
   (`TrackGeo.LimitGrade`), Route has a last try with cheap tunnels, a refusal says why (`BuildTool.NoRoute`); numbers "11.3 %".
-  Left: check that levelling a platform (`FitPlatform`) keeps the track beside it within the grade ☐; a mountain route can be a spiral
-  tunnel of millions of euros: warn clearly and name a cheaper choice, building stays possible (Claude's default) ☐
+  Left: check that levelling a platform (`FitPlatform`) keeps the track beside it within the grade ✔ 22 Dec (`Net.WhyNotLevel`, `LevelPlan`); a mountain route can be a spiral
+  tunnel of millions of euros: warn clearly and name a cheaper choice, building stays possible ✔ 22 Dec
 - F3 Slim build bar for Mac/Deck ✔ (22 Dec, `checks/port-build-bar.png`; phone layout kept): tools and options share a row (two
   for Pieces), the key in each button, pad buttons while a controller is used. Keys: 1–5 tools, J junction, X remove, ⌫ undo,
   [ ] curve, G slope/grand, K/L shorter/longer, N new line, V bridge, O other side; D-pad ◀▶ curve, pad B cancels a step first

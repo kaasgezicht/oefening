@@ -21,6 +21,27 @@ public partial class Main
 		return best;
 	}
 
+	/// a route by tunnel through a mountain that comes out very expensive, and the cheaper way looked up
+	async System.Threading.Tasks.Task<bool> DearRoute()
+	{
+		var b = Builder; var T = World.T; var R = new Random(5); bool Dry(float x, float z) => x > 200 && z > 200 && x < T.W - 200 && z < T.W - 200 && TrackGeo.Water0(x, z).presence <= 0 && TrackGeo.Ground0(x, z) > (T.Sea ?? 0) + 4;
+		// ends with the highest land between them, low themselves
+		var c = new List<(float s, Vector2 a, Vector2 e)>();
+		for (int i = 0; i < 6000; i++)
+		{
+			float x = (float)R.NextDouble() * T.W, z = (float)R.NextDouble() * T.W, an = (float)R.NextDouble() * Mathf.Tau, l = 1000 + (float)R.NextDouble() * 700; var p = new Vector2(x, z); var q = p + new Vector2(MathF.Cos(an), MathF.Sin(an)) * l; if (!Dry(p.X, p.Y) || !Dry(q.X, q.Y)) continue;
+			float ga = TrackGeo.Ground0(p.X, p.Y), gb = TrackGeo.Ground0(q.X, q.Y), mid = 0; for (int k = 1; k < 10; k++) { var m = p.Lerp(q, k / 10f); mid += TrackGeo.Ground0(m.X, m.Y) / 9; } if (MathF.Abs(ga - gb) > l * 0.02f) continue; c.Add((mid - Math.Max(ga, gb), p, q));
+		}
+		foreach (var (s, p, q) in c.OrderByDescending(v => v.s).Take(6))
+		{
+			b.SetTool(BuildTool.Mode.Route); b.SetPrefer(Route.Prefer.Tunnel); Route.End E(Vector2 v) => new() { X = v.X, Z = v.Y, Y = TrackGeo.Ground0(v.X, v.Y) + TrackGeo.FormationDrop };
+			b.RtA = E(p); b.RtB = E(q); b.RunRoute(); ulong t0 = Time.GetTicksMsec(); while (b.Busy && Time.GetTicksMsec() - t0 < 15000) await Frames(1);
+			if (b.Plan?.Ok != true || !BuildTool.Dear(b.Plan)) { b.RouteClear(); continue; }
+			while (b.DearLooking && Time.GetTicksMsec() - t0 < 60000) await Frames(1); return !b.DearLooking;
+		}
+		return false;
+	}
+
 	async System.Threading.Tasks.Task BuildScenario(string kind)
 	{
 		ui.Visible = true; ShowHudForShot(); await Frames(3);
@@ -216,6 +237,7 @@ public partial class Main
 			if (OS.GetCmdlineUserArgs().Contains("--taken")) { b.TakeLast(); b.TakeLast(); await Frames(3); }
 			Log.Info($"last piece: {b.LastHint}");
 		}
+		else if (kind == "dearroute") Log.Info($"expensive route: {await DearRoute()}, {b.LabelFor(b.Plan)}");
 		else if (kind == "routepeek")
 		{
 			// the route to where the mouse points, before a click (T1)

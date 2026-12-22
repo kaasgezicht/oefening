@@ -92,9 +92,7 @@ public partial class BuildTool : Node
 			if (run != routeRun) return;
 			Busy = Hunting = false; Peek = peek && RtB == null;   // (clicked while it was still looking: kept)
 			if (res == null) { Plan = null; PeekFailed = Peek; Info = NoRoute(a, b, prefer); if (!Peek) Nope(null); Peek = false; Show(); return; }
-			var st = a.Node != null ? BuildStart.Of(a.Node) : new BuildStart { X = a.X, Z = a.Z, Y = a.Y, H = res.H0 };
-			if (a.JuncSeg != null) { st.JuncSeg = a.JuncSeg; st.JuncT = a.JuncT; st.G = TrackGeo.Grade(a.JuncSeg, a.JuncT) * (MathF.Abs(TrackGeo.WrapPi(res.H0 - a.H)) < 1 ? 1 : -1); }   // leaves the line along it
-			Plan = Planner.Make(st, res.Pieces, b.Node, ProfileMode.Follow, target: res.Target, smooth: prefer == Route.Prefer.Tunnel);
+			Plan = PlanOf(res, a, b, prefer); LookCheaper(a, b, prefer, Plan);
 			if (peek) { Info = Peek ? PeekInfo() : KeptInfo(); Show(); return; }
 			// show all of it
 			float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f;
@@ -289,6 +287,7 @@ public partial class BuildTool : Node
 	{
 		if (ghost == null) return;
 		if (!Active) { ghost.Clear(); return; }
+		if (Dear(Plan) && main.World?.Money?.Free != true) Plan.Warn = true;   // amber
 		ghost.ShowPlan(Plan, Cam.Dist);
 		ghost.ShowLabel(LabelFor(Plan), Plan);
 		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, MarkerAt());
@@ -314,7 +313,7 @@ public partial class BuildTool : Node
 		if (!p.Ok) return "Cannot build\n" + p.Msg;
 		var M = main.World?.Money; double c = Money.PlanCost(p);
 		string price = M?.Free == true ? "Free" : "€ " + Money.F(c) + (M != null && !M.Has(c) ? " (on loan)" : "");
-		return price + "\n" + p.Msg.Replace(", ", " · ");
+		return price + "\n" + p.Msg.Replace(", ", " · ") + DearLine(p);
 	}
 	Sfx S_ => main.World?.TrainsView?.Sfx;
 	void Fx(Func<Sfx, AudioStream> f) { var s = S_; if (s != null) s.PlayUi(f(s)); }

@@ -148,6 +148,7 @@ public partial class TrackNet
 				var w = F * new Vector3(a, 0, b); var n = NearestOnTrack(w.X, w.Z, 3.5f);
 				if (n != null && n.Value.seg.Id != st.Seg && Math.Abs(TrackGeo.Y(n.Value.seg, n.Value.t) - F.Origin.Y) < 9) return (false, "Other track is in the way");
 			}
+		if (WhyNotLevel(st) is { } steep) return (false, steep);
 		return (true, "");
 	}
 
@@ -169,53 +170,6 @@ public partial class TrackNet
 		foreach (var o in Stations) { var f = StationFrame(o); if (f == null) continue; var p = f.Value * new Vector3(0, 0, 6); float d = new Vector2(p.X - x, p.Z - z).Length(); if (d < bd) { bd = d; best = o; } }
 		if (best == null) return false;
 		PushUndo(); Stations.Remove(best); Log.Info($"station {best.Name} removed"); RaiseChanged(); return true;
-	}
-
-	/// the platform stretch (centre ± half + 4 m) is made level at the centre's height, with ramps either side that blend back into
-	/// the old profile (they stop at junctions and track ends). Pieces are replaced by changed copies (undo keeps the old ones).
-	public bool LevelStation(Station st)
-	{
-		var s0 = SegById(st.Seg); if (s0 == null) return false;
-		float yc = TrackGeo.Y(s0, st.T), H = PlatformHalf(st) + 4;
-		var visit = new List<(Seg seg, Func<float, float> d)> { (s0, t => t - st.T) };
-		foreach (int sg in new[] { 1, -1 })
-		{
-			var seg = s0; int node = sg > 0 ? s0.B : s0.A; float dEnd = sg > 0 ? s0.L - st.T : st.T;
-			for (int g = 0; dEnd < H + 160 && g < 40; g++)
-			{
-				var nx = LinkedAt(node, seg); if (nx.Count != 1) break; var n2 = nx[0]; if (visit.Any(v => v.seg == n2)) break;
-				bool fromA = n2.A == node; float d0 = dEnd; int sgn = sg; var nn = n2;
-				visit.Add((n2, fromA ? t => sgn * (d0 + t) : t => sgn * (d0 + nn.L - t)));
-				dEnd += n2.L; seg = n2; node = fromA ? n2.B : n2.A;
-			}
-		}
-		float dev = 0;
-		foreach (var v in visit) for (float t = 0; t <= v.seg.L; t += 2) if (MathF.Abs(v.d(t)) <= H) dev = Math.Max(dev, MathF.Abs(TrackGeo.Y(v.seg, t) - yc));
-		if (dev < 0.03f) return false;
-		float ramp = Math.Clamp(dev / 0.025f, 12, 160);
-		var lim = new Dictionary<int, float> { [1] = 0, [-1] = 0 };
-		foreach (var v in visit) foreach (float t in new[] { 0f, v.seg.L }) { float d = v.d(t); int sg = d < 0 ? -1 : 1; if (d != 0) lim[sg] = Math.Max(lim[sg], MathF.Abs(d)); }
-		float W(float d)
-		{
-			float a = MathF.Abs(d), R = Math.Max(0, Math.Min(ramp, lim[d < 0 ? -1 : 1] - H));
-			if (a <= H) return 1; if (R <= 0 || a >= H + R) return 0; float u = 1 - (a - H) / R; return u * u * (3 - 2 * u);
-		}
-		var changed = new HashSet<int>();
-		foreach (var v in visit)
-		{
-			var sg = v.seg; int n = Math.Max(2, (int)MathF.Ceiling(sg.L / 2)); var prof = new float[n + 1]; bool any = false;
-			for (int i = 0; i <= n; i++) { float t = sg.L * i / n, y = TrackGeo.Y(sg, t), k = W(v.d(t)); if (k > 0) any = true; prof[i] = y + (yc - y) * k; }
-			if (!any) continue;
-			var c = new Seg { Id = sg.Id, A = sg.A, B = sg.B, X0 = sg.X0, Z0 = sg.Z0, H0 = sg.H0, K = sg.K, L = sg.L, G0 = sg.G0, G1 = sg.G1, Spans = sg.Spans, Pend = sg.Pend, Prof = prof, Y0 = prof[0], Y1 = prof[n] };
-			Segs[Segs.IndexOf(sg)] = c; changed.Add(c.A); changed.Add(c.B);
-		}
-		foreach (var nd in Nodes)
-		{
-			if (!changed.Contains(nd.Id)) continue; var s1 = Segs.Find(q => !q.Pend && (q.A == nd.Id || q.B == nd.Id)); if (s1 == null) continue;
-			bool atA = s1.A == nd.Id; nd.Y = TrackGeo.Y(s1, atA ? 0 : s1.L); nd.G = atA ? -TrackGeo.Grade(s1, 0) : TrackGeo.Grade(s1, s1.L);
-		}
-		Log.Info($"station {st.Name}: track levelled over {2 * H:0} m (it was {dev:0.00} m off level), ramps {ramp:0} m");
-		return true;
 	}
 
 	/// the ground under a station's platform back and building: level at the rail top − 0.25 m, then banks back to the land round it

@@ -34,19 +34,22 @@ public static class Route
 			// the last try: a line that follows the ground steeply; where the limits forbid that, cheap tunnels and a longer search (it finds
 			// most of what the scenic tries miss: 10 → 23 of 24 random pairs at 4 % and 150 m on the default world)
 			strict && prefer != Prefer.Surface ? new Opt { Gc = rg, Tun = true, TunX = 10, As = Prefer.Tunnel, Lim = L0 * 4 } : new Opt { Gc = 1e9f, Cap = 0.3f, GwF = 0, Lim = 90000 },
+			// each search keeps one line per 7 m cell, so a place that is only just reachable can be missed by the way the cells fall (a metre
+			// further on it is found): once more with the cells and the headings shifted by half
+			strict && prefer != Prefer.Surface ? new Opt { Gc = rg, Tun = true, TunX = 10, As = Prefer.Tunnel, Lim = L0 * 3, Shift = 0.5f } : null,
 		};
 		for (int i = 0; i < tries.Length; i++)
 		{
-			if (strict && i == 1) continue;   // the limit is the easy grade already: this would search the same lines again
+			if (tries[i] == null || strict && i == 1) continue;   // the limit is the easy grade already: this would search the same lines again
 			int ii = i;
 			var res = Once(a, b, tries[i].As ?? prefer, tries[i], f => Progress = (ii + f) / tries.Length, cancelled);
 			if (cancelled()) return null;
-			if (res != null) { res.Steep = i; res.SteepWarn = i == tries.Length - 1 && !strict; return res; }
+			if (res != null) { res.Steep = i; res.SteepWarn = i == 4 && !strict; return res; }
 		}
 		return null;
 	}
 
-	class Opt { public float Gc, GwF = 1, TunF = 0, Cap = 1, TunX = 1; public bool Tun; public int Lim; public Prefer? As; }
+	class Opt { public float Gc, GwF = 1, TunF = 0, Cap = 1, TunX = 1; public bool Tun; public int Lim; public float Shift; public Prefer? As; }
 	struct N { public float X, Z, H, Y, G, K, Tr, Br; public int P; public bool Closed; }
 
 	static Result Once(End a, End b, Prefer prefer, Opt opt, Action<float> progress, Func<bool> cancelled)
@@ -72,8 +75,8 @@ public static class Route
 		const float CELL = 7; const int NH = 36;
 		long Key(float x, float z, float h, int r, float y)
 		{
-			long ix = (long)MathF.Round(x / CELL), iz = (long)MathF.Round(z / CELL);
-			long ih = ((long)MathF.Round(TrackGeo.WrapPi(h) / Mathf.Tau * NH) + NH) % NH;
+			long ix = (long)MathF.Round(x / CELL + opt.Shift), iz = (long)MathF.Round(z / CELL + opt.Shift);
+			long ih = ((long)MathF.Round(TrackGeo.WrapPi(h) / Mathf.Tau * NH + opt.Shift) + NH) % NH;
 			return ((((ix * 4000 + iz) * NH + ih) * 16 + r) * 4) + ((long)MathF.Round(y / 12) & 3);
 		}
 		var nodes = new List<N>(); var best = new Dictionary<long, float>(); var heap = new PriorityQueue<int, float>();

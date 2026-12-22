@@ -11,6 +11,9 @@ No benchmarks in the cloud (software GPU): `tools/bench.sh` runs on the Mac.
 cd game && dotnet build Trein.csproj 2>&1 | grep -E " error |Build succeeded" | sort -u
 timeout 300 $G --headless -- --selftest 2>&1 | grep -E "^FAIL|SELFTEST"          # all (2–3 min); must print SELFTEST OK (same world every run: seed 39536)
 timeout 60 $G --headless -- --selftest=plane,building 2>&1 | grep -E "^FAIL|SELFTEST"  # only the sections you touched (~5 s each; names: Want() in Main.Test.cs)
+tools/check.sh [plane,building] [--preset=green …]   # the same with the build: failures and verdict only, exit code
+tools/shot.sh <scene> <out.png> [yaw,pitch,dist|keep…] [--ui …]   # Linux picture at 1280×800: deletes the old one first, stops when the scene throws
+tools/look.sh <png> [x,y,r]                        # small copy, or an enlarged part, to look at
 $G --headless --import                                                         # after new/changed .glb
 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json timeout 500 xvfb-run -a -s "-screen 0 1280x720x24" $G \
   --rendering-driver vulkan --rendering-method mobile --resolution 1100x700 -- --uiscale=1.3 --build=<kind> --shot=<png>,<yaw|keep>,<pitch>,<dist>
