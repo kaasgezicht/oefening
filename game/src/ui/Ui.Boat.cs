@@ -19,6 +19,7 @@ public partial class Ui
 		CloseSheet(); CloseCard(); LeaveCab(); boatCam = "chase"; ShowBoatCard();
 	}
 
+	public void BoatCam(string c) { boatCam = c; if (c != "bridge") main.Cam.Cab = null; if (c == "free") main.Cam.Dist = 40; }
 	void ShowBoatCard()
 	{
 		CloseBoatCard(); var F = main.World.Fishing; if (F.Drv == null) return;
@@ -126,8 +127,10 @@ public partial class Ui
 		{
 			main.Cam.Cab = () =>
 			{
-				float c = MathF.Cos(b.Hd), sn = MathF.Sin(b.Hd); var fwd = new Vector3(c, 0, sn); var eye = new Vector3(b.X, y, b.Z) + fwd * 3.95f + Vector3.Up * 2.35f;
-				return new Transform3D(new Basis(fwd, Vector3.Up, fwd.Cross(Vector3.Up)), eye);
+				// the eye rides with the hull (else the wheelhouse would move through it); the horizon leans only as far as the setting says
+				var B = CoastView.BoatBasis(b); var eye = new Vector3(b.X, y, b.Z) - B.Z * 3.95f + B.Y * 2.35f; float k = Settings.D.BoatSway;
+				var up = Vector3.Up.Lerp(B.Y, k).Normalized(); var fwd = new Vector3(MathF.Cos(b.Hd), 0, MathF.Sin(b.Hd)).Lerp(-B.Z, k).Normalized(); fwd = (fwd - up * fwd.Dot(up)).Normalized();
+				main.Cam.CabTilt = true; return new Transform3D(new Basis(fwd, up, fwd.Cross(up)), eye);
 			};
 		}
 		else if (boatCam == "chase")

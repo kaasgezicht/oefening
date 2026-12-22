@@ -16,7 +16,7 @@ public class Fishing
 	public class BoatState
 	{
 		public string St = "moor"; public float Wait, V, Net, Kg, A, FishT, HaulT, Fill; public int Leg; public Ground G; public string NetSt, FishName; public float Price = 18;
-		public float Py = float.NaN, Vy, Pt, Wp, Rl, Wr, Yr, Hd0 = float.NaN; public List<Vector2> Nav; public int NavI; public string NavKey; public bool Lights;
+		public float Py = float.NaN, Vy, Pt, Wp, Rl, Wr, Yr, Hd0 = float.NaN, Dry; public List<Vector2> Nav; public int NavI; public string NavKey; public bool Lights;
 	}
 	public const float Hold = 600, Speed = 9, NetV = 2.5f, SellR = 70, Half = 6.5f;
 	static readonly (float u, float v)[] Pts = { (5.4f, -0.9f), (5.4f, 0.9f), (3, -1.8f), (3, 1.8f), (0.5f, -2.1f), (0.5f, 2.1f), (-2.5f, -2.05f), (-2.5f, 2.05f), (-5.6f, -1.8f), (-5.6f, 1.8f) };
@@ -129,6 +129,7 @@ public class Fishing
 	}
 
 	/// buoyancy at ten points along the hull: heave, pitch and roll, each a spring on its depth below the drawn sea, with damping
+	public event Action<float, float, float, float> BowSpray;   // x, y, z, how hard (0..1): the bow digs into a wave
 	void Phys(Coast.Boat b, BoatState s, float dt, Vector3 cam, double now)
 	{
 		if (float.IsNaN(s.Py)) { s.Py = sea; s.Vy = s.Pt = s.Wp = s.Rl = s.Wr = 0; }
@@ -145,6 +146,8 @@ public class Fishing
 			s.Vy += ay * hdt; s.Wp += ap * hdt; s.Wr += ar * hdt; s.Py += s.Vy * hdt; s.Pt = Math.Clamp(s.Pt + s.Wp * hdt, -0.5f, 0.5f); s.Rl = Math.Clamp(s.Rl + s.Wr * hdt, -0.5f, 0.5f);
 		}
 		Pose(b, s);
+		float dig = (h[0] + h[1]) / 2 - (s.Py + 5.4f * MathF.Sin(s.Pt)); s.Dry += dt;   // the bow under the water beside it: spray flies
+		if (dig > 0.45f && s.V > 2.5f && s.Dry > 0.9f) { s.Dry = 0; BowSpray?.Invoke(b.X + c * 5.6f, s.Py + 0.8f, b.Z + sn * 5.6f, Math.Clamp((dig - 0.45f) * 1.2f + (s.V - 2.5f) / 14, 0, 1)); }
 	}
 	static void Pose(Coast.Boat b, BoatState s) { b.Y = s.Py; b.Pitch = s.Pt; b.Roll = s.Rl; }
 

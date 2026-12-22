@@ -50,6 +50,7 @@ public partial class CoastView : Node3D
 			VertexColorUseAsAlbedo = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled, NoDepthTest = false, DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled };
 		beams = new MeshInstance3D { Mesh = beamMesh, MaterialOverride = beamMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 16000 }; AddChild(beams);
 		c.Spout += (x, y, z) => Spray(new Vector3(x, y, z), 40, 5.5f, 0.6f);
+		main.World.Fishing.BowSpray += (x, y, z, s) => Spray(new Vector3(x, y, z), (int)(14 + 30 * s), 3 + 3.5f * s, 1.3f);
 		c.Splash += (x, y, z) => Spray(new Vector3(x, y, z), 90, 8f, 4f);
 	}
 
@@ -65,6 +66,13 @@ public partial class CoastView : Node3D
 
 	static Transform3D Mat(float x, float y, float z, float h, float pitch, float roll, float s) =>
 		new(new Basis(Vector3.Up, -h) * new Basis(Vector3.Back, pitch) * new Basis(Vector3.Right, roll) * Basis.FromScale(new Vector3(s, s, s)), new Vector3(x, y, z));
+
+	/// a boat's frame: x starboard, y up, z aft; pitch lifts the bow, roll the starboard side
+	public static Basis BoatBasis(Coast.Boat b)
+	{
+		float r = b.Hd + MathF.PI / 2;
+		return new Basis(new Vector3(MathF.Cos(r), 0, MathF.Sin(r)), Vector3.Up, new Vector3(-MathF.Sin(r), 0, MathF.Cos(r))) * new Basis(Vector3.Right, b.Pitch) * new Basis(Vector3.Back, b.Roll);
+	}
 
 	/// boats within 2.2 km and wrecks within 1.5 km get their nodes; farther ones are freed
 	void Local(Vector3 cp)
@@ -105,9 +113,14 @@ public partial class CoastView : Node3D
 		near0 -= delta; if (near0 <= 0) { near0 = 0.1; Local(cp); }
 		foreach (var (b, n) in boats)
 		{
-			n.Visible = Near(b.X, b.Z, 1800); if (!n.Visible) continue; float r = b.Hd + MathF.PI / 2;
-			var bas = new Basis(new Vector3(MathF.Cos(r), 0, MathF.Sin(r)), Vector3.Up, new Vector3(-MathF.Sin(r), 0, MathF.Cos(r))) * new Basis(Vector3.Right, b.Pitch) * new Basis(Vector3.Back, b.Roll);
-			n.Transform = new Transform3D(bas, new Vector3(b.X, b.Y, b.Z));
+			n.Visible = Near(b.X, b.Z, 1800); if (!n.Visible) continue;
+			n.Transform = new Transform3D(BoatBasis(b), new Vector3(b.X, b.Y, b.Z));
+		}
+		// the hulls and wakes in the water
+		{
+			var FI = main.World.Fishing; var PL = main.World.Plane; WakeMap.Mover? pm = null;
+			if (PL?.On == true && PL.OnWater) { var f = PL.Q * Vector3.Right; pm = new WakeMap.Mover { Id = PL, X = PL.P.X, Z = PL.P.Z, Hd = MathF.Atan2(f.Z, f.X), V = PL.Speed, Bow = 2.5f, Stern = 3, Beam = 2.6f }; }
+			main.World.Water?.SetBoats(cp, boats.Keys.Select(b => (b, FI?.Of(b)?.V ?? 0)), FI?.Drv, pm);
 		}
 		// gulls
 		foreach (var g in C.Gulls)

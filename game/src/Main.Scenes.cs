@@ -98,6 +98,8 @@ public partial class Main
 			if (kind == "sonar") { World.Store.Owned.Add("sonar"); FI.SonarOn = true; }   // the sonar fitted: point cloud in the water + the round screen
 			ui.Visible = true; ui.TakeBoat(hb); var bt = FI.Drv; if (bt == null) return;
 			var gr = FI.G.OrderBy(g => new Vector2(g.X - hb.X, g.Z - hb.Z).Length()).FirstOrDefault(); if (gr != null) { bt.X = gr.X; bt.Z = gr.Z; } bt.Hd = 0.5f; FI.Of(bt).V = 6; FI.InThr = 0.7f; Clock.Speed = 1;   // out on the fishing ground (open water)
+			if (OS.GetCmdlineUserArgs().Contains("--boatfree")) { FI.InSteer = 0.5f; ui.Visible = false; ui.BoatCam("free"); }   // turning, the camera free (--cam=yaw,pitch,dist)
+			if (OS.GetCmdlineUserArgs().Contains("--boatbridge")) ui.BoatCam("bridge");
 			for (int i = 0; i < 12; i++) await Frames(10);
 			Log.Info($"boat scenario: {FI.Hud()}"); return;
 		}

@@ -211,6 +211,25 @@ public partial class WaterView : Node3D
 		});
 	}
 
+	// ---- boats in the water: the hulls cut out of it, their wakes
+	public readonly WakeMap Wake = new(); readonly Vector4[] hp = new Vector4[4], hf = new Vector4[4], hs = new Vector4[4]; public int Hulls;
+	/// the boats near the camera (world positions): the 4 nearest hulls into the shader, every moving one within reach into the wake map
+	public void SetBoats(Vector3 cam, IEnumerable<(Coast.Boat b, float v)> boats, Coast.Boat drv, WakeMap.Mover? plane)
+	{
+		if (SeaMat == null) return; var L = boats.Select(q => (q.b, q.v, d: q.b == drv ? 0 : new Vector2(q.b.X - cam.X, q.b.Z - cam.Z).Length())).Where(q => q.d < 700).OrderBy(q => q.d).ToList(); Hulls = Math.Min(4, L.Count);
+		for (int i = 0; i < 4; i++)
+		{
+			if (i >= Hulls) { hp[i] = Vector4.Zero; continue; }
+			var b = L[i].b; var bas = CoastView.BoatBasis(b); hp[i] = new Vector4(b.X, b.Y, b.Z, 1); hf[i] = new Vector4(-bas.Z.X, -bas.Z.Y, -bas.Z.Z, MathF.Abs(L[i].v)); hs[i] = new Vector4(bas.X.X, bas.X.Y, bas.X.Z, 0);
+		}
+		SeaMat.SetShaderParameter("hull_p", hp); SeaMat.SetShaderParameter("hull_f", hf); SeaMat.SetShaderParameter("hull_s", hs);
+		float cx = drv?.X ?? cam.X, cz = drv?.Z ?? cam.Z; var mv = new List<WakeMap.Mover>();
+		foreach (var (b, v, _) in L) if (MathF.Abs(v) > 0.4f && MathF.Max(MathF.Abs(b.X - cx), MathF.Abs(b.Z - cz)) < 120) mv.Add(new WakeMap.Mover { Id = b, X = b.X, Z = b.Z, Hd = b.Hd, V = v, Bow = 5.2f, Stern = 6.3f, Beam = 3.6f });
+		if (plane is { } p) mv.Add(p);
+		Wake.Update(Coast.ShaderTime, cx, cz, mv);
+		if (Wake.Changed) { Wake.Changed = false; SeaMat.SetShaderParameter("wake_tex", Wake.Tex); SeaMat.SetShaderParameter("wake_c", new Vector3(Wake.Centre.X, Wake.Centre.Y, Wake.Active ? 1 : 0)); }
+	}
+
 	public void Update(Vector3 cam)
 	{
 		if (InlandMat != null) StepWaves();

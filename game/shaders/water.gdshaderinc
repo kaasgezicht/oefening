@@ -22,6 +22,12 @@ uniform float swell_ph[5];             // each swell wave's phase now (Coast.Pha
 uniform float wave_k = 1.0;            // the wind waves' size here: 1 on the sea, less on the lakes of a sea map (the web's lakeCalm)
 uniform float foam_k = 1.8;            // whitecaps: 1 + 0.8 x the web's foam setting
 uniform float gale = 0.0;               // 0 under 8 m/s of wind .. 1 from 16 m/s: foam blown into streaks
+// the four nearest boats: where they float (y too), the way they point + speed, their starboard side: no water inside their hulls
+uniform vec4 hull_p[4];                // x, y, z, 1 when there is a boat
+uniform vec4 hull_f[4];
+uniform vec4 hull_s[4];
+uniform sampler2D wake_tex : filter_linear, repeat_enable, hint_default_black;   // foam behind boats (WakeMap: churned water, bow wave's arms)
+uniform vec3 wake_c = vec3(0.0);       // its middle x, z and whether it is used
 uniform bool is_sea = false;
 uniform float flow_scale = 6.0;
 uniform vec3 sky_zenith : source_color = vec3(0.30, 0.52, 0.88);
@@ -105,6 +111,18 @@ float crack(vec2 p) { vec2 i = floor(p), f = fract(p); float d1 = 9.0, d2 = 9.0;
 uniform float fine_ground = 0.0;   // 1 where the coarse map's cells are bigger than the fine ground's (big worlds)
 float groundH(vec2 xz) { return texture(height_tex, xz / world_size).r; }
 
+// the fishing boat's lines (buildings/fishboat.js hb, sheer): u ahead of the middle, y over the resting waterline → half its width there
+float hull_half(float u, float y) {
+	float s = (6.5 - u) / 13.0; y = clamp(y, -1.3, 1.35 + 0.95 * pow(max(0.0, (0.4 - s) / 0.4), 1.6));
+	if (u > 6.5 - (2.3 - y) * 0.32 || u < (y < -0.3 ? -6.5 + (-0.3 - y) * 1.6 : -6.5)) return -1.0;
+	float f = 1.0;
+	if (s < 0.42) { f = max(0.0, 1.0 - pow((0.42 - s) / 0.42, 1.9)); f = pow(f, 1.0 + max(0.0, 0.8 - y) * 0.9); }
+	if (s > 0.8) f *= 1.0 - 0.12 * pow((s - 0.8) / 0.2, 2.0);
+	if (s > 0.7 && y < 0.0) f *= 1.0 - pow((s - 0.7) / 0.3, 1.5) * min(1.0, -y / 1.2) * 0.85;
+	float g = y < -0.3 ? 1.0 - pow((-0.3 - y) / 1.15, 2.0) * 0.75 : 1.0;
+	return 2.2 * f * g * (1.0 + 0.12 * max(0.0, y) * max(0.0, 0.4 - s) / 0.4);
+}
+
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz + world_origin;
 	surf = wpos.y;
@@ -134,6 +152,14 @@ void fragment() {
 	vec3 W = wpos;
 	vec3 V = normalize((CAMERA_POSITION_WORLD + world_origin) - W);
 	float dist = length((CAMERA_POSITION_WORLD + world_origin) - W);
+	float hullF = 0.0;   // foam along the hulls under way
+	if (is_sea && dist < 700.0) for (int i = 0; i < 4; i++) {
+		if (hull_p[i].w < 0.5) continue; vec3 q = W - hull_p[i].xyz; if (dot(q.xz, q.xz) > 81.0) continue;
+		float u = dot(q, hull_f[i].xyz), v2 = abs(dot(q, hull_s[i].xyz)), y = dot(q, cross(hull_s[i].xyz, hull_f[i].xyz)), hw = hull_half(u, y);
+		if (v2 < hw - 0.03) discard;
+		float off = hw > 0.0 ? v2 - hw : length(vec2(max(abs(u) - 6.2, 0.0), v2)), sp = clamp(hull_f[i].w / 8.0, 0.0, 1.0);
+		hullF = max(hullF, (1.0 - smoothstep(0.1, 0.25 + 0.9 * sp * smoothstep(-6.0, 5.0, u), off)) * (0.35 + 0.65 * sp));
+	}
 	// depth: from the smooth ground height (decides where there is water); near the camera the depth buffer refines it where both agree
 	float depthT = max(surf - groundH(W.xz), 0.0);
 	vec2 ob = max(max(-W.xz, W.xz - world_size), 0.0); float od = max(ob.x, ob.y);
@@ -192,6 +218,8 @@ void fragment() {
 	vec3 shallow = L(vec3(0.30, 0.66, 0.66)), deep = is_sea ? L(vec3(0.045, 0.155, 0.235)) : L(vec3(0.04, 0.18, 0.30));
 	vec3 body = mix(shallow, deep, 1.0 - exp(-depth * 0.28));
 	body = mix(body, mix(L(vec3(0.62, 0.82, 0.92)), L(vec3(0.32, 0.55, 0.70)), 1.0 - exp(-depth * 0.12)) * (1.0 - crack(W.xz * 0.35) * 0.3), iceF);
+	vec2 wk = vec2(0.0);
+	if (is_sea && wake_c.z > 0.5) { vec2 wd2 = abs(W.xz - wake_c.xy); wk = texture(wake_tex, W.xz / 192.0).rg * (1.0 - smoothstep(84.0, 94.0, max(wd2.x, wd2.y))); body = mix(body, L(vec3(0.26, 0.58, 0.62)), wk.r * 0.45); }   // churned water is full of air
 	// reflection: the sky gradient (horizon → zenith), by Fresnel
 	vec3 R = reflect(-V, N); R.y = abs(R.y);
 	// Fresnel averaged over the slopes too fine to draw: some face the eye more, so distant water is no mirror
@@ -233,6 +261,8 @@ void fragment() {
 		fo = max(fo, gale * 0.5 * smoothstep(0.56, 0.8, vnoise(sp2 * vec2(0.035, 0.42) + 31.0) * 0.65 + vnoise(sp2 * vec2(0.16, 1.7)) * 0.35) * smoothstep(3.0, 9.0, depthT));
 	}
 	fo = max(fo, touchF * (0.45 + 0.55 * smoothstep(0.35, 0.6, lace)));
+	fo = max(fo, hullF * (0.45 + 0.55 * smoothstep(0.35, 0.6, lace)));
+	fo = max(fo, max(smoothstep(0.72 - wk.r * 0.62, 0.98 - wk.r * 0.62, lace) * smoothstep(0.02, 0.2, wk.r), smoothstep(0.7 - wk.g * 0.6, 0.9 - wk.g * 0.6, lace) * smoothstep(0.02, 0.15, wk.g)) * 0.95);
 	fo *= 1.0 - smoothstep(250.0, 900.0, dist);
 	wf += smoothstep(0.62, 0.92, sw.z) * clamp(swell / 8.0, 0.0, 0.75) * smoothstep(0.35, 0.75, vnoise(W.xz * 0.05 + t * 0.04));   // where the swell's crests meet
 	if (lkw > 0.0) {   // whitecaps where the waves fold (the foam memory), broken up

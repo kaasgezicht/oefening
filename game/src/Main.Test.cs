@@ -562,6 +562,26 @@ public partial class Main
 				float Caps(float u) { var w = new Waves { Chop = 1.1f, FoamTh = 0.62f }; w.Init(u, 40000, 1, 1.7f); int L = Waves.NC * Waves.N * Waves.N * 4; var d = new float[L]; var dv = new float[L]; for (int i = 0; i < 60; i++) w.Step(i / 30.0, 1 / 30f, d, dv); int n = 0; for (int o = 3; o < Waves.N * Waves.N * 4; o += 4) if (d[o] > 0.3f) n++; return n / (float)(Waves.N * Waves.N); }
 				float c0 = Caps(3.5f), c1 = Caps(12); float u0 = World.Water.WindSpeed; World.Water.SetWind(6); float g0 = (float)World.Water.SeaMat.GetShaderParameter("gale"); World.Water.SetWind(16); float g1 = (float)World.Water.SeaMat.GetShaderParameter("gale"); World.Water.SetWind(u0);
 				Check(c1 > c0 + 0.02f && c0 < 0.03f && c1 < 0.5f && g0 == 0 && g1 == 1, $"sea foam: whitecaps on {c0:P1} of the water at 3.5 m/s, {c1:P1} at 12 m/s; streaks {g0} / {g1}");
+				// a wake: a boat runs north, turns east; the foam lies on its real path, is gone from where it never was, and fades
+				{
+					var W = new WakeMap(); var mv = new WakeMap.Mover { Id = "t", Bow = 5.2f, Stern = 6.3f, Beam = 3.6f, V = 8 }; float bx = 1000, bz = 1000;
+					for (int i = 0; i < 160; i++) { bool north = i < 80; mv.Hd = north ? -MathF.PI / 2 : 0; if (north) bz -= 0.4f; else bx += 0.4f; mv.X = bx; mv.Z = bz; W.Step(0.05f, bx, bz, new[] { mv }); }
+					float onN = W.WashAt(1000, 985), onE = W.WashAt(bx - 12, bz), off = W.WashAt(1015, 990), arms = MathF.Max(W.ArmAt(bx - 4, bz - 3), MathF.Max(W.ArmAt(bx - 4, bz - 4), W.ArmAt(bx - 4, bz - 5)));
+					for (int i = 0; i < 900; i++) W.Step(0.05f, bx, bz, Array.Empty<WakeMap.Mover>());
+					Check(onN > 0.1f && onE > onN && off < 0.03f && arms > 0.1f && W.WashAt(bx - 12, bz) < 0.03f, $"wake: {onN:0.00} on the old leg, {onE:0.00} close astern, {off:0.00} beside it, bow wave {arms:0.00}, gone after 45 s");
+					var b1 = CO.H.SelectMany(h => h.Boats).FirstOrDefault();
+					if (b1 != null)
+					{
+						var B = CoastView.BoatBasis(new Coast.Boat { Hd = 0.7f, Pitch = 0.2f, Roll = 0.1f }); bool frame = (-B.Z).Y > 0.1f && B.X.Y > 0.05f && MathF.Abs(MathF.Atan2(-B.Z.Z, -B.Z.X) - 0.7f) < 0.03f;
+						World.Water.SetBoats(new Vector3(b1.X, 5, b1.Z), new[] { (b1, 5f) }, null, null); var hp = (Vector4[])World.Water.SeaMat.GetShaderParameter("hull_p");
+						var was = (b1.X, b1.Z, b1.Hd); var waits = World.Fishing.S.Values.Select(q => q.Wait).ToArray(); foreach (var q in World.Fishing.S.Values) q.Wait += 1e6f;   // the other boats stay in
+						 int spray = 0; void Count(float x, float y, float z, float s) => spray++; World.Fishing.BowSpray += Count; float s0 = CO.Swell; CO.Swell = 7;
+						World.Fishing.Take(CO.H.First(h => h.Boats.Contains(b1)), b1); b1.X = -700; b1.Z = -300; b1.Hd = MathF.PI / 3 + MathF.PI; World.Fishing.InThr = 1; int bad = 0;
+						for (int i = 0; i < 1200; i++) { World.Fishing.Step(0.05f, new Vector3(b1.X, 5, b1.Z)); if (i % 20 == 0) await Frames(1); if (MathF.Abs(b1.Y - CO.Height(b1.X, b1.Z, Coast.ShaderTime)) > 2.5f) bad++; }
+						World.Fishing.BowSpray -= Count; CO.Swell = s0; World.Fishing.Leave(); (b1.X, b1.Z, b1.Hd) = was; { var st = World.Fishing.Of(b1); int k = 0; foreach (var q in World.Fishing.S.Values) q.Wait = waits[k++]; st.St = "moor"; st.V = 0; st.Py = float.NaN; st.Hd0 = float.NaN; }
+						Check(frame && hp.Length == 4 && hp[0].W == 1 && MathF.Abs(hp[0].X - b1.X) < 0.1f && spray > 0 && bad < 60, $"boat in a storm: hull cut out of the water, off the surface {bad} of 1200 steps, {spray} times spray over the bow");
+					}
+				}
 				var (gv, gi) = WaterView.SeaGrid(); var edges = new Dictionary<(int, int), int>(); double area = 0;
 				for (int i = 0; i < gi.Length; i += 3)
 				{

@@ -14,6 +14,7 @@ public partial class CameraRig : Camera3D
 	public float MinDist = 2f, MaxDist = 9000f;
 	public Func<float, float, float> Ground, Waves;
 	public Func<Vector3?> Follow;   // ride along with something (a train); panning lets go
+	public bool CabTilt;            // the view leans with the cab (a boat's bridge)
 	public Func<Transform3D?> Cab;  // ride in a cab: the eye's place and frame (x forward); drags look around
 	public float LookYaw, LookPitch;
 	public Vector3? Goal;   // glide the target there (the build tool following the track end)
@@ -160,12 +161,12 @@ public partial class CameraRig : Camera3D
 			Target = new Vector3(Mathf.Lerp(Target.X, g.X, k), Target.Y, Mathf.Lerp(Target.Z, g.Z, k));
 			if (new Vector2(Target.X - g.X, Target.Z - g.Z).Length() < 0.3f) Goal = null;
 		}
-		var cab = Cab?.Invoke();
+		CabTilt = false; var cab = Cab?.Invoke();
 		if (cab != null)
 		{
 			var c = cab.Value; var f = c.Basis.X.Normalized();
 			var fwd = f.Rotated(Vector3.Up, LookYaw); var side = fwd.Cross(Vector3.Up).Normalized(); fwd = fwd.Rotated(side, -LookPitch);
-			LookAtFromPosition(c.Origin, c.Origin + fwd, Vector3.Up); Fov = 72; KeepAspect = KeepAspectEnum.Height;
+			LookAtFromPosition(c.Origin, c.Origin + fwd, CabTilt ? c.Basis.Y : Vector3.Up); Fov = 72; KeepAspect = KeepAspectEnum.Height;
 			Target = c.Origin; return;
 		}
 		var fp = Follow?.Invoke();
