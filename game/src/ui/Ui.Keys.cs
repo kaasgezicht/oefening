@@ -15,6 +15,7 @@ public partial class Ui
 		if (e is not InputEventKey k || !k.Pressed || k.Echo || !main.InGame) return;
 		var b = main.Builder; bool building = b != null && b.Active, flying = main.World?.Plane?.On == true || main.World?.Fishing?.Drv != null;
 		bool cmd = k.MetaPressed || k.CtrlPressed;
+		if (sheet == null && !cmd && BoatKey(k.Keycode)) { GetViewport().SetInputAsHandled(); return; }
 		switch (k.Keycode)
 		{
 			case Key.Escape:

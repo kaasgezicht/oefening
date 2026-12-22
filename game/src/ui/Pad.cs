@@ -43,6 +43,7 @@ public partial class Pad : CanvasLayer
 		if (!Active && (e is InputEventMouseButton { Pressed: false } || e is InputEventScreenTouch { Pressed: false })) Callable.From(() => { var vp = GetViewport(); if (vp != null && vp.GuiGetFocusOwner() is not (LineEdit or TextEdit)) vp.GuiReleaseFocus(); }).CallDeferred();   // text fields keep it: typing (the F2 report note)
 		if (e is not InputEventJoypadButton b || !main.InGame) return;
 		var ui = main.UiNode;
+		if (b.Pressed && !Sheet && ui.BoatPad(b.ButtonIndex)) { Handled(); return; }
 		if (b.Pressed)
 			switch (b.ButtonIndex)
 			{

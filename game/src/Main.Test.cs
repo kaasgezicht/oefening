@@ -611,6 +611,24 @@ public partial class Main
 				}
 			}
 			}
+			if (Want("boatui")) {
+			// the boat's controls: telegraph steps by keys, pad and clicks; the net sets itself once slow; at a quay the main button sells
+			{
+				var FI = World.Fishing; var hb = World.Coast?.H.FirstOrDefault(h => FI.G.Any(g => g.H == h) && h.Boats.Any(b => FI.Of(b)?.St == "moor"));
+				if (hb != null)
+				{
+					ui.TakeBoat(hb); await Frames(2); var b = FI.Drv; var st = FI.Of(b); var pos = (b.X, b.Z, b.Hd); double cash = World.Money.Cash; ui.Visible = true;
+					void Press(Key k) { foreach (bool d in new[] { true, false }) ui._UnhandledKeyInput(new InputEventKey { Keycode = k, Pressed = d }); }
+					Press(Key.W); Press(Key.W); int up = FI.Order; ui.BoatPad(JoyButton.DpadDown); int dn = FI.Order; for (int i = 0; i < 6; i++) Press(Key.S); int astern = FI.Order; ui.BoatPad(JoyButton.B); int stop = FI.Order; bool click = Ui.BoatPanel.StepAt(20) == -1 && Ui.BoatPanel.StepAt(12 + 55 * 4) == 3 && Ui.BoatPanel.StepAt(400) == -9;
+					string sell0 = ui.BoatAction().text; st.Kg = 100; st.Price = 20; st.FishName = "cod"; string sell1 = ui.BoatAction().text; st.V = 2; Press(Key.Space); for (int i = 0; i < 60 && st.Kg > 0; i++) FI.Step(0.1f, new Vector3(b.X, 0, b.Z)); double gotE = World.Money.Cash - cash;
+					var g = FI.G.First(q => q.H == hb); b.X = g.X; b.Z = g.Z; st.V = 7; FI.SetOrder(3); Press(Key.Space); bool waits = st.NetSt == null && st.NetWant && FI.Order == 1; for (int i = 0; i < 100; i++) FI.Step(0.1f, new Vector3(b.X, 0, b.Z)); bool nets = st.NetSt == "out"; string haul = ui.BoatAction().text;
+					Press(Key.Backspace); bool still = FI.Drv != null; Press(Key.Backspace); bool left = FI.Drv == null; await Frames(2);
+					(b.X, b.Z, b.Hd) = pos; st.St = "moor"; st.Wait = 1e4f; st.V = 0; st.Py = float.NaN; st.Kg = 0; st.Fill = 0;
+					Check(up == 2 && dn == 1 && astern == -1 && stop == 0 && click, $"boat engine: W W → {up}, D-pad down → {dn}, S… → {astern}, B → {stop}, clicks {click}");
+					Check(sell0 == "Set the net" && sell1.StartsWith("Sell 100 kg") && gotE == 2000 && waits && nets && haul == "Haul the net" && still && left, $"boat button: \"{sell0}\", with fish at the quay \"{sell1}\" → € {gotE:0}; at speed it slows first ({waits}), then the net goes out ({nets}): \"{haul}\"; leaving asks twice ({still && left})");
+				}
+			}
+			}
 			if (Want("fishing")) {
 			// fishing: a boat goes out to a ground, fishes, hauls and comes home over the water only; your boat nets fish there and sells them
 			if (World.Fishing != null && World.Coast?.H.Count > 0 && World.Fishing.G.Count > 0)

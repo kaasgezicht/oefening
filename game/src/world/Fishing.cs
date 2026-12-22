@@ -16,7 +16,7 @@ public class Fishing
 	public class BoatState
 	{
 		public string St = "moor"; public float Wait, V, Net, Kg, A, FishT, HaulT, Fill; public int Leg; public Ground G; public string NetSt, FishName; public float Price = 18;
-		public float Py = float.NaN, Vy, Pt, Wp, Rl, Wr, Yr, Hd0 = float.NaN, Dry; public List<Vector2> Nav; public int NavI; public string NavKey; public bool Lights;
+		public float Py = float.NaN, Vy, Pt, Wp, Rl, Wr, Yr, Hd0 = float.NaN, Dry; public List<Vector2> Nav; public int NavI; public string NavKey; public bool Lights, NetWant, SellWant;
 	}
 	public const float Hold = 600, Speed = 9, NetV = 2.5f, SellR = 70, Half = 6.5f;
 	static readonly (float u, float v)[] Pts = { (5.4f, -0.9f), (5.4f, 0.9f), (3, -1.8f), (3, 1.8f), (0.5f, -2.1f), (0.5f, 2.1f), (-2.5f, -2.05f), (-2.5f, 2.05f), (-5.6f, -1.8f), (-5.6f, 1.8f) };
@@ -195,20 +195,36 @@ public class Fishing
 		if (pick != null && pick == Drv) return true;
 		var b = pick ?? h.Boats.FirstOrDefault(q => Of(q)?.St == "moor"); if (b == null) { Say("All boats of this harbour are out fishing: click one at sea to take it over"); return false; }
 		if (Drv != null) Leave();
-		var s = Of(b); s.Nav = null; s.NavKey = null; s.G = null; s.Leg = 0; s.Fill = 0; Drv = b; DrvH = h; s.St = "player"; s.V = 0; s.Net = 0; s.NetSt = null; s.Lights = Night(); InSteer = InThr = 0;
-		Say($"Your boat at {h.V?.Name ?? "the harbour"}: throttle ahead, helm to steer. Gulls over the water show the fishing grounds"); return true;
+		var s = Of(b); s.Nav = null; s.NavKey = null; s.G = null; s.Leg = 0; s.Fill = 0; Drv = b; DrvH = h; s.St = "player"; s.V = 0; s.Net = 0; s.NetSt = null; s.NetWant = s.SellWant = false; s.Lights = Night(); InSteer = InThr = 0;
+		Say($"Your boat at {h.V?.Name ?? "the harbour"}: the compass points to fish. Gulls over the water show the fishing grounds"); return true;
 	}
 	public void Leave()
 	{
-		var b = Drv; if (b == null) return; var s = Of(b); Drv = null; s.St = "back"; s.Leg = 0; s.Net = 0; s.NetSt = null;
+		var b = Drv; if (b == null) return; var s = Of(b); Drv = null; s.St = "back"; s.Leg = 0; s.Net = 0; s.NetSt = null; s.NetWant = s.SellWant = false;
 		Say(s.Kg > 0 ? $"The crew takes the boat home; your {s.Kg:0} kg stay in its hold for next time" : "The crew takes the boat home");
+	}
+	// ---- the engine telegraph: −1 astern, 0 stop, 1 slow (the speed to set and tow a net), 2 half, 3 full
+	public float OrderV(int o) => o switch { < 0 => -3, 0 => 0, 1 => NetV * 0.9f, 2 => MathF.Max(SpeedMax * 0.5f, 4), _ => SpeedMax };
+	public int Order { get { if (InThr < -0.02f) return -1; float v = InThr * SpeedMax; int b = 0; for (int o = 1; o <= 3; o++) if (MathF.Abs(OrderV(o) - v) < MathF.Abs(OrderV(b) - v)) b = o; return b; } }
+	public void SetOrder(int o) { o = Math.Clamp(o, -1, 3); InThr = o < 0 ? -1 : OrderV(o) / SpeedMax; if (Drv != null && o > 1) Of(Drv).NetWant = Of(Drv).SellWant = false; }
+	/// beside a harbour quay (near enough to sell and fit gear)
+	public bool AtQuay => Drv != null && NearestH(Drv.X, Drv.Z) is { } q && q.d <= SellR;
+	public double Worth() { var s = Of(Drv); return Math.Round(s.Kg * s.Price / 10) * 10; }
+	/// sell; still moving: stop first, then sell
+	public void SellSoon() { var s = Of(Drv); if (MathF.Abs(s.V) > 1) { SetOrder(0); s.SellWant = true; Say("Stopping at the quay to sell"); } else Sell(); }
+	public string NetText()
+	{
+		var s = Of(Drv); if (s.NetSt == "haul") return $"Net: hauling, {(1 - s.Net) * 100:0} %"; if (s.NetWant) return "Net: ready, slowing down"; if (s.NetSt != "out") return "Net: on deck";
+		return s.Net < 1 ? $"Net: going out, {s.Net * 100:0} %" : NearestG(Drv.X, Drv.Z) is { } q && q.d < q.g.R ? $"Net: {q.g.Fish}, about {Math.Min(s.Fill, HoldKg - s.Kg):0} kg" : "Net: out, no fish here";
 	}
 	void Drive(Coast.Boat b, BoatState s, float dt)
 	{
-		float vmax = s.Net > 0 ? NetV : SpeedMax, tv = InThr >= 0 ? InThr * vmax : InThr * 3; s.V += Math.Clamp(tv - s.V, -dt * 1.2f, dt * Accel);
+		if (s.NetWant && MathF.Abs(s.V) <= NetV + 0.3f) { s.NetWant = false; NetButton(); }
+		if (s.SellWant && MathF.Abs(s.V) <= 1) { s.SellWant = false; Sell(); }
+		float tv = InThr >= 0 ? Math.Min(InThr * SpeedMax, s.Net > 0 ? NetV : 99) : InThr * 3; s.V += Math.Clamp(tv - s.V, -dt * 1.2f, dt * Accel);
 		b.Hd = WrapPi(b.Hd + InSteer * Math.Clamp(MathF.Abs(s.V) / 3, 0.15f, 1) * MathF.Sign(s.V == 0 ? 1 : s.V) * 0.32f * dt);
 		float nx = b.X + MathF.Cos(b.Hd) * s.V * dt, nz = b.Z + MathF.Sin(b.Hd) * s.V * dt, sg = MathF.Sign(s.V == 0 ? 1 : s.V);
-		if (!Sea(nx + MathF.Cos(b.Hd) * Half * sg, nz + MathF.Sin(b.Hd) * Half * sg, 0.6f)) { if (MathF.Abs(s.V) > 1.5f) Say("Aground! Back off with the throttle astern"); s.V = 0; }
+		if (!Sea(nx + MathF.Cos(b.Hd) * Half * sg, nz + MathF.Sin(b.Hd) * Half * sg, 0.6f)) { if (MathF.Abs(s.V) > 1.5f) Say("Aground! Back off with the engine astern"); s.V = 0; }
 		else { b.X = nx; b.Z = nz; }
 		if (s.NetSt == "out") { s.Net = Math.Min(1, s.Net + dt / 12); var ng = NearestG(b.X, b.Z); if (ng is { } q && q.d < q.g.R) { s.Fill += dt * q.g.Stock * 4 * NetMul; s.G = q.g; } }
 		else if (s.NetSt == "haul")
@@ -227,7 +243,7 @@ public class Fishing
 		if (s.NetSt == "out") { s.NetSt = "haul"; Say("Hauling the nets in…"); return; }
 		if (s.NetSt != null) return;
 		if (s.Kg >= HoldKg) { Say("The hold is full: sell the catch at a harbour first"); return; }
-		if (MathF.Abs(s.V) > NetV + 0.3f) { Say("Slow down to set the nets"); return; }
+		if (MathF.Abs(s.V) > NetV + 0.3f) { SetOrder(1); s.NetWant = true; return; }   // slow down first; the net goes out by itself
 		s.NetSt = "out"; s.Fill = 0; var g = NearestG(b.X, b.Z);
 		Say(g is { } q && q.d < q.g.R ? $"Nets out over a shoal of {q.g.Fish}: drift slowly, then haul" : "Nets out, but there are no fish here: look for circling gulls");
 	}
