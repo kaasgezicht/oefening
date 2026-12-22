@@ -11,19 +11,21 @@ This file is the source of truth for the port. With every commit: update "Next u
 
 
 ## Next up (in order; update with every commit, one line each)
-Handover 22 Dec:
-- Done: comparison (below), F1 build feedback, F2 track limits, F3 slim build bar; cloud setup (tools/cloud-setup.sh via the SessionStart hook, models from the release).
-- Open: user Mac check (item 1); F1 rest (station ghost label, Deck cursor hover). The cloud setup works (~1 min); its hook only
-  starts when the session opens in this repo, else run `bash tools/cloud-setup.sh`.
-- Next (works in the cloud): the loop run below, first ☐ step.
+Handover 22 Dec (after the loop run):
+- Done: the loop run, 8 of 8 (list below), plus two requests of the user in between: flat shores (S3) and the tilted sonar screen (B5).
+- Open: nothing of the run has been seen on a real GPU: measure and try the list in item 1. The plane self-test's take-off fails at random now and then.
+- Next: item 1 (user, Mac + Deck), then T3 or another T/R item of item 2. Tides (S4) wait for the user.
 0. **Loop run** (user, 22 Dec: 8 steps without input; one commit per step, details in the sections below; mark ✔ + date, or ✖ + why):
    1 ✔ 22 Dec S1 real waves · 2 ✔ 22 Dec S2 foam, surf and colour · 3 ✔ 22 Dec B1 the boat sits in the water · 4 ✔ 22 Dec B2 compass (boat + aircraft) ·
-   5 ✔ 22 Dec B3 boat interface · 6 ✔ 22 Dec B4 fishing gameplay · 7 ✔ 22 Dec T1 route to the cursor · 8 ☐ T2 remove the last piece
-1. **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
+   5 ✔ 22 Dec B3 boat interface · 6 ✔ 22 Dec B4 fishing gameplay · 7 ✔ 22 Dec T1 route to the cursor · 8 ✔ 22 Dec T2 remove the last piece
+1. **After the loop run, to measure and try** (`tools/bench.sh`; Mac and Deck): fps at sea (86k-triangle sea mesh, surf and foam, boat wake), a flat coast in a new
+   full-size game; by hand: bridge-view sway, seaplane wake and spray (never seen in a picture), compass and D-pad, boat controls with the real pad and
+   triggers, fishing pace (strain, prices), sonar sway and pulse speed, route preview speed in mountains (hold A on the Deck), Backspace / B on a gold ring.
+   **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?
    6 % / 100 m is the milder choice), sounds and label (F1). Fix what is marked.
 2. **Track & trains polish** (user, 21 Dec: "make the track building and train part really good and polished"; all T, R and F
-   items below go in, order free; one or two per session, each with a self-test check + `--build` scenario). Next: T1, T2 (loop run).
+   items below go in, order free; one or two per session, each with a self-test check + `--build` scenario). T1, T2 done 22 Dec; next T3.
 3. **Token-saving tools** (19 Dec handover, rest): `tools/check.sh <sections>` (build + selftest, FAIL lines only); `--shot` ~960 px +
    `tools/look.sh <png> [x,y,r]` (crop/shrink); `tools/index.sh` → `docs/index.txt` (file, class, method, line) to grep before reading.
 4. **Lighting tuning**: measure each part with `bench.sh --opt`, then set `Settings.LightPreset` (High 26–34 fps, Ultra 15–18 on M1).
@@ -98,7 +100,7 @@ Feel pass (user: yes, 22 Dec):
 Track building (js/build.js, js/network.js):
 - T1 Route to the cursor: in Route mode the planned route follows the mouse after a short pause (Deck: hold A), click to keep
   (web: press-and-hold ring, `holdBegin/holdRoute`) ✔ 22 Dec (`ui/BuildTool.Peek.cs`, `--build=routepeek`, self-test `routepeek`, `checks/port-route-preview.png`)
-- T2 Remove the last piece at a gold ring (Backspace / Deck B on a ring) (`demolish`) ☐ (port: Remove deletes whole
+- T2 Remove the last piece at a gold ring (Backspace / Deck B on a ring) (`demolish`) ✔ 22 Dec (`ui/BuildTool.Last.cs`, `--build=lastpiece [--taken]`, self-test `lastpiece`, `checks/port-last-piece.png`) (was: Remove deletes whole
   pieces only; Backspace is Undo since F3: remove only with the mouse on a ring, else undo)
 - T3 A station placed away from the track gets a straight 70 m siding with two free ends (`makeSiding`) ☐
 - T4 Raise/lower a junction or end node, the pieces regraded (PgUp/PgDn or scroll with a modifier; Deck d-pad) (`Net.regrade`) ☐

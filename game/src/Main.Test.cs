@@ -853,6 +853,34 @@ public partial class Main
 					$"farms: {FA.Fields.Count} fields, {FA.Animals.Count} animals; farm for {v.Name} ({e1 ?? "built"}), sawmill ({e2 ?? "built"}); grain {gs.GetValueOrDefault("grain"):0.00}/s, timber {ws.GetValueOrDefault("wood"):0.00}/s at their stations; {d.Farms?.Count} sites saved");
 			}
 			}
+			if (Want("lastpiece")) {
+			// T2: on a gold ring Backspace (pad: B) takes up the last piece, again for the next; elsewhere it stays Undo (B: back)
+			{
+				var win = GetWindow().Size; GetWindow().Size = new Vector2I(1280, 800); ui.CloseSheet(); Pad.Active = false; OpenBuild(); await Frames(3); var b = Builder; var net = World.Net; int u0 = net.UndoCount, segs0 = net.Segs.Count; var cam0 = (Cam.Target, Cam.Dist, Cam.Pitch);
+				// gentle land: beside the village on the flattest ground (the island has no flat spot in the open)
+				float Rough(float x, float z) { float lo = 1e9f, hi = -1e9f; for (int i = 0; i < 24; i++) { float a = i * Mathf.Tau / 8, r = 120 + i % 3 * 130, g = TrackGeo.Ground0(x + MathF.Cos(a) * r, z + MathF.Sin(a) * r); lo = Math.Min(lo, g); hi = Math.Max(hi, g); } return hi - lo; }
+				var vf = World.Villages.List.OrderBy(q => Rough(q.X, q.Z)).First(); var at = new Vector2(vf.X - 150, vf.Z + 60);
+				var bs = new BuildStart { X = at.X, Z = at.Y, Y = TrackGeo.Ground0(at.X, at.Y) + TrackGeo.FormationDrop, H = 1.2f }; TNode n0 = null, n = null;
+				for (int i = 0; i < 4; i++) { var pl = Planner.Pieces(net, bs, i % 2 * 2, 40, ProfileMode.Follow, 0); n = net.AddPieces(n, pl.Pieces); n0 ??= net.Nodes[^2]; bs = BuildStart.Of(n); }
+				void K(Key k) => ui._UnhandledKeyInput(new InputEventKey { Keycode = k, Pressed = true }); Vector2 Sp(TNode q) => Cam.Unproject(new Vector3(q.X, q.Y, q.Z)); void Move(Vector2 p) => b._UnhandledInput(new InputEventMouseMotion { Position = p });
+				async System.Threading.Tasks.Task Look(TNode q) { Cam.Goal = null; Cam.Follow = null; for (int i = 0; i < 3; i++) { var g = b.CentreOn(q); Cam.Target = new Vector3(g.X, Cam.Target.Y, g.Z); await Frames(20); } }
+				Cam.Dist = 220; Cam.Pitch = 1.0f; b.SetTool(BuildTool.Mode.Pieces); await Look(n); var sg = net.Segs.ToList().GetRange(segs0, 4);
+				Move(new Vector2(200, 300)); await Frames(2); bool none = b.LastSeg == null; Move(Sp(n)); await Frames(2); bool red = b.LastSeg == sg[3] && ui.BuildBarText.Contains("red piece");
+				K(Key.Backspace); await Frames(3); bool one = net.Segs.Count == segs0 + 3 && !net.Segs.Contains(sg[3]) && b.LastSeg == sg[2] && b.Cur?.Node != null && b.Plan?.Ok == true && Math.Abs(TrackGeo.WrapPi(b.Cur.H - TrackGeo.Point(sg[2], sg[2].L).h)) < 0.01f;
+				Move(Sp(n) + new Vector2(3, 2)); K(Key.Backspace); await Frames(3); bool two = net.Segs.Count == segs0 + 2 && b.LastSeg == sg[1];
+				Move(new Vector2(200, 300)); await Frames(2); K(Key.Backspace); await Frames(2); bool undo = net.Segs.Count == segs0 + 3; K(Key.Backspace); await Frames(2); undo &= net.Segs.Count == segs0 + 4;
+				// from the start of the line: the new end looks out of the track, so the next piece goes on outward
+				var sA = net.Nodes.Find(q => q.Id == n0.Id); await Look(sA); Move(new Vector2(200, 300)); Move(Sp(sA)); await Frames(2); K(Key.Backspace); await Frames(3); var fe = b.Cur; bool outward = fe != null && net.Segs.Count == segs0 + 3 && Math.Abs(TrackGeo.WrapPi(fe.H - TrackGeo.Point(sg[1], 0).h - Mathf.Pi)) < 0.01f; K(Key.Y); b.UndoLast(); await Frames(2);
+				Check(none && red && one && two && undo && outward, $"last piece: red only on a ring {none}/{red}, Backspace takes it and the next {one}/{two}, elsewhere it is Undo {undo}, at the line's start the new end looks outward {outward}");
+				// the pad, a station, a train
+				void PadB(JoyButton jb) { Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = jb, Pressed = true, Device = 0 }); Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = jb, Pressed = false, Device = 0 }); }
+				Pad.Active = true; var end = net.Nodes.Find(q => q.Id == n.Id); await Look(end); bool pr = b.LastSeg?.Id == sg[3].Id; int c0 = net.Segs.Count; PadB(JoyButton.B); await Frames(4); bool p1 = b.Active && net.Segs.Count == c0 - 1; PadB(JoyButton.B); await Frames(4); p1 &= net.Segs.Count == c0 - 2;
+				Cam.Goal = null; Cam.Target += new Vector3(-90, 0, 90); await Frames(10); bool away = b.LastSeg == null; PadB(JoyButton.B); await Frames(4); away &= !b.Active && net.Segs.Count == c0 - 2; OpenBuild(); b.UndoLast(); b.UndoLast();
+				end = net.Nodes.Find(q => q.Id == n.Id); await Look(end); var tr = new Train { Id = 99999, Name = "Test", Head = new TPos { Sid = sg[3].Id, T = 20, Dir = 1 } }; World.Trains.List.Add(tr); PadB(JoyButton.B); await Frames(3); bool guarded = b.Active && net.Segs.Count == c0; World.Trains.List.Remove(tr);
+				Check(pr && p1 && away && guarded, $"last piece on the pad: red at the crosshair {pr}, B twice takes two {p1}, away from a ring B leaves building {away}; a piece with a train on it stays {guarded}");
+				Pad.Active = false; CloseBuild(); while (net.UndoCount > u0) net.Undo(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
+			}
+			}
 			if (Want("routepeek")) {
 			// T1: the route follows the mouse after a rest, a click keeps it; pad: hold A. The camera stays, the search runs on a worker
 			{

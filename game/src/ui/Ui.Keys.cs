@@ -25,7 +25,7 @@ public partial class Ui
 			case Key.Z when cmd && building && sheet == null: b.UndoLast(); break;
 			case >= Key.Key1 and <= Key.Key5 when building && sheet == null && !cmd:
 				b.SetTool((BuildTool.Mode)(int)(k.Keycode - Key.Key1)); ShowBuild(b); break;
-			case Key.Backspace when building && sheet == null: b.UndoLast(); break;
+			case Key.Backspace when building && sheet == null: if (!b.TakeLast()) b.UndoLast(); break;
 			case Key.J or Key.X or Key.V or Key.G or Key.K or Key.L or Key.N or Key.O or Key.Bracketleft or Key.Bracketright when building && sheet == null && !cmd:
 				if (!BuildKey(b, k.Keycode)) return; break;
 			case Key.B when !flying && sheet == null && !cmd: if (building) main.CloseBuild(); else main.OpenBuild(); break;

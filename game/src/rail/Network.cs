@@ -24,7 +24,13 @@ public partial class TrackNet
 
 	public TNode Node(int id) => Nodes.Find(n => n.Id == id);
 	public int Links(int id) { int c = 0; foreach (var s in Segs) if (s.A == id || s.B == id) c++; return c; }
-	public IEnumerable<TNode> FreeEnds() => Nodes.Where(n => Links(n.Id) < 2);
+	public IEnumerable<TNode> FreeEnds()
+	{
+		var d = new Dictionary<int, int>(Nodes.Count); foreach (var s in Segs) { d[s.A] = d.GetValueOrDefault(s.A) + 1; d[s.B] = d.GetValueOrDefault(s.B) + 1; }
+		return Nodes.Where(n => d.GetValueOrDefault(n.Id) < 2);
+	}
+	/// the piece that ends in this free end (null: none, or the line goes on)
+	public Seg LastPiece(TNode n) { Seg r = null; foreach (var s in Segs) if (s.A == n.Id || s.B == n.Id) { if (r != null) return null; r = s; } return r; }
 	public float Length() => Segs.Where(s => !s.Pend).Sum(s => s.L);
 	public void RaiseChanged() { ClearRouting(); Changed?.Invoke(); }
 	public int UndoCount => undo.Count;
@@ -100,6 +106,9 @@ public partial class TrackNet
 		var s = Segs.Find(q => q.Id == id); Segs.RemoveAll(q => q.Id == id);
 		int ns = Stations.RemoveAll(q => q.Seg == id); TidyTwins(); Signals.RemoveAll(q => q.Seg == id); if (ns > 0) Log.Info($"{ns} station(s) on it removed too");
 		Nodes.RemoveAll(n => Links(n.Id) == 0);
+		// a new free end looks out of the track (the node before a piece looked along it: the next piece would run back over the line)
+		if (s != null) foreach (var n in Nodes) if ((n.Id == s.A || n.Id == s.B) && LastPiece(n) is { } q)
+				{ bool atB = q.B == n.Id; n.H = TrackGeo.WrapPi(TrackGeo.Point(q, atB ? q.L : 0).h + (atB ? 0 : Mathf.Pi)); n.G = TrackGeo.Grade(q, atB ? q.L : 0) * (atB ? 1 : -1); }
 		Log.Info($"track piece removed ({(s != null ? s.L : 0):0} m)");
 		RaiseChanged();
 	}

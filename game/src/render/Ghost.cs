@@ -11,7 +11,7 @@ namespace Trein;
 // the ring under the mouse is drawn white and a little bigger.
 public partial class Ghost : Node3D
 {
-	ImmediateMesh band, trail; MeshInstance3D bandNode, trailNode;
+	ImmediateMesh band, trail, last; MeshInstance3D bandNode, trailNode;
 	MultiMeshInstance3D rings; MeshInstance3D marker; Label3D label;
 	public TNode Hover;   // the ring under the mouse
 
@@ -25,6 +25,7 @@ public partial class Ghost : Node3D
 	{
 		band = new ImmediateMesh(); bandNode = new MeshInstance3D { Mesh = band, MaterialOverride = Mat(false), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(bandNode);
 		trail = new ImmediateMesh(); trailNode = new MeshInstance3D { Mesh = trail, MaterialOverride = Mat(false), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(trailNode);
+		last = new ImmediateMesh(); AddChild(new MeshInstance3D { Mesh = last, MaterialOverride = Mat(false), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
 		var ringMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, NoDepthTest = true, RenderPriority = 11 };
 		rings = new MultiMeshInstance3D
 		{
@@ -90,6 +91,20 @@ public partial class Ghost : Node3D
 		band.SurfaceEnd();
 	}
 
+	/// the piece that Backspace / B would take up, in red (null: none)
+	public void ShowLast(Seg p, float camDist)
+	{
+		last.ClearSurfaces(); if (p == null) return;
+		float hw = Math.Max(1.9f, camDist * 0.005f); int n = Math.Max(2, (int)MathF.Ceiling(p.L / 3)); var col = new Color(1f, 0.22f, 0.12f, 0.6f);
+		last.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip);
+		for (int i = 0; i <= n; i++)
+		{
+			float t = p.L * i / n; var q = TrackGeo.Point(p, t); var c = new Vector3(q.x, TrackGeo.Y(p, t) + 0.35f, q.z); var side = new Vector3(-MathF.Sin(q.h), 0, MathF.Cos(q.h)) * hw;
+			last.SurfaceSetColor(col); last.SurfaceAddVertex(c - side); last.SurfaceSetColor(col); last.SurfaceAddVertex(c + side);
+		}
+		last.SurfaceEnd();
+	}
+
 	/// the finger's trail (x, z on the ground)
 	public void ShowTrail(List<Vector2> pts, Func<float, float, float> ground, float camDist)
 	{
@@ -122,5 +137,5 @@ public partial class Ghost : Node3D
 		if (start != null) marker.Transform = new Transform3D(Basis.Identity.Scaled(Vector3.One * s * 0.9f), start.Value + new Vector3(0, s * 0.9f * 0.6f + 0.4f, 0));
 	}
 
-	public void Clear() { band.ClearSurfaces(); trail.ClearSurfaces(); rings.Multimesh.InstanceCount = 0; marker.Visible = false; label.Visible = false; Hover = null; }
+	public void Clear() { band.ClearSurfaces(); last.ClearSurfaces(); trail.ClearSurfaces(); rings.Multimesh.InstanceCount = 0; marker.Visible = false; label.Visible = false; Hover = null; }
 }

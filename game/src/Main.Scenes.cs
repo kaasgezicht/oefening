@@ -205,6 +205,17 @@ public partial class Main
 			for (int i = 0; i < 90; i++) { h += MathF.Sin(i * 0.07f) * 0.035f; p += new Vector2(MathF.Cos(h), MathF.Sin(h)) * 4; pts.Add(p); }
 			b.TestStroke(pts, e);
 		}
+		else if (kind == "lastpiece")
+		{
+			// the mouse on a gold ring: the last piece is red, Backspace takes it up (T2). --taken: after two presses
+			var v = World.Villages.List.OrderBy(q => { float lo = 1e9f, hi = -1e9f; for (int i = 0; i < 24; i++) { float a = i * Mathf.Tau / 8, r = 120 + i % 3 * 130, g = TrackGeo.Ground0(q.X + MathF.Cos(a) * r, q.Z + MathF.Sin(a) * r); lo = Math.Min(lo, g); hi = Math.Max(hi, g); } return hi - lo; }).First();   // gentle land
+			var bs = new BuildStart { X = v.X - 150, Z = v.Z + 60, H = 1.2f }; bs.Y = TrackGeo.Ground0(bs.X, bs.Z) + TrackGeo.FormationDrop; TNode e = null;
+			for (int i = 0; i < 5; i++) { var pl = Planner.Pieces(World.Net, bs, i > 1 ? -2 : 0, 40, ProfileMode.Follow, 0); e = World.Net.AddPieces(e, pl.Pieces); bs = BuildStart.Of(e); }
+			b.SetTool(BuildTool.Mode.Pieces); b.Cur = null; b.Refresh(); Pad.Active = false; Cam.Goal = null; Cam.Dist = 190; Cam.Pitch = 0.7f; for (int i = 0; i < 3; i++) { Cam.Target = b.CentreOn(e); await Frames(4); }
+			b._UnhandledInput(new InputEventMouseMotion { Position = Cam.Unproject(new Vector3(e.X, e.Y, e.Z)) }); await Frames(3);
+			if (OS.GetCmdlineUserArgs().Contains("--taken")) { b.TakeLast(); b.TakeLast(); await Frames(3); }
+			Log.Info($"last piece: {b.LastHint}");
+		}
 		else if (kind == "routepeek")
 		{
 			// the route to where the mouse points, before a click (T1)

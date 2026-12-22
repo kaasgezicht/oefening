@@ -48,7 +48,7 @@ public partial class Pad : CanvasLayer
 			switch (b.ButtonIndex)
 			{
 				case JoyButton.Start: if (!Sheet) ui.ShowGameMenu(); else ui.Back(); Handled(); break;
-				case JoyButton.B: if (!Flying || Sheet) { if (Sheet || !ui.CancelBuild()) ui.Back(); Handled(); } break;
+				case JoyButton.B: if (!Flying || Sheet) { if (Sheet || !ui.CancelBuild() && !(main.Builder.Active && main.Builder.TakeLast())) ui.Back(); Handled(); } break;
 				case JoyButton.Back: if (!Sheet && !Flying) { if (main.Builder.Active) main.CloseBuild(); else main.OpenBuild(); Handled(); } break;
 				case JoyButton.X: if (!Sheet && !Flying && main.Builder.Active) { main.Builder.Confirm(); Handled(); } break;
 				case JoyButton.Y: if (!Sheet && !Flying) { if (main.Builder.Active) main.Builder.UndoLast(); else ui.ShowTrains(); Handled(); } break;

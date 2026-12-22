@@ -209,6 +209,17 @@ public class Trains
 		Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length); Money?.Earn(Money.CarCost * 0.5, $"a {(v.Kind == "coach" ? "coach" : "wagon")} sold"); return null;
 	}
 
+	/// the train that stands on a piece (any part of it), or null
+	public Train On(int seg)
+	{
+		foreach (var tr in List)
+		{
+			if (tr.Head.Sid == seg) return tr; float off = 0;
+			foreach (var v in tr.Veh) { foreach (var d in new[] { off, off + v.Len * 0.5f, off + v.Len }) if (Advance(tr.Head, -d).pos.Sid == seg) return tr; off += v.Len + Couple; }
+		}
+		return null;
+	}
+
 	/// the track changed: trains whose piece is gone leave the line
 	public void TrackChanged()
 	{

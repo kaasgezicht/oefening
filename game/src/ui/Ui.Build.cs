@@ -18,7 +18,7 @@ public partial class Ui
 		if (BuildButton != null) BuildButton.Text = b != null && b.Active ? "Done" : "Build";
 		if (b == null || !b.Active) { buildBar?.QueueFree(); buildBar = null; buildSig = null; return; }
 		string sig = $"{b.Tool}{b.Remove}{b.Branch}{b.NewLine}{b.Dir}{b.Slope}{b.Len}{b.Cur != null}{b.Cur?.Fixed}{b.Plan != null}{b.Plan?.Ok}{b.Prefer}{b.Busy}{b.RtA != null}{RailSettings.BridgeType}{b.SG != null}{b.SGOk}{b.SG?.Len}{b.SG?.Town}{b.TwinCandidate() != null}{buildFolded}{Pad.Active}";
-		if (buildBar != null && sig == buildSig) { buildInfo.Text = b.Info; return; }
+		if (buildBar != null && sig == buildSig) { buildInfo.Text = BuildText(b); return; }
 		if (card != null) CloseCard();
 		buildSig = sig; buildBar?.QueueFree();
 		buildBar = new PanelContainer(); buildBar.SetAnchorsPreset(Control.LayoutPreset.BottomWide);
@@ -27,7 +27,7 @@ public partial class Ui
 		hud.AddChild(buildBar);
 		var v = new VBoxContainer(); v.AddThemeConstantOverride("separation", (int)((Slim ? 4 : 6) * S)); buildBar.AddChild(v);
 		// the hint: a thin strip of at most two lines (folded: none)
-		buildInfo = Text(b.Info, Slim ? 13 : 14); buildInfo.MaxLinesVisible = 2; buildInfo.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; buildInfo.Visible = !buildFolded; v.AddChild(buildInfo);
+		buildInfo = Text(BuildText(b), Slim ? 13 : 14); buildInfo.MaxLinesVisible = 2; buildInfo.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; buildInfo.Visible = !buildFolded; v.AddChild(buildInfo);
 
 		HFlowContainer flow = null; float gap = Slim ? 4 : 6;
 		HFlowContainer Row() { if (Slim && flow != null) return flow; var r = new HFlowContainer(); r.AddThemeConstantOverride("h_separation", (int)(gap * S)); r.AddThemeConstantOverride("v_separation", (int)(gap * S)); v.AddChild(r); BuildFlow = flow = r; return r; }
@@ -104,6 +104,9 @@ public partial class Ui
 			B(r, "✕", b.Discard, key: "Esc", pad: "B");
 		}
 	}
+
+	public string BuildBarText => buildInfo != null && IsInstanceValid(buildInfo) ? buildInfo.Text : "";
+	static string BuildText(BuildTool b) => b.LastSeg == null ? b.Info : b.LastHint + " " + b.Info;
 
 	/// a low button with its key in small grey type after the text
 	void SlimButton(Button x, bool primary, string key)

@@ -271,7 +271,7 @@ public partial class BuildTool : Node
 
 	public void UndoLast()
 	{
-		Discard();
+		chain = null; 		Discard();
 		if (!Net.Undo()) { Nope("Nothing to undo"); return; }
 		Fx(s => s.Undo); if (!StartStands()) RouteClear();
 		if (Cur?.Node != null && !Net.Nodes.Contains(Cur.Node)) Cur = null;
@@ -300,7 +300,7 @@ public partial class BuildTool : Node
 		using var __prof = Prof.S("BuildTool");
 		if (!Active) return;
 		if (Busy) { var t = $"Looking for a route… {Route.Progress * 100:0} %"; if (t != Info) { Info = t; Changed?.Invoke(); } }
-		PeekStep();
+		PeekStep(); LastStep();
 		// rings scale with the zoom
 		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, MarkerAt());
 	}
@@ -328,8 +328,9 @@ public partial class BuildTool : Node
 	/// the mouse over a gold ring: it lights up (Pieces: start there; Route: start or end there)
 	void HoverAt(Vector2 sp)
 	{
+		if (chain != null) { if (sp.DistanceTo(chainAt) < 24 * S) return; chain = null; }
 		TNode n = null;
-		if (!Remove && !Branch && (Tool == Mode.Pieces || (Tool == Mode.Route && !Busy))) n = EndNear(sp, Tool == Mode.Route ? RtA?.Node : null);
+		if (!Branch && (Remove && Tool != Mode.Station || Tool is Mode.Pieces or Mode.Draw || (Tool == Mode.Route && !Busy))) n = EndNear(sp, Tool == Mode.Route ? RtA?.Node : null);
 		ghost.Hover = n;
 	}
 
