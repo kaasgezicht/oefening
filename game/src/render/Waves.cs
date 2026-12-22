@@ -15,7 +15,7 @@ public sealed class Waves
 	const float G = 9.81f, STen = 7.28e-5f;
 	readonly float[] h0 = new float[NC * N * N * 4];   // per cell: h0 re, im, ω
 	readonly float[] foamPrev = new float[NC * N * N];
-	public float Chop = 0.9f, FoamTh = 0.5f, FoamGain = 3f;
+	public float Chop = 0.9f, FoamTh = 0.5f, FoamGain = 3f;   // the web's lakeChop, 0.2 + 0.3 × lakeFoam
 
 	// ---- the spectrum (FS_WINIT)
 	static float LGam(float x) { float a = 0; for (int i = 0; i < 8; i++) if (x < 8) { a -= MathF.Log(x); x += 1; } return a + (x - 0.5f) * MathF.Log(x) - x + 0.91893853f + 1f / (12 * x) - 1f / (360 * x * x * x); }

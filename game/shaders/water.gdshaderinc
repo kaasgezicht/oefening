@@ -17,7 +17,10 @@ uniform float wave_on = 0.0;
 global uniform vec4 weather2;   // ice, mist, lightning flash, rainbow (WeatherView)
 global uniform vec3 world_origin;   // the floating origin: world = local + world_origin
 uniform float cell = 8.0;
-uniform float swell = 0.0;
+uniform float swell = 0.0;             // the ocean swell's height (m, crest to trough: Coast.Swell), 0 on lakes
+uniform float swell_ph[5];             // each swell wave's phase now (Coast.Phases: the same clock as everything that floats)
+uniform float wave_k = 1.0;            // the wind waves' size here: 1 on the sea, less on the lakes of a sea map (the web's lakeCalm)
+uniform float foam_k = 1.8;            // whitecaps: 1 + 0.8 x the web's foam setting
 uniform bool is_sea = false;
 uniform float flow_scale = 6.0;
 uniform vec3 sky_zenith : source_color = vec3(0.30, 0.52, 0.88);
@@ -77,11 +80,22 @@ vec2 rip(vec2 p, float t, vec2 wd, float fp, out float ripVar) {
 	}
 	return g;
 }
-// one swell wave: height and its slope (d/dx, d/dz)
-vec3 wave(vec2 p, vec2 dir, float len, float amp, float t) {
-	float k = 6.2831 / len, c = sqrt(9.8 / k), f = k * (dot(dir, p) - c * t);
-	return vec3(amp * sin(f), amp * k * dir.x * cos(f), amp * k * dir.y * cos(f));
+// the ocean swell (the web's swellD): five long Gerstner waves (330 to 94 m) round the wind's direction, moving the water sideways as
+// well as up, fading where the sea is under 16 m deep. sg: slope x, z and -1 (trough) .. 1 (all crests meet). Coast.Swells is the same sum
+const float SW_LEN[5] = { 330.0, 240.9, 175.86, 128.38, 93.71 };
+const float SW_SH[5] = { 0.42, 0.27, 0.17, 0.09, 0.05 };
+const float SW_DA[5] = { 0.0, 0.32, -0.41, 0.75, -0.9 };
+vec3 swell_d(vec2 p, float dep, out vec3 sg) {
+	vec3 d = vec3(0.0); sg = vec3(0.0); float fd = clamp(dep / 16.0, 0.0, 1.0), wa = atan(wind.y, wind.x);
+	for (int i = 0; i < 5; i++) {
+		float k = 6.2831853 / SW_LEN[i], A = swell * 0.625 * SW_SH[i] * fd, Q = min(0.16 / max(k * A, 1e-4), 1.0);
+		vec2 dir = vec2(cos(wa + SW_DA[i]), sin(wa + SW_DA[i])); float ph = k * dot(dir, p) - swell_ph[i], c = cos(ph), s = sin(ph);
+		d.xz -= Q * A * dir * s; d.y += A * c; sg.xy -= A * k * dir * s; sg.z += SW_SH[i] * c;
+	}
+	return d;
 }
+// how deep the sea is past the map's edge (the ground texture only clamps there)
+float ocean_dep(vec2 p) { vec2 ob = max(max(-p, p - world_size), 0.0); float d = max(ob.x, ob.y); return d > 0.0 ? min(70.0, 40.0 + d * 0.03) : 0.0; }
 // ice cracks: the edges of a jittered cell pattern (the web's crack())
 float crack(vec2 p) { vec2 i = floor(p), f = fract(p); float d1 = 9.0, d2 = 9.0;
 	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)); vec2 h = fract(sin(vec2(dot(i + o, vec2(127.1, 311.7)), dot(i + o, vec2(269.5, 183.3)))) * 43758.5453);
@@ -96,24 +110,21 @@ void vertex() {
 	flowv = is_sea ? vec2(0.0) : (COLOR.rg * 2.0 - 1.0) / flow_scale;
 	fallf = is_sea ? 0.0 : COLOR.b;
 	sw = vec3(0.0);
-	if (swell > 0.0) {
-		float fade = 1.0 - smoothstep(2500.0, 9000.0, length(wpos.xz - (CAMERA_POSITION_WORLD + world_origin).xz));
-		vec3 w = wave(wpos.xz, normalize(vec2(1.0, 0.35)), 90.0, swell * 0.9, TIME)
-			+ wave(wpos.xz, normalize(vec2(0.6, -1.0)), 47.0, swell * 0.45, TIME * 1.1)
-			+ wave(wpos.xz, normalize(vec2(-0.3, 1.0)), 23.0, swell * 0.2, TIME * 1.2);
-		w *= fade;
-		VERTEX.y += w.x; wpos.y += w.x;
-		sw = vec3(w.y, w.z, clamp(w.x / (swell * 1.55) * 0.5 + 0.5, 0.0, 1.0));
+	wp0 = wpos.xz; wH = 0.0;
+	float dc = length(wp0 - (CAMERA_POSITION_WORLD + world_origin).xz), dep = surf - groundH(wp0);
+	if (is_sea) dep = max(dep, ocean_dep(wp0));
+	if (swell > 0.0 && dep > 0.0) {
+		float fade = 1.0 - smoothstep(1500.0, 3000.0, dc);   // far out the mesh is too coarse for it
+		vec3 sg, d = swell_d(wp0, dep, sg) * fade; VERTEX += d; wpos += d; sw = sg * fade; wH = d.y;
 	}
 	flatN = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	// FFT waves move the vertices: the sea's fine rings near the camera, low-passed to what the mesh spacing can carry (the web's waveD)
-	wp0 = wpos.xz; wH = 0.0;
 	if (wave_on > 0.5) {
-		float dc = length(wpos.xz - (CAMERA_POSITION_WORLD + world_origin).xz), spc = is_sea ? max(0.25, dc * 0.12) : cell;
-		float dep = surf - groundH(wpos.xz), fd = clamp(dep / 2.0, 0.0, 1.0) * (1.0 - smoothstep(500.0, 1100.0, dc)) * (1.0 - fallf);
+		float spc = is_sea ? max(1.25, dc * 0.0625) : cell;   // the mesh's spacing here (WaterView.SeaMesh)
+		float fd = clamp(dep / 2.0, 0.0, 1.0) * (1.0 - smoothstep(500.0, 1100.0, dc)) * (1.0 - fallf) * wave_k;
 		vec3 d = vec3(0.0);
-		for (int c = 0; c < 3; c++) { float lod = log2(max(spc * 2.0 / (wave_L[c] / wave_L.w), 1.0)); d += textureLod(wave_disp, vec3(wpos.xz / wave_L[c], float(c)), lod).xyz; }
-		d *= fd; VERTEX += d; wpos += d; wH = d.y;
+		for (int c = 0; c < 3; c++) { float lod = log2(max(spc * 2.0 / (wave_L[c] / wave_L.w), 1.0)); d += textureLod(wave_disp, vec3(wp0 / wave_L[c], float(c)), lod).xyz; }
+		d *= fd; VERTEX += d; wpos += d; wH += d.y;
 	}
 }
 
@@ -165,12 +176,12 @@ void fragment() {
 	if (lkw > 0.0) {
 		vec4 dv = vec4(0.0);
 		for (int c = 0; c < 3; c++) { vec3 u = vec3(wp0 / wave_L[c], float(c)); dv += texture(wave_deriv, u); wf += texture(wave_disp, u).w * (c == 2 ? 0.5 : 1.0); }
-		float sf = clamp(depth / 1.5, 0.0, 1.0);
-		g = mix(g, vec2(dv.x / max(1.0 + dv.z, 0.2), dv.y / max(1.0 + dv.w, 0.2)) * sf + g * 0.25, lkw); wf *= sf;
+		float sf = clamp(depth / 1.5, 0.0, 1.0) * wave_k;
+		g = mix(g, vec2(dv.x / max(1.0 + dv.z * wave_k, 0.2), dv.y / max(1.0 + dv.w * wave_k, 0.2)) * sf + g * 0.25, lkw); wf *= sf;
 	}
-	// the swell lifts the surface (boats ride it) but only touches the shading lightly: its three long waves' slopes in the sky
-	// reflection made broad soft bands that kept re-forming (the user's "sheen"); the FFT waves carry the look
-	g += sw.xy * 0.18 * (1.0 - smoothstep(120.0, 700.0, dist));
+	// the swell's slope: its long waves are gentle (under 3 degrees), so they tilt the light over a whole hill of water. The three short,
+	// steep sines before it drew broad bands in the sky's reflection that kept re-forming (the user's "sheen")
+	g += sw.xy;
 	g *= 1.0 - iceF * 0.97;
 	vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
 	float th = depth / max(V.y, 0.12);
@@ -200,11 +211,11 @@ void fragment() {
 	float fo = smoothstep(1.6, 0.3, dsh + (n1 - 0.5) * 0.8) * smoothstep(0.45, 0.7, lace) * 0.75 + smoothstep(0.35, 0.0, dsh) * 0.45;
 	fo = max(fo, smoothstep(0.6, 0.95, n1 + v * 0.06 - 0.2) * smoothstep(1.2, 3.0, v) * 0.7);
 	fo = max(fo, fallf * smoothstep(0.3, 0.7, n1) * 0.95);
-	fo = max(fo, smoothstep(0.7, 0.95, sw.z) * clamp(swell / 8.0, 0.0, 0.6) * smoothstep(0.45, 0.75, vnoise(W.xz * 0.05 + t * 0.04)) * smoothstep(0.4, 0.75, lace));   // whitecaps
 	fo *= 1.0 - smoothstep(250.0, 900.0, dist);
+	wf += smoothstep(0.62, 0.92, sw.z) * clamp(swell / 8.0, 0.0, 0.75) * smoothstep(0.35, 0.75, vnoise(W.xz * 0.05 + t * 0.04));   // where the swell's crests meet
 	if (lkw > 0.0) {   // whitecaps where the waves fold (the foam memory), broken up
 		float pat = vnoise(wp0 * 0.9 + t * 0.05) * 0.6 + vnoise(wp0 * 2.7 - t * 0.07) * 0.4;
-		fo = max(fo, smoothstep(0.0, 1.0, wf * 1.24 - (1.0 - pat) * 0.7) * lkw);
+		fo = max(fo, smoothstep(0.0, 1.0, wf * foam_k - (1.0 - pat) * 0.7) * lkw);
 	}
 	fo = clamp(fo, 0.0, 1.0) * (1.0 - iceF);
 	vec3 foamc = L(vec3(0.94, 0.96, 0.97));

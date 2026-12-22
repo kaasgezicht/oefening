@@ -91,7 +91,7 @@ public partial class GameWorld : Node3D
 				Threats = () => Trains.List.Where(tr => tr.Pose.Length > 0).Select(tr => new Vector2(tr.Pose[0].Origin.X, tr.Pose[0].Origin.Z)).ToList() };
 			Wild.Init(T, Villages, P.seed); WildView = new WildView(); AddChild(WildView); WildView.Init(Wild, T);
 			// the coast and the sea (island maps): lighthouses, fishing harbours, gulls, whales, dolphins, fish
-			Coast = new Coast(); Coast.Init(T, Villages, P, P.oceanSwell * 0.25f); CoastView = new CoastView(); AddChild(CoastView); CoastView.Init(main, Coast);
+			Coast = new Coast(); Coast.Init(T, Villages, P, Coast.Amp(P.oceanSwell, 0.55f, 0)); Water.Coast = Coast; Coast.Wind = Water.WaveAt; CoastView = new CoastView(); AddChild(CoastView); CoastView.Init(main, Coast);
 			Fishing = new Fishing { Money = Money, Gear = Store, Say = main.Toast, Night = () => main.Sky.Night > 0.35f }; Fishing.Init(Coast, T, P.seed);
 			if (T.Sea is float seaLv) { SonarView = new SonarView(); AddChild(SonarView); SonarView.Init(Fishing, seaLv); }   // the boat's sonar point cloud
 			// the plane: on the ground or the water surface, bridges from the track's bridge spans (every 6 m along the deck)
@@ -142,7 +142,7 @@ public partial class GameWorld : Node3D
 			};
 			{ var c0 = main.Cam.World; Villages.EnsureNow(c0.X, c0.Z, 3000); }
 			Veg.Keep = KeepPlant; var swp = System.Diagnostics.Stopwatch.StartNew(); main.Props.Prefill(main.Cam.World); Log.Info($"plants placed ({main.Props.Count} props in {main.Props.Tiles} tiles, {swp.ElapsedMilliseconds} ms)");
-			main.Cam.Ground = (x, z) => T.Surface(x, z);
+			main.Cam.Ground = (x, z) => T.Surface(x, z); main.Cam.Waves = (x, z) => Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : -1e9f;
 			Loaded?.Invoke(); Log.Info("world loaded");
 		});
 	}

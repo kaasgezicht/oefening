@@ -12,7 +12,7 @@ public partial class CameraRig : Camera3D
 	public Vector3 Target = new(0, 0, 0);
 	public float Dist = 30f, Yaw = 0.6f, Pitch = 0.45f;
 	public float MinDist = 2f, MaxDist = 9000f;
-	public Func<float, float, float> Ground;
+	public Func<float, float, float> Ground, Waves;
 	public Func<Vector3?> Follow;   // ride along with something (a train); panning lets go
 	public Func<Transform3D?> Cab;  // ride in a cab: the eye's place and frame (x forward); drags look around
 	public float LookYaw, LookPitch;
@@ -179,6 +179,7 @@ public partial class CameraRig : Camera3D
 		var dir = new Vector3(Mathf.Sin(Yaw) * Mathf.Cos(Pitch), Mathf.Sin(Pitch), Mathf.Cos(Yaw) * Mathf.Cos(Pitch));
 		var p = Target + dir * Dist;
 		if (Ground != null) p.Y = Mathf.Max(p.Y, Ground(p.X, p.Z) + 1.2f);
+		if (Waves != null) p.Y = Mathf.Max(p.Y, Waves(p.X, p.Z) + 1.2f);   // never under a wave crest
 		LookAtFromPosition(p, Target, Vector3.Up);
 		float aspect = GetViewport().GetVisibleRect().Size.Aspect();
 		Fov = aspect < 1 ? 64 : 50;

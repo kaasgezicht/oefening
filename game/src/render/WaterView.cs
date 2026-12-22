@@ -38,10 +38,15 @@ public partial class WaterView : Node3D
 		if (T.Sea != null)
 		{
 			SeaMat = (ShaderMaterial)InlandMat.Duplicate();
-			SeaMat.SetShaderParameter("swell", OS.GetCmdlineUserArgs().Contains("--waterdebug=noswell") ? 0f : p.oceanSwell * 0.25f); SeaMat.SetShaderParameter("is_sea", true);
+			SeaMat.SetShaderParameter("is_sea", true);
+			// an ocean: a long fetch, bigger and choppier waves, more whitecaps; its lakes keep 0.3 of them (the web: core.js mapStyle, lakeCalm)
+			Fetch = 40000; WaveSize = 1.7f; Chop = 1.1f; Foam = 1.4f; InlandMat.SetShaderParameter("wave_k", 0.3f);
 			sea = new MeshInstance3D { Mesh = SeaMesh(), MaterialOverride = SeaMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 			sea.ExtraCullMargin = 50; AddChild(sea);
 		}
+		else { Fetch = 15000; WaveSize = 1; Chop = 0.9f; Foam = 1; }
+		foreach (var m in new[] { InlandMat, SeaMat }) if (m != null) { m.SetShaderParameter("foam_k", 1 + 0.8f * Foam); m.SetShaderParameter("wind", new Vector2(MathF.Cos(Mathf.DegToRad(WindDir)), MathF.Sin(Mathf.DegToRad(WindDir)))); }
+		waves = null; waveInit = false;
 		// inland water by chunks of 64 cells (on worker threads)
 		int N = T.N, C = 64, nc = N / C;
 		for (int cj = 0; cj < nc; cj++) for (int ci = 0; ci < nc; ci++)
@@ -68,23 +73,41 @@ public partial class WaterView : Node3D
 		}
 	}
 
-	/// rings of quads round the origin, finer near the middle (the shader moves it with the camera, snapped to the grid)
-	Mesh SeaMesh()
+	public Coast Coast;
+	static readonly bool NoSwell = OS.GetCmdlineUserArgs().Contains("--waterdebug=noswell");
+
+	/// nested squares of quads round the camera: 1.25 m quads to 80 m out (they carry the 6–24 m waves), then rings with twice the reach
+	/// and quads of a 32nd of it, to 41 km. The outer vertices of each square stand on the next ring's vertices, so no slit can open
+	public const float SeaQuad = 1.25f, SeaNear = 80;
+	public static (Vector3[] v, int[] idx) SeaGrid()
 	{
-		var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
-		var rings = new List<float> { 0 };
-		float r = 4; while (r < 30000) { rings.Add(r); r *= 1.12f; }
-		int seg = 96;
-		for (int k = 0; k < rings.Count - 1; k++)
-			for (int s = 0; s < seg; s++)
+		var v = new List<Vector3>(); var idx = new List<int>(); var map = new Dictionary<(int, int), int>();
+		int At(int x, int z) { if (map.TryGetValue((x, z), out int i)) return i; v.Add(new Vector3(x * SeaQuad, 0, z * SeaQuad)); return map[(x, z)] = v.Count - 1; }   // in units of 1.25 m
+		void Tri(int a, int b, int c) { if (a != b && b != c && a != c) { idx.Add(a); idx.Add(b); idx.Add(c); } }
+		int half = (int)(SeaNear / SeaQuad), st = 1, hole = 0;
+		while (half * SeaQuad < 42000)
+		{
+			int next = half * 2 / 32, H = half, Q = st;   // the next ring's quads
+			int V(int x, int z)
 			{
-				float a0 = s * Mathf.Tau / seg, a1 = (s + 1) * Mathf.Tau / seg, r0 = rings[k], r1 = rings[k + 1];
-				Vector3 P(float rr, float a) => new(Mathf.Cos(a) * rr, 0, Mathf.Sin(a) * rr);
-				st.AddVertex(P(r0, a0)); st.AddVertex(P(r1, a1)); st.AddVertex(P(r1, a0));
-				if (k > 0) { st.AddVertex(P(r0, a0)); st.AddVertex(P(r0, a1)); st.AddVertex(P(r1, a1)); }
+				if (Math.Abs(z) == H) x = (int)MathF.Round(x / (float)next) * next; else if (Math.Abs(x) == H) z = (int)MathF.Round(z / (float)next) * next;
+				return At(x, z);
 			}
-		var m = st.Commit();
-		m.CustomAabb = new Aabb(new Vector3(-30000, -20, -30000), new Vector3(60000, 40, 60000));
+			for (int z = -half; z < half; z += st) for (int x = -half; x < half; x += st)
+				{
+					if (x >= -hole && x < hole && z >= -hole && z < hole) continue;
+					int a = V(x, z), b = V(x + Q, z), c = V(x, z + Q), d = V(x + Q, z + Q); Tri(a, b, d); Tri(a, d, c);
+				}
+			hole = half; half *= 2; st = next;
+		}
+		return (v.ToArray(), idx.ToArray());
+	}
+	static Mesh SeaMesh()
+	{
+		var (v, idx) = SeaGrid(); var nrm = new Vector3[v.Length]; Array.Fill(nrm, Vector3.Up);
+		var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = v; arr[(int)Mesh.ArrayType.Normal] = nrm; arr[(int)Mesh.ArrayType.Index] = idx;
+		var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+		m.CustomAabb = new Aabb(new Vector3(-42000, -30, -42000), new Vector3(84000, 60, 84000));
 		return m;
 	}
 
@@ -123,8 +146,9 @@ public partial class WaterView : Node3D
 
 	// ---- FFT wind waves (Waves.cs): stepped on a worker up to 30 times a second, into two texture arrays both materials read
 	Waves waves; Texture2DArray wDisp, wDeriv; bool waveBusy, waveInit; double waveLast = -1;
-	readonly float[] dispBuf = new float[Waves.NC * Waves.N * Waves.N * 4], derivBuf = new float[Waves.NC * Waves.N * Waves.N * 4];
-	public float WindSpeed = 6.5f, Fetch = 15000f, WindDir = 60f;   // the web's defaults: fair weather 1 + 11·0.55·(0.5 + 0.45) m/s, fetch 15 km, 60°
+	float[] dispBuf = new float[Waves.NC * Waves.N * Waves.N * 4], derivBuf = new float[Waves.NC * Waves.N * Waves.N * 4];
+	float[] dispNow;   // the step that is on screen (dispBuf belongs to the worker while a step runs)
+	public float WindSpeed = 6.5f, Fetch = 15000f, WaveSize = 1, Chop = 0.9f, Foam = 1, WindDir = 60f;   // the web's defaults: fair weather 1 + 11·0.55·(0.5 + 0.45) m/s, fetch 15 km, 60°
 	public int WaveSteps { get; private set; }
 	static Godot.Collections.Array<Image> Layers(float[] a)
 	{
@@ -137,6 +161,18 @@ public partial class WaterView : Node3D
 		}
 		return o;
 	}
+	/// how far the drawn wind waves move the water at a rest point (m; the shader's wave_disp sum), read from the arrays on the CPU
+	public Vector3 WaveAt(float x, float z)
+	{
+		if (dispNow == null) return Vector3.Zero; int n = Waves.N; var d = Vector3.Zero;
+		for (int c = 0; c < Waves.NC; c++)
+		{
+			float u = x / Waves.L[c] * n - 0.5f, v = z / Waves.L[c] * n - 0.5f; int i = (int)MathF.Floor(u), j = (int)MathF.Floor(v); float fu = u - i, fv = v - j; int o0 = c * n * n;
+			Vector3 S(int a, int b) { int o = (o0 + (b & (n - 1)) * n + (a & (n - 1))) * 4; return new Vector3(dispNow[o], dispNow[o + 1], dispNow[o + 2]); }
+			d += S(i, j).Lerp(S(i + 1, j), fu).Lerp(S(i, j + 1).Lerp(S(i + 1, j + 1), fu), fv);
+		}
+		return d;
+	}
 	/// the wind (m/s, the weather's 1 + 11·wind): the wave spectrum is worked out again when it changed by more than 3 %
 	public void SetWind(float u)
 	{
@@ -145,7 +181,7 @@ public partial class WaterView : Node3D
 	}
 	void InitWaves()
 	{
-		waves = new Waves(); waves.Init(WindSpeed, Fetch, WindDir * Mathf.Pi / 180);
+		waves = new Waves { Chop = Chop, FoamTh = 0.2f + 0.3f * Foam }; waves.Init(WindSpeed, Fetch, WindDir * Mathf.Pi / 180, WaveSize);
 		wDisp = new Texture2DArray(); wDisp.CreateFromImages(Layers(dispBuf)); wDeriv = new Texture2DArray(); wDeriv.CreateFromImages(Layers(derivBuf));
 		foreach (var m in new[] { InlandMat, SeaMat })
 		{
@@ -158,17 +194,17 @@ public partial class WaterView : Node3D
 	{
 		if (waves == null) InitWaves();
 		double now = Time.GetTicksMsec() / 1000.0; if (waveBusy || now - waveLast < 1.0 / 30) return;
-		if (waveInit) { waveInit = false; waves.Init(WindSpeed, Fetch, WindDir * Mathf.Pi / 180); }
+		if (waveInit) { waveInit = false; waves.Init(WindSpeed, Fetch, WindDir * Mathf.Pi / 180, WaveSize); }
 		float dt = waveLast < 0 ? 0.033f : (float)Math.Min(now - waveLast, 0.2); waveLast = now; waveBusy = true;
-		Jobs.Run(() => { waves.Step(now, dt, dispBuf, derivBuf); return (Layers(dispBuf), Layers(derivBuf)); }, r =>
+		var buf = dispBuf; Jobs.Run(() => { waves.Step(now, dt, buf, derivBuf); return (Layers(dispBuf), Layers(derivBuf)); }, r =>
 		{
 			waveBusy = false; if (wDisp == null) return;
 			for (int c = 0; c < Waves.NC; c++) { RenderingServer.Texture2DUpdate(wDisp.GetRid(), r.Item1[c], c); RenderingServer.Texture2DUpdate(wDeriv.GetRid(), r.Item2[c], c); }
-			WaveSteps++;
+			(dispBuf, dispNow) = (dispNow ?? new float[buf.Length], buf); WaveSteps++;
 			if (WaveSteps == 5)
 			{
 				var st = new System.Text.StringBuilder("waves:");
-				for (int c = 0; c < Waves.NC; c++) { float mh = 0, ms = 0, mf = 0; int o0 = c * Waves.N * Waves.N * 4; for (int i = 0; i < Waves.N * Waves.N; i++) { mh = MathF.Max(mh, MathF.Abs(dispBuf[o0 + i * 4 + 1])); ms = MathF.Max(ms, MathF.Abs(derivBuf[o0 + i * 4])); mf = MathF.Max(mf, dispBuf[o0 + i * 4 + 3]); } st.Append($" cascade {Waves.L[c]} m: height ±{mh:0.00} m, slope {ms:0.00}, foam {mf:0.00};"); }
+				for (int c = 0; c < Waves.NC; c++) { float mh = 0, ms = 0, mf = 0; int o0 = c * Waves.N * Waves.N * 4; for (int i = 0; i < Waves.N * Waves.N; i++) { mh = MathF.Max(mh, MathF.Abs(dispNow[o0 + i * 4 + 1])); ms = MathF.Max(ms, MathF.Abs(derivBuf[o0 + i * 4])); mf = MathF.Max(mf, dispNow[o0 + i * 4 + 3]); } st.Append($" cascade {Waves.L[c]} m: height ±{mh:0.00} m, slope {ms:0.00}, foam {mf:0.00};"); }
 				Log.Info(st.ToString());
 			}
 		});
@@ -178,7 +214,9 @@ public partial class WaterView : Node3D
 	{
 		if (InlandMat != null) StepWaves();
 		if (sea == null) return;
-		float g = 32f;   // snap so the wave grid does not swim
+		// the swell as everything that floats knows it (Coast), so the water and the boats never drift apart
+		if (Coast != null && !NoSwell) { SeaMat.SetShaderParameter("swell", Coast.Swell); SeaMat.SetShaderParameter("swell_ph", Coast.Phases(Coast.ShaderTime)); Coast.Cam = cam; }
+		float g = 5f;   // snap so the wave grid does not swim: a whole number of quads near the camera
 		sea.Position = new Vector3(Mathf.Round(cam.X / g) * g, T.Sea.Value, Mathf.Round(cam.Z / g) * g);
 	}
 }

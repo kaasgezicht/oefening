@@ -114,6 +114,7 @@ public partial class WeatherView : Node3D
 		RenderingServer.GlobalShaderParameterSet("season", SeasonSent); RenderingServer.GlobalShaderParameterSet("weather", WeatherSent); RenderingServer.GlobalShaderParameterSet("weather2", new Vector4(W.Ice, e.mist, W.Flash, W.Rainbow));
 		// wind on the waves (the FFT spectrum follows within a few percent)
 		main.World.Water?.SetWind(1 + 11 * e.wind);
+		if (main.World.Coast is { On: true } co) co.Swell = Coast.Amp(main.World.P.oceanSwell, e.wind, e.storm);   // the swell grows with wind and storms
 		// the bolt fades
 		if (bolt.Visible) { boltT -= (float)delta; var c = boltMat.AlbedoColor; c.A = Math.Clamp(boltT / 0.25f, 0, 1) * (0.6f + 0.4f * MathF.Abs(MathF.Sin(boltT * 60))); boltMat.AlbedoColor = c; if (boltT <= 0) bolt.Visible = false; }
 	}

@@ -546,6 +546,28 @@ public partial class Main
 					$"coast: {CO.L.Count} lighthouses, {CO.H.Count} harbours with {CO.H.Sum(h => h.Boats.Count)} boats afloat, {CO.Gulls.Count} gulls; whales {string.Join("/", states)}");
 			}
 			}
+			if (Want("sea")) {
+			// the sea: the swell the shader draws and the one boats float on have the same five waves, it grows in a storm and dies on the beach;
+			// the wave mesh has 1.25 m quads near the camera and no slit between its rings
+			if (World.Coast?.On == true)
+			{
+				var CO = World.Coast; var sh = FileAccess.GetFileAsString("res://shaders/water.gdshaderinc"); string F(float v) => v.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture);
+				bool same = Coast.SW.All(w => sh.Contains(F(w.len)) && sh.Contains(F(w.sh)) && sh.Contains(F(w.da)));
+				var wind = CO.Wind; float sw0 = CO.Swell; var cam0 = CO.Cam; CO.Wind = null; CO.Cam = new Vector3(-900, 0, 0);
+				float Span(float s) { CO.Swell = s; float a = 1e9f, b = -1e9f; for (int i = 0; i < 400; i++) { float h = CO.Height(-600 - i * 3.1f, i * 1.7f, 100 + i * 0.1); a = MathF.Min(a, h); b = MathF.Max(b, h); } return b - a; }
+				float calm = Span(Coast.Amp(4, 0.4f, 0)), storm = Span(Coast.Amp(4, 0.8f, 1)); CO.Wind = wind; CO.Swell = sw0; CO.Cam = cam0;
+				float lo = 0, hi = 0; for (int i = 0; i < 400; i++) { float y = World.Water.WaveAt(i * 1.3f, i * 0.7f).Y; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y); }
+				Check(same && calm > 1.5f && calm < 5 && storm > calm * 1.5f && storm < 11 && hi - lo > 0.4f, $"sea: swell {calm:0.0} m in fair weather, {storm:0.0} m in a storm, wind waves {hi - lo:0.0} m, shader and boats {(same ? "agree" : "DIFFER")}");
+				var (gv, gi) = WaterView.SeaGrid(); var edges = new Dictionary<(int, int), int>(); double area = 0;
+				for (int i = 0; i < gi.Length; i += 3)
+				{
+					Vector3 a = gv[gi[i]], b = gv[gi[i + 1]], c = gv[gi[i + 2]]; area += ((double)(b.X - a.X) * (c.Z - a.Z) - (double)(b.Z - a.Z) * (c.X - a.X)) / 2;
+					for (int e = 0; e < 3; e++) { int p = gi[i + e], q = gi[i + (e + 1) % 3]; var key = (Math.Min(p, q), Math.Max(p, q)); edges[key] = edges.GetValueOrDefault(key) + 1; }
+				}
+				float R = gv.Max(v => v.X); int open = edges.Count(e => e.Value == 1 && MathF.Max(MathF.Abs(gv[e.Key.Item1].X), MathF.Abs(gv[e.Key.Item1].Z)) < R - 1);
+				Check(open == 0 && Math.Abs(area / (4.0 * R * R) - 1) < 1e-6 && gi.Length / 3 < 100000, $"sea mesh: {gi.Length / 3} triangles to {R / 1000:0} km, {open} open edges inside");
+			}
+			}
 			if (Want("fishing")) {
 			// fishing: a boat goes out to a ground, fishes, hauls and comes home over the water only; your boat nets fish there and sells them
 			if (World.Fishing != null && World.Coast?.H.Count > 0 && World.Fishing.G.Count > 0)

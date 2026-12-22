@@ -37,12 +37,33 @@ public class Coast
 		return w.presence > 0 && MathF.Abs(w.surface - sea) < 0.6f && sea - Hc(x, z) > d;   // the coarse map: sea life roams far from the camera
 	}
 
-	/// the sea surface (m) at (x, z): the three swell waves of the water shader (water.gdshaderinc wave()), at the shader's TIME
+	// the ocean swell (the web's Sea.surf, the shader's swell_d): length, share of the height, angle from the wind
+	public static readonly (float len, float sh, float da)[] SW = { (330, 0.42f, 0), (240.9f, 0.27f, 0.32f), (175.86f, 0.17f, -0.41f), (128.38f, 0.09f, 0.75f), (93.71f, 0.05f, -0.9f) };
+	readonly float[] ph = new float[5]; public Vector3 Cam; public Func<float, float, Vector3> Wind;   // the wind waves on top (WaterView.WaveAt)
+	/// the swell's height setting (m) × the weather: more in wind and storms (the web's Sea.amp); WeatherView keeps Swell up to date
+	public static float Amp(float setting, float wind, float storm) => setting * (0.65f + 0.45f * wind + 0.9f * storm);
+	/// the phase of each swell wave at a time, within one turn (single floats lose the waves after an hour otherwise)
+	public float[] Phases(double time) { for (int i = 0; i < 5; i++) ph[i] = (float)(Math.Sqrt(9.81 * 6.2831853 / SW[i].len) * time % 6.283185307179586 - i * 1.7); return ph; }
+	/// the sea surface (m) at (x, z) as the water is drawn. The swell moves the water sideways too, so the height here is that of the point
+	/// whose moved position lands here: found in a few steps
 	public float Height(float x, float z, double time)
 	{
-		if (T?.Sea == null) return 0; if (Swell <= 0) return sea; float t = (float)(time % 3600);
-		float W(float px, float pz, float dx, float dz, float len, float amp, float tt) { var d = new Vector2(dx, dz).Normalized(); float k = 6.2831f / len, c = MathF.Sqrt(9.8f / k); return amp * MathF.Sin(k * (d.X * px + d.Y * pz - c * tt)); }
-		return sea + W(x, z, 1, 0.35f, 90, Swell * 0.9f, t) + W(x, z, 0.6f, -1, 47, Swell * 0.45f, t * 1.1f) + W(x, z, -0.3f, 1, 23, Swell * 0.2f, t * 1.2f);
+		if (T?.Sea == null) return 0; if (Swell <= 0 && Wind == null) return sea; Phases(time); float px = x, pz = z, y = 0, wa = Mathf.DegToRad(WindDir);
+		for (int it = 0; it < 4; it++)
+		{
+			float dep = px < 0 || pz < 0 || px > T.W || pz > T.W ? 40 : sea - Hc(px, pz), fd = Math.Clamp(dep / 16, 0, 1), dx = 0, dz = 0; y = 0; if (dep <= 0) return sea;
+			float dc = new Vector2(px - Cam.X, pz - Cam.Z).Length(), u = Math.Clamp((dc - 1500) / 1500, 0, 1);
+			float fade = 1 - u * u * (3 - 2 * u);
+			for (int i = 0; i < 5; i++)
+			{
+				float k = 6.2831853f / SW[i].len, A = Swell * 0.625f * SW[i].sh * fd, Q = Math.Min(0.16f / Math.Max(k * A, 1e-4f), 1), cx = MathF.Cos(wa + SW[i].da), cz = MathF.Sin(wa + SW[i].da);
+				var (s, c) = MathF.SinCos(k * (cx * px + cz * pz) - ph[i]); dx -= Q * A * cx * s; dz -= Q * A * cz * s; y += A * c;
+			}
+			y *= fade; dx *= fade; dz *= fade;
+			if (Wind != null && dc < 500) { var w = Wind(px, pz) * Math.Clamp(dep / 2, 0, 1); y += w.Y; dx += w.X; dz += w.Z; }
+			if (it < 3) { px = x - dx; pz = z - dz; }
+		}
+		return sea + y;
 	}
 	public static double ShaderTime => Time.GetTicksMsec() / 1000.0;
 

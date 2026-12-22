@@ -17,7 +17,7 @@ Handover 22 Dec:
   starts when the session opens in this repo, else run `bash tools/cloud-setup.sh`.
 - Next (works in the cloud): the loop run below, first ☐ step.
 0. **Loop run** (user, 22 Dec: 8 steps without input; one commit per step, details in the sections below; mark ✔ + date, or ✖ + why):
-   1 ☐ S1 real waves · 2 ☐ S2 foam, surf and colour · 3 ☐ B1 the boat sits in the water · 4 ☐ B2 compass (boat + aircraft) ·
+   1 ✔ 22 Dec S1 real waves · 2 ☐ S2 foam, surf and colour · 3 ☐ B1 the boat sits in the water · 4 ☐ B2 compass (boat + aircraft) ·
    5 ☐ B3 boat interface · 6 ☐ B4 fishing gameplay · 7 ☐ T1 route to the cursor · 8 ☐ T2 remove the last piece
 1. **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?
@@ -36,7 +36,7 @@ aircraft; the ocean as nice as the web's, with real waves and foam, at little co
 the web's FFT waves (`render/Waves.cs`), but with the web's *lake* values and most of the swell taken out. The web's sea = js/objshaders.js
 `swellD`, `waveD`, `FS_WATER`; js/sea.js `Sea.surf`; js/core.js:315 (sea values). Reference pictures: `checks/open-sea.png`,
 `ocean-swell-sealife.png`, `fishing-player-chase.png`; ours: `--build=sea`, `--build=boat`.
-- S1 Real waves ☐: the web's sea values on sea maps (wave size 1.7, fetch 40 km, chop 1.1, foam 1.4; ours 1 / 15 km / 0.9 / 1; lakes keep
+- S1 Real waves ✔ 22 Dec (`checks/port-sea-waves.png`, before above, after below; boats, whales and rescue float on swell + FFT waves; the camera stays above the crests): the web's sea values on sea maps (wave size 1.7, fetch 40 km, chop 1.1, foam 1.4; ours 1 / 15 km / 0.9 / 1; lakes keep
   0.3 of it, `lakeCalm`); swell = the web's five Gerstner waves (90–330 m, moving sideways too, fading over water < 16 m deep and
   1.5–3 km away) instead of three sines at ¼ height; growing with wind and storm (`Sea.amp`). `Coast.Height` must stay the same sum (boats,
   whales, rescue float on it). The mesh near the camera fine enough to carry the 6–24 m waves (web: 1.25 m quads over ±70 m; our rings
