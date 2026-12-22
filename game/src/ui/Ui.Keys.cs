@@ -5,7 +5,8 @@ namespace Trein;
 
 // The keyboard (Mac, Deck with a keyboard): Esc goes back one step (cancels the ghost or route being made, then a remove/branch
 // mode, then leaves building; closes sheets, the cab and the train card; else the menu). While building: 1–5 the tools, Enter
-// builds, ⌘Z/Ctrl+Z undoes. Anywhere on the map: B build, T trains, Tab the next train (followed), Space pause, , and . slower and
+// builds, ⌘Z/Ctrl+Z or Backspace undoes, J junction, X remove, V bridge style; pieces: [ and ] curve left/right, G slope, K/L shorter/
+// longer, N new line; station: O other side, G grand, K/L platform (all shown in the build bar's buttons). Anywhere on the map: B build, T trains, Tab the next train (followed), Space pause, , and . slower and
 // faster. The camera's own keys (WASD/arrows, Q/E, R/F) are in CameraRig, the plane's in Ui.Plane.
 public partial class Ui
 {
@@ -17,12 +18,15 @@ public partial class Ui
 		switch (k.Keycode)
 		{
 			case Key.Escape:
-				if (sheet == null && building && CancelBuildStep(b)) break;
+				if (sheet == null && CancelBuild()) break;
 				Back(); break;
 			case Key.Enter or Key.KpEnter when building && sheet == null: b.Confirm(); break;
 			case Key.Z when cmd && building && sheet == null: b.UndoLast(); break;
 			case >= Key.Key1 and <= Key.Key5 when building && sheet == null && !cmd:
 				b.SetTool((BuildTool.Mode)(int)(k.Keycode - Key.Key1)); ShowBuild(b); break;
+			case Key.Backspace when building && sheet == null: b.UndoLast(); break;
+			case Key.J or Key.X or Key.V or Key.G or Key.K or Key.L or Key.N or Key.O or Key.Bracketleft or Key.Bracketright when building && sheet == null && !cmd:
+				if (!BuildKey(b, k.Keycode)) return; break;
 			case Key.B when !flying && sheet == null && !cmd: if (building) main.CloseBuild(); else main.OpenBuild(); break;
 			case Key.T when !flying && sheet == null && !cmd: ShowTrains(); break;
 			case Key.Tab when !flying && sheet == null: NextTrain(k.ShiftPressed ? -1 : 1); break;
@@ -37,8 +41,38 @@ public partial class Ui
 		GetViewport().SetInputAsHandled();
 	}
 
+	/// a key of the build bar (the letters in its buttons). False: it does nothing with this tool
+	bool BuildKey(BuildTool b, Key k)
+	{
+		if (k == Key.J) { b.ToggleBranch(); return true; }
+		if (k == Key.X) { b.ToggleRemove(); return true; }
+		if (b.Remove || b.Branch) return false;
+		bool pieces = b.Tool == BuildTool.Mode.Pieces, station = b.Tool == BuildTool.Mode.Station && b.SG != null;
+		switch (k)
+		{
+			case Key.V when b.Tool is not (BuildTool.Mode.Station or BuildTool.Mode.Signal): b.NextBridge(); return true;
+			case Key.Bracketleft when pieces: b.SetDir(Math.Max(-2, b.Dir - 1)); return true;
+			case Key.Bracketright when pieces: b.SetDir(Math.Min(2, b.Dir + 1)); return true;
+			case Key.G when pieces: { string[] ks = { "auto", "level", "up", "down" }; b.SetSlope(ks[(Math.Max(0, Array.IndexOf(ks, b.Slope)) + 1) % ks.Length]); return true; }
+			case Key.K or Key.L when pieces && b.Dir == 0: b.AddLen(k == Key.L ? 10 : -10); return true;
+			case Key.N when pieces: b.ToggleNewLine(); return true;
+			case Key.O when station: b.StationFlip(); return true;
+			case Key.G when station: b.StationGrand(); return true;
+			case Key.K or Key.L when station: b.StationLen(k == Key.L ? 1 : -1); return true;
+		}
+		return false;
+	}
+
+	/// the pad's D-pad left/right while building: the curve of the next piece, or the platform's length
+	public bool BuildPad(int d)
+	{
+		var b = main.Builder; if (b?.Active != true) return false;
+		return b.Tool == BuildTool.Mode.Station ? BuildKey(b, d > 0 ? Key.L : Key.K) : BuildKey(b, d > 0 ? Key.Bracketright : Key.Bracketleft);
+	}
+
 	/// Esc while building: undo the latest unfinished step (a ghost being placed, a route being chosen, a drawn line, a remove /
 	/// branch / new-line mode). False: nothing was pending (Esc then leaves building).
+	public bool CancelBuild() => main.Builder?.Active == true && CancelBuildStep(main.Builder);
 	bool CancelBuildStep(BuildTool b)
 	{
 		if (b.Busy || b.RtA != null) { b.RouteClear(); Toast("Route cancelled"); return true; }

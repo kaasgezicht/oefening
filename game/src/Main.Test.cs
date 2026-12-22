@@ -724,6 +724,23 @@ public partial class Main
 			{
 				void PadB(JoyButton jb) { Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = jb, Pressed = true, Device = 0 }); Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = jb, Pressed = false, Device = 0 }); }
 				ui.CloseSheet(); if (Builder.Active) CloseBuild(); var sp0 = Clock.Speed; await Frames(2);
+				// the build bar: low buttons with their keys, at most two rows on a 1100 × 700 window at 1.3× and on the Deck; the keys work
+				{
+					Pad.Active = false; OpenBuild(); Builder.SetTool(BuildTool.Mode.Pieces); await Frames(3);
+					void K(Key k) => ui._UnhandledKeyInput(new InputEventKey { Keycode = k, Pressed = true });
+					int Rows(float w) { float x = 0; int n = 1; foreach (var c in ui.BuildFlow.GetChildren().OfType<Control>()) { float cw = c.GetCombinedMinimumSize().X / ui.S; if (x > 0 && x + cw > w) { n++; x = 0; } x += cw + 4; } return n; }
+					string Tags() => string.Join(" ", ui.BuildFlow.FindChildren("Key*", "Label", true, false).OfType<Label>().Select(l => l.Text));
+					var tall = ui.BuildFlow.GetChildren().OfType<Button>().Max(x => x.GetCombinedMinimumSize().Y / ui.S);
+					string keys = Tags(); int rw = Rows(1100 / 1.3f - 32), rd = Rows(1280 / 1.25f - 32);
+					Check(rw <= 2 && rd <= 2 && tall <= 36, $"build bar: {rw} rows in a 1100 px window, {rd} on the Deck, buttons {tall:0} high");
+					Check(keys.StartsWith("1 2 3 4 5 J X") && keys.Contains("["), $"build bar: the keys are in the buttons ({keys})");
+					Builder.SetDir(0); K(Key.Bracketright); bool right = Builder.Dir == 1; K(Key.Bracketleft); float l0 = Builder.Len; K(Key.L); bool longer = Builder.Dir == 0 && Builder.Len == l0 + 10; K(Key.K);
+					string s0 = Builder.Slope; K(Key.G); bool slope = Builder.Slope != s0; Builder.SetSlope(s0); K(Key.X); bool rem = Builder.Remove; K(Key.X); K(Key.J); bool br = Builder.Branch; K(Key.J); K(Key.Key3); bool route = Builder.Tool == BuildTool.Mode.Route; K(Key.Key1);
+					Check(right && longer && slope && rem && br && route, $"build keys: ] curve {right}, L longer {longer}, G slope {slope}, X remove {rem}, J junction {br}, 3 route {route}");
+					Builder.SetDir(0); PadB(JoyButton.DpadRight); await Frames(3); Check(Builder.Dir == 1 && Tags().Contains("Y"), $"build bar: with the pad the D-pad turns the piece and the pad's buttons are shown ({Tags()})");
+					Builder.ToggleRemove(); PadB(JoyButton.B); await Frames(3); Check(Builder.Active && !Builder.Remove, "build bar: B on the pad cancels the step first, building stays open");
+					Builder.SetDir(0); CloseBuild(); await Frames(2);
+				}
 				PadB(JoyButton.Start); await Frames(3); bool menu = ui.SheetOpen; bool focus = GetViewport().GuiGetFocusOwner() != null;
 				PadB(JoyButton.B); await Frames(3); bool closed = !ui.SheetOpen;
 				PadB(JoyButton.Back); await Frames(3); bool build = Builder.Active; PadB(JoyButton.Back); await Frames(3); bool unbuilt = !Builder.Active;

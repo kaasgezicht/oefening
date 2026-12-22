@@ -14,7 +14,7 @@ namespace Trein;
 public partial class Pad : CanvasLayer
 {
 	Main main; Control cross; public static bool Active; const float Dead = 0.18f;
-	bool aDown;
+	bool aDown, shown;
 
 	public void Init(Main m)
 	{
@@ -47,13 +47,14 @@ public partial class Pad : CanvasLayer
 			switch (b.ButtonIndex)
 			{
 				case JoyButton.Start: if (!Sheet) ui.ShowGameMenu(); else ui.Back(); Handled(); break;
-				case JoyButton.B: if (!Flying || Sheet) { ui.Back(); Handled(); } break;
+				case JoyButton.B: if (!Flying || Sheet) { if (Sheet || !ui.CancelBuild()) ui.Back(); Handled(); } break;
 				case JoyButton.Back: if (!Sheet && !Flying) { if (main.Builder.Active) main.CloseBuild(); else main.OpenBuild(); Handled(); } break;
 				case JoyButton.X: if (!Sheet && !Flying && main.Builder.Active) { main.Builder.Confirm(); Handled(); } break;
 				case JoyButton.Y: if (!Sheet && !Flying) { if (main.Builder.Active) main.Builder.UndoLast(); else ui.ShowTrains(); Handled(); } break;
 				case JoyButton.LeftShoulder: case JoyButton.RightShoulder:
 					if (!Sheet && !Flying) { int i = Array.IndexOf(GameClock.Speeds, main.Clock.Speed), n = GameClock.Speeds.Length; i = Math.Clamp(i + (b.ButtonIndex == JoyButton.RightShoulder ? 1 : -1), 0, n - 1); main.Clock.Speed = GameClock.Speeds[i]; ui.RefreshSpeed(); Handled(); }
 					break;
+				case JoyButton.DpadLeft: case JoyButton.DpadRight: if (!Sheet && !Flying && ui.BuildPad(b.ButtonIndex == JoyButton.DpadRight ? 1 : -1)) Handled(); break;
 				case JoyButton.DpadUp: if (!Sheet && !Flying) { ui.ShowTrains(); Handled(); } break;
 				case JoyButton.DpadDown: if (!Sheet && !Flying) { main.Clock.Speed = main.Clock.Speed == 0 ? 1 : 0; ui.RefreshSpeed(); Handled(); } break;
 				case JoyButton.A: if (!Sheet && !Flying) { aDown = true; Click(true); Handled(); } break;
@@ -73,6 +74,7 @@ public partial class Pad : CanvasLayer
 	public override void _Process(double delta)
 	{
 		float dt = (float)Math.Min(delta, 0.05);
+		if (shown != Active) { shown = Active; if (main.Builder?.Active == true) main.UiNode.ShowBuild(main.Builder); }   // the build bar shows keys or pad buttons
 		bool map = Active && main.InGame && !Sheet && !Flying; cross.Visible = map; if (map) cross.QueueRedraw();
 		// sheets: the first control takes the focus, so the D-pad and A work at once
 		if (Active && Sheet && GetViewport().GuiGetFocusOwner() == null) FocusFirst(main.UiNode.SheetNode);

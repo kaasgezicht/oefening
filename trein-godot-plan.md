@@ -12,14 +12,14 @@ This file is the source of truth for the port. With every commit: update "Next u
 
 ## Next up (in order; update with every commit, one line each)
 Handover 22 Dec:
-- Done: comparison (below), F1 build feedback; cloud setup (tools/cloud-setup.sh via the SessionStart hook, models from the release).
+- Done: comparison (below), F1 build feedback, F2 track limits, F3 slim build bar; cloud setup (tools/cloud-setup.sh via the SessionStart hook, models from the release).
 - Open: user Mac check (item 1); F1 rest (station ghost label, Deck cursor hover). The cloud setup works (~1 min); its hook only
   starts when the session opens in this repo, else run `bash tools/cloud-setup.sh`.
-- Next (works in the cloud): item 2 — F2 done; F3 compact build bar, then T1 route to the cursor + T2 remove the last piece.
+- Next (works in the cloud): item 2 — T1 route to the cursor + T2 remove the last piece.
 1. **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). Fix what is marked.
 2. **Track & trains polish** (user, 21 Dec: "make the track building and train part really good and polished"; all T, R and F
-   items below go in, order free; one or two per session, each with a self-test check + `--build` scenario). Next: F3, T1, T2.
+   items below go in, order free; one or two per session, each with a self-test check + `--build` scenario). Next: T1, T2.
 3. **Token-saving tools** (19 Dec handover, rest): `tools/check.sh <sections>` (build + selftest, FAIL lines only); `--shot` ~960 px +
    `tools/look.sh <png> [x,y,r]` (crop/shrink); `tools/index.sh` → `docs/index.txt` (file, class, method, line) to grep before reading.
 4. **Lighting tuning**: measure each part with `bench.sh --opt`, then set `Settings.LightPreset` (High 26–34 fps, Ultra 15–18 on M1).
@@ -37,8 +37,9 @@ Feel pass (user: yes, 22 Dec):
 - F2 Realistic limits ✔ (22 Dec, `checks/port-limits.png`): new games 4 % / 150 m, kept per game (`RailSettings.SetLimits`,
   `SaveData.MinRadius/MaxGrade`; older saves stay at 100 % / 20 m), Settings → New track (this game); every planner keeps to them
   (`TrackGeo.LimitGrade`), Route has a last try with cheap tunnels, a refusal says why (`BuildTool.NoRoute`); numbers "11.3 %"
-- F3 The build bar takes two thirds of a 1100×700 window (phone sizes): a compact one-row bar for Mac/Deck, keys shown in the
-  buttons (1–5 curves, Enter place, Backspace undo …) ☐
+- F3 Slim build bar for Mac/Deck ✔ (22 Dec, `checks/port-build-bar.png`; phone layout kept): tools and options share a row (two
+  for Pieces), the key in each button, pad buttons while a controller is used. Keys: 1–5 tools, J junction, X remove, ⌫ undo,
+  [ ] curve, G slope/grand, K/L shorter/longer, N new line, V bridge, O other side; D-pad ◀▶ curve, pad B cancels a step first
 Track building (js/build.js, js/network.js):
 - T1 Route to the cursor: in Route mode the planned route follows the mouse after a short pause (Deck: hold A), click to keep
   (web: press-and-hold ring, `holdBegin/holdRoute`) ☐
