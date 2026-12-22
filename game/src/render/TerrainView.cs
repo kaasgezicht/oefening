@@ -22,10 +22,10 @@ public partial class TerrainView : Node3D
 	public ImageTexture MapTex, WaterTex, MtnTex, NrmTex;
 	Texture2DArray hts, msk; Rid htsRid, mskRid;
 	float leaf; int levels; float[] range;
-	class Node { public int L, X, Z, Layer = -1, Ver, Want; public bool Pending; public float Min, Max; public long Used; public MeshInstance3D Mi; }
+	class Node { public int L, X, Z, Layer = -1, Want; public bool Pending; public float Min, Max; public long Used, MadeF; public MeshInstance3D Mi; }
 	readonly Dictionary<(int, int, int), Node> nodes = new();
 	readonly Stack<int> freeLayers = new(); readonly List<MeshInstance3D> pool = new(); int poolUsed;
-	long frame; int editVer;
+	long frame;
 	public int Drawn { get; private set; }
 	readonly List<(Node, int, float, float, float)> shownKey = new();   // what each pooled MeshInstance shows
 	public int Made { get; private set; }
@@ -160,9 +160,9 @@ public partial class TerrainView : Node3D
 	}
 	void Request(Node n)
 	{
-		if (n.Pending || (n.Layer >= 0 && n.Ver == editVer && n.Want == 0)) return;
-		n.Pending = true; int ver = editVer; int l = n.L, x = n.X, z = n.Z;
-		Jobs.Run(() => Make(l, x, z), d => { n.Pending = false; if (!nodes.ContainsKey((l, x, z))) return; Fill(n, d); n.Ver = ver; n.Want = 0; });
+		if (n.Pending || (n.Layer >= 0 && n.Want == 0)) return;
+		n.Pending = true; n.Want = 0; int l = n.L, x = n.X, z = n.Z;   // (an edit from here on asks for it again)
+		Jobs.Run(() => Make(l, x, z), d => { n.Pending = false; if (!nodes.TryGetValue((l, x, z), out var q) || q != n) return; Fill(n, d); n.MadeF = frame; });
 	}
 
 	// ---- choosing the nodes (each frame)
@@ -181,7 +181,7 @@ public partial class TerrainView : Node3D
 			for (int c = 0; c < 4; c++) { ch[c] = Get(n.L - 1, n.X * 2 + (c & 1), n.Z * 2 + (c >> 1)); if (Inside(ch[c]) && ch[c].Layer < 0) { ready = false; Request(ch[c]); } }
 			if (ready) { foreach (var c in ch) if (Inside(c)) Select(c); return; }
 		}
-		if (n.Layer >= 0) { draw.Add(n); if (n.Ver != editVer && n.L <= 3) Request(n); }
+		if (n.Layer >= 0) { draw.Add(n); if (n.Want == 1 && n.L <= 3) Request(n); }
 	}
 
 	public void Update(Vector3 camPos)
@@ -207,12 +207,15 @@ public partial class TerrainView : Node3D
 		if (frame % 120 == 0) using (Prof.S("c:gtrim")) T.G.Trim(6000);
 	}
 
-	/// the ground changed in these fine cells (earthworks): the near nodes over them are made again (the old ones show until then)
+	/// the finest node drawn over a point: in which frame it was made, and the frame now (self-test)
+	public (long made, long now) MadeAt(float x, float z) { foreach (var n in draw) { float s = Size(n.L); if (x >= n.X * s && x < (n.X + 1) * s && z >= n.Z * s && z < (n.Z + 1) * s) return (n.MadeF, frame); } return (-1, frame); }
+	/// the ground changed in these fine cells (earthworks): the near nodes over them are made again (the old ones show until then).
+	/// Each node remembers it until it is made: a second edit elsewhere in the same frame used to wipe that out (streets that stopped halfway)
 	public void Refresh(Rect2I cells)
 	{
-		if (T == null || (cells.Size.X <= 0 && cells.Size.Y <= 0)) return; editVer++;
+		if (T == null || (cells.Size.X <= 0 && cells.Size.Y <= 0)) return;
 		float cs = T.G.cs; var r = new Rect2((cells.Position.X - 2) * cs, (cells.Position.Y - 2) * cs, (cells.Size.X + 4) * cs, (cells.Size.Y + 4) * cs);
-		foreach (var n in nodes.Values) { float s = Size(n.L); if (n.Layer >= 0 && new Rect2(n.X * s, n.Z * s, s, s).Intersects(r)) n.Want = 1; else n.Ver = editVer; }
+		foreach (var n in nodes.Values) { float s = Size(n.L); if ((n.Layer >= 0 || n.Pending) && new Rect2(n.X * s, n.Z * s, s, s).Intersects(r)) n.Want = 1; }
 	}
 	public void Rebuild(Rect2 area) => Refresh(new Rect2I((int)(area.Position.X / T.G.cs), (int)(area.Position.Y / T.G.cs), (int)(area.Size.X / T.G.cs) + 1, (int)(area.Size.Y / T.G.cs) + 1));
 }

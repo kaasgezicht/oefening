@@ -799,11 +799,36 @@ public partial class Main
 				if (f != null) for (int k = 0; k < 4 && !f.Done; k++)
 					{
 						var hot = f.Cells.Values.Where(c => c.St == "burn").OrderByDescending(c => c.Int).FirstOrDefault(); if (hot == null) break;
-						float hx = (hot.I + 0.5f) * Fires.Cs, hz = (hot.J + 0.5f) * Fires.Cs, g = PL.Ground(hx, hz); PL.WaterKg = Plane.CL415.WaterCap; PL.OnG = 0;
-						var vv = new Vector3(40, 0, 0); float tf = MathF.Sqrt(2 * 40 / 9.81f); PL.P = new Vector3(hx - vv.X * tf * 0.6f, g + 40, hz); PL.V = vv;
+						float hx = (hot.I + 0.5f) * Fires.Cs, hz = (hot.J + 0.5f) * Fires.Cs; PL.WaterKg = Plane.CL415.WaterCap; PL.OnG = 0;
+						var vv = new Vector3(40, 0, 0); float tf = MathF.Sqrt(2 * 40 / 9.81f), rx = hx - vv.X * tf * 0.6f; PL.P = new Vector3(rx, PL.Ground(rx, hz) + 40, hz); PL.V = vv;   // 40 m above the ground below the plane: on a slope it flew 40 m too high or low and missed
 						FI.Splash(PL.P, PL.V, Plane.CL415.WaterCap, 1); drops++; FI.Step(0.1f);
 					}
 				Check(water0 && scooped && grew && f != null && f.Done && World.Money.Cash > fcash0, $"fires: the CL-415 scooped {maxKg:0} L skimming the sea; a fire above {f?.Place} grew ({h0:0.00} → strength, {fc0} → {f?.Cells.Count} cells) and went out after {drops} drops, paid € {Money.F(World.Money.Cash - fcash0)}");
+				// any fire can be won: 40 fires in this world, each 1 minute old, a full load 40 m above the ground on the hottest flames (flown over slopes too)
+				{
+					int fires = 0, dark = 0; string bad = ""; var led = Ledger.Current; Ledger.Current = null;
+					for (int q = 0; q < 40; q++)
+					{
+						var F2 = new Fires { T = World.T, Veg = World.Veg, Vil = World.Villages, Air = World.Air, Water = PL.Water, Ground = PL.Ground, Seed = 100 + q }; var f2 = F2.Start(null); if (f2 == null) continue; fires++; int d2 = 0;
+						for (int i = 0; i < 60; i++) { F2.Step(1); if (!f2.Done && f2.Cells.Values.All(c => c.St != "burn")) dark++; }
+						for (; d2 < 4 && !f2.Done; d2++)
+						{
+							var hot = f2.Cells.Values.Where(c => c.St == "burn").OrderByDescending(c => c.Int).FirstOrDefault(); if (hot == null) break; float hz = (hot.J + 0.5f) * Fires.Cs, px = (hot.I + 0.5f) * Fires.Cs - 40 * MathF.Sqrt(2 * 40 / 9.81f) * 0.6f;
+							F2.Splash(new Vector3(px, PL.Ground(px, hz) + 40, hz), new Vector3(40, 0, 0), Plane.CL415.WaterCap, 1); F2.Step(0.1f);
+						}
+						if (!f2.Done || f2.L >= 1) bad += $" {f2.Place} at {f2.X:0},{f2.Z:0} (strength {f2.H:0.00}, {d2} drops)";
+					}
+					// a wood of 5 × 5 squares: with more trees 80 m further on the sparks jump there; with nothing else around it the fire ends by itself
+					string small = ""; bool okS = true;
+					foreach (bool more in new[] { true, false })
+					{
+						var F3 = new Fires { T = World.T, Veg = World.Veg, Vil = World.Villages, Air = World.Air, Water = PL.Water, Ground = PL.Ground, Seed = 7 }; var f3 = F3.Start(null); if (f3 == null) { okS = false; continue; } int ci = (int)(f3.X / Fires.Cs), cj = (int)(f3.Z / Fires.Cs);
+						for (int a = -30; a <= 30; a++) for (int b = -30; b <= 30; b++) if (Math.Max(Math.Abs(a), Math.Abs(b)) is var r3 && r3 > 2 && (r3 < 7 || !more)) F3.Burnt.Add((long)(ci + a) * 65536 + cj + b);
+						int dark3 = 0, t3 = 0; for (; t3 < 200 && !f3.Done; t3++) { F3.Step(1); if (!f3.Done && f3.Cells.Values.All(c => c.St != "burn")) dark3++; } okS &= dark3 == 0 && f3.Done != more; small += more ? $"jumped to the next wood ({f3.Cells.Count} squares)" : $", alone it was over after {t3} s"; okS &= !more || f3.Cells.Count > 40;
+					}
+					Check(okS, $"fires: a small wood burnt up: {small}");
+					Ledger.Current = led; Check(fires >= 30 && bad == "" && dark == 0, $"fires: {fires} of 40 woods caught fire and each went out under 4 loads, always with flames to aim at ({dark} s without){bad}");
+				}
 				PL.On = false; PL.K = Plane.Stag; PL.WaterKg = 0;
 			}
 			}
@@ -1007,6 +1032,15 @@ public partial class Main
 			}
 			}
 			if (Want("passing")) TestPassing(Check);
+			if (Want("ground"))
+			{
+				// two edits in one frame: the ground under the camera is made again for the first one too
+				var gr = World.Ground; float gx = World.T.W * 0.5f, gz = World.T.W * 0.5f; Cam.Follow = null; Cam.Target = new Vector3(gx, World.T.SampleH(gx, gz), gz); Cam.Dist = 120; for (int i = 0; i < 400 && (i < 20 || Jobs.Pending > 1); i++) await Frames(1);
+				var (m0, n0) = gr.MadeAt(gx, gz); gr.Rebuild(new Rect2(gx - 20, gz - 20, 40, 40)); gr.Rebuild(new Rect2(300, 300, 40, 40)); long m1 = m0; for (int i = 0; i < 300 && m1 <= n0; i++) { await Frames(1); m1 = gr.MadeAt(gx, gz).made; }
+				// an edit while the node is being made: once more
+				gr.Rebuild(new Rect2(gx - 20, gz - 20, 40, 40)); gr.Update(new Vector3(gx, Cam.Target.Y + 60, gz)); long n1 = gr.MadeAt(gx, gz).now; gr.Rebuild(new Rect2(gx - 20, gz - 20, 40, 40)); int times = 0; long seen = m1; for (int i = 0; i < 300 && times < 2; i++) { await Frames(1); long m = gr.MadeAt(gx, gz).made; if (m > seen) { seen = m; times++; } }
+				Check(m0 >= 0 && m1 > n0 && times == 2, $"ground: two edits in one frame, the ground at the first is made again (frame {m0} → {m1}); an edit while it is being made: made {times} times");
+			}
 			if (Want("idle")) await TestIdle(Check);
 			if (Want("stalls")) await TestStalls(Check);
 			if (Want("parallel")) {

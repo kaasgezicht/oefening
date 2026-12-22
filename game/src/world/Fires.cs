@@ -21,7 +21,7 @@ public class Fires
 	public Func<float, float, bool> Water = (x, z) => false; public Func<float, float, float> Ground = (x, z) => 0;
 	public Func<float> Rain = () => 0; public Vector2 Wind = new(0.5f, 0.87f); public float WindStrength = 0.55f;
 	public Action<Rect2> KillTrees = _ => { };
-	readonly Dictionary<long, int> treeCount = new(); readonly Random rnd = new(); float R() => (float)rnd.NextDouble();
+	readonly Dictionary<long, int> treeCount = new(); Random rnd = new(); public int Seed { set => rnd = new Random(value); } float R() => (float)rnd.NextDouble();
 	static long Key(int i, int j) => (long)i * 65536 + j;
 
 	/// the trees standing in a 16 m cell (from the generator's plants; burnt cells have none)
@@ -31,6 +31,8 @@ public class Fires
 		n = Veg?.TreesAt(i, j) ?? 0;
 		treeCount[k] = n; return n;
 	}
+	/// squares with trees within 130 m
+	public int Wood(int i, int j) { int n = 0; for (int a = -8; a <= 8; a++) for (int b = -8; b <= 8; b++) if (i + a >= 0 && j + b >= 0 && Trees(i + a, j + b) > 0) n++; return n; }
 	public bool BurntAt(float x, float z) => Burnt.Contains(Key((int)(x / Cs), (int)(z / Cs)));
 	void Kill(int i, int j) { long k = Key(i, j); Burnt.Add(k); treeCount[k] = 0; KillTrees(new Rect2(i * Cs, j * Cs, Cs, Cs)); }
 
@@ -48,6 +50,7 @@ public class Fires
 			if (Air != null && Air.List.Any(s => new Vector2(s.X - x, s.Z - z).Length() < 500)) continue; if (Water(x, z)) continue;
 			if (near is Vector2 nr && k < 800) { float d = new Vector2(nr.X - x, nr.Y - z).Length(); if (d < 2000 || d > 7000 || (k < 500 && !WetNear(x, z))) continue; }
 			int i = (int)(x / Cs), j = (int)(z / Cs), n = 0; for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) n += Trees(i + a, j + b); if (n < 14) continue;
+			if (k < 700 && Wood(i, j) < 120) continue;   // a wood that burns longer than the flight there
 			var f = new Fire { X = x, Z = z, Place = Vil?.Nearest(x, z, 1e9f)?.Name ?? "the hills", Budget = Base + (near is Vector2 n2 ? new Vector2(n2.X - x, n2.Y - z).Length() / 27.8f : 0) };
 			f.Cells[Key(i, j)] = new Cell { I = i, J = j, Int = 0.4f, Trees = Trees(i, j) };
 			foreach (var (a, b) in new[] { (1, 0), (0, 1), (-1, 0) }) f.Cells[Key(i + a, j + b)] = new Cell { I = i + a, J = j + b, Int = 0.15f, Trees = Trees(i + a, j + b) };
@@ -69,6 +72,13 @@ public class Fires
 			foreach (var c in f.Cells.Values) { if (c.St == "wet") { c.T -= dt; if (c.T <= 0) c.St = "out"; continue; } if (c.St != "burn") continue; B.Add(c); c.T += dt; c.Int += (Math.Min(1, 0.35f + f.H * 0.75f) - c.Int) * Math.Min(1, dt * 0.3f); }
 			int nb = f.Cells.Values.Count(c => c.St == "burnt");
 			while (nb < MathF.Round(f.L * LN) && B.Count > 0) { var c = B.OrderByDescending(q => q.T).First(); B.Remove(c); c.St = "burnt"; if (c.Trees > 0) Kill(c.I, c.J); nb++; }
+			// nothing burns any more though the fire is strong (a small wood that is gone): sparks jump to the nearest trees; with none left it is over
+			// (the web's fire stayed like that, without flames to drop water on, until the time was up)
+			if (B.Count == 0 && f.H >= 0.05f)
+			{
+				if (Spark(f) is { } sp) B.Add(sp);
+				else { bool wet = f.Cells.Values.Any(c => c.St is "wet" or "out"); f.H = 0; f.Done = true; Finish(f, wet); continue; }
+			}
 			int want = f.H > 0 ? Math.Max(1, (int)MathF.Round(f.H * N)) : 0, tries = 0;
 			while (B.Count < want && tries++ < 12)
 			{
@@ -89,6 +99,17 @@ public class Fires
 			else if (f.L >= 1) { f.Done = true; Finish(f, false); }
 		}
 		List.RemoveAll(f => f.Done && f.El > 0 && f.Cells.Values.All(c => c.St != "burn" && c.St != "wet"));
+	}
+	Cell Spark(Fire f)
+	{
+		long best = -1; float bd = 1e9f; var from = f.Cells.Values.ToArray();
+		for (int r = 1; r <= 8 && best < 0; r++)
+			foreach (var c in from) for (int a = -r; a <= r; a++) for (int b = -r; b <= r; b++)
+					{
+						if (Math.Max(Math.Abs(a), Math.Abs(b)) != r || c.I + a < 0 || c.J + b < 0) continue; long k = Key(c.I + a, c.J + b);
+						float d = a * a + b * b + R(); if (d < bd && !f.Cells.ContainsKey(k) && Trees(c.I + a, c.J + b) > 0) { bd = d; best = k; }
+					}
+		if (best < 0) return null; int i = (int)(best / 65536), j = (int)(best % 65536); return f.Cells[best] = new Cell { I = i, J = j, Int = 0.3f, Trees = Trees(i, j) };
 	}
 	void Finish(Fire f, bool won)
 	{
