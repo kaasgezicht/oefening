@@ -191,7 +191,7 @@ public class Plane
 		var Fwld = Q * F; var acc = (Fwld + Fw) / (K.Mass + WaterKg) + new Vector3(0, -9.81f, 0); V += acc * dt; P += V * dt;
 		W += new Vector3(M.X / K.I.X, M.Y / K.I.Y, M.Z / K.I.Z) * dt; if (onG > 0) W *= 1 - dt * 1.5f;
 		var dq = Q * new Quaternion(W.X, W.Y, W.Z, 0); Q = new Quaternion(Q.X + 0.5f * dq.X * dt, Q.Y + 0.5f * dq.Y * dt, Q.Z + 0.5f * dq.Z * dt, Q.W + 0.5f * dq.W * dt).Normalized();
-		float gy2 = Ground(P.X, P.Z); if (P.Y < gy2 + 0.5f) { if (V.Length() > 12) Crash("Crashed into the ground"); P.Y = gy2 + 0.5f; }
+		float gy2 = WaterY(P.X, P.Z) ?? Ground(P.X, P.Z); if (P.Y < gy2 + 0.5f) { if (V.Length() > 12) Crash("Crashed into the ground"); P.Y = gy2 + 0.5f; }
 		if (P.X < -2000 || P.Z < -2000 || P.X > T.W + 2000 || P.Z > T.W + 2000) { V = -V; Say("The edge of the world: turned around"); }
 		if (onG > 0 && OnG == 0) TouchV = Math.Max(0, -V.Y); Alpha = ae; Speed = Vv; OnG = onG;
 	}
@@ -292,7 +292,7 @@ public class Plane
 		for (int k = 0; k < 3; k++) { float w = W[k] + M[k] / K2.I[k] * dt; if (air || k == 1) w += (wt[k] - w) * Math.Min(1, dt * (k == 1 ? 2.5f : 3.5f)); W[k] = w; }
 		if (onG > 0) W *= 1 - dt * 2;
 		var dq = Q * new Quaternion(W.X, W.Y, W.Z, 0); Q = new Quaternion(Q.X + 0.5f * dq.X * dt, Q.Y + 0.5f * dq.Y * dt, Q.Z + 0.5f * dq.Z * dt, Q.W + 0.5f * dq.W * dt).Normalized();
-		float gb = Ground(P.X, P.Z); if (P.Y < gb + 0.55f) { if (Vv > 9) Crash("Crashed into the ground"); P.Y = gb + 0.55f; if (V.Y < 0) V.Y = 0; }
+		float gb = WaterY(P.X, P.Z) ?? Ground(P.X, P.Z); if (P.Y < gb + 0.55f) { if (Vv > 9) Crash("Crashed into the ground"); P.Y = gb + 0.55f; if (V.Y < 0) V.Y = 0; }
 		if (P.X < -2000 || P.Z < -2000 || P.X > T.W + 2000 || P.Z > T.W + 2000) { V = -V; Say("The edge of the world: turned around"); }
 		if (P.Y > gb + 4000) { P.Y = gb + 4000; if (V.Y > 0) V.Y = 0; }
 		if (onG > 0 && OnG == 0) TouchV = Math.Max(0, -V.Y); Speed = Vv; OnG = onG; OnWater = false;
