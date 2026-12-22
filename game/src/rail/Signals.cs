@@ -12,8 +12,8 @@ public partial class TrackNet
 {
 	public sealed class Junc { public Seg Trunk; public Seg[] Branches; }
 	readonly Dictionary<int, Junc> jc = new();
-	readonly Dictionary<string, Dictionary<string, float>> dms = new();
-	(Dictionary<int, float[]> sig, Dictionary<string, string> parent)? blocks; readonly Dictionary<int, Signal[]> sigsOn = new();
+	readonly Dictionary<(int, int, float), Dictionary<int, float>> dms = new();
+	(Dictionary<int, float[]> sig, Dictionary<string, string> parent)? blocks; readonly Dictionary<int, Signal[]> sigsOn = new(); readonly Dictionary<int, string[]> names = new();
 
 	/// forget everything worked out from the layout (called on every change)
 	public void ClearRouting() { jc.Clear(); dms.Clear(); blocks = null; links.Clear(); }
@@ -51,9 +51,9 @@ public partial class TrackNet
 	/// the piece a train on `seg` takes on at node `nid` (null: the end of the line); setSw: trailing through sets the points
 	public Seg Next(Seg seg, int nid, bool setSw)
 	{
-		var ss = Linked(nid).Where(s => s != seg).ToList();
-		if (ss.Count == 0) return null; if (ss.Count == 1) return ss[0];
-		var J = Junction(nid); if (J == null) return ss[0];
+		Seg one = null; int c = 0; foreach (var s in Linked(nid)) if (s != seg) { one ??= s; c++; }
+		if (c <= 1) return one;
+		var J = Junction(nid); if (J == null) return one;
 		var n = Node(nid);
 		if (seg != J.Trunk) { if (setSw && n != null) { int i = Array.IndexOf(J.Branches, seg); if (i >= 0) n.Sw = i; } return J.Trunk; }
 		return J.Branches[Math.Clamp(n?.Sw ?? 0, 0, 1)];
@@ -74,14 +74,15 @@ public partial class TrackNet
 		var n2 = Next(seg, node, false); return n2 != null ? new() { Ent(n2) } : new();
 	}
 
-	static string K(Seg q, int d) => q.Id + (d > 0 ? "+" : "-");
+	/// the key of a piece run in a direction (+1 towards B) in a DistMap
+	public static int K(Seg q, int d) => q.Id * 2 + (d > 0 ? 1 : 0);
 
 	/// distance (m) from the start of every (piece, direction) to the station along the track, choosing the points freely
-	public Dictionary<string, float> DistMap(Station st)
+	public Dictionary<int, float> DistMap(Station st)
 	{
-		string key = $"{st.Id}:{st.Seg}:{st.T}";
+		var key = (st.Id, st.Seg, st.T);
 		if (dms.TryGetValue(key, out var dist)) return dist;
-		var pred = new Dictionary<string, List<(Seg, int, float)>>(); dist = new();
+		var pred = new Dictionary<int, List<(Seg, int, float)>>(); dist = new();
 		foreach (var q in Segs) { if (q.Pend) continue; foreach (int d in new[] { 1, -1 }) foreach (var (s2, d2, ex) in Succ(q, d)) { var k2 = K(s2, d2); if (!pred.TryGetValue(k2, out var l)) pred[k2] = l = new(); l.Add((q, d, ex)); } }
 		var ds = SegById(st.Seg);
 		if (ds != null)
@@ -112,23 +113,18 @@ public partial class TrackNet
 			for (int i = 1; i < keys.Count; i++) parent[Find(keys[0])] = Find(keys[i]);
 		}
 		foreach (var k in parent.Keys.ToList()) Find(k);
-		blocks = (sig, parent); sigsOn.Clear(); foreach (var g in Signals.GroupBy(g => g.Seg)) sigsOn[g.Key] = g.OrderBy(q => q.T).ToArray();
+		blocks = (sig, parent); names.Clear(); foreach (var (id, ts) in sig) { var n = names[id] = new string[ts.Length + 1]; for (int i = 0; i < n.Length; i++) n[i] = Find(id + ":" + i); }
+		sigsOn.Clear(); foreach (var g in Signals.GroupBy(g => g.Seg)) sigsOn[g.Key] = g.OrderBy(q => q.T).ToArray();
 	}
 	/// the block a point of the track is in (the same string for every point between the same signals)
 	public string BlockAt(int sid, float t)
 	{
 		if (blocks == null) BuildBlocks();
-		var (sig, parent) = blocks.Value; if (!sig.TryGetValue(sid, out var ts)) return null;
-		int i = 0; while (i < ts.Length && t > ts[i]) i++;
-		var k = sid + ":" + i; while (parent[k] != k) k = parent[k]; return k;
+		if (!blocks.Value.sig.TryGetValue(sid, out var ts)) return null;
+		int i = 0; while (i < ts.Length && t > ts[i]) i++; return names[sid][i];
 	}
 	/// the blocks a piece lies in, from its start
-	public IEnumerable<string> BlocksOn(int sid)
-	{
-		if (blocks == null) BuildBlocks();
-		var (sig, parent) = blocks.Value; if (!sig.TryGetValue(sid, out var ts)) yield break;
-		for (int i = 0; i <= ts.Length; i++) { var k = sid + ":" + i; while (parent[k] != k) k = parent[k]; yield return k; }
-	}
+	public string[] BlocksOn(int sid) { if (blocks == null) BuildBlocks(); return names.TryGetValue(sid, out var n) ? n : Array.Empty<string>(); }
 	/// the signals on a piece in the order a train running in dir meets them
 	public IEnumerable<Signal> SignalsOn(int sid, int dir)
 	{

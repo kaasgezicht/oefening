@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Trein;
 
@@ -93,6 +94,14 @@ public partial class GrassView : Node3D
 	public int TileCount(int ti, int tj) => Tile(ti, tj).Length / 7;
 	/// the track or the villages changed: tufts are worked out again
 	public void Reset() { tiles.Clear(); making.Clear(); gen++; key = ""; }
+	/// the same for one part of the world (a village that grew, new track): the grass elsewhere stays as it is
+	public void Reset(Rect2? area)
+	{
+		if (area is not { } a) { Reset(); return; } a = a.Grow(12);
+		bool In((int i, int j) k) => a.Intersects(new Rect2(k.i * TS, k.j * TS, TS, TS)); int n = 0;
+		foreach (var k in tiles.Keys.Where(In).ToList()) { tiles.Remove(k); n++; }
+		if (making.Any(In)) { making.Clear(); gen++; n++; } if (n > 0) key = "";
+	}
 
 	public override void _Process(double delta)
 	{

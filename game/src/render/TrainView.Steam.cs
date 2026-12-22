@@ -34,7 +34,8 @@ public partial class TrainView
 	{
 		var tr = s.T; bool run = main.Clock.Speed > 0; if (run) s.WhistleT -= dt;
 		bool drain = run && Drains(tr), blow = run && s.WhistleT > 0;
-		s.DrainL.Emitting = s.DrainR.Emitting = drain; s.Whistle.Emitting = blow; s.DrainL.SpeedScale = s.DrainR.SpeedScale = s.Whistle.SpeedScale = run ? 1 : 0;
+		if (drain != s.Drain) { s.Drain = drain; s.DrainL.Emitting = s.DrainR.Emitting = drain; }
+		if (blow != s.Blow) { s.Blow = blow; s.Whistle.Emitting = blow; }
 		if (!drain && !blow) return;
 		var o = Origin.Shift; var back = new Basis(-x.Basis.X, x.Basis.Y, -x.Basis.Z);   // the left jet: turned half round
 		s.DrainR.GlobalTransform = new Transform3D(x.Basis, x * DrainAt - o); s.DrainL.GlobalTransform = new Transform3D(back, x * (DrainAt * new Vector3(1, 1, -1)) - o);

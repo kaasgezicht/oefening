@@ -11,7 +11,8 @@ namespace Trein;
 public partial class TrainView : Node3D
 {
 	Trains trains; Main main; SignalView signals;
-	sealed class Shown { public Train T; public List<MultiMeshInstance3D> Cars = new(); public GpuParticles3D Smoke, Sparks, DrainL, DrainR, Whistle; public float WhistleT;
+	/// what a train's nodes show now: asked or set only when it changes (every call into the engine costs, and most trains stand still or only roll)
+	sealed class Shown { public List<MultiMesh> Mm = new(); public Transform3D[] X = Array.Empty<Transform3D>(); public Color[] C = Array.Empty<Color>(); public float Ratio = -1, Run = -1; public bool Spark, Drain, Blow; public Train T; public List<MultiMeshInstance3D> Cars = new(); public GpuParticles3D Smoke, Sparks, DrainL, DrainR, Whistle; public float WhistleT;
 		public void Free() { foreach (var c in Cars) c?.QueueFree(); foreach (var p in new[] { Smoke, Sparks, DrainL, DrainR, Whistle }) p?.QueueFree(); } }
 	readonly Dictionary<Train, Shown> shown = new();
 	static readonly Vector3 Chimney = new(5.9f, 4.62f, 0);   // js/train.js LOCOS['01'].chim, loco frame
@@ -19,6 +20,7 @@ public partial class TrainView : Node3D
 	ParticleProcessMaterial smokeProc, sparkProc; QuadMesh smokeQuad, sparkQuad;
 	public Sfx Sfx;
 	public int Vehicles { get; private set; }
+	public Vector3 CarAt(Train tr, int i) => shown.TryGetValue(tr, out var s) && s.Cars[i] is { } c ? c.Position : new Vector3(1e6f, 0, 0);   // where its node stands
 
 	public void Init(Main m, Trains t, SignalView sv)
 	{
@@ -68,7 +70,8 @@ public partial class TrainView : Node3D
 	Shown Make(Train tr)
 	{
 		var s = new Shown { T = tr };
-		foreach (var v in tr.Veh) { var mi = WebModels.Place(v.Model, Transform3D.Identity, new Color(0, 0, 0.5f, 0)); if (mi != null) AddChild(mi); s.Cars.Add(mi); }
+		foreach (var v in tr.Veh) { var mi = WebModels.Place(v.Model, Transform3D.Identity, new Color(0, 0, 0.5f, 0)); if (mi != null) AddChild(mi); s.Cars.Add(mi); s.Mm.Add(mi?.Multimesh); }
+		s.X = new Transform3D[s.Cars.Count]; s.C = new Color[s.Cars.Count]; Array.Fill(s.C, new Color(-1, 0, 0, 0));
 		s.Smoke = new GpuParticles3D { Amount = 90, Lifetime = 4.5, ProcessMaterial = smokeProc, DrawPass1 = smokeQuad, LocalCoords = false, Emitting = true,
 			VisibilityAabb = new Aabb(new Vector3(-40, -10, -40), new Vector3(80, 60, 80)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 		AddChild(s.Smoke);
@@ -76,6 +79,13 @@ public partial class TrainView : Node3D
 			VisibilityAabb = new Aabb(new Vector3(-20, -5, -20), new Vector3(40, 20, 40)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 		AddChild(s.Sparks); SteamMake(s);
 		return s;
+	}
+
+	/// the place between two ticks: a tick turns a vehicle by a degree at most, so its axes are simply mixed (InterpolateWith works out whole rotations, which is far dearer)
+	static Transform3D Between(in Transform3D p, in Transform3D q, float a)
+	{
+		if (p == q || p.Basis.X.LengthSquared() < 0.5f) return q; if (p.Basis.X.Dot(q.Basis.X) < 0.99f || p.Basis.Y.Dot(q.Basis.Y) < 0.99f) return p.InterpolateWith(q, a);
+		return new Transform3D(new Basis(p.Basis.X.Lerp(q.Basis.X, a), p.Basis.Y.Lerp(q.Basis.Y, a), p.Basis.Z.Lerp(q.Basis.Z, a)), p.Origin.Lerp(q.Origin, a));
 	}
 
 	public override void _Process(double delta)
@@ -91,16 +101,20 @@ public partial class TrainView : Node3D
 			for (int i = 0; i < s.Cars.Count && i < tr.Pose.Length; i++)
 			{
 				var mi = s.Cars[i]; if (mi == null) continue;
-				var x = tr.Prev[i].Basis.X.LengthSquared() < 0.5f ? tr.Pose[i] : tr.Prev[i].InterpolateWith(tr.Pose[i], a);
+				var x = Between(tr.Prev[i], tr.Pose[i], a);
 				if (tr.Shake > 0) x.Origin += new Vector3(0, MathF.Sin((float)Time.GetTicksMsec() * 0.06f) * 0.05f * tr.Shake, 0);
-				mi.Transform = x; mi.Multimesh.SetInstanceCustomData(0, new Color(dist, lamps, tr.Veh[i].Kind == "coach" ? 0.55f : 0, 0)); nv++;
-				if (i == 0) { s.Smoke.GlobalPosition = x * Chimney - Origin.Shift; SteamStep(s, x, (float)delta); }
+				var col = new Color(dist, lamps, tr.Veh[i].Kind == "coach" ? 0.55f : 0, 0); nv++;
+				if (i == 0) SteamStep(s, x, (float)delta);
+				if (s.X[i] != x) { s.X[i] = x; mi.Transform = x; if (i == 0) s.Smoke.Position = x * Chimney; }
+				if (s.C[i] != col) { s.C[i] = col; s.Mm[i].SetInstanceCustomData(0, col); }
 			}
 			// steam: a wisp when standing, a plume when working hard
-			s.Smoke.AmountRatio = Math.Clamp(0.12f + tr.Throttle * 0.88f * (1.2f - MathF.Min(MathF.Abs(tr.V) / 30f, 0.7f)), 0.05f, 1f);
-			s.Smoke.SpeedScale = main.Clock.Speed == 0 ? 0 : 1;
+			float ratio = Math.Clamp(0.12f + tr.Throttle * 0.88f * (1.2f - MathF.Min(MathF.Abs(tr.V) / 30f, 0.7f)), 0.05f, 1f), go = main.Clock.Speed == 0 ? 0 : 1;
+			if (ratio != s.Ratio) { s.Ratio = ratio; s.Smoke.AmountRatio = ratio; }
+			if (go != s.Run) { s.Run = go; s.Smoke.SpeedScale = s.Sparks.SpeedScale = s.DrainL.SpeedScale = s.DrainR.SpeedScale = s.Whistle.SpeedScale = go; }
 			// sparks from the wheels: braking hard at speed, or running on worn track
-			s.Sparks.Emitting = main.Clock.Speed > 0 && MathF.Abs(tr.V) > 3 && (tr.Brake > 0.6f || tr.WearCap != null); s.Sparks.SpeedScale = s.Smoke.SpeedScale;
+			bool sp = main.Clock.Speed > 0 && MathF.Abs(tr.V) > 3 && (tr.Brake > 0.6f || tr.WearCap != null); if (sp != s.Spark) { s.Spark = sp; s.Sparks.Emitting = sp; }
+			if (sp && s.X.Length > 0) s.Sparks.Position = s.X[0] * new Vector3(1.2f, 0.15f, 0);   // under the driving wheels (they flew at the corner of the world)
 		}
 		Vehicles = nv;
 		if ((aspectT -= delta) < 0) { aspectT = 0.5; if (main.World.Net.Signals.Count > 0) signals?.SetAspects(trains.SignalRed); }

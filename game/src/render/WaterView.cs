@@ -46,7 +46,7 @@ public partial class WaterView : Node3D
 		}
 		else { Fetch = 15000; WaveSize = 1; Chop = 0.9f; Foam = 1; }
 		foreach (var m in new[] { InlandMat, SeaMat }) if (m != null) { m.SetShaderParameter("foam_k", 1 + 0.8f * Foam); m.SetShaderParameter("wind", new Vector2(MathF.Cos(Mathf.DegToRad(WindDir)), MathF.Sin(Mathf.DegToRad(WindDir)))); }
-		waves = null; waveInit = false;
+		waves = null; waveInit = false; restCam = default;
 		// inland water by chunks of 64 cells (on worker threads)
 		int N = T.N, C = 64, nc = N / C;
 		for (int cj = 0; cj < nc; cj++) for (int ci = 0; ci < nc; ci++)
@@ -179,12 +179,12 @@ public partial class WaterView : Node3D
 	float[] dispNow;   // the step that is on screen (dispBuf belongs to the worker while a step runs)
 	public float WindSpeed = 6.5f, Fetch = 15000f, WaveSize = 1, Chop = 0.9f, Foam = 1, WindDir = 60f;   // the web's defaults: fair weather 1 + 11·0.55·(0.5 + 0.45) m/s, fetch 15 km, 60°
 	public int WaveSteps { get; private set; }
-	static Godot.Collections.Array<Image> Layers(float[] a)
+	readonly byte[] half = new byte[Waves.N * Waves.N * 8];   // used by one step at a time
+	Godot.Collections.Array<Image> Layers(float[] a)
 	{
-		int n = Waves.N; var o = new Godot.Collections.Array<Image>();
+		int n = Waves.N; var o = new Godot.Collections.Array<Image>(); var b = half;
 		for (int c = 0; c < Waves.NC; c++)
 		{
-			var b = new byte[n * n * 8];
 			for (int i = 0; i < n * n * 4; i++) BitConverter.TryWriteBytes(new Span<byte>(b, i * 2, 2), (Half)a[c * n * n * 4 + i]);
 			var im = Image.CreateFromData(n, n, false, Image.Format.Rgbah, b); im.GenerateMipmaps(); o.Add(im);
 		}
@@ -220,10 +220,11 @@ public partial class WaterView : Node3D
 			m.SetShaderParameter("wave_L", new Vector4(Waves.L[0], Waves.L[1], Waves.L[2], Waves.N)); m.SetShaderParameter("wave_on", OS.GetCmdlineUserArgs().Contains("--waterdebug=nofft") ? 0f : 1f);
 		}
 	}
-	void StepWaves()
+	void StepWaves(Vector3 cam)
 	{
 		if (waves == null) InitWaves();
 		double now = Time.GetTicksMsec() / 1000.0; if (waveBusy || now - waveLast < 1.0 / 30) return;
+		if (WavesResting = WaveSteps > 5 && !WavesNeeded(cam)) return;
 		if (waveInit) { waveInit = false; waves.Init(WindSpeed, Fetch, WindDir * Mathf.Pi / 180, WaveSize); }
 		float dt = waveLast < 0 ? 0.033f : (float)Math.Min(now - waveLast, 0.2); waveLast = now; waveBusy = true;
 		var buf = dispBuf; Jobs.Run(() => { waves.Step(now, dt, buf, derivBuf); return (Layers(dispBuf), Layers(derivBuf)); }, r =>
@@ -263,7 +264,7 @@ public partial class WaterView : Node3D
 	public float SeaY => sea?.Position.Y ?? 0;   // where the sea's mesh lies
 	public void Update(Vector3 cam)
 	{
-		if (InlandMat != null) StepWaves();
+		if (InlandMat != null) StepWaves(cam);
 		if (sea == null) return;
 		// the swell as everything that floats knows it (Coast), so the water and the boats never drift apart
 		if (Coast != null && !NoSwell) { SeaMat.SetShaderParameter("swell", Coast.Swell); SeaMat.SetShaderParameter("swell_ph", Coast.Phases(Coast.ShaderTime)); Coast.Cam = cam; }

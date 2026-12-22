@@ -18,9 +18,11 @@ public partial class VillageView : Node3D
 	readonly Dictionary<Village, MultiMeshInstance3D> lamps = new();
 	public int LampCount { get; private set; }
 	ShaderMaterial streetMat;
-	bool dirty = true;
+	readonly HashSet<Village> stale = new(), staleHouses = new();   // to make again: all of it, or its houses and building sites only
+	bool gone;   // a village was taken off the map
 	public int HouseCount => houses.Count;
-	public int SiteCount => sites.Count;
+	public int SiteCount => sites.Count; public bool HasSite(House h) => sites.ContainsKey(h);
+	public int Rebuilds { get; private set; }   // villages made again so far
 
 	const string StreetShader = @"
 shader_type spatial;
@@ -47,9 +49,11 @@ void fragment() {
 	{
 		V = v; T = t;
 		streetMat = new ShaderMaterial { Shader = new Shader { Code = StreetShader } };
-		V.Changed += () => dirty = true;
-		V.HouseAdded += _ => dirty = true; V.HouseDone += _ => dirty = true;
+		V.Changed += v => { gone = true; if (v != null) stale.Add(v); else stale.UnionWith(shown); };
+		V.HouseAdded += h => stale.Add(h.Vil); V.HouseDone += h => staleHouses.Add(h.Vil);
 	}
+	/// the ground was dug or raised here: the streets of the villages it touches lie on it again
+	public void GroundMoved(Rect2 r) { foreach (var v in shown) if (r.Grow(v.R + 130).HasPoint(new Vector2(v.X, v.Z))) stale.Add(v); }
 
 	// villages are drawn within ShowR of the camera (all of them in small worlds), each on its own: a change redraws only those shown
 	public float ShowR = 5000; readonly HashSet<Village> shown = new(); double look;
@@ -78,15 +82,17 @@ void fragment() {
 		if (V == null) return;
 		badgeT -= delta; if (badgeT <= 0) { badgeT = 1; foreach (var (v, lb) in labels) Badge(v, lb); }   // growth and settings change while playing
 		// building sites move on to their next stage
-		foreach (var h in V.Building) { int st = Math.Min(2, (int)(h.Prog * 3)); if (!sites.TryGetValue(h, out var s) || s.stage != st) { dirty = true; break; } }
+		foreach (var h in V.Building) { if (h.Gone || !shown.Contains(h.Vil)) continue; int st = Math.Min(2, (int)(h.Prog * 3)); if (!sites.TryGetValue(h, out var s) || s.stage != st) staleHouses.Add(h.Vil); }   // (one in a village out of view had every village made again each frame)
 		look -= delta; var cam = GetViewport().GetCamera3D(); if (cam == null) return; var cp = cam.GlobalPosition + Origin.Shift;
-		if (look <= 0 || dirty)
+		if (look <= 0)
 		{
 			look = 0.1;   // one new village a round: drawing one is a few ms
 			foreach (var v in V.VillagesNear(cp.X, cp.Z, ShowR)) if (v.Ready && !shown.Contains(v) && new Vector2(v.X - cp.X, v.Z - cp.Z).Length() < ShowR) { shown.Add(v); Sync(v); break; }
 			foreach (var v in shown.Where(v => new Vector2(v.X - cp.X, v.Z - cp.Z).Length() > ShowR + 500).ToList()) { Drop(v); shown.Remove(v); }
 		}
-		if (dirty) { dirty = false; foreach (var v in shown.Where(v => !V.List.Contains(v)).ToList()) { Drop(v); shown.Remove(v); } foreach (var v in shown) Sync(v); LampCount = lamps.Values.Sum(l => l.Multimesh.InstanceCount); }
+		if (gone) { gone = false; foreach (var v in shown.Where(v => !V.List.Contains(v)).ToList()) { Drop(v); shown.Remove(v); } LampCount = lamps.Values.Sum(l => l.Multimesh.InstanceCount); }
+		if (stale.Count > 0) { foreach (var v in stale) if (shown.Contains(v)) Sync(v); stale.Clear(); }
+		if (staleHouses.Count > 0) { foreach (var v in staleHouses) if (shown.Contains(v)) SyncHouses(v); staleHouses.Clear(); }
 	}
 
 	void Drop(Village v)
@@ -95,8 +101,10 @@ void fragment() {
 		if (streets.Remove(v, out var st)) st.QueueFree(); if (lamps.Remove(v, out var lm)) lm.QueueFree(); if (labels.Remove(v, out var lb)) lb.QueueFree();
 	}
 
-	void Sync(Village v)
+	void Sync(Village v) { SyncHouses(v); staleHouses.Remove(v); SyncStreets(v); }
+	void SyncHouses(Village v)
 	{
+		Rebuilds++;
 		foreach (var h in v.Houses)
 		{
 			bool show = !h.Gone && h.Done;
@@ -110,6 +118,9 @@ void fragment() {
 				var mi = WebModels.Place("site" + stage, f, new Color(h.Hash, 0.5f, 0, 0)); if (mi != null) AddChild(mi); sites[h] = (stage, mi);
 			}
 		}
+	}
+	void SyncStreets(Village v)
+	{
 		{
 			if (streets.TryGetValue(v, out var old)) old.QueueFree();
 			var m = StreetMesh(v); var mi = new MeshInstance3D { Mesh = m, MaterialOverride = streetMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(mi); streets[v] = mi;

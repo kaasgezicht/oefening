@@ -20,7 +20,7 @@ public partial class Trains
 	const float HeldExtra = 600, StuckExtra = 1e5f, LastExtra = 2e5f;
 
 	List<int> Holders(string b, int id) => b != null && occ.TryGetValue(b, out var s) ? s.Where(q => q != id).ToList() : new();
-	Train ById(int id) => List.Find(t => t.Id == id);
+	Train ById(int id) { foreach (var t in List) if (t.Id == id) return t; return null; }
 
 	/// does train o wait at a red for this one, straight or through others?
 	bool WaitsFor(int o, int id)
@@ -68,13 +68,13 @@ public partial class Trains
 	}
 
 	/// the branch a train takes at a junction (-1: neither leads to where it is going), and the trains it has to wait for before it may (null: none)
-	(int i, List<int> by) Pick(Train tr, TrackNet.Junc J, int node, Dictionary<string, float> D)
+	(int i, List<int> by) Pick(Train tr, TrackNet.Junc J, int node, Dictionary<int, float> D)
 	{
 		int bi = -1; float bv = float.MaxValue; List<int> bb = null; bool sig = net.Signals.Count > 0;
 		var h = new (List<int> by, int far)[J.Branches.Length]; if (sig) for (int i = 0; i < h.Length; i++) h[i] = Held(tr, J.Branches[i], node);
 		for (int i = 0; i < J.Branches.Length; i++)
 		{
-			var b = J.Branches[i]; if (!D.TryGetValue(b.Id + (b.A == node ? "+" : "-"), out float v)) continue;
+			var b = J.Branches[i]; if (!D.TryGetValue(TrackNet.K(b, b.A == node ? 1 : -1), out float v)) continue;
 			var by = h[i].by;
 			if (by != null) v += by.Any(q => WaitsFor(q, tr.Id)) ? StuckExtra : HeldExtra;
 			else if (sig && h[i].far != 0)
@@ -89,7 +89,7 @@ public partial class Trains
 	}
 
 	/// may this train pass the signal (rules 2 and 3): the blocks it needs beyond it, or the trains it waits for
-	(List<string> need, List<int> by) Ask(Train tr, Ev e, Dictionary<string, float> D)
+	(List<string> need, List<int> by) Ask(Train tr, Ev e, Dictionary<int, float> D)
 	{
 		var s = net.SegById(e.Sid); float t = e.T, d = 0, L = tr.Length; int dir = e.Dir; string cur = net.BlockAt(e.Sid, e.T + e.Dir * 0.2f);
 		var need = new List<string> { cur }; if (RedFor(cur, tr.Id)) return (need, Holders(cur, tr.Id));

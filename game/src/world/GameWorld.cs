@@ -69,7 +69,7 @@ public partial class GameWorld : Node3D
 			Villages.Levelled += r => Ground.Refresh(r);
 			Villages.HouseAdded += h => main.Props.RemoveWhere(new Rect2(h.X - h.R - 3, h.Z - h.R - 3, 2 * h.R + 6, 2 * h.R + 6), q => h.Rect.In(q.X, q.Z, 2));
 			Villages.LevelUp += (v, lv) => main.Toast($"{v.Name} is a {Villages.Levels[lv].name.ToLower()} now");
-			Net.Changed += () => Villages.TrackChanged(lastCarve);
+			Net.Changed += () => { Villages.TrackChanged(lastCarve); if (lastCarve is { } lc) VillagesView.GroundMoved(lc); };
 			Villages.Attractors = v => Net.Stations.Select(st => { var s = Net.SegById(st.Seg); if (s == null) return (0f, 0f, 0f); var q = TrackGeo.Point(s, st.T); return (q.x, q.z, new Vector2(q.x - v.X, q.z - v.Z).Length() < v.R0 * 3 + 300 ? 0.9f : 0f); }).Where(a => a.Item3 > 0).ToList();
 			Village VillageOf(Station st) { var s = Net.SegById(st.Seg); if (s == null) return null; var q = TrackGeo.Point(s, st.T); return Villages.Nearest(q.x, q.z); }
 			Trains.Supply = st => { var v = VillageOf(st); float pp = P.people; return v == null ? (0.01f, 16) : (0.05f * pp * (1 + v.Level * 0.9f), 16 + v.Level * 12); };
@@ -81,7 +81,7 @@ public partial class GameWorld : Node3D
 				People.Stations = Net.Stations.Select(st => { var f = Net.StationFrame(st); return f == null ? null : new StationSpot { Id = st.Id, F = f.Value, Half = TrackNet.PlatformHalf(st), V = VillageOf(st), Building = st.TwinOf == 0 }; }).Where(q => q != null).ToList();
 				People.StationsChanged();
 			}
-			Spots(); Net.Changed += Spots; Villages.Changed += Spots;
+			Spots(); Net.Changed += Spots; Villages.Changed += _ => Spots();
 			Trains.Stopped += (tr, st, off, on) => People.Stopped(st.Id, tr.Length, off, on);
 			PeopleView = new PeopleView(); AddChild(PeopleView); PeopleView.Init(main, People);
 			// the weather: wanders with the season; rain, snow, mist, storms with lightning and thunder
@@ -89,13 +89,13 @@ public partial class GameWorld : Node3D
 			Weather.Strike += (bolt, d) => main.Audio?.Lightning(bolt, d);
 			WeatherView = new WeatherView(); AddChild(WeatherView); WeatherView.Init(main, Weather);
 			// tall grass round the camera (verges, woodland edges, meadows); made again when the track or the villages change
-			Grass = new GrassView { Level = Settings.D.TallGrass }; AddChild(Grass); Grass.Init(main, T, Villages, P); Net.Changed += Grass.Reset; Villages.Changed += Grass.Reset;
+			Grass = new GrassView { Level = Settings.D.TallGrass }; AddChild(Grass); Grass.Init(main, T, Villages, P); Net.Changed += () => Grass.Reset(lastCarve); Villages.Changed += v => { float r = (v?.R ?? 0) + 130; Grass.Reset(v == null ? null : new Rect2(v.X - r, v.Z - r, 2 * r, 2 * r)); };
 			// wildlife: deer, boar, foxes, rabbits in the woods, crows over them; they run from trains
 			Wild = new Wildlife { Meadow = (x, z) => Grass.Dens(x, z) > 0.4f,
 				Threats = () => Trains.List.Where(tr => tr.Pose.Length > 0).Select(tr => new Vector2(tr.Pose[0].Origin.X, tr.Pose[0].Origin.Z)).ToList() };
 			Wild.Init(T, Villages, P.seed); WildView = new WildView(); AddChild(WildView); WildView.Init(Wild, T);
 			// the coast and the sea (island maps): lighthouses, fishing harbours, gulls, whales, dolphins, fish
-			Coast = new Coast(); Coast.Init(T, Villages, P, Coast.Amp(P.oceanSwell, 0.55f, 0)); Water.Coast = Coast; Coast.Wind = Water.WaveAt;
+			Coast = new Coast(); Coast.Init(T, Villages, P, Coast.Amp(P.oceanSwell, 0.55f, 0)); Water.Coast = Coast; Coast.Wind = Water.WaveAt; Water.Afloat = () => Fishing?.Drv != null || Rescue?.M != null || Plane is { On: true, OnWater: true };
 			Fishing = new Fishing { Money = Money, Gear = Store, Say = main.Toast, Night = () => main.Sky.Night > 0.35f, Days = () => main.Clock.Day + main.Clock.TimeOfDay / 24.0, Rough = () => Math.Clamp(((Water?.WindSpeed ?? 6) - 6) / 10, 0, 1) }; Fishing.Init(Coast, T, P.seed); CoastView = new CoastView(); AddChild(CoastView); CoastView.Init(main, Coast);
 			if (T.Sea is float seaLv) { SonarView = new SonarView(); AddChild(SonarView); SonarView.Init(Fishing, seaLv); SonarView.Level = () => Coast.Level; }   // the boat's sonar point cloud
 			// the plane: on the ground or the water surface, bridges from the track's bridge spans (every 6 m along the deck)

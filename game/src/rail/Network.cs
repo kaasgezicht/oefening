@@ -22,7 +22,19 @@ public partial class TrackNet
 	readonly Stack<(List<TNode>, List<Seg>, int, List<Station>, List<Signal>)> undo = new();
 	public static float FormationWidth = 5f, EmbSlope = 0.65f, CutSlope = 1.2f, TrackCutSlope = 2.6f;   // the line cuts in steeply: only its own width, the scenery stays (stations keep CutSlope)
 
-	public TNode Node(int id) => Nodes.Find(n => n.Id == id);
+	// where each id stands in its list: checked on every use and found again when it moved, so it is right after any change
+	int[] nodeAt = new int[256], segAt = new int[256];
+	static bool Fits(ref int[] at, int id) { if (id < 0) return false; if (id >= at.Length) { if (id > 1 << 22) return false; Array.Resize(ref at, Math.Max(id + 64, at.Length * 2)); } return true; }
+	public TNode Node(int id)
+	{
+		bool f = Fits(ref nodeAt, id); if (f) { int i = nodeAt[id]; if (i < Nodes.Count && Nodes[i].Id == id) return Nodes[i]; }
+		for (int i = 0; i < Nodes.Count; i++) if (Nodes[i].Id == id) { if (f) nodeAt[id] = i; return Nodes[i]; } return null;
+	}
+	public Seg SegById(int id)
+	{
+		if (Siding != null && id == Siding.Id) return Siding; bool f = Fits(ref segAt, id); if (f) { int i = segAt[id]; if (i < Segs.Count && Segs[i].Id == id) return Segs[i]; }
+		for (int i = 0; i < Segs.Count; i++) if (Segs[i].Id == id) { if (f) segAt[id] = i; return Segs[i]; } return null;
+	}
 	public int Links(int id) { int c = 0; foreach (var s in Segs) if (s.A == id || s.B == id) c++; return c; }
 	public IEnumerable<TNode> FreeEnds()
 	{

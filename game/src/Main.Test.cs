@@ -856,7 +856,7 @@ public partial class Main
 			}
 			if (Want("waves")) {
 			// FFT wind waves: stepped on a worker into the water's texture arrays (the web's lake waves)
-			{ int w0 = World.Water.WaveSteps; await Frames(20); Check(World.Water.WaveSteps > w0, $"water: FFT waves stepping ({World.Water.WaveSteps - w0} steps in 20 frames)"); }
+			{ var af = World.Water.Afloat; World.Water.Afloat = () => true; for (int i = 0; i < 600 && Jobs.Pending > 1; i++) await Frames(1); int w0 = World.Water.WaveSteps; await Frames(20); World.Water.Afloat = af; Check(World.Water.WaveSteps > w0, $"water: FFT waves stepping ({World.Water.WaveSteps - w0} steps in 20 frames)"); }   // (when they rest: section idle)
 			}
 			if (Want("books")) {
 			// the books and the store: trains' earnings booked, the company's flows and a sample a minute; buying; saved and loaded
@@ -1007,6 +1007,7 @@ public partial class Main
 			}
 			}
 			if (Want("passing")) TestPassing(Check);
+			if (Want("idle")) await TestIdle(Check);
 			if (Want("parallel")) {
 			// T5: a second track beside a stretch of line, at a chosen side and distance, with crossovers at the ends, clear of what stands there
 			{

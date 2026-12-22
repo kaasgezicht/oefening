@@ -27,14 +27,16 @@ public partial class Props : Node3D
 	// the coarsest level of all cells in a block of Block×Block cells is drawn together: one draw per model per block instead of
 	// per cell (an 8 km world has 16 000 cells; that many separate draws brought phone GPU drivers down)
 	public const int Block = 8;
-	class Region { public readonly Dictionary<string, MultiMeshInstance3D> Nodes = new(); public readonly List<CellData> Cells = new(); public readonly HashSet<string> Dirty = new(); public Vector3 Centre; public bool Far; }
+	class Region { public readonly Dictionary<string, MultiMeshInstance3D> Nodes = new(); public readonly List<CellData> Cells = new(); public readonly HashSet<string> Dirty = new(); public readonly HashSet<string> On = new(); public Vector3 Centre; public bool Far; }
 	readonly Dictionary<(int, int), CellData> cells = new();
 	readonly Dictionary<(int, int), Region> regions = new();
+	static bool Within(Vector3 a, Vector3 b, float d) => a.DistanceSquaredTo(b) < d * d;
 	public float DetailScale = 1f;   // quality setting: larger = finer models further away
 	public float ViewDistance = 3500f;
 	public int Count { get; private set; }
-	Vector3 lastCam = new(1e9f, 0, 0); readonly List<(int, int)> order = new(); int upI;
-	double since;
+	// a round over all cells while the camera moves; standing still, one more for exactly this place, then only cells that changed
+	Vector3 lastCam = new(1e9f, 0, 0), roundCam = new(1e9f, 0, 0); (float, float) roundFor; readonly List<(int, int)> order = new(); int upI; readonly HashSet<(int, int)> touched = new(); bool regionsDirty = true, stands;
+	public bool Resting => upI >= order.Count && touched.Count == 0 && !regionsDirty && stands && Within(roundCam, lastCam, 0.03f);   // nothing to do until the camera or the plants move
 
 	static (int, int) Key(Vector3 p) => (Mathf.FloorToInt(p.X / Cell), Mathf.FloorToInt(p.Z / Cell));
 
@@ -52,17 +54,17 @@ public partial class Props : Node3D
 		}
 		if (!c.Groups.TryGetValue(model, out var g)) { c.Groups[model] = g = new Group { M = Models.Get(model), Name = model, Cell = c }; if (g.M == null) { c.Groups.Remove(model); return; } }
 		float dec = model is "tree_oak" or "tree_birch" or "bush" ? 1 : 0;   // w: loses its leaves in winter, colours in autumn (model.gdshader)
-		g.T.Add(t); g.C.Add(new Color(random, sway, tint, dec)); g.Dirty = true; Count++;
+		g.T.Add(t); g.C.Add(new Color(random, sway, tint, dec)); g.Dirty = true; touched.Add(k); Count++;
 	}
 
 	public void RemoveNear(Vector3 centre, float radius, string model = null)
 	{
-		foreach (var c in cells.Values)
+		foreach (var (ck, c) in cells)
 			foreach (var (name, g) in c.Groups)
 			{
 				if (model != null && name != model) continue;
 				for (int i = g.T.Count - 1; i >= 0; i--)
-					if (g.T[i].Origin.DistanceTo(centre) < radius) { g.T.RemoveAt(i); g.C.RemoveAt(i); g.Dirty = true; Count--; }
+					if (g.T[i].Origin.DistanceTo(centre) < radius) { g.T.RemoveAt(i); g.C.RemoveAt(i); g.Dirty = true; touched.Add(ck); Count--; }
 			}
 	}
 
@@ -82,6 +84,7 @@ public partial class Props : Node3D
 	readonly HashSet<(int, int)> loaded = new(), pending = new(); int rulesVer; Vector2 lastStream = new(1e9f, 0);
 	public int Tiles => loaded.Count;
 	public int Pending => pending.Count;
+	public int Visited { get; private set; }   // cells looked at so far (their detail levels)
 	void Fill((int, int) k, List<(string m, Transform3D t, float rnd, float sway, float tint)> list) { loaded.Add(k); foreach (var q in list) Add(q.m, q.t, q.rnd, q.sway, q.tint); }
 	// tiles from the workers are added a slice a frame (a tile is thousands of plants: one at once took several ms)
 	readonly Queue<((int, int) k, List<(string m, Transform3D t, float rnd, float sway, float tint)> list)> filling = new(); int fillI;
@@ -145,7 +148,7 @@ public partial class Props : Node3D
 		for (int j = 0; j < n; j++) for (int i = 0; i < n; i++)
 			{
 				var ck = (k.Item1 * n + i, k.Item2 * n + j); if (!cells.TryGetValue(ck, out var c)) continue;
-				foreach (var g in c.Groups.Values) { Count -= g.T.Count; if (g.Nodes != null) foreach (var nd in g.Nodes) nd?.QueueFree(); c.Reg.Dirty.Add(g.Name); }
+				foreach (var g in c.Groups.Values) { Count -= g.T.Count; if (g.Nodes != null) foreach (var nd in g.Nodes) nd?.QueueFree(); c.Reg.Dirty.Add(g.Name); regionsDirty = true; }
 				c.Reg.Cells.Remove(c); cells.Remove(ck);
 				if (c.Reg.Cells.Count == 0) { foreach (var nd in c.Reg.Nodes.Values) nd.QueueFree(); var rk = regions.FirstOrDefault(q => q.Value == c.Reg).Key; regions.Remove(rk); }
 			}
@@ -161,7 +164,7 @@ public partial class Props : Node3D
 				if (!cells.TryGetValue((i, j), out var c)) continue;
 				foreach (var g in c.Groups.Values.Where(q => kinds == null || kinds(q.Name)))
 					for (int k = g.T.Count - 1; k >= 0; k--)
-						if (pred(g.T[k].Origin)) { g.T.RemoveAt(k); g.C.RemoveAt(k); g.Dirty = true; Count--; n++; }
+						if (pred(g.T[k].Origin)) { g.T.RemoveAt(k); g.C.RemoveAt(k); g.Dirty = true; touched.Add((i, j)); Count--; n++; }
 			}
 		return n;
 	}
@@ -175,10 +178,17 @@ public partial class Props : Node3D
 		// the cells' detail levels, a slice a frame (at most ~2 ms; the whole round when forced): with 200 000 plants in view a full
 		// pass took 15–45 ms on the main thread
 		var sw = System.Diagnostics.Stopwatch.StartNew();
-		if (force || upI >= order.Count) { order.Clear(); order.AddRange(cells.Keys); upI = 0; }
+		bool still = stands = Within(cam, lastCam, 2e-4f); lastCam = cam; var with = (DetailScale, ViewDistance);   // (the camera eases to its height for seconds: only when that is done)
+		if (force || upI >= order.Count)
+		{
+			order.Clear(); upI = 0;
+			if (force || with != roundFor || roundCam.DistanceSquaredTo(cam) > 4 || (still && !Within(roundCam, cam, 0.03f))) { order.AddRange(cells.Keys); touched.Clear(); roundCam = cam; roundFor = with; }
+			else if (touched.Count > 0) { order.AddRange(touched); touched.Clear(); }
+			else if (still && !regionsDirty) return;
+		}
 		while (upI < order.Count && (force || sw.Elapsed.TotalMilliseconds < 2))
 		{
-			if (!cells.TryGetValue(order[upI++], out var c)) continue;
+			if (!cells.TryGetValue(order[upI++], out var c)) continue; Visited++;
 			float d = new Vector2(c.Centre.X - cam.X, c.Centre.Z - cam.Z).Length();
 			bool near = d < 900f * DetailScale + Cell, far = d > ViewDistance + Cell;
 			foreach (var g in c.Groups.Values)
@@ -206,19 +216,26 @@ public partial class Props : Node3D
 			}
 			c.Near = near; c.Far = far;
 		}
-		float rh = Block * Cell * 0.71f;
+		float rh = Block * Cell * 0.71f; regionsDirty = false;
 		foreach (var r in regions.Values)
 		{
-			if (r.Dirty.Count > 0 && (force || sw.Elapsed.TotalMilliseconds < 3)) { foreach (var name in r.Dirty) RebuildRegion(r, name); r.Dirty.Clear(); }
+			if (r.Dirty.Count > 0) { if (force || sw.Elapsed.TotalMilliseconds < 3) { foreach (var name in r.Dirty) RebuildRegion(r, name); r.Dirty.Clear(); } else regionsDirty = true; }
 			float d = new Vector2(r.Centre.X - cam.X, r.Centre.Z - cam.Z).Length();
 			r.Far = d > ViewDistance + rh;
 			foreach (var (name, nd) in r.Nodes)
 			{
 				// small things (rocks, bushes) end long before the trees: past a few hundred metres they are below a pixel
 				bool show = !r.Far && d < SmallEnd(name) + rh;
-				if (nd.Visible != show) nd.Visible = show;
+				if (show ? r.On.Add(name) : r.On.Remove(name)) nd.Visible = show;   // (asking the node itself costs a call into the engine each)
 			}
 		}
+	}
+
+	/// one number for what is drawn now: every plant's detail level and which blocks show (self-test: is there anything left to do?)
+	public ulong Digest()
+	{
+		ulong h = 0; foreach (var (k, c) in cells) foreach (var g in c.Groups.Values) { ulong q = 14695981039346656037; foreach (byte b in g.Lod) q = (q ^ b) * 1099511628211; q = (q ^ (ulong)(k.Item1 * 7919 + k.Item2) ^ (ulong)g.Name.Length << 40 ^ (g.Dirty ? 1UL << 50 : 0)) * 1099511628211; h += q; }
+		foreach (var (k, r) in regions) foreach (var s in r.On) h += (ulong)(k.Item1 * 104729 + k.Item2 * 1299709 + s[0] * 31 + s.Length) * 11400714819323198485; return h;
 	}
 
 	/// triangles drawn per model and level (visible nodes), for the log
@@ -285,7 +302,7 @@ public partial class Props : Node3D
 		g.Nodes ??= new MultiMeshInstance3D[L];
 		var counts = new int[L];
 		for (int i = 0; i < g.T.Count; i++) counts[g.Lod[i]]++;
-		g.Cell.Reg.Dirty.Add(g.Name);   // the coarsest level lives in the block
+		g.Cell.Reg.Dirty.Add(g.Name); regionsDirty = true;   // the coarsest level lives in the block
 		for (int l = 0; l < L - 1; l++)
 		{
 			var node = g.Nodes[l];

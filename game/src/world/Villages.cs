@@ -94,7 +94,7 @@ public class Villages
 	public event Action<House> HouseAdded;         // a new building site (trees go, the view adds it)
 	public event Action<House> HouseDone;          // a site became a house
 	public event Action<Village, int> LevelUp;     // a village reached a level
-	public event Action Changed;                   // streets or houses changed: redraw
+	public event Action<Village> Changed;          // streets or houses of this village (null: of all) changed: redraw
 	public Func<float, float, bool> OnTrack = (x, z) => false;
 	Terrain T; WorldParams P; double now, growT;
 
@@ -188,7 +188,7 @@ public class Villages
 	}
 
 	/// takes a village off the map (checks)
-	public void Remove(Village v) { foreach (var h in v.Houses) { Houses.Remove(h); foreach (var l in hcells.Values) l.Remove(h); } List.Remove(v); Unreg(v); Changed?.Invoke(); }
+	public void Remove(Village v) { foreach (var h in v.Houses) { Houses.Remove(h); foreach (var l in hcells.Values) l.Remove(h); } List.Remove(v); Unreg(v); Changed?.Invoke(v); }
 
 	/// a site found by hand (checks): lays a village out there
 	public Village Found(Terrain t, WorldParams p, float x, float z, int seed = 1)
@@ -306,7 +306,7 @@ public class Villages
 	{
 		var way = new Way { P = pts, W = w }; v.Ways.Add(way);
 		for (int i = 0; i + 1 < pts.Count; i++) v.Streets.Add(new Vector4(pts[i].X, pts[i].Y, pts[i + 1].X, pts[i + 1].Y));
-		if (!gen) { v.Log.Add(new[] { 0f, w }.Concat(pts.SelectMany(q => new[] { q.X, q.Y })).ToArray()); Changed?.Invoke(); }
+		if (!gen) { v.Log.Add(new[] { 0f, w }.Concat(pts.SelectMany(q => new[] { q.X, q.Y })).ToArray()); Changed?.Invoke(v); }
 		return way;
 	}
 
@@ -447,7 +447,7 @@ public class Villages
 		{
 			if (prog < 0) v.Log.Add(new[] { 1f, x, z, a, vt, hash });
 			if (h.Prog < 1) Building.Add(h);
-			HouseAdded?.Invoke(h); Changed?.Invoke();
+			HouseAdded?.Invoke(h); Changed?.Invoke(v);
 		}
 		return h;
 	}
@@ -524,19 +524,19 @@ public class Villages
 	/// track built over houses: they are taken down
 	public int TrackChanged(Rect2? area = null)
 	{
-		if (T?.G == null) return 0; int n = 0;
+		if (T?.G == null) return 0; int n = 0; var hit = new HashSet<Village>();
 		var hs = area is Rect2 a ? HousesNear(a.Position.X + a.Size.X / 2, a.Position.Y + a.Size.Y / 2, Math.Max(a.Size.X, a.Size.Y) / 2 + 40).Distinct().ToList() : Houses;   // only where the ground changed
 		foreach (var h in hs)
 		{
-			if (h.Gone) continue; bool hit = false;
-			for (int i = 0; i <= 4 && !hit; i++) for (int j = 0; j <= 4 && !hit; j++)
+			if (h.Gone) continue; bool dug = false;
+			for (int i = 0; i <= 4 && !dug; i++) for (int j = 0; j <= 4 && !dug; j++)
 				{
 					var p = h.Rect.W(h.Rect.X0 + (h.Rect.X1 - h.Rect.X0) * i / 4, h.Rect.Z0 + (h.Rect.Z1 - h.Rect.Z0) * j / 4);
-					if (T.G.MaskAt(p.X, p.Y) > 60 || MathF.Abs(T.SampleH(p.X, p.Y) - h.Y) > 1.2f) hit = true;   // on the track, or its cutting or embankment dug the plot
+					if (T.G.MaskAt(p.X, p.Y) > 60 || MathF.Abs(T.SampleH(p.X, p.Y) - h.Y) > 1.2f) dug = true;   // on the track, or its cutting or embankment dug the plot
 				}
-			if (hit) { h.Gone = true; n++; }
+			if (dug) { h.Gone = true; n++; hit.Add(h.Vil); }
 		}
-		if (n > 0) { Log.Info($"villages: {n} houses taken down for the track"); Changed?.Invoke(); }
+		if (n > 0) { Log.Info($"villages: {n} houses taken down for the track"); foreach (var v in hit) Changed?.Invoke(v); }
 		return n;
 	}
 
@@ -551,7 +551,7 @@ public class Villages
 	{
 		if (!Lazy) return; int n = 0;
 		foreach (var v in VillagesNear(x, z, r)) if (!v.Ready && new Vector2(v.X - x, v.Z - z).Length() < r) { LayOut(v, RngOf(v)); LaidOut?.Invoke(v); n++; }
-		if (n > 0) { Log.Info($"villages: {n} laid out round the start"); Changed?.Invoke(); }
+		if (n > 0) { Log.Info($"villages: {n} laid out round the start"); Changed?.Invoke(null); }
 	}
 	public void Ensure(float x, float z, float r = 4000)
 	{
@@ -606,6 +606,6 @@ public class Villages
 			if (s.Prog != null) for (int i = 0; i + 1 < s.Prog.Count; i += 2) { int k = (int)s.Prog[i]; if (k < v.Houses.Count) { v.Houses[k].Prog = s.Prog[i + 1]; if (!Building.Contains(v.Houses[k])) Building.Add(v.Houses[k]); } }
 			if (s.Gone != null) foreach (int k in s.Gone) if (k < v.Houses.Count) v.Houses[k].Gone = true;
 		}
-		Changed?.Invoke();
+		Changed?.Invoke(null);
 	}
 }

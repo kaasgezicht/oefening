@@ -276,11 +276,20 @@ public partial class Main : Node3D
 		{
 			// Android sends both "paused" and "focus out": note it once
 			if (Time.GetTicksMsec() - lastAway > 1000) Log.Info(what == NotificationWMCloseRequest ? "closing" : "to the background");
-			lastAway = Time.GetTicksMsec(); Autosave(); Log.Running(false);
+			lastAway = Time.GetTicksMsec(); Autosave(); Log.Running(false); if (what == NotificationApplicationFocusOut) Away(true);
 		}
-		else if (what == NotificationApplicationResumed || what == NotificationApplicationFocusIn) { Log.Running(true); }
+		else if (what == NotificationApplicationResumed || what == NotificationApplicationFocusIn) { Log.Running(true); Away(false); }
 		else if (what == NotificationWMGoBackRequest) { if (ui == null || !ui.Back()) { Log.Info("back: leaving the game"); Autosave(); Quit(0); } }
 		else if (what == NotificationOsMemoryWarning) Log.Warn("the system says memory is low: " + MemLine());
+	}
+
+	/// the window is not in front: 20 pictures a second are enough (the plane and the rescue take steps of at most 1/20 s, so the game keeps its pace); never in tests and measurements
+	public const int AwayFps = 20; int fpsBefore = -1;
+	public void Away(bool on, bool test = false)
+	{
+		if (!test && OS.GetCmdlineUserArgs().Any(q => q.StartsWith("--selftest") || q.StartsWith("--shot=") || q.StartsWith("--play="))) return;
+		if (on && fpsBefore < 0) { fpsBefore = Engine.MaxFps; Engine.MaxFps = fpsBefore > 0 ? Math.Min(fpsBefore, AwayFps) : AwayFps; }
+		else if (!on && fpsBefore >= 0) { Engine.MaxFps = fpsBefore; fpsBefore = -1; }
 	}
 
 	void OnOriginMoved()
@@ -494,6 +503,7 @@ public partial class Main : Node3D
 		var pl = args.FirstOrDefault(x => x.StartsWith("--play="));   // --play=rail[,sheet.png]: a scripted play-through with checks (Main.Play.cs)
 		if (pl != null) { var pq = pl[7..].Split(','); if (pq[0] == "rail") await PlayRail(pq.Length > 1 ? pq[1] : null); Quit(playFails == 0 ? 0 : 1); return; }
 		var bn = args.FirstOrDefault(x => x == "--bench" || x.StartsWith("--bench="));   // --bench[=<csv>]: frame times while the camera zooms and flies (vsync off)
+		if (args.Contains("--measure")) { await MeasureAll(); Quit(0); return; }   // what each system costs here (Main.Busy.cs)
 		if (bn != null) { await Bench(bn.Length > 8 ? bn[8..] : null); Quit(0); return; }
 		var mkArg = args.FirstOrDefault(x => x.StartsWith("--mark="));   // --mark=<note>: a dev report of the screen's middle after the scenario
 		if (mkArg != null && Dev != null) { ui.Visible = false; await Frames(30); GD.Print("report: " + Dev.ScriptedMark(GetViewport().GetVisibleRect().Size / 2, mkArg[7..])); Quit(0); return; }

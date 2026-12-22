@@ -33,6 +33,7 @@ G=/Applications/Godot_mono.app/Contents/MacOS/Godot; export DOTNET_ROOT=~/.dotne
 tools/mac-play.sh [--report=reports/<dir>] [--load=<slot>]   # play with dev tools: F4 bar, F2 mark a problem → reports/<dir>, F3 sound chooser
                                                 # (note.md, shot.png with a red ring, save.json, mark.json); --mark=<note> after --build makes one
 tools/deck-build.sh [deck@<ip>]                 # Steam Deck build (game/build/linux, trein-deck.tar.gz); with an address: rsync + start
+tools/bench.sh --busy --quick                   # first the busy game (--build=busy --measure: 40 trains, 60 km, grown villages): ms and garbage per system, standing still, 1x, 8x, flying, riding along
 tools/bench.sh [--set] [--quick]                # benchmark at game speeds (8 + 128 km; --quick 8 km) vs bench/BASELINE.md; run after every feature
 tools/bench.sh --quick --renderer=forward_plus --quality=ultra --opt=VolFog=false --name=nofog   # one lighting part; prints the lighting really used
 tools/mac-run.sh [--selftest] [--no-install]    # C# build, import, (self-test), signed APK, install + start on the phone (on hold)
