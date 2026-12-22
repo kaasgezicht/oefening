@@ -909,6 +909,57 @@ public partial class Main
 				Pad.Active = false; CloseBuild(); while (net.UndoCount > u0) net.Undo(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
 			}
 			}
+			if (Want("aim")) {
+			// T6 + F1: the heights of drawn and routed track (along the ground / even), and what a click or A would take lit up in every tool
+			{
+				var win = GetWindow().Size; GetWindow().Size = new Vector2I(1280, 800); await Frames(3); ui.CloseSheet(); Pad.Active = false; OpenBuild(); var b = Builder; var net = World.Net; var cam0 = (Cam.Target, Cam.Dist, Cam.Pitch); double cash0 = World.Money.Cash; World.Money.Cash = 5e7; int u0 = net.UndoCount; bool even0 = Settings.D.EvenTrack; b.SetFollow(true);
+				void K(Key k) => ui._UnhandledKeyInput(new InputEventKey { Keycode = k, Pressed = true });
+				// rolling meadow: hills of 2.5 m every 200 m along x
+				var G5 = World.T.G; float W5 = World.T.W, y5 = 0; for (float x = 50; x < W5; x += 50) for (float z = 50; z < W5; z += 50) y5 = Math.Max(y5, TrackGeo.Ground0(x, z)); y5 += 6; var old5 = new List<(int i, int j, float h)>(); float mx = W5 / 2, mz = W5 / 2;
+				for (int j = (int)((mz - 160) / G5.cs); j < (mz + 160) / G5.cs; j++) for (int i = (int)((mx - 330) / G5.cs); i < (mx + 330) / G5.cs; i++) old5.Add((i, j, G5.Sample0((i + 0.5f) * G5.cs, (j + 0.5f) * G5.cs))); foreach (var (i, j, _) in old5) G5.SetH0(i, j, y5 + 2.5f * MathF.Sin(((i + 0.5f) * G5.cs - mx) * Mathf.Tau / 200));
+				(float bend, float off) Shape(Plan p) { float bend = 0, off = 0, L = p.Pieces.Sum(q => q.L), a = p.Pieces[0].Y0, e = p.End.Y, s = 0; foreach (var q in p.Pieces) { for (float t = 0; t <= q.L; t += 4) { var w = TrackGeo.Point(q, t); float y = TrackGeo.Y(q, t); bend = Math.Max(bend, MathF.Abs(y - (a + (e - a) * (s + t) / L))); off = Math.Max(off, MathF.Abs(y - TrackGeo.Ground0(w.x, w.z) - TrackGeo.FormationDrop)); } s += q.L; } return (bend, off); }
+				{
+					b.SetTool(BuildTool.Mode.Draw); var pts = new List<Vector2>(); for (float x = -200; x <= 200; x += 5) pts.Add(new Vector2(mx + x, mz)); b.TestStroke(pts); await Frames(2); var f = Shape(b.Plan); bool okF = b.Plan.Ok; string bar0 = string.Join(" ", ui.BuildFlow.GetChildren().OfType<Button>().Select(q => q.Text));
+					K(Key.G); await Frames(2); var e = Shape(b.Plan); string bar1 = string.Join(" ", ui.BuildFlow.GetChildren().OfType<Button>().Select(q => q.Text)); bool kept = Settings.D.EvenTrack && !RailSettings.FollowProfile; ApplySettings(); kept &= !RailSettings.FollowProfile;
+					Check(okF && b.Plan.Ok && f.off < 1.5f && f.bend > 1.5f && e.bend < 0.1f && e.off > 1.5f && kept && bar0.Contains("Heights: ground") && bar1.Contains("Heights: even"), $"heights: a drawn line along the ground stays within {f.off:0.0} m of it (bends {f.bend:0.0} m), after G it is even (bends {e.bend:0.00} m, up to {e.off:0.0} m from the ground), remembered {kept}, in the bar {bar1.Contains("Heights: even")}");
+					// even through a line on a hilltop: refused, along the ground is the way out
+					net.AddPieces(null, new List<Piece> { new() { X0 = mx + 50, Z0 = mz - 60, H0 = Mathf.Pi / 2, L = 120, Y0 = y5 + 3, Y1 = y5 + 3 } }); b.TestStroke(pts); string why = b.Plan.Msg; bool no = !b.Plan.Ok; net.Undo(); b.TestStroke(pts); Check(no && why.Contains("other track") && b.Plan.Ok, $"heights: an even line does not run through other track ({why})"); b.Discard();
+				}
+				{
+					// a route: the same way at other heights, without a new search
+					b.SetFollow(true); b.SetTool(BuildTool.Mode.Route); b.RtA = new Route.End { X = mx - 220, Z = mz, Y = TrackGeo.Ground0(mx - 220, mz) + TrackGeo.FormationDrop }; b.RtB = new Route.End { X = mx + 220, Z = mz + 20, Y = TrackGeo.Ground0(mx + 220, mz + 20) + TrackGeo.FormationDrop }; b.RunRoute(); for (int i = 0; i < 1500 && b.Busy; i++) await Frames(1);
+					var p0 = b.Plan; float l0 = p0?.Length ?? 0; var f = p0 == null ? default : Shape(p0); Pad.Active = true; ui.BuildPad(1); bool now = !b.Busy && b.Plan != p0; var e = b.Plan == null ? default : Shape(b.Plan); float l1 = b.Plan?.Length ?? 0; ui.BuildPad(-1); var back = b.Plan == null ? default : Shape(b.Plan); Pad.Active = false;
+					Check(p0?.Ok == true && now && MathF.Abs(l1 - l0) < 0.5f && f.bend > e.bend + 0.5f && e.bend < 0.1f && MathF.Abs(back.bend - f.bend) < 0.01f, $"heights: a route on the pad (D-pad): {l0:0} m bending {f.bend:0.0} m → {e.bend:0.00} m at once, and back {back.bend:0.0} m"); b.RouteClear(); b.SetFollow(true);
+				}
+				// a line with a junction, a station and a signal; the crosshair on each thing in each tool: lit is what A takes
+				{
+					float yt = y5 + TrackGeo.FormationDrop; foreach (var (i, j, _) in old5) G5.SetH0(i, j, y5); Seg A(Piece p) { net.AddPieces(null, new List<Piece> { p }); return net.Segs.Last(); }
+					var s1 = A(new Piece { X0 = mx - 250, Z0 = mz, L = 480, Y0 = yt, Y1 = yt }); var jn = net.Split(s1, 330); net.AddPieces(jn, new List<Piece> { new() { X0 = jn.X, Z0 = jn.Z, H0 = 0, K = 1 / 160f, L = 100, Y0 = yt, Y1 = yt } }); var sA = net.Segs.First(q => q.B == jn.Id); var end = net.FreeEnds().OrderBy(q => q.X).First(q => q.X > mx - 260 && MathF.Abs(q.Z - mz) < 1);
+					var st = net.PlaceStation(new Station { Seg = sA.Id, T = 120, Side = 1, Len = 44 }); var sg = net.AddSignal(sA, 220); await Frames(3);
+					Pad.Active = true; Cam.Follow = null; Cam.Dist = 200; Cam.Pitch = 0.9f; ulong us = 0; int looks = 0; var bad = new List<string>(); int good = 0;
+					async System.Threading.Tasks.Task<BuildTool.Aim?> Look(float x, float z) { Cam.Goal = null; Cam.Target = new Vector3(x, y5, z); await Frames(2); for (int k = 0; k < 3; k++) { var h = b.Pick(GetViewport().GetVisibleRect().Size / 2); if (h == null) break; Cam.Target += new Vector3(x - h.Value.X, 0, z - h.Value.Z); await Frames(12); } var t0 = Time.GetTicksUsec(); b.AimAt(GetViewport().GetVisibleRect().Size / 2); us += Time.GetTicksUsec() - t0; looks++; return b.AimNow; }
+					async System.Threading.Tasks.Task See(string what, float x, float z, string kind, bool red = false) { var a = await Look(x, z); bool ok = (a?.Kind ?? "nothing") == kind && (a == null || a.Value.Bad == red && (kind == "piece" || new Vector2(a.Value.P.X - x, a.Value.P.Z - z).Length() < 9)) && (a != null ? b.AimLit : !b.AimLit); if (ok) good++; else bad.Add($"{what}: {a?.Kind ?? "nothing"} {a?.Bad} lit {b.AimLit}, wanted {kind} {red}"); }
+					float lx = mx - 60, up = mz - 70; void Use(BuildTool.Mode m) { b.SetTool(m); }
+					Use(BuildTool.Mode.Pieces); await See("Pieces, ring", end.X, end.Z, "ring"); await See("Pieces, junction", jn.X, jn.Z, "switch"); b.ToggleNewLine(); await See("New line, ground", lx, up, "ground"); b.ToggleNewLine();
+					b.ToggleBranch(); await See("Junction, line", lx, mz, "line"); await See("Junction, too near an end", jn.X - 2, mz, "line", true); await See("Junction, ground", lx, up, "nothing"); b.ToggleBranch();
+					b.ToggleRemove(); await See("Remove, line", lx, mz, "piece", true); await See("Remove, ground", lx, up, "nothing"); b.ToggleRemove();
+					Use(BuildTool.Mode.Draw); await See("Draw, ring", end.X, end.Z, "ring"); await See("Draw, line", lx, mz, "line"); await See("Draw, ground", lx, up, "ground");
+					Use(BuildTool.Mode.Route); await See("Route, ring", end.X, end.Z, "ring"); await See("Route, line", lx, mz, "line"); await See("Route, ground", lx, up, "ground");
+					Use(BuildTool.Mode.Station); await See("Station, line", lx, mz, "line"); await See("Station, ground", lx, up, "ground"); b.ToggleRemove(); if (b.Tool == BuildTool.Mode.Station) await See("Station, remove", mx - 130, mz + 6, "station", true); else bad.Add("remove leaves the station tool");
+					Use(BuildTool.Mode.Signal); await See("Signals, signal", mx - 30, mz, "signal", true); await See("Signals, line", lx - 10, mz, "line"); await See("Signals, junction", jn.X, jn.Z, "switch"); Use(BuildTool.Mode.Parallel); await See("Parallel, line", lx, mz, "line"); await See("Parallel, ground", lx, up, "nothing");
+					Check(bad.Count == 0, $"aim: {good} of {good + bad.Count} places lit as A takes them, {us / 1000f / looks:0.00} ms a look{(bad.Count > 0 ? ": " + string.Join("; ", bad) : "")}");
+					// and the click does take what was lit
+					{
+						Use(BuildTool.Mode.Signal); await Look(mx - 30, mz); int n1 = net.Signals.Count; b.Tap(GetViewport().GetVisibleRect().Size / 2); bool gone = net.Signals.Count == n1 - 1; await Look(lx - 10, mz); var w = b.AimNow.Value.P; b.Tap(GetViewport().GetVisibleRect().Size / 2); var ns = net.Signals.Last(); var np = TrackGeo.Point(net.SegById(ns.Seg), ns.T); bool put = new Vector2(np.x - w.X, np.z - w.Z).Length() < 0.5f;
+						Use(BuildTool.Mode.Pieces); b.ToggleRemove(); await Look(lx, mz); var seg = b.AimNow.Value.Seg; b.Tap(GetViewport().GetVisibleRect().Size / 2); bool took = !net.Segs.Contains(seg); await Frames(2); bool dark = b.AimNow?.Seg != seg; b.ToggleRemove();
+						ui.ShowGameMenu(); await Frames(2); bool off = !b.AimLit; ui.CloseSheet(); CloseBuild(); await Frames(2); off &= !b.AimLit; Check(gone && put && took && dark && off, $"aim: the red signal goes {gone}, a new one stands on the ring {put}, the red piece goes {took} and is no longer lit {dark}, nothing lit under a menu or outside building {off}"); OpenBuild();
+					}
+					// the mouse too
+					float ex = mx + 170; await Look(ex, mz); Pad.Active = false; Use(BuildTool.Mode.Signal); b._UnhandledInput(new InputEventMouseMotion { Position = new Vector2(640, 400) }); await Frames(3); var ma = b.AimNow; b._UnhandledInput(new InputEventMouseMotion { Position = new Vector2(640, 250) }); await Frames(3); Check(ma?.Kind == "line" && new Vector2(ma.Value.P.X - ex, ma.Value.P.Z - mz).Length() < 9 && b.AimNow == null && !b.AimLit, $"aim: the mouse lights the line too ({ma?.Kind}), and nothing beside it ({b.AimNow?.Kind ?? "nothing"})");
+				}
+				while (net.UndoCount > u0) net.Undo(); foreach (var (i, j, h) in old5) G5.SetH0(i, j, h); World.Money.Cash = cash0; b.SetFollow(!even0); CloseBuild(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
+			}
+			}
 			if (Want("parallel")) {
 			// T5: a second track beside a stretch of line, at a chosen side and distance, with crossovers at the ends, clear of what stands there
 			{

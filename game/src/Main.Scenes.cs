@@ -250,6 +250,26 @@ public partial class Main
 			if (OS.GetCmdlineUserArgs().Contains("--taken")) { b.TakeLast(); b.TakeLast(); await Frames(3); }
 			Log.Info($"last piece: {b.LastHint}");
 		}
+		else if (kind == "aim")
+		{
+			// what A would take under the Deck's crosshair (F1): --tool=signal|remove|station|junction|route; --even: a drawn line with one even grade, --ground: along the ground (T6)
+			var opt = OS.GetCmdlineUserArgs(); string tool = opt.FirstOrDefault(q => q.StartsWith("--tool="))?[7..] ?? "signal"; var at = SidingSpots().flat; var n = World.Net; World.Money.Cash = 3e5;
+			var bs = new BuildStart { X = at.X - 90, Z = at.Y + 20, H = 0, Y = TrackGeo.Ground0(at.X - 90, at.Y + 20) + TrackGeo.FormationDrop }; Pad.Active = true;
+			if (opt.Contains("--even") || opt.Contains("--ground"))
+			{
+				// the bumpiest dry 300 m round the village
+				(float s, Vector2 a, float h) best = (-1, at, 0); for (int k = 0; k < 24; k++) for (int r = 60; r < 400; r += 40) { float a = k * Mathf.Tau / 24; var p0 = at + new Vector2(MathF.Cos(a), MathF.Sin(a)) * r; for (int d = 0; d < 8; d++) { float h = d * Mathf.Pi / 4, g0 = 0, sum = 0; bool dry = true; float e0 = TrackGeo.Ground0(p0.X, p0.Y), e1 = TrackGeo.Ground0(p0.X + MathF.Cos(h) * 300, p0.Y + MathF.Sin(h) * 300); if (MathF.Abs(e1 - e0) > 9) continue; for (int i = 0; i <= 30; i++) { float x = p0.X + MathF.Cos(h) * i * 10, z = p0.Y + MathF.Sin(h) * i * 10; if (TrackGeo.Water0(x, z).presence > 0) dry = false; g0 = TrackGeo.Ground0(x, z) - (e0 + (e1 - e0) * i / 30); sum = Math.Max(sum, MathF.Abs(g0)); } if (dry && sum < 9 && sum > best.s) best = (sum, p0, h); } }
+				b.SetTool(BuildTool.Mode.Draw); RailSettings.FollowProfile = !opt.Contains("--even"); var pts = new List<Vector2>(); for (int i = 0; i <= 60; i++) pts.Add(best.a + new Vector2(MathF.Cos(best.h), MathF.Sin(best.h)) * i * 5); var c = pts[30]; Cam.Goal = null; Cam.Target = new Vector3(c.X, TrackGeo.Ground0(c.X, c.Y), c.Y); Cam.Dist = 230; Cam.Pitch = 0.55f; Cam.Yaw = -best.h; await Frames(20); b.TestStroke(pts); Log.Info($"heights: hills of {best.s:0.0} m, {b.Plan?.Msg}"); await Frames(5);
+				if (opt.Contains("--built")) { b.Confirm(); await Frames(30); }
+			}
+			else
+			{
+				n.AddPieces(null, Planner.Make(bs, new List<Piece> { new() { X0 = bs.X, Z0 = bs.Z, L = 200 } }, null, ProfileMode.Follow).Pieces); n.AddSignal(n.Segs.Last(), 110); if (tool == "station") n.PlaceStation(new Station { Seg = n.Segs.Last().Id, T = 90, Side = 1, Len = 44 }); await Frames(10);
+				b.SetTool(tool == "signal" ? BuildTool.Mode.Signal : tool == "station" ? BuildTool.Mode.Station : tool == "route" ? BuildTool.Mode.Route : BuildTool.Mode.Pieces); if (tool is "remove" or "station") b.ToggleRemove(); if (tool == "junction") b.ToggleBranch();
+				float z = bs.Z + (tool == "station" ? 6 : 0), x = bs.X + (tool is "signal" ? 109 : tool == "station" ? 90 : 60); Cam.Goal = null; Cam.Dist = 130; Cam.Pitch = 0.6f; Cam.Target = new Vector3(x, TrackGeo.Ground0(x, z), z); for (int k = 0; k < 3; k++) { await Frames(12); var h = b.Pick(GetViewport().GetVisibleRect().Size / 2); if (h != null) Cam.Target += new Vector3(x - h.Value.X, 0, z - h.Value.Z); }
+				await Frames(12); Log.Info($"aim: {tool}: {b.AimNow?.Kind} {b.AimNow?.Bad}, lit {b.AimLit}");
+			}
+		}
 		else if (kind == "parallel")
 		{
 			// a second track along a line past a village (T5): the plan; --built: laid

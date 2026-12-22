@@ -61,7 +61,7 @@ public partial class BuildTool : Node
 		Refresh(); Hint();
 	}
 
-	public void Close() { Active = false; Lift = null; Discard(); RouteClear(false); StationClear(); Cur = null; ghost.Clear(); Changed?.Invoke(); }
+	public void Close() { Active = false; Lift = null; Discard(); RouteClear(false); StationClear(); Cur = null; ghost.Clear(); AimNow = null; aimKey = default; Changed?.Invoke(); }
 
 	// ---- route
 
@@ -93,7 +93,7 @@ public partial class BuildTool : Node
 			if (run != routeRun) return;
 			Busy = Hunting = false; Peek = peek && RtB == null;   // (clicked while it was still looking: kept)
 			if (res == null) { Plan = null; PeekFailed = Peek; Info = NoRoute(a, b, prefer); if (!Peek) Nope(null); Peek = false; Show(); return; }
-			Plan = PlanOf(res, a, b, prefer); LookCheaper(a, b, prefer, Plan);
+			found = (res, a, b, prefer); Plan = PlanOf(res, a, b, prefer); LookCheaper(a, b, prefer, Plan);
 			if (peek) { Info = Peek ? PeekInfo() : KeptInfo(); Show(); return; }
 			// show all of it
 			float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f;
@@ -308,7 +308,7 @@ public partial class BuildTool : Node
 		using var __prof = Prof.S("BuildTool");
 		if (!Active) return;
 		if (Busy) { var t = $"Looking for a route… {Route.Progress * 100:0} %"; if (t != Info) { Info = t; Changed?.Invoke(); } }
-		PeekStep(); LastStep(); LiftHold(delta); ParFollow();
+		PeekStep(); LastStep(); LiftHold(delta); ParFollow(); AimStep();
 		// rings scale with the zoom
 		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, MarkerAt());
 	}
@@ -560,7 +560,7 @@ public partial class BuildTool : Node
 	void MakeStroke()
 	{
 		var st = new BuildStart { Node = strokeStart.Node, JuncSeg = strokeStart.JuncSeg, JuncT = strokeStart.JuncT, X = strokeStart.X, Z = strokeStart.Z, Y = strokeStart.Y, H = strokeStart.H, G = strokeStart.G };
-		Plan = Planner.Draw(Net, st, stroke, strokeSnap, RailSettings.FollowProfile ? ProfileMode.Follow : ProfileMode.EvenToGround);
+		drawn = stroke; Plan = Planner.Draw(Net, st, stroke, strokeSnap, RailSettings.FollowProfile ? ProfileMode.Follow : ProfileMode.EvenToGround); if (!RailSettings.FollowProfile) Net.CheckEven(Plan, st, strokeSnap);
 		Info = Plan == null ? "Keep drawing…" : Plan.Msg + (Plan.Ok ? ". ✓ builds it, ✕ throws it away." : "");
 		Show();
 	}

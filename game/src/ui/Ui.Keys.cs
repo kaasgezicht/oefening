@@ -65,6 +65,7 @@ public partial class Ui
 			case Key.N when pieces: b.ToggleNewLine(); return true;
 			case Key.Bracketleft or Key.Bracketright when station && b.SidingFree: b.StationTurn(k == Key.Bracketright ? 1 : -1); return true;
 			case Key.O when station: b.StationFlip(); return true;
+			case Key.G or Key.Bracketleft or Key.Bracketright when b.Tool is BuildTool.Mode.Draw or BuildTool.Mode.Route && !b.Busy: b.SetFollow(!RailSettings.FollowProfile); return true;
 			case Key.G when station: b.StationGrand(); return true;
 			case Key.K or Key.L when station: b.StationLen(k == Key.L ? 1 : -1); return true;
 		}

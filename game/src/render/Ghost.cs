@@ -11,7 +11,7 @@ namespace Trein;
 // the ring under the mouse is drawn white and a little bigger.
 public partial class Ghost : Node3D
 {
-	ImmediateMesh band, trail, last; MeshInstance3D bandNode, trailNode;
+	ImmediateMesh band, trail, last, aimPiece; MeshInstance3D aim; MeshInstance3D bandNode, trailNode;
 	MultiMeshInstance3D rings; MeshInstance3D marker; Label3D label;
 	public TNode Hover;   // the ring under the mouse
 
@@ -26,6 +26,8 @@ public partial class Ghost : Node3D
 		band = new ImmediateMesh(); bandNode = new MeshInstance3D { Mesh = band, MaterialOverride = Mat(false), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(bandNode);
 		trail = new ImmediateMesh(); trailNode = new MeshInstance3D { Mesh = trail, MaterialOverride = Mat(false), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(trailNode);
 		last = new ImmediateMesh(); AddChild(new MeshInstance3D { Mesh = last, MaterialOverride = Mat(false), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+		aimPiece = new ImmediateMesh(); AddChild(new MeshInstance3D { Mesh = aimPiece, MaterialOverride = Mat(false), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+		aim = new MeshInstance3D { Mesh = new TorusMesh { InnerRadius = 0.86f, OuterRadius = 1f, Rings = 32, RingSegments = 6 }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false, MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true, RenderPriority = 12 } }; AddChild(aim);
 		var ringMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, NoDepthTest = true, RenderPriority = 11 };
 		rings = new MultiMeshInstance3D
 		{
@@ -98,18 +100,28 @@ public partial class Ghost : Node3D
 	}
 
 	/// the piece that Backspace / B would take up, in red (null: none)
-	public void ShowLast(Seg p, float camDist)
+	public void ShowLast(Seg p, float camDist) => Red(last, p, camDist);
+	static void Red(ImmediateMesh m, Seg p, float camDist)
 	{
-		last.ClearSurfaces(); if (p == null) return;
+		m.ClearSurfaces(); if (p == null) return;
 		float hw = Math.Max(1.9f, camDist * 0.005f); int n = Math.Max(2, (int)MathF.Ceiling(p.L / 3)); var col = new Color(1f, 0.22f, 0.12f, 0.6f);
-		last.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip);
+		m.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip);
 		for (int i = 0; i <= n; i++)
 		{
 			float t = p.L * i / n; var q = TrackGeo.Point(p, t); var c = new Vector3(q.x, TrackGeo.Y(p, t) + 0.35f, q.z); var side = new Vector3(-MathF.Sin(q.h), 0, MathF.Cos(q.h)) * hw;
-			last.SurfaceSetColor(col); last.SurfaceAddVertex(c - side); last.SurfaceSetColor(col); last.SurfaceAddVertex(c + side);
+			m.SurfaceSetColor(col); m.SurfaceAddVertex(c - side); m.SurfaceSetColor(col); m.SurfaceAddVertex(c + side);
 		}
-		last.SurfaceEnd();
+		m.SurfaceEnd();
 	}
+
+	/// what a click would take: a ring at the spot (white; red: it goes, or it cannot be used), or a whole piece in red
+	public void ShowAim(Vector3? at, Seg piece, bool bad, float camDist)
+	{
+		Red(aimPiece, piece, camDist); aim.Visible = at != null; if (at == null) return;
+		float s = Math.Clamp(camDist * 0.027f, 3f, 70f); aim.Transform = new Transform3D(Basis.Identity.Scaled(new Vector3(s, s, s)), at.Value + new Vector3(0, 0.5f, 0));
+		((StandardMaterial3D)aim.MaterialOverride).AlbedoColor = bad ? new Color(1f, 0.3f, 0.18f) : new Color(1f, 1f, 0.92f);
+	}
+	public bool AimShown => aim.Visible || aimPiece.GetSurfaceCount() > 0;
 
 	/// the finger's trail (x, z on the ground)
 	public void ShowTrail(List<Vector2> pts, Func<float, float, float> ground, float camDist)
@@ -143,5 +155,5 @@ public partial class Ghost : Node3D
 		if (start != null) marker.Transform = new Transform3D(Basis.Identity.Scaled(Vector3.One * s * 0.9f), start.Value + new Vector3(0, s * 0.9f * 0.6f + 0.4f, 0));
 	}
 
-	public void Clear() { band.ClearSurfaces(); last.ClearSurfaces(); trail.ClearSurfaces(); rings.Multimesh.InstanceCount = 0; marker.Visible = false; label.Visible = false; Hover = null; }
+	public void Clear() { band.ClearSurfaces(); last.ClearSurfaces(); aimPiece.ClearSurfaces(); aim.Visible = false; trail.ClearSurfaces(); rings.Multimesh.InstanceCount = 0; marker.Visible = false; label.Visible = false; Hover = null; }
 }

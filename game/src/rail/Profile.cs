@@ -210,5 +210,24 @@ public partial class TrackNet
 		return null;
 	}
 
+	/// a line with one even grade does not look at what it crosses: refused when it would run through other track or water
+	public void CheckEven(Plan p, BuildStart st, TNode snap)
+	{
+		if (p?.Pieces == null || !p.Ok) return; string bad = null; float s = 0;
+		foreach (var pc in p.Pieces)
+		{
+			var m = TrackGeo.Point(pc, pc.L / 2);
+			var near = Segs.Where(e => e != st.JuncSeg && (st.Node == null || e.A != st.Node.Id && e.B != st.Node.Id) && (snap == null || e.A != snap.Id && e.B != snap.Id) && new Vector2(e.X0 - m.x, e.Z0 - m.z).Length() < e.L + pc.L / 2 + 5).ToList();
+			for (float t = 0; t <= pc.L && bad == null; t += 4)
+			{
+				var q = TrackGeo.Point(pc, t); float y = TrackGeo.Y(pc, t); var (ws, wp) = TrackGeo.Water0(q.x, q.z);
+				if (wp > 0 && ws > TrackGeo.Ground0(q.x, q.z) + 0.2f && y < ws + 1 && y > TrackGeo.Ground0(q.x, q.z) - 6) bad = $"An even line would run through the water, {s + t:0} m along";
+				foreach (var e in near) { var (et, ed) = TrackGeo.Nearest(e, q.x, q.z); if (ed < 4 && et >= 0 && et <= e.L && MathF.Abs(TrackGeo.Y(e, et) - y) < 5.5f) { bad = $"An even line would run into other track, {s + t:0} m along"; break; } }
+			}
+			s += pc.L; if (bad != null) break;
+		}
+		if (bad != null) { p.Ok = false; p.Msg = bad + ": let the heights follow the ground"; }
+	}
+
 	public void ApplyLift(LiftPlan p) { PushUndo(); Swap(p.Change); Log.Info($"{(p.Dy > 0 ? "raised" : "lowered")} by {MathF.Abs(p.Dy):0.0} m: {p.Msg}"); RaiseChanged(); }
 }

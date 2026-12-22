@@ -171,11 +171,15 @@ public partial class TrackNet
 		RaiseChanged(); return st;
 	}
 
-	public bool RemoveStationNear(float x, float z, float reach)
+	public Station StationNear(float x, float z, float reach)
 	{
 		Station best = null; float bd = reach;
 		foreach (var o in Stations) { var f = StationFrame(o); if (f == null) continue; var p = f.Value * new Vector3(0, 0, 6); float d = new Vector2(p.X - x, p.Z - z).Length(); if (d < bd) { bd = d; best = o; } }
-		if (best == null) return false;
+		return best;
+	}
+	public bool RemoveStationNear(float x, float z, float reach)
+	{
+		var best = StationNear(x, z, reach); if (best == null) return false;
 		PushUndo(); Stations.Remove(best); Log.Info($"station {best.Name} removed"); RaiseChanged(); return true;
 	}
 

@@ -21,11 +21,12 @@ public partial class BuildTool
 	}
 
 	/// the plan of a found route, as Search makes it
-	static Plan PlanOf(Route.Result res, Route.End a, Route.End b, Route.Prefer prefer)
+	Plan PlanOf(Route.Result res, Route.End a, Route.End b, Route.Prefer prefer)
 	{
 		var st = a.Node != null ? BuildStart.Of(a.Node) : new BuildStart { X = a.X, Z = a.Z, Y = a.Y, H = res.H0 };
 		if (a.JuncSeg != null) { st.JuncSeg = a.JuncSeg; st.JuncT = a.JuncT; st.G = TrackGeo.Grade(a.JuncSeg, a.JuncT) * (MathF.Abs(TrackGeo.WrapPi(res.H0 - a.H)) < 1 ? 1 : -1); }   // leaves the line along it
-		return Planner.Make(st, res.Pieces, b.Node, ProfileMode.Follow, target: res.Target, smooth: prefer == Route.Prefer.Tunnel);
+		if (RailSettings.FollowProfile) return Planner.Make(st, res.Pieces, b.Node, ProfileMode.Follow, target: res.Target, smooth: prefer == Route.Prefer.Tunnel);
+		var p = Planner.Make(st, res.Pieces, b.Node, ProfileMode.EvenToGround); Net.CheckEven(p, st, b.Node); return p;
 	}
 
 	/// tries the other ways for a dear route; a newer search or leaving the tool cancels it

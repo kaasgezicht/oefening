@@ -27,6 +27,7 @@ public class SettingsData
 	public float BoatSway { get; set; } = 0.6f;          // how much the bridge view leans with the boat (0: steady)
 	public bool ShowFps { get; set; } = false;
 	public bool SoundFx { get; set; } = true;            // train sounds
+	public bool EvenTrack { get; set; } = false;         // drawn and routed track: one even grade (else along the ground)
 	public bool TrackWear { get; set; } = false;         // trains wear the track (repair costs money)
 	// town badges (render/VillageView.Badge)
 	public bool TownNames { get; set; } = true;

@@ -30,14 +30,14 @@ Handover 22 Dec (after the loop run):
      game's grade limit; a station or train on the changed stretch is refused with the reason; one Undo.
    4 ✔ 22 Dec T5 parallel track (`rail/Parallel.cs`, `ui/BuildTool.Parallel.cs`, tool key 6, `--build=parallel [--built]`, self-test `parallel`, `checks/port-parallel.png`). Accept: click an existing line, choose side (O) and spacing (at least the twin's 7.2 m beside a platform, 4.5 m elsewhere), follow it to a second click; clears bridges,
      tunnels, stations and other track or says why; optional joins at both ends that respect the curve limit; trains and signals use it.
-   5 ☐ T6 + F1 rest: profile setting in the build bar, station ghost label, highlight under the Deck crosshair in every tool.
+   5 ✔ 22 Dec (`ui/BuildTool.Aim.cs`, `Net.CheckEven`, `--build=aim [--tool=…] [--ground|--even]`, self-test `aim`, `checks/port-aim.png`) T6 + F1 rest: profile setting in the build bar, station ghost label, highlight under the Deck crosshair in every tool.
    6 ☐ R5 + R2: drain-cock steam and whistle puff; then derailment (setting, off by default). Accept: off = trains run exactly as now; the autopilot never derails;
      a derailed train blocks its track, survives saving, and Rerail works by mouse, key and pad.
    7 ☐ U1 + U2: help screen and first-steps guide (see "Player help" below).
    8 ☐ S4 tides, as a setting (see S4). Last on purpose: it touches the most systems and is off by default.
 1. **After the loop run, to measure and try** (`tools/bench.sh`; Mac and Deck): fps at sea (86k-triangle sea mesh, surf and foam, boat wake), a flat coast in a new
    full-size game; by hand: bridge-view sway, seaplane wake and spray (never seen in a picture), compass and D-pad, boat controls with the real pad and
-   triggers, fishing pace (strain, prices), sonar sway and pulse speed, raising track with the D-pad (▲▼), the Parallel tool with the crosshair, route preview speed in mountains (hold A on the Deck), Backspace / B on a gold ring.
+   triggers, fishing pace (strain, prices), sonar sway and pulse speed, raising track with the D-pad (▲▼), the Parallel tool with the crosshair, the highlight under the crosshair (size, calm enough? cost of a look in a big network), route preview speed in mountains (hold A on the Deck), Backspace / B on a gold ring.
    **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?
    6 % / 100 m is the milder choice), sounds and label (F1). Fix what is marked.
@@ -110,7 +110,7 @@ Made for Mac (mouse, trackpad, keyboard) and the Steam Deck (pad, 1280×800), no
 Feel pass (user: yes, 22 Dec):
 - F1 Label next to the ghost (price, gradient %, tightest radius, length; bridge/tunnel metres), clear warning text in red/amber,
   sounds for place / reject / undo, Deck rumble on a reject; hover highlight of the ring under the mouse ✔ (22 Dec,
-  `checks/port-build-label.png`; BuildTool.LabelFor, Sfx.PlayUi). The station ghost's label ✔ 22 Dec (with T3). Left: hover with the Deck cursor ☐
+  `checks/port-build-label.png`; BuildTool.LabelFor, Sfx.PlayUi). The station ghost's label ✔ 22 Dec (with T3). Hover with the Deck cursor ✔ 22 Dec (step 5: every tool)
 - F2 Realistic limits ✔ (22 Dec, `checks/port-limits.png`): new games 4 % / 150 m, kept per game (`RailSettings.SetLimits`,
   `SaveData.MinRadius/MaxGrade`; older saves stay at 100 % / 20 m), Settings → New track (this game); every planner keeps to them
   (`TrackGeo.LimitGrade`), Route has a last try with cheap tunnels, a refusal says why (`BuildTool.NoRoute`); numbers "11.3 %".
@@ -128,7 +128,7 @@ Track building (js/build.js, js/network.js):
 - T4 Raise/lower a junction or end node, the pieces regraded (PgUp/PgDn, Deck D-pad) (`Net.regrade`) ✔ 22 Dec (loop run 2, step 3)
 - T5 Parallel track along an existing line, chosen side and spacing, joins at crossovers (web: only the grand station's twin,
   `addTwin` ✔ in the port) ✔ 22 Dec (loop run 2, step 4)
-- T6 Track profile setting (follow ground ↔ smooth) in the build bar (`setProfile`, P.trackProfile) ☐
+- T6 Track profile setting (follow ground ↔ smooth) in the build bar (`setProfile`, P.trackProfile) ✔ 22 Dec (loop run 2, step 5)
 Trains (js/train.js, js/upkeep.js, js/fleet.js):
 - R1 Second locomotive: the green tank-style loco + tender (`LOCOS.std`, models `loco`/`tender` already exported), choice in
   the Store / train card, "no room for the longer loco" check (`setLoco`) ☐
