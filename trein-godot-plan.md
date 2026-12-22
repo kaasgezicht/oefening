@@ -15,18 +15,64 @@ Handover 22 Dec:
 - Done: comparison (below), F1 build feedback, F2 track limits, F3 slim build bar; cloud setup (tools/cloud-setup.sh via the SessionStart hook, models from the release).
 - Open: user Mac check (item 1); F1 rest (station ghost label, Deck cursor hover). The cloud setup works (~1 min); its hook only
   starts when the session opens in this repo, else run `bash tools/cloud-setup.sh`.
-- Next (works in the cloud): item 2 — T1 route to the cursor + T2 remove the last piece.
+- Next (works in the cloud): the loop run below, first ☐ step.
+0. **Loop run** (user, 22 Dec: 8 steps without input; one commit per step, details in the sections below; mark ✔ + date, or ✖ + why):
+   1 ☐ S1 real waves · 2 ☐ S2 foam, surf and colour · 3 ☐ B1 the boat sits in the water · 4 ☐ B2 compass (boat + aircraft) ·
+   5 ☐ B3 boat interface · 6 ☐ B4 fishing gameplay · 7 ☐ T1 route to the cursor · 8 ☐ T2 remove the last piece
 1. **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?
    6 % / 100 m is the milder choice), sounds and label (F1). Fix what is marked.
 2. **Track & trains polish** (user, 21 Dec: "make the track building and train part really good and polished"; all T, R and F
-   items below go in, order free; one or two per session, each with a self-test check + `--build` scenario). Next: T1, T2.
+   items below go in, order free; one or two per session, each with a self-test check + `--build` scenario). Next: T1, T2 (loop run).
 3. **Token-saving tools** (19 Dec handover, rest): `tools/check.sh <sections>` (build + selftest, FAIL lines only); `--shot` ~960 px +
    `tools/look.sh <png> [x,y,r]` (crop/shrink); `tools/index.sh` → `docs/index.txt` (file, class, method, line) to grep before reading.
 4. **Lighting tuning**: measure each part with `bench.sh --opt`, then set `Settings.LightPreset` (High 26–34 fps, Ultra 15–18 on M1).
 5. **Big worlds**: W2b prop hitches · W6 streamed water · W7 villages/fields/coast/wildlife per region · W8 128 km bench on Mac + Deck.
-6. Then: Roads (D, no buses/lorries) · Mines + coal/iron/steel goods (G) · shell (map, exploration mode, fleet) · CI screenshot sheet.
-   Fishing later: shoals on the sonar, depth readout, more to do with the sonar (user: "add stuff later").
+6. Then: Mines + coal/iron/steel goods (G) · shell (map, exploration mode, fleet) · CI screenshot sheet.
+
+## Sea, boat and fishing (user, 22 Dec 2026)
+"Good polished fishing gameplay"; no water inside the boat; a good boat interface (the sliders don't make sense); a compass for boat and
+aircraft; the ocean as nice as the web's, with real waves and foam, at little cost. Compared in the code on 22 Dec: the port already runs
+the web's FFT waves (`render/Waves.cs`), but with the web's *lake* values and most of the swell taken out. The web's sea = js/objshaders.js
+`swellD`, `waveD`, `FS_WATER`; js/sea.js `Sea.surf`; js/core.js:315 (sea values). Reference pictures: `checks/open-sea.png`,
+`ocean-swell-sealife.png`, `fishing-player-chase.png`; ours: `--build=sea`, `--build=boat`.
+- S1 Real waves ☐: the web's sea values on sea maps (wave size 1.7, fetch 40 km, chop 1.1, foam 1.4; ours 1 / 15 km / 0.9 / 1; lakes keep
+  0.3 of it, `lakeCalm`); swell = the web's five Gerstner waves (90–330 m, moving sideways too, fading over water < 16 m deep and
+  1.5–3 km away) instead of three sines at ¼ height; growing with wind and storm (`Sea.amp`). `Coast.Height` must stay the same sum (boats,
+  whales, rescue float on it). The mesh near the camera fine enough to carry the 6–24 m waves (web: 1.25 m quads over ±70 m; our rings
+  are 2.4 m at 20 m and coarser beyond). Careful: the swell's slopes in the sky reflection were the "sheen" the user disliked (13 Dec log): bring
+  shading back from the wave shape, not as broad re-forming bands; compare a `--frames` series.
+- S2 Foam, surf and colour ☐: whitecaps on breaking crests that linger and stretch with the wind, more in a storm; surf at beaches
+  (lines of foam that roll in and wash back, `sw` in FS_WATER), foam round rocks, quays and piers; light through the crests; the web's
+  darker slate-blue deep water with turquoise shallows. Same number of texture lookups, or nearly (cost checked on the Mac/Deck later).
+- B1 The boat sits in the water ☐: no water inside the hull (web 4.58 `uHole`: the waterline outline of the 4 nearest boats is cut out of
+  the water, square stern and rounded bow); the hull points ride the FFT waves as well as the swell (we have the waves on the CPU: read
+  `dispBuf`, no GPU readback); bow wave, stern wake and foam trail by speed; spray over the bow in a head sea; the bridge camera pitches
+  and rolls (gently, setting to steady it). Check: no water pixel inside the hull outline in a storm.
+- B2 Compass ☐ (web js/air.js `Compass`, `Fish.marks`): one tape at the top of the screen for boat, planes and helicopter: heading,
+  N/E/S/W, coloured markers with distance; nearest first, never overlapping, off-screen ones at the edge with an arrow; the current
+  objective larger. Boat: 4 nearest grounds, 3 harbours, 2 wrecks. Aircraft: airstrips, the rescue site or helipad, fires, water to scoop.
+- B3 Boat interface ☐: the card with two sliders goes. Low strip at the bottom: engine telegraph with steps (astern · stop · slow · half · full;
+  W/S or D-pad ▲▼ one step a press), a wheel/rudder pointer that shows the helm (A/D, stick; springs back), speed in knots, hold as a
+  filling bar, net state; only the actions that make sense now, with their key or pad button (Nets, Haul, Sell, Lights, Sonar, Camera,
+  Leave), like the build bar (`SlimButton`). Readable at 1280×800; the sea stays in view; mouse can click the telegraph.
+- B4 Fishing gameplay ☐: a trip with choices, no reflex mini-game. Shoals drift round their ground, visible as gulls, dark water and on the sonar
+  with their depth; set the net at a depth (shallow / middle / deep) and trawl through the shoal at 2–4 kn: a net gauge shows depth
+  match, fill and strain (too fast or too full tears it, wrecks snag it but hold the best fish); haul, and the catch lands on deck by
+  species. Freshness falls with time, so distance matters; harbours pay by demand (prices drop as you sell, recover in days) and post orders
+  ("200 kg of cod by tomorrow: +40 %"). Worse weather: more fish, rougher sea. Catch log with records in Statistics. First trip: three
+  short hints. Balance: a good first trip of ~10 minutes earns about € 5–10k with the basic boat (600 kg hold).
+
+## Roads: decided 22 Dec 2026 (the user left it to Claude): no automatic country roads
+Why: the web version needed three planners and still gave zig-zags that no engineer would build (`checks/roads-16km.png`), over-tall viaducts
+(`road-viaduct.png`) and odd tunnel mouths; planning took ~40 s on 16 km. Believable mountain roads need hairpins with their own flat turning
+platforms, retaining walls and the ground reshaped round them: weeks of work with a real chance of the same result, and since buses and lorries
+are out (21 Dec) hardly anything would drive on them. So:
+- Kept: village streets (they look right: short, flat, inside the village).
+- Yes, small, later: D1 a lane from a village to its own station, farm or harbour, only where it stays under 8 % with curves ≥ 25 m and no
+  bridge or tunnel; otherwise no lane, just a footpath ☐
+- Unimog: rail-only, for track maintenance (R7); it needs no roads.
+- Only if the user asks: roads the player draws with the track tool's planner (radius 25 m, 8 %, refuses what does not fit). No hairpins, ever automatic.
 
 ## Web features not yet in the port (compared 21 Dec 2026; web function in brackets, grep it)
 Made for Mac (mouse, trackpad, keyboard) and the Steam Deck (pad, 1280×800), not the phone the web version was made for
@@ -39,7 +85,7 @@ Feel pass (user: yes, 22 Dec):
   `SaveData.MinRadius/MaxGrade`; older saves stay at 100 % / 20 m), Settings → New track (this game); every planner keeps to them
   (`TrackGeo.LimitGrade`), Route has a last try with cheap tunnels, a refusal says why (`BuildTool.NoRoute`); numbers "11.3 %".
   Left: check that levelling a platform (`FitPlatform`) keeps the track beside it within the grade ☐; a mountain route can be a spiral
-  tunnel of millions of euros: offer a cheaper way or warn (user to decide) ☐
+  tunnel of millions of euros: warn clearly and name a cheaper choice, building stays possible (Claude's default) ☐
 - F3 Slim build bar for Mac/Deck ✔ (22 Dec, `checks/port-build-bar.png`; phone layout kept): tools and options share a row (two
   for Pieces), the key in each button, pad buttons while a controller is used. Keys: 1–5 tools, J junction, X remove, ⌫ undo,
   [ ] curve, G slope/grand, K/L shorter/longer, N new line, V bridge, O other side; D-pad ◀▶ curve, pad B cancels a step first
@@ -65,9 +111,9 @@ Trains (js/train.js, js/upkeep.js, js/fleet.js):
   Store upgrade: automatic (js/upkeep.js) ☐ (port has wear + instant repair)
 - R8 Per-vehicle statistics: age, distance, earnings rate, chart (js/fleet.js `levels/chart`); Store 3D turntable preview (`spin`) ☐
 Rest of the game (already in "Open by area" unless marked new):
-- Roads, road planner, Unimog (road + rail) · mines, steam drill, underground mine game · coal staithe, freight harbour, colliers
+- Unimog (rail only, R7; roads: see "Roads: decided") · mines, steam drill, underground mine game · coal staithe, freight harbour, colliers
   you run (js/harbor.js, ships.js) · processing factories, Victorian set (new) · exploration mode, map, fleet, facts, UI layout
-- Compass (new) · seaplane jetties for the Beaver (new) · bioluminescent algae · daily-life scenes (js/life.js)
+- Compass → B2 · seaplane jetties for the Beaver (new) · bioluminescent algae · daily-life scenes (js/life.js)
 
 ## Open by area (☐ not started, ◐ partly; full history of each area: `trein-godot-log.md` → Checklist detail)
 Done areas (✔/◐, see the detail): foundations, jobs/clock, world gen, sky + weather, water, trains, stations, villages, store/stats,
@@ -75,11 +121,11 @@ goods (farms, sawmill), air, coast, fishing (click a boat, upgrades, sonar), res
 - Pipeline: preview sheet in CI ☐; Blender train models ☐ (later); exporter: road vehicles, harbour cranes, mine props, valve gear ☐
 - Camera: cameras for vehicles other than trains ☐
 - World: streamed 8 m detail beyond the 2048 grid → big-world steps W6–W8 below ◐
-- Terrain: fields painted ☐, painted roads ☐, crag shapes ☐, fine patches (track, culverts) ☐
+- Terrain: fields painted ☐, crag shapes ☐, fine patches (track, culverts) ☐
 - Vegetation: grass pressed by vehicles ☐
 - Track: parallel track ☐; retaining walls at station banks ☐
-- Villages: lamp light pools on the ground (LampMap) ☐, daily-life scenes (gardeners, postman, children, inn crowd) ☐, roads between villages ☐
-- Roads ☐: planner, road building, bridges; Unimog (rail Unimog, excavator). No buses or lorries (user, 21 Dec 2026)
+- Villages: lamp light pools on the ground (LampMap) ☐, daily-life scenes (gardeners, postman, children, inn crowd) ☐
+- Roads: no automatic country roads (see "Roads: decided"); D1 lane to the station ☐. No buses or lorries (user, 21 Dec 2026)
 - Mines ☐: complexes, steam drill, underground mine game (tunnels, carts, cave-ins, pumps, finds)
 - Shell ◐: exploration mode ☐, map (3D + painted 2D) ☐, fleet ☐, facts ☐, UI layout editor ☐
 - QA ◐: self-test in CI ✔; screenshot sheet of fixed views in CI ☐
@@ -167,8 +213,7 @@ Each step ends with something playable or testable on the phone. Steps 1–3 fir
    passengers and goods loading; track wear + repair, sparks.
 4. **Villages and economy** — the house kit as Blender models; village growth; people walking; farms, sawmill, factories and
    goods chains; money, loans, store, statistics, notifications.
-5. **Roads and road vehicles** — country road planner, road building with bridges/tunnels; Unimog + rail
-   Unimog; fleet and route planner.
+5. **Road vehicles** — dropped with the country roads (22 Dec 2026), except the rail Unimog (R7).
 6. **Living world** — weather (rain/snow/fog/storm), cloud shadows, overcast deck, seasons on land and trees, more species,
    tall grass and flowers, wildlife and sea life, lake ice, algae, god rays, sounds and music.
 7. **Sea and air** — harbours, fishing boats + AI, shipping/colliers, wrecks, lighthouses, coastal villages; airstrips and
