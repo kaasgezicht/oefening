@@ -11,45 +11,37 @@ This file is the source of truth for the port. With every commit: update "Next u
 
 
 ## Next up (in order; update with every commit, one line each)
-Handover 22 Dec (after loop run 2):
-- Done: loop run 2, 8 of 8 (0b below): dear routes, stations with a siding, raise/lower, parallel track, heights and aim, steam + derailment, help + first steps, tides.
+Handover 22 Dec (plan for loop run 3 written; no game code changed yet):
+- Done: loop runs 1 and 2, 8 of 8 each (details: `trein-godot-log.md` → "Loop runs 1 and 2"). CI green on tides (`a8e77fd`).
 - Open: nothing of both runs has been seen on a real GPU: measure and try the list in item 1. A lowered line leaves a village square's paving over it; some harbours are silted up (see S4).
-- Next: item 1 (user, Mac + Deck).
-0. **Loop run** (user, 22 Dec: 8 steps without input; one commit per step, details in the sections below; mark ✔ + date, or ✖ + why):
-   1 ✔ 22 Dec S1 real waves · 2 ✔ 22 Dec S2 foam, surf and colour · 3 ✔ 22 Dec B1 the boat sits in the water · 4 ✔ 22 Dec B2 compass (boat + aircraft) ·
-   5 ✔ 22 Dec B3 boat interface · 6 ✔ 22 Dec B4 fishing gameplay · 7 ✔ 22 Dec T1 route to the cursor · 8 ✔ 22 Dec T2 remove the last piece
-0b. **Loop run 2** (user, 22 Dec: track and trains, then tides; one step per iteration, one commit or more per step; mark ✔ + date, or ✖ + why).
-   Done means: every "Accept" line is a self-test check or was seen in a picture.
-   1 ✔ 22 Dec Reliable base (`checks/port-dear-route.png`, `--build=dearroute`; `rail/Profile.cs`, `ui/BuildTool.Dear.cs`, `tools/check.sh|shot.sh|look.sh`). (a) The take-off self-test fails at random: `Plane.Spawn` picks its field with an unseeded `new Random()` (Plane.cs, two places);
-     seed it from the world and place, and make sure the field found has room to lift off. (b) Item 3's `tools/check.sh`, `tools/look.sh` and a picture script
-     that deletes the old file first and stops with the error when the scene throws (it now waits until the time limit). (c) F2 rest: tunnel warning, `FitPlatform`.
-     Accept: 5 full self-tests in a row green; a route over € 1 M or with > 1 km of tunnel warns in amber and names what a cheaper choice costs.
-   2 ✔ 22 Dec T3 siding (`ui/BuildTool.Siding.cs`, `Net.Siding`, `--build=siding [--built]`, self-test `siding`, `checks/port-siding.png`). Accept: placed on open ground it makes 70 m of level track with the station and two gold rings; turn it before building (keys, pad); too steep or
-     wet says why; one Undo removes both; the price label shows both.
-   3 ✔ 22 Dec T4 raise/lower (`ui/BuildTool.Lift.cs`, `Net.PlanLift`, `--build=lift [--lower] [--built]`, self-test `lift`, `checks/port-lift.png`; seen: a line lowered under a village square leaves the paving over it ☐). Accept: PgUp/PgDn (Shift: bigger steps), pad D-pad ▲▼ while a ring or junction is chosen; the ghost shows the new line and its grades first; within the
-     game's grade limit; a station or train on the changed stretch is refused with the reason; one Undo.
-   4 ✔ 22 Dec T5 parallel track (`rail/Parallel.cs`, `ui/BuildTool.Parallel.cs`, tool key 6, `--build=parallel [--built]`, self-test `parallel`, `checks/port-parallel.png`). Accept: click an existing line, choose side (O) and spacing (at least the twin's 7.2 m beside a platform, 4.5 m elsewhere), follow it to a second click; clears bridges,
-     tunnels, stations and other track or says why; optional joins at both ends that respect the curve limit; trains and signals use it.
-   5 ✔ 22 Dec (`ui/BuildTool.Aim.cs`, `Net.CheckEven`, `--build=aim [--tool=…] [--ground|--even]`, self-test `aim`, `checks/port-aim.png`) T6 + F1 rest: profile setting in the build bar, station ghost label, highlight under the Deck crosshair in every tool.
-   6 ✔ 22 Dec (`render/TrainView.Steam.cs`, `rail/Derail.cs`, `--build=steam|derail`, self-tests `steam`, `derail`, `checks/port-steam.png`, `port-derail.png`) R5 + R2: drain-cock steam and whistle puff; then derailment (setting, off by default). Accept: off = trains run exactly as now; the autopilot never derails;
-     a derailed train blocks its track, survives saving, and Rerail works by mouse, key and pad.
-   7 ✔ U1 + U2: help screen and first-steps guide (see "Player help" below).
-   8 ✔ 22 Dec S4 tides, as a setting, off by default (see S4; `Coast.Level`, `--build=tide --tide=-1|0|1 --view=harbour|beach|mouth`, self-test `tides`, `checks/port-tides.png`).
-1. **After the loop run, to measure and try** (`tools/bench.sh`; Mac and Deck): fps at sea (86k-triangle sea mesh, surf and foam, boat wake), a flat coast in a new
+- Next: loop run 3 (item 0), or item 1 when the user is at the Mac or the Deck.
+0. **Loop run 3** (user, 22 Dec: "add all of the above to the plan … then a loop to do it"): first a quick and quiet base, then the interface, then the submarine, then a livelier world.
+   One step per iteration, mark ✔ + date or ✖ + why. A step too big for one go: split it here into a/b/c, one iteration each. The order lets you stop after any step with a good game.
+   What to build and the "Accept" lines: the section named with each step. Done means: every "Accept" line is a self-test check or was seen in a picture.
+   Part A, base:
+   1 ☐ **X1** signals and passing trains put right · 2 ☐ **P1** no work when nothing changes · 3 ☐ **P2** no stalls · 4 ☐ **P3** fewer triangles, same picture · 5 ☐ **P4** speed settings (looks a little less, player's choice)
+   Part B, interface (see "Interface"):
+   6 ☐ **I1** frame: top bar, short menu, Vehicles, Company, settings in tabs · 7 ☐ **I2** stations answer a click, money you can see · 8 ☐ **I3** train list and "what needs me" · 9 ☐ **I4** map · 10 ☐ **I5** goals, clock panel, new-game screen
+   Part C, under water (see "Submarine" and "Sea monsters while fishing"):
+   11 ☐ **SUB1** deep sea and the look under water · 12 ☐ **SUB2** the submarine · 13 ☐ **SUB3** wrecks, claw and finds · 14 ☐ **SUB4** parts, workshop, museum, the lost locomotive (with R1) ·
+   15 ☐ **SUB5** sea monsters · 16 ☐ **SUB6** charts, contracts, the last wreck, balance · 17 ☐ **SM1** sea monsters while fishing (setting)
+   Part D: 18 ☐ **L1** the web's lively things (see "What the web version still has")
+   - X1 signals: (a) a lamp stays green once a train has passed: `Trains.face` is never cleared; copy the web (network.js l.92 + 143: clear each step; else red when a block beside it is taken). (b) Two trains meeting at a passing
+     loop both take the shortest track and wait nose to nose for ever: `AutoRoute` (Trains.cs) must count a track held by another train as longer and choose again while it waits at red (the web has this fault too).
+     Accept: the lamp behind a passed train is red until its block is free, then green; two trains on one line with a passing loop make ≥ 6 calls each in 30 game minutes and none stands > 3 minutes; the same with three trains and two loops; all old `trains` checks unchanged.
+1. **To measure and try** (user, best before loop run 3: what is wrong there gets built upon) (`tools/bench.sh`; Mac and Deck): fps at sea (86k-triangle sea mesh, surf and foam, boat wake), a flat coast in a new
    full-size game; by hand: bridge-view sway, seaplane wake and spray (never seen in a picture), compass and D-pad, boat controls with the real pad and
    triggers, fishing pace (strain, prices), sonar sway and pulse speed, raising track with the D-pad (▲▼), the Parallel tool with the crosshair, steam at the cylinders and the whistle (look, fps with many trains), the crash sound, help and first steps on the Deck (readable? L3/R3 to change tools, View twice to leave an aircraft), derailing by hand (Settings > Trains; tolerance 3 m/s² right?), the highlight under the crosshair (size, calm enough? cost of a look in a big network), route preview speed in mountains (hold A on the Deck), Backspace / B on a gold ring.
    Tides (Settings > Tides): fps with them on against off, the look of wet sand, wrack line and quay weed, is ±0.6 m twice a day right, a boat trip at low water.
    **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?
    6 % / 100 m is the milder choice), sounds and label (F1). Fix what is marked.
-   Signals, tested 22 Dec (user asked "are they working?"): trains obey them, but ☐ a lamp stays green once a train has passed (`Trains.face` is never cleared; web network.js l.92 + 143: clear each step, else
-   red when a block beside it is taken); ☐ two trains meeting at a passing loop both take the shortest track and wait nose to nose for ever (`AutoRoute` ignores what is taken; the web too).
-2. **Track & trains polish** (user, 21 Dec: "make the track building and train part really good and polished"; all T, R and F
-   items below go in, order free; one or two per session, each with a self-test check + `--build` scenario). T1, T2 done 22 Dec; T3–T6, R2, R5 are in loop run 2.
+   Signals: trains obey them; two faults found on 22 Dec are step X1 of loop run 3.
+2. **Track & trains polish**: T1–T6, F1–F3, R2, R5 done 22 Dec; R1 comes with SUB4, R10 with I2; left: R3, R4, R6, R7, R8, R9 (when: see the advice table in "What the web version still has").
 3. **Token-saving tools**: `tools/check.sh`, `tools/shot.sh`, `tools/look.sh` ✔ 22 Dec (docs/dev.md); left: `tools/index.sh` → `docs/index.txt` (file, class, method, line) to grep before reading.
 4. **Lighting tuning**: measure each part with `bench.sh --opt`, then set `Settings.LightPreset` (High 26–34 fps, Ultra 15–18 on M1).
 5. **Big worlds**: W2b prop hitches · W6 streamed water · W7 villages/fields/coast/wildlife per region · W8 128 km bench on Mac + Deck.
-6. Then: Mines + coal/iron/steel goods (G) · shell (map, exploration mode, fleet) · CI screenshot sheet.
+6. Then loop run 4, **Industry**: mines, drill, underground game, coal/iron/wood goods, freight harbour, colliers, factories, R6 · after it exploration mode, R8 · CI screenshot sheet.
 
 ## Sea, boat and fishing (user, 22 Dec 2026)
 "Good polished fishing gameplay"; no water inside the boat; a good boat interface (the sliders don't make sense); a compass for boat and
@@ -98,6 +90,176 @@ the web's FFT waves (`render/Waves.cs`), but with the web's *lake* values and mo
   ("200 kg of cod by tomorrow: +40 %"). Worse weather: more fish, rougher sea. Catch log with records in Statistics. First trip: three
   short hints. Balance: a good first trip of ~10 minutes earns about € 5–10k with the basic boat (600 kg hold).
 
+## Submarine: "Salvage" (design 22 Dec 2026; user: explore wrecks, find upgrade parts and treasure, escape from sea monsters and squids)
+**Why it belongs in a train game.** The harbours, the wrecks on the sea floor, the sonar, the compass and the upgrade sheet are there already; what is missing is a reason to go down. The reason is above water: what you bring up makes the railway,
+the boats and the aircraft better, and fills a museum that people come to see *by train*. So a dive is never a separate game.
+
+**What makes it satisfying** (each rule decides something below):
+1. *You choose the risk.* Deeper, longer, louder pays more. Nobody forces you; the game only asks "one more crate?".
+2. *First hear it, then see it, then meet it.* Every danger gives at least 10 seconds and three ways out. Being caught is your own doing.
+3. *You lose the haul, never the boat or the save.* And a lost haul lies there, marked, for you to fetch.
+4. *Every dive ends with something in your hands*, and shows one thing you can't reach yet.
+5. *No bad luck streaks.* Finds come from a shuffled deck, not from dice: what you still lack is in one of the next wrecks of its depth.
+6. *Short.* 10–15 minutes from quay to quay, and good to break off at any moment.
+7. *Quiet between the fright.* Light through the water, a whale passing by, a garden of kelp. The tone stays that of the game: round, cute, a little spooky; no gore, nobody dies.
+
+**One dive.** Quay: pick a lead (a chart, a contract, a rumour in the harbour's sheet, or just go) → over water at 8 m/s, the engine loads the battery → dive → search: sonar, light, your eyes → at the wreck: hover, cut a hatch, take things with the
+claw, choose what fits in the rack → something has noticed you → leave: quiet, fast or with a trick → surface (now it is yours) → quay: sell, keep for the workshop, or give to the museum.
+
+**The boat.** A round little salvage submarine of brass and yellow with one big window, 11 m, crew of two; € 350 000 in Vehicles, needs a harbour. One clock: the **battery** (motor, lamps, ping, claw, cutter; ~8 minutes at half speed;
+fills on the surface in ~40 s). One health: the **hull**. Under its depth it creaks and leaks slowly, so a short dip below is possible. Hull at 0: the ballast goes by itself, you float up safely, the haul stays below with a marker, repair ≤ € 15 000.
+Speed under water 2 (silent) / 5 (full) m/s, up and down 1.5–2.5 m/s, soft weight in the turns, stops by itself just above the sea floor (assist, like the helicopter's).
+Controls, the same as the boat's where they do the same: W S engine steps · A D helm · Shift Ctrl (RT LT) up and down · Space (A) claw or cutter, hold · R (LB) one ping · L (X) lamps · C (Y) camera: behind, window, free · F (R3) decoy ·
+N (◀ ▶) next goal · B held (B held) emergency surface · Backspace (View) leave, at the surface. Right stick or drag looks and aims the lamp. The strip at the bottom: depth against the hull's limit, battery, hull, rack, noise as a small wave.
+
+**The sea floor.** Today it is a flat plain: 39.5 m deep in 90 % of the sea (measured on two worlds), nothing on it but wrecks. New games get a real one: the shelf (to 40 m), the slope (to 90), basins (to 160) and one to three trenches (to 240 m), ≥ 700 m from land, with cliffs, arches and seamounts. Old saves keep
+their sea exactly; everything to be found, and who lives with it, is then spread over what is there (the deepest places first), so nothing is out of reach;
+rocks, sand ridges, kelp and seamount rocks as loose models make that plain worth crossing.
+| Zone | Light | What you find | Who lives there | Needs |
+|---|---|---|---|---|
+| Shelf 0–40 m | sun beams, colour, sees 60 m | the wrecks that are there, crates, anchors, jars, coral and kelp | shoals, seal, turtle, a moray in a wreck (a start, no harm) | nothing |
+| Slope 40–90 | dusk, 35 m | the freighter with a **locomotive in its hold**, a sunken seaplane | rays, whales, the young squid (curious) | hull 2 |
+| Basin 90–160 | dark, only your lamps | the treasure galleon, an old navy submarine, hot springs | giant squid, lantern fish | hull 3, lamps 2 |
+| Trench 160–240 | black | the ferry with **the royal train** | the Kraken | hull 4, quiet screw |
+Between the wrecks something every 300–400 m along the slope, so no minute is empty. After each storm a new small wreck or lost cargo ("The storm has uncovered something off Molendorp"): the sea never runs dry.
+
+**Finds** (rack of 6 places; big things take 2–4). *Goods* to sell (tin, wine, coal, amphorae: € 1–8 000). *Treasure* (coins, crown, ship's bell: sell, or museum). *Parts* for the workshop. *Chart pieces.*
+**Workshop** at a harbour quay: a part + money = an upgrade. Submarine: hull 2–4, battery 2–3, lamps 2, cutter, bigger rack, quiet screw, shock coil, decoys. And for the rest of the company, the real prize:
+trains +10 % power (superheater) and −20 % rolling resistance (roller bearings), a brass three-tone whistle; the **green tank locomotive** (R1) raised in four pieces and restored, or bought for € 180 000 · the **royal coaches** (fare +25 %) from the last wreck ·
+fishing boat: bronze propeller +1.5 m/s, searchlight (squids shun it) · aircraft: an engine crate, +8 % power for the Staggerwing. Nothing that worked without the submarine will need it. What is still missing after a wreck can be bought dear.
+**Museum**: a hall in a harbour village (€ 60 000, places for 24 finds with a line of text each): each find on show brings visitors, up to +60 passengers a day for that village's station; a full set doubles it. A reason to run a good line there.
+
+**Sea monsters: hide, trick or run.** One at a time, each with its own habit, all led by one number, *noise*: full speed, ping, cutter and lamps in the dark make it rise, silence makes it fall. It shows only as the small wave and in the world.
+| | Signs | Does | Ways out |
+|---|---|---|---|
+| Young squid (slope) | fish gone, a pale shape at the edge of the light | follows your lamp, takes one thing from the rack and plays with it | lamps off; give it something; follow it: it hides things in its garden (treasure) |
+| Giant squid (basin) | sonar: something big, slow; knocking on the hull | holds the submarine, 2 % hull a second | shock coil; full astern and helm left and right (20 s); cut-off arm = trophy; or up into the light |
+| Sea serpent (at night, everywhere below 25 m) | the wake above, a long shadow, low singing | circles closer three times, then rams (20 % hull) | engine stop behind a rock or in a wreck; decoy; above 25 m it turns away |
+| Lantern fish (basin) | a warm light where no ship can be | the light is its lure: bites when you come close (15 %) | look with a ping first; keep 20 m away: it guards a find |
+| Kraken (trench) | the music stops, sand trickles, eyes open in the wall | arms close the way, one after another, in a rhythm you can read | dash between them; draw them off with a decoy; quiet screw: it sleeps on |
+| The old whale (friend) | the same great echo as a squid | nothing: swims with you and leads you to a find when you are gentle | |
+Fair: never in the first two dives, never above 25 m, never two at once, none for 3 minutes after one; flees after 60 s. Setting *Sea monsters*: nowhere (they only swim by) · **under water** (default) · under water and while fishing. Setting *Fright*: gentle / normal
+(slower, softer sounds, clearer signs). No sudden loud sounds, ever.
+
+**Charts and contracts.** Three chart pieces make a riddle from this very world: "where the light of Westkaap stands behind the church of Molendorp, at 70 m", worked out from real landmarks, with a search circle on the map after a while. Contracts in the harbour's sheet
+(always 2–3, like the rescue missions): lost cargo, look at a bridge's piers, free a whale from a net, fetch a wagon that fell off a bridge. The story in five finds, one per zone, ends at the royal train.
+
+**How it looks, cheaply.** Under water the game draws *less*: beyond 60–120 m nothing is seen, so land, plants, villages, grass and clouds are switched off. Added: water colour and haze by depth (fog settings, no new pass), the waves seen from below (the sea mesh is
+two-sided already), light patterns on shallow ground (one texture read, only under water), 12 soft sun beams, floating specks, bubbles, kelp and coral as instances within 80 m, two lamps with one shadow. Monsters bend in the vertex shader
+(arms and bodies as curves), no skeletons. Budgets: submarine 15k triangles, squid 12k, serpent 10k, a wreck site 60k in 3 levels, a dive view ≤ 0.7 M in all.
+Code: `world/Sub.cs` (moves, battery, hull), `world/Dive.cs` (sites, deck of finds, rack, workshop, museum, charts), `world/Monsters.cs` (also for SM1), `render/SubView|UnderView|MonsterView.cs`, `ui/Ui.Sub.cs`; models `art/models/submarine.py`, `freighter.py`, `squid.py`,
+`serpent.py`, `lantern.py`, `finds.py` (Blender runs in the cloud: `pip install bpy==5.2.5`). Reuse: telegraph and strip (`Ui.Boat`), `SonarView` grid, compass, `WakeMap`, the web's three wrecks, `sea_whale`, Rescue's offers, `Sfx` for ping, creak and song.
+
+Steps:
+- **SUB1 deep sea and the look under water.** `WorldParams.deepGen` (null in old saves), depth zones, view under water with a free camera.
+  Accept: self-test `deep`: an old save's sea floor equal to the centimetre, a new world has all zones ≥ 700 m from land, village and harbour places as before for the same seed, bridges over sea stay possible or say why not, fishing grounds unchanged in depth;
+  `--build=under --depth=10|60|130|220`, day, night and storm; land and plants not drawn below 3 m (triangle count); no flicker at the waterline (`--frames`); `checks/port-under.png`.
+- **SUB2 the submarine.** Model, buying, leaving from a quay, driving over and under water, battery, hull, strip, cameras, lamps, ping, save.
+  Accept: self-test `sub`: dive, run, surface on its own controls with keys and pad; battery and hull as above; never stuck in the ground or a quay (500 random seconds of driving); at 0 hull it reaches the surface; saved below water and loaded = same place; `checks/port-sub.png`.
+- **SUB3 wrecks, claw and finds.** The three old wrecks and the freighter (hold you can hover into), cutter, claw, rack, selling, small finds on the way, storm finds, the sea floor on the map where the sonar has been.
+  Accept: self-test `salvage`: a scripted pilot finds a wreck from the quay with ping and compass only, takes 3 things and sells them in ≤ 15 minutes; the deck of finds holds everything promised for 50 seeds, old saves too; `checks/port-wreck-dive.png`.
+- **SUB4 parts, workshop, museum, locomotive.** Accept: self-test `workshop`: each upgrade does what it says, on trains, boat and aircraft too, and only then; the green locomotive (R1: `LOCOS.std`, "no room for the longer loco") runs, saves and can be chosen for a new train; museum visitors arrive by train;
+  a game without a submarine plays exactly as before; `checks/port-workshop.png`, `port-loco-green.png`.
+- **SUB5 sea monsters.** Accept: self-test `monsters`: for each one signs ≥ 10 s before the first touch, every way out in the table works for a scripted pilot, a silent dive is left alone, "nowhere" means nowhere, worst case = haul lost and marked; `--build=monster --kind=…` as `--frames`; `checks/port-monsters.png`.
+- **SUB6 charts, contracts, the last wreck, balance.** Accept: self-test `charts`: riddles solvable from real landmarks in 30 worlds; a scripted pilot plays 12 dives with a careful and a greedy plan: both earn (careful € 8–15 000 a dive early, greedy more with more losses), all upgrades within 12–18 dives,
+  no dive empty; three short hints on the first dive; `checks/port-chart.png`.
+
+## Sea monsters while fishing (SM1; user, 22 Dec 2026: "a setting that adds sea monsters to the fishing gameplay")
+Setting *Sea monsters* → "under water and while fishing"; off unless chosen, old saves too. Fishing is the calm part of the game, so a meeting must be rare, announced, and worth it: you can always sail home, and staying is a bet.
+- **When**: never in your first three trips; about one trip in four beyond 20 m of water; more at night, in storms and with a full, bleeding hold; two game days of rest after one. Small working boats without you are only frightened home, so income stays.
+- **Signs, ≥ 20 s**: gulls leave together, the shoal scatters, the sonar shows a large slow shape, the water darkens beside the boat.
+- **Squid in the net**: strain jumps, the boat leans and is drawn backwards. Cut the net (lose catch and € 2 000) · full ahead (bigger engine helps; the net may tear) · lamps on it for 6 s: it lets go and leaves a double catch.
+- **Serpent alongside**: a wake without a ship, circling. Throw it 50 kg of fish · into water under 15 m · keep straight at full speed for a minute: it loses interest and drives the shoal into your net.
+- **Kraken** (only in a storm night over the deepest ground, told a day before in the harbour: "nobody sails to the Witte Bank": prices there ×2): arms round the boat; steer out through the gap that opens; an arm cut free is worth € 25 000.
+- **Damage**: the boat gets a hull too (only with this setting): under 40 % half speed, never sinks, at 0 the crew is towed home and the catch is gone; repair at a quay ≤ € 5 000. Trophies go into the catch log and the museum.
+  Accept: self-test `fishmonsters`: setting off = 200 simulated trips are the same number for number as now; on = rate as above, signs before touch, each way out works, never sunk, a trip with a meeting pays on average ≥ 1.2 × a quiet one for who stays and nothing extra for who flees; `checks/port-fish-monster.png`, calm and storm.
+
+## What the web version still has, and what to add (compared again 22 Dec 2026, file by file)
+The list below ("Web features not yet in the port") was not complete. **Newly found**, nearly all with their models already exported to `game/webmodels`: windmills that turn into the wind, hot-air balloons on
+summer days, castles on the mountains, paddle steamers on big lakes (with a village's steamboat dock), ducks and swans, rowing and sailing boats, tractors at work, a bank (takes gold, silver, diamonds), time, season
+and weather behind the clock button, automatic resolution (`autoRes`), 100 loading tips (js/facts.js), five music styles written as they play (the port has Chopin). Worlds saved as a file: not needed (worlds come from the seed).
+
+Advice, by what it gives a player for the work it costs:
+| When | What | Why |
+|---|---|---|
+| This run | L1 lively things; R1 second locomotive (found in a wreck, or bought); map; clock panel; automatic resolution; loading tips; glowing algae; R10 own names (with I2) | Little work, seen all the time; the map is missed most in a world of 8 km and more |
+| Next run | **Industry**: mines with the steam drill and the underground mine game, coal, iron and wood goods, freight harbour, colliers, factories, R6 "wait until full" | The biggest piece left and one chain: each part is only fun with the others. Needs its own loop run |
+| Later | R3 coal and water, R4 breakdowns, R9 running costs (settings, off) · R7 rail Unimog · R8 figures and graph per vehicle · exploration mode (land in mist; the sea map of SUB3 is its first half) · seaplane jetties · daily-life scenes · painted fields · U4 photo mode | Good, but nothing waits for them |
+| Not | Country roads, buses, lorries (decided) · moving and sizing every button (made for the phone; text size stays) · benchmark world, native check | |
+- **L1 lively things** (js/life.js l.169 windmills, 179 castles, 275 ducks, 281 steamers, 599–640 movement; js/bio.js): windmills near villages, 1–3 castles on mountain shoulders, balloons on fair summer days, ducks, swans, rowing
+  and sailing boats on lakes, a paddle steamer on lakes ≥ 150 000 m² between two landings, a tractor on a farm's fields, birds in flocks; glowing algae on one summer night in four (in the existing water shader, no extra pass).
+  Made per area near the camera and dropped far away, as the coast does it. Places from the seed and never on track, plots or runways, also in old saves (what stands in the way of new track disappears as trees do).
+  Accept: self-test `lively`: counts per world, nothing within 12 m of track or in water that shouldn't be, all gone from memory 4 km away, ≤ 0.3 ms a frame together; `--build=lively`; `checks/port-lively.png` (mill, castle, lake, night algae).
+
+## Performance (measured 22 Dec 2026 in the cloud: CPU, memory, triangles and draw calls; no GPU there, so no fps)
+8 km world, seed 7, Medium. A busy world = 17 trains, 34 signals, 25 km of track. The old benchmarks all ran in an empty world, so they never showed the first line.
+| Found | Cost | Cause |
+|---|---|---|
+| Every drawn village is rebuilt on every frame | **4.6 ms and 3 MB of garbage a frame, also when paused** | `VillageView._Process`: a house being built in a village too far away to be drawn is in `V.Building` but never in `sites`, so `dirty` stays on. Any growing world has this |
+| Plants use their whole time slice always | 1.8 ms a frame with a still camera, paused | `Props.Update` starts its round again as soon as it is done |
+| The waves are worked out always | 5.4 ms on a worker, 30 times a second | also inland, high up and with no water in sight |
+| Single slow frames while flying | grass 54, weather 45, coast 44, plants 43, farms 22 ms | everything of one kind made or copied in one go |
+| Trains | 1.8 ms a frame at 8×, 0.6 ms to draw | `Linked()` looks through all track on every call, `Scan` through all signals and stations; grows with trains × track |
+| Triangles, village close by | 2.2 M in the picture **+ 2.1 M in the shadows** (from 2.5 km on High: 2.6 + 3.4 M) | plants 1.15 + 1.06 M, houses 0.84 + 0.90 M. Only ~300 draw calls: draw calls are not the problem, triangles are |
+
+**No loss in looks: on for everybody**
+- **P1 no work when nothing changes.** Only drawn villages count as building sites and only the village that changed is made again · plants: no round while the camera has moved < 2 m and nothing is dirty · waves stand still when no
+  water is within reach of the view (never while a boat, seaplane or rescue is on the water) · neighbours of each track piece kept in a table, signals and stations per piece · lists and buffers reused · window not in focus: 15 fps
+  (never in tests and benchmarks). New `--build=busy` (40 trains, 60 km, grown villages, boats out, a house being built far away), also for `tools/bench.sh`.
+  Accept: in `busy`, still camera and paused: 0 village rebuilds, 0 plant cells visited, waves stopped, < 60 KB of garbage a frame (now 3 000); moving again gives the same picture as before; before and after in ms in the log.
+- **P2 no stalls.** Grass, plants, coast, weather and farm pieces are made in slices or on a worker and handed over a few at a time; models loaded ahead; big arrays kept instead of made anew.
+  Accept: the bench flight on seed 7 has no system above 8 ms in one frame after the first second (3 runs); nothing pops in nearer than before (a `--frames` flight compared).
+- **P3 fewer triangles, same picture.** (a) House shadows from level 2 (13k triangles), not level 1 (62k). (b) The distance where a finer model starts follows the rows of pixels really drawn: it is set for the web's phone (1150), the Deck on
+  Medium draws 575, so the finest houses (85k) are kept twice as far as anyone can see. (c) Plant shadows one level coarser. (d) The sea's mesh hidden when no sea is in view, coarser from high up. (e) MSAA off while FSR 2 is on (it smooths
+  already). (f) Automatic levels (`ImporterMesh.GenerateLods`) for models that have one only: helicopter 99k, locomotives, coaches, planes, animals.
+  Accept: six fixed views (village, harbour, station with trains, forest, mountain, plane): mean difference ≤ 1/255 and no 16 × 16 block with a visible one; village view ≥ 40 % fewer triangles (picture + shadow); a self-test keeps triangle budgets per view.
+
+**A little less to see: choices in Settings → Speed** (P4; existing settings keep their value, so nobody's picture changes)
+- Frame limit off / 60 / 40 / 30, V-sync, full screen (all three missing now) · automatic resolution "keep at least 30 / 40 / 55 fps" (web `autoRes`: down in steps of 5 % to half, up again slowly; off by default)
+- Clouds: none / puffs / full, their fineness apart from the quality preset, and at half resolution · Water: full / simple (one wave layer less, 15 updates a second, coarser mesh, no lingering foam)
+- Shadows of plants: all / near / none · House detail apart from plant detail · Animals and people: all / half / few · Smoke, spray and rain: full / half · Smooth edges: off / MSAA 2× / 4× / FSR 2
+- A preset **Steam Deck**: 40 fps limit and those of the above that hardly show at 800 rows. Its values are a guess until measured. Each choice says in one line what you lose.
+- `tools/bench-options.sh`: one command on the Mac or the Deck runs every choice on and off and writes a table (ms saved each) into `bench/`; the presets are then set from that table (user, item 1).
+  Accept: with the old settings file the six views of P3 are the same; every choice changes what it says (self-test `speed`) and survives a restart; `checks/port-speed-options.png` shows full against lowest.
+
+## Interface (reviewed 22 Dec 2026 by playing it through in pictures at 1280 × 800 and in the code)
+A player asks four things: what is going on, what needs me, what can I do next, how do I get there. Where the game doesn't answer now:
+| What a player wants | What happens now |
+|---|---|
+| See who waits at a station | **Clicking a station does nothing** (the help says it does). The number waiting is only in a train's Orders |
+| Buy a train for this station | Trains → "New train here" = the track nearest the middle of the view; you must aim the camera first and can't see where |
+| Know a train is stuck | Nothing tells you: a train stood 29 minutes in the signal test without a word |
+| See what a trip earned | `Trains.Paid` is raised and nobody listens: the best moment of the game is silent |
+| Find a train, harbour or boat | No map, not even in a world of 128 km |
+| Drive something | Boats: click or a village's sheet; aircraft: Menu; missions: only at a helipad. No one place |
+| Menu | 13–16 rows, playing and saving mixed, must scroll on the Deck |
+| Settings | ~50 rows in one column that starts with SSIL and SDFGI |
+| Store | One item per screen; the buy button is as bright when you can't pay |
+| New game | The picture of the world is below the edge, under six kinds of world |
+| Time, season, weather | Deep in Settings (the web: click the clock) |
+
+Rules: a thing is changed where you see it (click it) · three clicks at most to anything · the same place and words with mouse, keys and pad · nothing pops up over the game or stops it · no main sheet scrolls at 1280 × 800.
+Pictures of how it was: `checks/ui-before-run3.png`. New keys and buttons go in `Keymap` (free on the map: M, C, V, G, X, O; pad R3, D-pad ◀ ▶).
+- **I1 frame.** Bar: Menu · Build · Trains · Map · Vehicles │ clock · speeds. Menu: only resume, save, load, settings, help, main menu; report, log and update under "More". **Vehicles**: cards two abreast, what you own first ("Take it", where it
+  is), then what you can buy, with specs, price and "€ 150 000 short" on a grey button; it takes the place of Store and the Fly rows. **Company** (click the money): Overview · Money · Statistics · Catch log · Messages as tabs. **Settings** in tabs:
+  Picture · Speed · Play · Sound · Screen; the light parts under "Fine-tuning". LB/RB or , . change tabs, as in Help. The first-steps card stays in sight beside a sheet.
+  Accept: self-test `sheets` opens every sheet at 1280 × 800 with the Deck's text size: none of the main ones scrolls, no text cut, every control reached with the D-pad, everything old still to be found; `checks/port-frame.png` before/after.
+- **I2 stations and money.** Click a station (building, platform or name): who and what waits, what it takes, which trains call and when the next comes, earned here today and yesterday; buttons New train here (kind and length, stands on this track),
+  Orders of a train, Show, Name (R10, also for trains). Village sheet: the same look, what the next level needs as bars, its station, farm, sawmill, harbour as links. A payment floats up from the station ("+ € 320", close ones added
+  together) with a soft coin sound that fades with distance (setting, on). Stations light up under the cursor like trains.
+  Accept: self-test `station-sheet` (pick with mouse and pad, the numbers equal the simulation, a train bought there stands there, a name survives saving); payments shown add up to what was paid; `checks/port-station-sheet.png`.
+- **I3 trains and alerts.** Train list: one row a train (dot green running, amber waiting, red problem · name · what it carries · where to · today's money), problems first, sorting by money or name; a click opens its card with the rest; 40 trains
+  stay workable. **What needs me**: a small pill "⚠ 2" under the bar, only when there is something: train stands > 3 minutes and why ("waits for Train 5"), no way to its next stop, derailed, crowded platform, worn track, money below zero, full hold,
+  order that ends soon. Click or D-pad ◀ goes there; "not again" per case. No sound but one soft tick.
+  Accept: self-test `alerts` makes each case, sees it within 10 s, sees it go by itself when solved, and nothing in a healthy world for a game day; `checks/port-trains-list.png`.
+- **I4 map** (M, pad R3). A drawn 2D map from the coarse world map already in memory: relief, water, villages, track, stations, trains with their direction, boats, harbours, airstrips, missions, wrecks you know; layers on and off; names that never overlap. Wheel,
+  drag, sticks; click = what is it, again = go there. The world goes on. Later: the sea floor your sonar has seen (SUB3).
+  Accept: self-test `map` (click hits what is drawn, going there puts the camera there, 128 km opens in < 0.5 s and moves smoothly, no 3D view drawn under a full map); `checks/port-map.png` at 8 and 128 km.
+- **I5 goals, clock, new game.** **Goals** (was U3; new games on, old saves off, switch in Company): three at a time from a ladder of ~24 in four groups (railway, villages, sea, air) that all measure what the game already counts, from "100 passengers" to "a town
+  on every island"; each pays a little and names one thing you haven't tried; no deadline, any can be put away. They follow the first steps. **Clock panel**: click the clock for time of day, season and weather. **New game**: kinds left, picture right,
+  seed and size below it, Start always in sight, details folded away. Loading: a tip from js/facts.js that fits this game.
+  Accept: self-test `goals` (each can be reached and is paid once, an old save gets none unasked); `checks/port-goals.png`, `port-new-game.png`.
+
 ## Roads: decided 22 Dec 2026 (the user left it to Claude): no automatic country roads
 Why: the web version needed three planners and still gave zig-zags that no engineer would build (`checks/roads-16km.png`), over-tall viaducts
 (`road-viaduct.png`) and odd tunnel mouths; planning took ~40 s on 16 km. Believable mountain roads need hairpins with their own flat turning
@@ -136,7 +298,7 @@ Track building (js/build.js, js/network.js):
 - T6 Track profile setting (follow ground ↔ smooth) in the build bar (`setProfile`, P.trackProfile) ✔ 22 Dec (loop run 2, step 5)
 Trains (js/train.js, js/upkeep.js, js/fleet.js):
 - R1 Second locomotive: the green tank-style loco + tender (`LOCOS.std`, models `loco`/`tender` already exported), choice in
-  the Store / train card, "no room for the longer loco" check (`setLoco`) ☐
+  the Store / train card, "no room for the longer loco" check (`setLoco`) ☐ → loop run 3, SUB4
 - R2 Derailment on curves taken too fast (setting, off by default; `P.derail`, `derailAccel`), crash sound, Rerail button ✔ 22 Dec (loop run 2, step 6)
 - R3 Coal and water: fuel used by pull, "out of coal and water", Refuel in the train list for a price (`P.trainFuel`, `refuel`) ☐
 - R4 Breakdowns (setting): hot axle box etc., the crew mends it after `repairTime` or Repair for €1500 (`P.breakdowns`) ☐
@@ -145,20 +307,20 @@ Trains (js/train.js, js/upkeep.js, js/fleet.js):
 - R7 Rail maintenance Unimog: drive to a track, Repair → it renews ballast with the excavator, welding sparks, whole line;
   Store upgrade: automatic (js/upkeep.js) ☐ (port has wear + instant repair)
 - R9 Running costs per km (setting ×0–3; `P.runCosts`, js/fleet.js) ☐ (missed in the comparison of 21 Dec). Existing saves: 0, so nobody's income drops by surprise
-- R10 Give a train or station your own name (Claude's proposal; on the Deck with the on-screen keyboard) ☐
+- R10 Give a train or station your own name (Claude's proposal; on the Deck with the on-screen keyboard) ☐ → loop run 3, I2
 - R8 Per-vehicle statistics: age, distance, earnings rate, chart (js/fleet.js `levels/chart`); Store 3D turntable preview (`spin`) ☐
 Player help (missing in the plan until 22 Dec; Claude's proposal, U1 + U2 are in loop run 2):
 - U1 Help screen ✔ 22 Dec (`ui/Keymap.cs`: a new key or button goes in there, the self-test `help` presses them all; `checks/port-help.png`): every key and pad button by situation (map, building, train, boat, aircraft, helicopter), from one table that the build bar and hints also use, so it can't go out of date;
   opened with F1 / ?, from the menu, and on the Deck from Start. Shows pad buttons while a controller is used.
 - U2 First steps ✔ 22 Dec (`ui/Ui.Help.cs`; `--build=guide --step=0..4 [--pad]`): in a new game a small card guides you: build a line between two villages, two stations, buy a train, first passengers. It notices by itself that a step is done, never blocks
   anything, can be skipped, and does not appear in old saves. Then one hint each for boat and aircraft at the first use (fishing has its own three).
-- U3 Goals ☐ (idea, wait for the user): gentle milestones with a reward (first town served, 1000 passengers, a full fleet of boats).
+- U3 Goals ☐ → loop run 3, I5 (the user asked on 22 Dec what should be added).
 - U4 Photo mode ☐ (idea, wait for the user): interface away, free camera, time of day, save a picture.
 - U5 Steam release ☐ (later): Mac build in CI, Steam Input glyphs, cloud saves, resume after the Deck sleeps, tested on a real Deck.
 Rest of the game (already in "Open by area" unless marked new):
 - Unimog (rail only, R7; roads: see "Roads: decided") · mines, steam drill, underground mine game · coal staithe, freight harbour, colliers
   you run (js/harbor.js, ships.js) · processing factories, Victorian set (new) · exploration mode, map, fleet, facts, UI layout
-- Compass → B2 · seaplane jetties for the Beaver (new) · bioluminescent algae · daily-life scenes (js/life.js)
+- Compass → B2 ✔ · bioluminescent algae → L1 · map → I4 · seaplane jetties for the Beaver (new) · daily-life scenes (js/life.js)
 
 ## Open by area (☐ not started, ◐ partly; full history of each area: `trein-godot-log.md` → Checklist detail)
 Done areas (✔/◐, see the detail): foundations, jobs/clock, world gen, sky + weather, water, trains, stations, villages, store/stats,
