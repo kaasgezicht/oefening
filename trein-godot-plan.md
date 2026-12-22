@@ -14,10 +14,27 @@ This file is the source of truth for the port. With every commit: update "Next u
 Handover 22 Dec (after the loop run):
 - Done: the loop run, 8 of 8 (list below), plus two requests of the user in between: flat shores (S3) and the tilted sonar screen (B5).
 - Open: nothing of the run has been seen on a real GPU: measure and try the list in item 1. The plane self-test's take-off fails at random now and then.
-- Next: item 1 (user, Mac + Deck), then T3 or another T/R item of item 2. Tides (S4) wait for the user.
+- Next: **Loop run 2** below, first ☐ step. Item 1 (user, Mac + Deck) can happen at any time beside it.
 0. **Loop run** (user, 22 Dec: 8 steps without input; one commit per step, details in the sections below; mark ✔ + date, or ✖ + why):
    1 ✔ 22 Dec S1 real waves · 2 ✔ 22 Dec S2 foam, surf and colour · 3 ✔ 22 Dec B1 the boat sits in the water · 4 ✔ 22 Dec B2 compass (boat + aircraft) ·
    5 ✔ 22 Dec B3 boat interface · 6 ✔ 22 Dec B4 fishing gameplay · 7 ✔ 22 Dec T1 route to the cursor · 8 ✔ 22 Dec T2 remove the last piece
+0b. **Loop run 2** (user, 22 Dec: track and trains, then tides; one step per iteration, one commit or more per step; mark ✔ + date, or ✖ + why).
+   Done means: every "Accept" line is a self-test check or was seen in a picture.
+   1 ☐ Reliable base. (a) The take-off self-test fails at random: `Plane.Spawn` picks its field with an unseeded `new Random()` (Plane.cs, two places);
+     seed it from the world and place, and make sure the field found has room to lift off. (b) Item 3's `tools/check.sh`, `tools/look.sh` and a picture script
+     that deletes the old file first and stops with the error when the scene throws (it now waits until the time limit). (c) F2 rest: tunnel warning, `FitPlatform`.
+     Accept: 5 full self-tests in a row green; a route over € 1 M or with > 1 km of tunnel warns in amber and names what a cheaper choice costs.
+   2 ☐ T3 siding. Accept: placed on open ground it makes 70 m of level track with the station and two gold rings; turn it before building (keys, pad); too steep or
+     wet says why; one Undo removes both; the price label shows both.
+   3 ☐ T4 raise/lower. Accept: PgUp/PgDn (Shift: bigger steps), pad D-pad ▲▼ while a ring or junction is chosen; the ghost shows the new line and its grades first; within the
+     game's grade limit; a station or train on the changed stretch is refused with the reason; one Undo.
+   4 ☐ T5 parallel track. Accept: click an existing line, choose side (O) and spacing (at least the twin's 7.2 m beside a platform, 4.5 m elsewhere), follow it to a second click; clears bridges,
+     tunnels, stations and other track or says why; optional joins at both ends that respect the curve limit; trains and signals use it.
+   5 ☐ T6 + F1 rest: profile setting in the build bar, station ghost label, highlight under the Deck crosshair in every tool.
+   6 ☐ R5 + R2: drain-cock steam and whistle puff; then derailment (setting, off by default). Accept: off = trains run exactly as now; the autopilot never derails;
+     a derailed train blocks its track, survives saving, and Rerail works by mouse, key and pad.
+   7 ☐ U1 + U2: help screen and first-steps guide (see "Player help" below).
+   8 ☐ S4 tides, as a setting (see S4). Last on purpose: it touches the most systems and is off by default.
 1. **After the loop run, to measure and try** (`tools/bench.sh`; Mac and Deck): fps at sea (86k-triangle sea mesh, surf and foam, boat wake), a flat coast in a new
    full-size game; by hand: bridge-view sway, seaplane wake and spray (never seen in a picture), compass and D-pad, boat controls with the real pad and
    triggers, fishing pace (strain, prices), sonar sway and pulse speed, route preview speed in mountains (hold A on the Deck), Backspace / B on a gold ring.
@@ -25,7 +42,7 @@ Handover 22 Dec (after the loop run):
    (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?
    6 % / 100 m is the milder choice), sounds and label (F1). Fix what is marked.
 2. **Track & trains polish** (user, 21 Dec: "make the track building and train part really good and polished"; all T, R and F
-   items below go in, order free; one or two per session, each with a self-test check + `--build` scenario). T1, T2 done 22 Dec; next T3.
+   items below go in, order free; one or two per session, each with a self-test check + `--build` scenario). T1, T2 done 22 Dec; T3–T6, R2, R5 are in loop run 2.
 3. **Token-saving tools** (19 Dec handover, rest): `tools/check.sh <sections>` (build + selftest, FAIL lines only); `--shot` ~960 px +
    `tools/look.sh <png> [x,y,r]` (crop/shrink); `tools/index.sh` → `docs/index.txt` (file, class, method, line) to grep before reading.
 4. **Lighting tuning**: measure each part with `bench.sh --opt`, then set `Settings.LightPreset` (High 26–34 fps, Ultra 15–18 on M1).
@@ -47,8 +64,14 @@ the web's FFT waves (`render/Waves.cs`), but with the web's *lake* values and mo
 - S3 Flat shores ✔ 22 Dec (user: "the water looks glitchy at very flat areas, you see the polygons"; `checks/port-flat-shore.png`: before · old save now · new game · storm;
   `--build=flatshore --preset=green --size=4096`, `--oldshore` = the old land): new games get a beach profile at the sea (`WorldGen.Shore.cs`: ≥ 6 % slope through
   the waterline, smoothed coastline); all worlds: waves and foam end before the last 10 cm of water. Old saves keep their land (`WorldParams.shoreGen` null), so their coast can stay blocky.
-- S4 Tides ☐ (user, 22 Dec: "cool to add later"; not in the loop run): the sea's level goes up and down ±0.6 m, twice a game day. Ready: the beaches (a tide moves the waterline
-  ~10 m). Needs one level (`Terrain.Sea` + tide) for the sea mesh, `Coast.Height`, boats at the quay, the shore's wet sand, sonar and bridges; old saves: ±0.15 m only.
+- S4 Tides ☐ (user, 22 Dec: "cool to add later"; "the tides should be an optional setting"): Settings → "Tides", **off by default**, switched on or off while playing (the level
+  glides to its new place in some seconds). On: ±0.6 m, twice a game day, from the game clock (so a save has the right level); old saves without the beach profile ±0.15 m.
+  - Keep `Terrain.Sea` and the water grid as the fixed mean level: world generation, the cache, village and farm rules and every "is this the sea" test (|surface − Sea| < 0.6) use it.
+    Add one live level (`Coast.Level` = Sea + tide) and use it only for what moves: sea mesh (`WaterView`), `Coast.Height`, terrain shader (wet sand, depth), sonar, boats, rescue, scooping.
+  - River mouths: blend the last stretch of the river to the live level (no step in the water). Lakes stay. Quays: boats ride up and down beside them, steps/piles long enough, no boat through the deck.
+  - Low water: boats at sea and the player's boat never sit on the bottom at a harbour (check the depth at −0.6 m; dredge or keep the quay's end deep enough). High water: no field, track or house gets wet.
+  - Show it: tide arrow and "high water 14:20" in the harbour's sheet; wet sand and weed on quay walls between low and high water.
+  - Accept: off = every height the same as before (self-test compares); on = level and boats agree at high and low water, in calm weather and storm; `--build=tide --tide=-1|0|1` pictures of a beach, a harbour, a river mouth.
 - S2 Foam, surf and colour ✔ 22 Dec (`checks/port-sea-foam.png`: harbour before / after, sea, storm): whitecaps on breaking crests that linger and stretch with the wind, more in a storm; surf at beaches
   (lines of foam that roll in and wash back, `sw` in FS_WATER), foam round rocks, quays and piers; light through the crests; the web's
   darker slate-blue deep water with turquoise shallows. Same number of texture lookups, or nearly (cost checked on the Mac/Deck later).
@@ -117,7 +140,17 @@ Trains (js/train.js, js/upkeep.js, js/fleet.js):
 - R6 Goods trains wait until full or the supply is drained once (web 4.64) ☐
 - R7 Rail maintenance Unimog: drive to a track, Repair → it renews ballast with the excavator, welding sparks, whole line;
   Store upgrade: automatic (js/upkeep.js) ☐ (port has wear + instant repair)
+- R9 Running costs per km (setting ×0–3; `P.runCosts`, js/fleet.js) ☐ (missed in the comparison of 21 Dec). Existing saves: 0, so nobody's income drops by surprise
+- R10 Give a train or station your own name (Claude's proposal; on the Deck with the on-screen keyboard) ☐
 - R8 Per-vehicle statistics: age, distance, earnings rate, chart (js/fleet.js `levels/chart`); Store 3D turntable preview (`spin`) ☐
+Player help (missing in the plan until 22 Dec; Claude's proposal, U1 + U2 are in loop run 2):
+- U1 Help screen ☐: every key and pad button by situation (map, building, train, boat, aircraft, helicopter), from one table that the build bar and hints also use, so it can't go out of date;
+  opened with F1 / ?, from the menu, and on the Deck from Start. Shows pad buttons while a controller is used.
+- U2 First steps ☐: in a new game a small card guides you: build a line between two villages, two stations, buy a train, first passengers. It notices by itself that a step is done, never blocks
+  anything, can be skipped, and does not appear in old saves. Then one hint each for boat and aircraft at the first use (fishing has its own three).
+- U3 Goals ☐ (idea, wait for the user): gentle milestones with a reward (first town served, 1000 passengers, a full fleet of boats).
+- U4 Photo mode ☐ (idea, wait for the user): interface away, free camera, time of day, save a picture.
+- U5 Steam release ☐ (later): Mac build in CI, Steam Input glyphs, cloud saves, resume after the Deck sleeps, tested on a real Deck.
 Rest of the game (already in "Open by area" unless marked new):
 - Unimog (rail only, R7; roads: see "Roads: decided") · mines, steam drill, underground mine game · coal staithe, freight harbour, colliers
   you run (js/harbor.js, ships.js) · processing factories, Victorian set (new) · exploration mode, map, fleet, facts, UI layout
