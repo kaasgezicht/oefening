@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace Trein;
 
-// Plan step SUB2, the salvage submarine: the scenario --build=sub --view=quay|sail|dive|window|free|cross|up|map|vehicles [--depth=14 --hour= --wx=storm --nolamps] (--size=8192 --seed=7 for all
+// Plan step SUB2, the salvage submarine: the scenario --build=sub --view=quay|sail|dive|window|free|cross|up|ping|pingtop|map|vehicles [--t=seconds after the ping] [--depth=14 --hour= --wx=storm --nolamps] (--size=8192 --seed=7 for all
 // depths) and the self-test "sub".
 public partial class Main
 {
@@ -17,6 +17,12 @@ public partial class Main
 		World.Store.Owned.Add("sub"); World.UnderView.AtOnce = true; var c = Cam.Target; var hb = S.Near(c.X, c.Z); Log.Info($"sub scene: harbour {hb?.V?.Name}, berth {S.Berth(hb)} for the quay at {hb.X:0}, {hb.Z:0}"); ui.TakeSub(hb); await Frames(3);
 		if (view != "quay") { var sp = SeaSpot(depth, depth < 45); float bed = T.SampleH(sp.X, sp.Y); if (view == "sail") S.Put(sp.X, sp.Y, sea, 0.6f); else S.Put(sp.X, sp.Y, bed + Sub.Keel + 2.2f, 0.6f); S.Lights = !args.Contains("--nolamps") && view != "sail"; S.SetOrder(view == "sail" ? 3 : 1); ui.HoldHelm = true; }
 		if (view is "cross" or "up") { S.Put(S.X, S.Z, view == "cross" ? sea : sea - 5, 0.6f); S.SetOrder(2); if (view == "cross") S.InRise = -1; else S.Blow = true; await Frames(2); return; }
+		if (view is "ping" or "pingtop")
+		{
+			// near a wreck, off to one side of it
+			var w = World.Coast.Wrecks.Where(q => World.Coast.Level - q.Y > 9).OrderBy(q => new Vector2(q.X - S.X, q.Z - S.Z).Length()).First(); float hd = 0; for (int k = 0; k < 16; k++) { hd = k * MathF.Tau / 16; float wx1 = w.X - MathF.Cos(hd) * 75, wz1 = w.Z - MathF.Sin(hd) * 75; if (wx1 > 100 && wz1 > 100 && wx1 < T.W - 100 && wz1 < T.W - 100 && T.SampleH(wx1, wz1) < sea - 9) break; }
+			float px = w.X - MathF.Cos(hd) * 75, pz = w.Z - MathF.Sin(hd) * 75; S.Put(px, pz, view == "ping" ? T.SampleH(px, pz) + 5 : sea, hd + 0.25f); S.Lights = view == "ping"; S.SetOrder(1); Cam.Dist = 17; Cam.Yaw = MathF.Atan2(-MathF.Cos(S.Hd), -MathF.Sin(S.Hd)); if (view == "pingtop") { Cam.Dist = 45; ui.LookSub("free"); Cam.Dist = 45; Cam.Pitch = 0.5f; } await Frames(30); S.Ping(); await Frames(8); while (S.PingT < float.Parse(A("t") ?? "1.7")) await Frames(1); if (!args.Any(q => q.StartsWith("--frames"))) Clock.Speed = 0; return;
+		}
 		if (view == "map") { ui.ShowMap(); await Frames(30); return; }
 		if (view is "window" or "free") ui.LookSub(view); if (view == "free") { Cam.Dist = 19; Cam.Pitch = 0.12f; } if (view != "free") { Cam.Dist = 17; Cam.Yaw = MathF.Atan2(-MathF.Cos(S.Hd), -MathF.Sin(S.Hd)) + (view == "quay" ? 1.0f : 0.5f); }
 		if (view == "free") Cam.Yaw = MathF.Atan2(-MathF.Cos(S.Hd), -MathF.Sin(S.Hd)) + 2.4f; await Frames(view == "sail" ? 90 : 45); Log.Info($"sub scene: {view}, {S.Depth:0.0} m deep, {S.V:0.0} m/s, drawn {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)} triangles");
@@ -62,19 +68,52 @@ public partial class Main
 			var rnd = new Random(7); int inG = 0, dry = 0, stuck = 0; float km = 0, worst = 9; string where = ""; var starts = new List<(float x, float z, float y)>(); foreach (float d in new[] { 5f, 8f, 14f, 22f, 30f, 38f }) { var q = SeaSpot(d); starts.Add((q.X, q.Y, d > 7 ? T.SampleH(q.X, q.Y) + 4 : sea)); } foreach (var hb in World.Coast.H.Where(h => S.Berth(h) != null).Take(2)) { var b = S.Berth(hb).Value; starts.Add((b.X, b.Y, sea)); }
 			foreach (var (x, z, y) in starts)
 			{
-				S.Put(x, z, y, (float)rnd.NextDouble() * 6); S.Batt = 1; S.Hull = 1; float px = S.X, pz = S.Z; int k = 0;
+				S.Put(x, z, y, (float)rnd.NextDouble() * 6); S.Batt = 1; S.Hull = 1; float px = S.X, pz = S.Z; int k = 0, w = starts.IndexOf((x, z, y));
 				Run(500, () => { if (k++ % 80 == 0) { S.SetOrder(rnd.Next(-1, 4)); S.InSteer = (float)rnd.NextDouble() * 2 - 1; S.InRise = rnd.Next(3) - 1; S.Hull = 1; S.Batt = Math.Max(S.Batt, 0.3f); } km += new Vector2(S.X - px, S.Z - pz).Length() / 1000; px = S.X; pz = S.Z; if (S.Under && S.Free < -0.35f) { inG++; if (S.Free < worst) where = $"{S.X:0},{S.Z:0}"; } worst = Math.Min(worst, S.Free); if (sea - S.SeaBed < 1.5f) dry++; });
 				// now away from here: ahead or astern, with a rise
 				float Gone(int o, float steer) { var a = S.Save(); S.SetOrder(o); S.InSteer = steer; S.InRise = 0.6f; var p = new Vector2(S.X, S.Z); Run(25); float g = p.DistanceTo(new Vector2(S.X, S.Z)); S.Load(a); return g; }
-				if (Math.Max(Math.Max(Gone(3, 0), Gone(-1, 0)), Math.Max(Gone(3, 1), Gone(3, -1))) < 12) stuck++;
+				var (sx, sy, sz, sh, su) = (S.X, S.Y, S.Z, S.Hd, S.Under); float g1 = Gone(3, 0), g2 = Gone(-1, 0), g3 = Gone(3, 1), g4 = Gone(3, -1); if (Math.Max(Math.Max(g1, g2), Math.Max(g3, g4)) < 12) { stuck++; where += $" stuck: start {w}, at {sx:0.0}, {sz:0.0}, {sy - sea:0.0} m, heading {sh:0.00}, under {su}, bed {T.SampleH(sx, sz) - sea:0.0} m, free {S.Free:0.00}; gone {g1:0} {g2:0} {g3:0} {g4:0}"; }
 			}
 			Check(inG == 0 && dry == 0 && stuck == 0 && km > 3, $"sub: {starts.Count} × 500 s of wild driving, {km:0.0} km: in the ground {inG} times (closest {worst:0.00} m {where}), aground {dry}, stuck {stuck}");
+		}
+		// wedged in water just deep enough, from many sides: with the engine on it always gets away
+		{
+			int tried = 0, held = 0; string at = ""; var rn = new Random(3); for (int k = 0; k < 40000 && tried < 40; k++)
+			{
+				float x = 100 + (float)rn.NextDouble() * (T.W - 200), z = 100 + (float)rn.NextDouble() * (T.W - 200), d = sea - T.SampleH(x, z); if (d is < 2.7f or > 3.1f || !T.SampleWater(x, z).presence.Equals(1f) && T.SampleWater(x, z).presence <= 0) continue; S.Put(x, z, sea, (float)rn.NextDouble() * 6.28f); if (S.Free is < -0.02f or > 0.15f) continue; tried++; S.Batt = S.Hull = 1;
+				float far = 0; foreach (int o in new[] { 3, -1 }) { S.Put(x, z, sea, S.Hd); S.SetOrder(o); Run(40); far = Math.Max(far, new Vector2(S.X - x, S.Z - z).Length()); } if (far < 6) { held++; at += $" {x:0},{z:0}: {far:0.0} m"; }
+			}
+			Check(tried >= 20 && held == 0, $"sub: wedged in {tried} shallow places, it stayed in {held}{at}");
 		}
 		// saved below water and loaded: the same place, battery and hull, and you are at the wheel; other vehicles take over from it
 		{
 			Deep(14); S.Batt = 0.6f; S.Hull = 0.7f; S.Lights = true; var a = (S.X, S.Y, S.Z, S.Hd); string js = Saves.ToJson(Capture()); var d = Saves.FromJson(js); S.Stop(); S.Put(spot.X + 50, spot.Y, sea, 0); S.Load(d.Sub); bool same = S.On && S.Under && S.Lights && a == (S.X, S.Y, S.Z, S.Hd) && MathF.Abs(S.Batt - 0.6f) < 1e-4f && MathF.Abs(S.Hull - 0.7f) < 1e-4f; await Frames(3); same &= ui.SubCardShown;
 			S.Load(null); bool old = !S.On && S.Hull == 1; Deep(); await Frames(3); var hb = World.Coast.H.FirstOrDefault(h => h.Boats.Any(q => World.Fishing.Of(q)?.St == "moor")); bool swap = true; if (hb != null) { ui.TakeBoat(hb); await Frames(3); swap = !S.On && World.Fishing.Drv != null && !ui.SubCardShown && !Cam.Below; ui.LeaveBoat(); }
 			Check(same && old && swap, $"sub: saved 14 m deep and loaded, it is in the same place with the same battery and hull ({same}); a save without one loads ({old}); a boat taken out puts it away ({swap})");
+		}
+		// the ping: with key, pad and button; what lies within 160 m answers when its echo is back, with the right distance and side; not further; the picture has the real ground
+		{
+			ui.LeaveSub(true); var wr = new Coast.Wreck { X = spot.X, Z = spot.Y, Y = T.SampleH(spot.X, spot.Y), Kind = "test" }; World.Coast.Wrecks.Add(wr); float hd = 0, px = 0, pz = 0; bool spotOk = false; for (int k = 0; k < 32 && !spotOk; k++) { hd = k * MathF.Tau / 16; float r = k < 16 ? 100 : 70; px = wr.X - MathF.Cos(hd) * r; pz = wr.Z - MathF.Sin(hd) * r; spotOk = px > 200 && pz > 200 && px < T.W - 200 && pz < T.W - 200 && T.SampleH(px, pz) < sea - 7; }
+			void At(float turn) { S.Put(px, pz, sea - 4, hd + turn); S.Batt = 1; } At(0.9f); await Frames(3); float b0 = S.Batt; int n0 = S.Pings; Key1(Key.R); bool key = S.Pings == n0 + 1 && S.Batt < b0; Key1(Key.R); key &= S.Pings == n0 + 1; float dist = new Vector2(wr.X - S.X, wr.Z - S.Z).Length();
+			var own = S.Found.FirstOrDefault(e => e.Kind == 1 && MathF.Abs(e.At.X - wr.X) < 1); bool found = own != null && MathF.Abs(own.D - dist) < 1; S.Found.RemoveAll(e => e != own); Run(dist * 2 / Sub.PingV - 0.3f); bool early = S.Heard() == "Listening…"; Run(0.6f); string said1 = S.Heard() ?? ""; bool told = said1.StartsWith("Wreck") && said1.EndsWith("left"); Run(12); bool over = S.Heard() == null;
+			At(-0.9f); pd.Press(JoyButton.LeftShoulder); key &= S.Pings == n0 + 2; S.Found.RemoveAll(e => e.Kind != 1); Run(4.5f); told &= S.Heard()?.EndsWith("right") == true; S.Put(px + MathF.Cos(hd) * -(175 - dist), pz + MathF.Sin(hd) * -(175 - dist), sea, hd); S.Ping(); bool farNo = !S.Found.Any(e => MathF.Abs(e.At.X - wr.X) < 1);
+			At(0); S.Ping(); ulong t0 = Time.GetTicksUsec(); var raw = PingView.Read(T, S.PingAt, sea, S.Found.Where(e => e.Kind == 1).ToArray()); double ms = (Time.GetTicksUsec() - t0) / 1000.0; var fl = new float[raw.Length / 4]; Buffer.BlockCopy(raw, 0, fl, 0, raw.Length); int same = 0, bad = 0, gold = 0; for (int j = 0; j < PingView.N; j++) for (int i = 0; i < PingView.N; i++) { int q = (j * PingView.N + i) * 2; if (fl[q] < -900) continue; if (fl[q + 1] == 1) { gold++; continue; } float h = T.SampleH(S.PingAt.X + (i - PingView.N / 2 + 0.5f) * PingView.St, S.PingAt.Z + (j - PingView.N / 2 + 0.5f) * PingView.St) - S.PingAt.Y; if (MathF.Abs(h - fl[q]) < 0.01f) same++; else bad++; }
+			Clock.Speed = 1; await Until(() => World.PingView.Shown, 3); bool shown = World.PingView.Shown; Clock.Speed = 0; Run(Sub.PingLast + 1); await Frames(2); bool gone = !World.PingView.Shown; World.Coast.Wrecks.Remove(wr);
+			Check(spotOk && key && found && early && told && over && farNo && same > 500 && bad == 0 && gold > 5 && shown && gone, $"sub: R and LB ping once, with a pause ({key}); a wreck {dist:0} m off answers ({found}), not before its echo is back ({early}): \"{said1}\" ({told}), then silence ({over}); one beyond 160 m does not ({farNo}); the picture: {same} points on the real ground, {bad} off, {gold} gold, read in {ms:0.0} ms on a worker; shown {shown}, gone {gone}");
+		}
+		// what you hear and see of it: silent when slow, a hum at full; creaks only near what the hull stands; air when it dives; all still when paused or left
+		{
+			var fx = World.SubFx; bool snd0 = Settings.D.SoundFx; Settings.D.SoundFx = true; Deep(); Clock.Speed = 1; async System.Threading.Tasks.Task<float> Hum(int o) { Deep(); S.SetOrder(o); S.V = S.OrderV(o); for (int i = 0; i < 90; i++) { S.V = S.OrderV(o); await Frames(1); } ulong t = Time.GetTicksMsec(); while (Time.GetTicksMsec() - t < 1800) { S.V = S.OrderV(o); S.X = spot.X; S.Z = spot.Y; await Frames(1); } return fx.Hum; }
+			float slow = await Hum(1), full = await Hum(3); int cr0 = fx.Creaks; float lim = Sub.HullDepth[0]; bool quietDeep = fx.Creaks == cr0; Deep(); Sub.HullDepth[0] = 8; bool creaks = await Until(() => fx.Creaks > cr0, 12); Sub.HullDepth[0] = lim; S.Hull = 1;
+			S.Put(spot.X, spot.Y, sea, 1); await Until(() => fx.Alive == 0, 10); int a0 = fx.Alive; Hold1(Key.Ctrl, true); bool air = await Until(() => S.Under && fx.Alive > 15, 10); Hold1(Key.Ctrl, false); ui.LeaveSub(true); bool still = await Until(() => fx.Alive == 0 && fx.Hum == 0, 12); Clock.Speed = 0; Settings.D.SoundFx = snd0;
+			Check(slow < 0.12f && full > 0.6f && quietDeep && creaks && a0 == 0 && air && still, $"sub: the motor is all but silent at slow ({slow:0.00}) and hums at full ({full:0.00}); the hull creaks when too deep ({creaks}), not before ({quietDeep}); air from the tanks when it dives ({air}); nothing left after leaving it ({still})");
+		}
+		// a first dive: three lines, one at a time, each once ever; never again on the second
+		{
+			Settings.D.HintsSeen = "sub"; Clock.Speed = 0; Clock.TimeOfDay = 13; var seenAt = new List<string>(); string Hint() => ui.ToastText ?? ""; async System.Threading.Tasks.Task<bool> Told(string part) { ui.ClearToast(); return await Until(() => Hint().Contains(part), 8); }
+			S.Put(spot.X, spot.Y, sea, 1); await Frames(2); bool one = await Told("to dive"); if (!one) Log.Info($"sub guide: toast '{ui.ToastText}', seen {Settings.D.HintsSeen}, on {S.On}, under {S.Under}, bed {sea - S.SeaBed:0.0}, y {S.Y - sea:0.0}"); Deep(6); bool two = await Told("ping"); S.Lights = false; Clock.TimeOfDay = 1; bool three = await Told("lamps"); string all = Settings.D.HintsSeen; Clock.TimeOfDay = 13; bool again = false; S.Put(spot.X, spot.Y, sea, 1); again |= await Told("to dive"); Deep(6); 
+			Check(one && two && three && !again && all.Contains("subdive") && all.Contains("subping") && all.Contains("sublamp"), $"sub: a first dive says where to go down ({one}), what the ping does ({two}) and where the lamps are ({three}), and never again (again {again})");
+			ui.ClearToast(); ui.LeaveSub(true);
 		}
 		int tris = 0; { var m = Models.Get("submarine"); for (int i = 0; i < m.Lods[0].GetSurfaceCount(); i++) tris += m.Lods[0].SurfaceGetArrays(i)[(int)Mesh.ArrayType.Index].AsInt32Array().Length / 3; } Check(tris is > 5000 and < 16000, $"sub: the model has {tris} triangles (at most 16 000)");
 		ui.LeaveSub(true); S.Load(null); S.H = null; S.Say = say0; if (!had) World.Store.Owned.Remove("sub"); World.Money.Load(System.Text.Json.JsonSerializer.Deserialize<Money.Saved>(books, Saves.Opt)); World.Money.Cash = cash0; Settings.D.HintsSeen = hints0; (Cam.Target, Cam.Dist, Cam.Yaw, Cam.Pitch) = cam0; Cam.Follow = null; Cam.Cab = null; Cam.Below = false; Clock.Speed = sp0; Clock.TimeOfDay = tod0; win.Size = size0; Pad.Active = pad0; Guide = guide0; await Frames(2); ui.Rebuild(); ui.Visible = vis0; await Frames(2);

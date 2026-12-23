@@ -93,6 +93,7 @@ public static class Keymap
 		new() { Id = "sub.rise", Sit = new[] { "sub" }, What = "Down, up (hold)", Mouse = "Its buttons", K = K(Key.Ctrl, Key.Shift), PadText = "LT RT" },
 		new() { Id = "sub.blow", Sit = new[] { "sub" }, What = "Hold: to the surface at once", K = K(Key.B), P = P(JoyButton.B) },
 		new() { Id = "sub.act", Sit = new[] { "sub" }, What = "Repair the hull (at a quay)", K = K(Key.Space), P = P(JoyButton.A) },
+		new() { Id = "sub.ping", Sit = new[] { "sub" }, What = "One ping: what lies around you", K = K(Key.R), P = P(JoyButton.LeftShoulder) },
 		new() { Id = "sub.lights", Sit = new[] { "sub" }, What = "Lamps", K = K(Key.L), P = P(JoyButton.X) },
 		new() { Id = "sub.cam", Sit = new[] { "sub" }, What = "View: behind, window, free", K = K(Key.C), P = P(JoyButton.Y) },
 		new() { Id = "sub.look", Sit = new[] { "sub" }, What = "Look round", Mouse = "Left drag", PadText = "Right stick" },

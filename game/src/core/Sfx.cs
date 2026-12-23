@@ -51,7 +51,7 @@ public partial class Sfx : Node3D
 	public static AudioStreamWav Tick() => Make(0.12f, (t, rnd) => MathF.Min(1, t * 900) * MathF.Exp(-t * 55) * 0.32f * (MathF.Sin(2 * MathF.PI * 620 * t) + 0.35f * MathF.Sin(2 * MathF.PI * 1370 * t)), 0.8f);
 
 	/// one-pole low-pass on noise (k: 0..1, lower = darker)
-	static AudioStreamWav Make(float len, Func<float, Random, float> f, float k)
+	public static AudioStreamWav Make(float len, Func<float, Random, float> f, float k)
 	{
 		int n = (int)(len * Rate); var data = new byte[n * 2]; var rnd = new Random(7); float y = 0;
 		for (int i = 0; i < n; i++)
@@ -61,6 +61,9 @@ public partial class Sfx : Node3D
 		}
 		return new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = Rate, Stereo = false, Data = data };
 	}
+
+	/// a sound that goes on: whole waves in `len` seconds, so that its end fits its start
+	public static AudioStreamWav Loop(float len, Func<float, float> f) { var w = Make(len, (t, _) => f(t), 1); w.LoopMode = AudioStreamWav.LoopModeEnum.Forward; w.LoopBegin = 0; w.LoopEnd = (int)(len * Rate); return w; }
 
 	/// a sound of the interface, not placed in the world
 	public void PlayUi(AudioStream s, float db = -8) { if (!Settings.D.SoundFx || s == null) return; ui.Stream = s; ui.VolumeDb = db; ui.Play(); }

@@ -352,6 +352,7 @@ public partial class Ui : CanvasLayer
 		if (label != null) loading.Text = $"{label}…  {f * 100:0}%";
 	}
 
+	public string ToastText => toast?.Visible == true ? toast.Text : null; public void ClearToast() { Toast(""); toastT = 0; }
 	public void Toast(string s) { toast.Text = s; toast.Visible = !string.IsNullOrWhiteSpace(s); toastT = 5; if (!string.IsNullOrWhiteSpace(s)) { Messages.Add((main.Clock?.Text ?? "", s)); if (Messages.Count > 80) Messages.RemoveAt(0); } }   // an empty text clears it
 
 	public override void _Process(double delta)

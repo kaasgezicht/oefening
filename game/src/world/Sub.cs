@@ -33,6 +33,25 @@ public class Sub
 	public float Drain(float v, bool lamps) => 0.0004f + 0.0017f * MathF.Pow(MathF.Abs(v) / 3.5f, 1.8f) + (lamps ? 0.0003f : 0);
 	public float MinutesLeft => Batt / Drain(V, Lights) / 60;
 
+	// ---- the ping: one ring of sound; what lies there answers (render/PingView.cs draws it, SubFx.cs plays it)
+	public class Echo { public Vector3 At; public float R, D; public int Kind; public string Name; }   // kind 1 wreck, 2 fish; D: metres from the ping
+	public const float PingR = 160, PingV = 80, PingLast = 13, PingWait = 4, PingCost = 0.004f;
+	public Func<float, float, float, IEnumerable<Echo>> Around; public readonly List<Echo> Found = new(); public int Pings; public float PingT = 99; public Vector3 PingAt;
+	public bool PingReady => On && PingT >= PingWait && (Batt > PingCost || !under);
+	public bool Ping()
+	{
+		if (!PingReady) return false; Pings++; PingT = 0; PingAt = Pos; Batt = Math.Max(0, Batt - PingCost); Found.Clear();
+		if (Around != null) foreach (var e in Around(X, Z, PingR)) { e.D = new Vector2(e.At.X - X, e.At.Z - Z).Length(); if (e.D <= PingR) Found.Add(e); }
+		Found.Sort((a, b) => a.D.CompareTo(b.D)); return true;
+	}
+	/// what the last ping heard, seen from where the boat is now: wrecks before fish (null: nothing to say)
+	public string Heard()
+	{
+		if (PingT > PingLast) return null; Echo e = null; foreach (var q in Found) if (q.D * 2 / PingV <= PingT && (e == null || q.Kind < e.Kind)) e = q;
+		if (e == null) return PingT < 1.5f ? "Ping…" : PingT > PingR * 2 / PingV ? "No echo but the ground" : "Listening…";
+		float dx = e.At.X - X, dz = e.At.Z - Z, a = Mathf.RadToDeg(Mathf.AngleDifference(Hd, MathF.Atan2(dz, dx))); return $"{e.Name} · {MathF.Round(MathF.Sqrt(dx * dx + dz * dz) / 10) * 10:0} m {(MathF.Abs(a) < 20 ? "ahead" : MathF.Abs(a) > 150 ? "behind" : a < 0 ? "left" : "right")}";
+	}
+
 	// ---- leaving from a quay
 	readonly Dictionary<Coast.Harbour, Vector2?> berths = new();
 	/// where the boat lies at a harbour: the water nearest to the quay that is deep enough and joined to the open sea (null: it all silted up)
@@ -62,7 +81,7 @@ public class Sub
 		// the bow to where the water is deepest
 		float best = -1; for (int k = 0; k < 24; k++) { float a = k * MathF.Tau / 24, s = 0; for (int r = 20; r <= 200; r += 20) { float d = C.Level - T.SampleH(X + MathF.Cos(a) * r, Z + MathF.Sin(a) * r); if (d < Shallow) break; s += Math.Min(d, 60); } if (s > best) { best = s; Hd = a; } }
 		if (Hull < 0.5f) { Hull = 0.5f; Say("The crew has patched the hull a little: a quay repairs the rest"); }
-		On = true; Lights = false; return true;
+		On = true; Lights = false; PingT = 99; Found.Clear(); return true;
 	}
 	/// the crew sails it home; only at the surface
 	public bool Leave() { if (!On) return false; if (under) { Say("Come up first: you can leave the submarine at the surface"); return false; } Stop(); Say("The crew brings the submarine to the harbour"); return true; }
@@ -93,11 +112,18 @@ public class Sub
 		float c = MathF.Cos(hd), s = MathF.Sin(hd), m = -1e9f; foreach (var (u, w) in Feet) { float px = x + c * u - s * w, pz = z + s * u + c * w; if (!In(px, pz) || Quay(px, pz)) return 1e9f; m = Math.Max(m, T.SampleH(px, pz)); }
 		return m;
 	}
+	/// touching ground or quay with the engine on: it works itself loose, slowly, to where the water is deeper (else a swung stern could lock it in on all sides)
+	void PushOff(float dt)
+	{
+		var h = C.H.OrderBy(q => (q.X - X) * (q.X - X) + (q.Z - Z) * (q.Z - Z)).FirstOrDefault(); float Score(float x, float z) => Floor(x, z, Hd) - (h == null ? 0 : 0.03f * Math.Min(60, new Vector2(x - h.X, z - h.Z).Length()));
+		float best = Score(X, Z), bx = 0, bz = 0; for (int k = 0; k < 12; k++) { float a = k * MathF.Tau / 12, c = MathF.Cos(a), s = MathF.Sin(a), f = Score(X + c * 1.5f, Z + s * 1.5f); if (f < best - 0.005f) { best = f; bx = c; bz = s; } }
+		X += bx * 0.8f * dt; Z += bz * 0.8f * dt;
+	}
 	float High => C.Level - Draft + 0.05f;   // the highest it can lie
 
 	public void Step(float dt)
 	{
-		if (!On || dt <= 0) return; sayT -= dt; knockT -= dt; float sea = Sea; bool dead = Batt <= 0;
+		if (!On || dt <= 0) return; sayT -= dt; PingT += dt; knockT -= dt; float sea = Sea; bool dead = Batt <= 0;
 		// the engine and the helm; heavy: everything comes and goes slowly
 		float want = OrderV(Order); if (under && dead) want = Math.Clamp(want, -0.6f, 0.6f); if (Hull < 0.3f) want *= 0.6f; V += Math.Clamp(want - V, -dt * (MathF.Abs(want) < MathF.Abs(V) ? 1.3f : 0.9f), dt * (MathF.Abs(want) < MathF.Abs(V) ? 1.3f : 0.9f));
 		turn += (InSteer * (under ? 0.42f : 0.36f) * Math.Clamp(0.45f + MathF.Abs(V) / 5, 0, 1) * (V < -0.3f ? -1 : 1) - turn) * Math.Min(1, dt * 2.2f);
@@ -115,7 +141,7 @@ public class Sub
 		if (blocked)
 		{
 			float hit = MathF.Abs(V); if (hit > 1.2f && knockT <= 0) { knockT = 1.5f; Hurt(0.012f * (hit - 1), under ? "Bump! Rock ahead: go astern, or up" : "Too shallow here: go astern"); }
-			V = Math.Abs(V) > 0.4f ? -V * 0.15f : 0; nx = X; nz = Z; nh = Hd; turn = 0; floor = Floor(X, Z, Hd); if (floor > 1e8f) floor = SeaBed;
+			V = Math.Abs(V) > 0.4f ? -V * 0.15f : 0; nx = X; nz = Z; nh = Hd; turn = 0; if (Order != 0) PushOff(dt); floor = Floor(X, Z, Hd); if (floor > 1e8f) floor = SeaBed;
 		}
 		else { X = nx; Z = nz; Hd = Mathf.Wrap(nh, -MathF.PI, MathF.PI); }
 		W += Math.Clamp(rise - W, -dt * 1.6f, dt * 1.6f); float top = sea - Draft;
@@ -151,7 +177,7 @@ public class Sub
 	public Vector3 Pos => new(X, Y, Z);
 
 	/// at once somewhere else (pictures, tests)
-	public void Put(float x, float z, float y, float hd) { On = true; X = x; Z = z; Hd = hd; under = y < C.Level - Draft - 0.5f; Y = under ? Math.Max(y, Floor(x, z, hd) + Keel) : C.Level - Draft; V = W = Pitch = Roll = turn = InSteer = InRise = 0; Order = 0; Blow = warnB = warnD = false; deepest = 0; }
+	public void Put(float x, float z, float y, float hd) { On = true; X = x; Z = z; Hd = hd; under = y < C.Level - Draft - 0.5f; Y = under ? Math.Max(y, Floor(x, z, hd) + Keel) : C.Level - Draft; V = W = Pitch = Roll = turn = InSteer = InRise = 0; Order = 0; Blow = warnB = warnD = false; deepest = 0; PingT = 99; Found.Clear(); }
 	/// metres between the skids and the highest ground under them
 	public float Free => Y - Keel - Math.Min(Floor(X, Z, Hd), 1e6f);
 
@@ -160,6 +186,6 @@ public class Sub
 	public void Load(Saved s)
 	{
 		Stop(); Batt = Hull = 1; Dives = 0; X = Y = Z = 0; if (s == null) return; Batt = Math.Clamp(s.Batt, 0, 1); Hull = Math.Clamp(s.Hull, 0, 1); Dives = s.Dives; if (!s.On || C?.On != true || !In(s.X, s.Z)) return;
-		(X, Y, Z, Hd, Lights, under) = (s.X, s.Y, s.Z, s.Hd, s.Lights, s.Under); Pitch = Roll = W = V = turn = 0; Order = 0; warnB = warnD = false; deepest = 0; On = true;
+		(X, Y, Z, Hd, Lights, under) = (s.X, s.Y, s.Z, s.Hd, s.Lights, s.Under); Pitch = Roll = W = V = turn = 0; Order = 0; warnB = warnD = false; deepest = 0; PingT = 99; Found.Clear(); On = true;
 	}
 }
