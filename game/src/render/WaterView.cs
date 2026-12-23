@@ -73,6 +73,7 @@ public partial class WaterView : Node3D
 		}
 	}
 
+	bool under; public void SetUnder(bool on, Color c) { if (SeaMat == null) return; if (on) SeaMat.SetShaderParameter("under_col", c); if (on == under) return; under = on; SeaMat.SetShaderParameter("under", on ? 1f : 0f); }   // (UnderView)
 	public Coast Coast;
 	static readonly bool NoSwell = OS.GetCmdlineUserArgs().Contains("--waterdebug=noswell");
 

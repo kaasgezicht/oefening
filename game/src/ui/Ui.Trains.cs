@@ -95,7 +95,7 @@ public partial class Ui
 		if (up != null && tapDown)
 		{
 			tapDown = false;
-			if (Time.GetTicksMsec() - tapMs < 350 && up.Value.DistanceTo(tapAt) < 14 * S && (main.Builder == null || !main.Builder.Active))
+			if (!main.Cam.Under && Time.GetTicksMsec() - tapMs < 350 && up.Value.DistanceTo(tapAt) < 14 * S && (main.Builder == null || !main.Builder.Active))
 			{
 				var hit = PickRail(up.Value);
 				if (hit is Train tr) { SelectTrain(tr); GetViewport().SetInputAsHandled(); }

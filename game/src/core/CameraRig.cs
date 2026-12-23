@@ -110,12 +110,13 @@ public partial class CameraRig : Camera3D
 	public void PanBy(Vector2 d) => Pan(d);
 	void Turn(Vector2 d)
 	{
+		if (Under) { Look(d); return; }
 		if (Cab != null) { LookYaw = Mathf.Clamp(LookYaw - d.X * 0.006f, -2.6f, 2.6f); LookPitch = Mathf.Clamp(LookPitch + d.Y * 0.005f, -0.8f, 0.6f); return; }
 		Goal = null; Yaw -= d.X * 0.008f; Pitch += d.Y * 0.006f; }
 
 	void Pan(Vector2 d)
 	{
-		if (Cab != null) return;
+		if (Cab != null) return; if (Under) { Swim(d); return; }
 		Goal = null; Follow = null; float k = Dist * 0.0026f;
 		var right = new Vector3(Mathf.Cos(Yaw), 0, -Mathf.Sin(Yaw)); var fwd = new Vector3(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw));
 		Target += (-right * d.X + fwd * d.Y) * k;
@@ -152,7 +153,7 @@ public partial class CameraRig : Camera3D
 	}
 	void Step(double delta)
 	{
-		using var __prof = Prof.S("Camera");
+		using var __prof = Prof.S("Camera"); if (Under && StepUnder((float)Math.Min(delta, 0.1))) return;
 		Pitch = Mathf.Clamp(Pitch, -0.1f, 1.5f); Dist = Mathf.Clamp(Dist, MinDist, MaxDist);
 		if (Goal != null)
 		{

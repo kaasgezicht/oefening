@@ -17,6 +17,7 @@ public partial class TerrainView : Node3D
 	public const int Q = 32, TN = Q + 3, Layers = 1024;
 	public float TideSent { get; private set; }
 	public void SetTide(float tide, float amp) { TideSent = tide; mat.SetShaderParameter("tide", tide); mat.SetShaderParameter("tide_amp", amp); }
+	float caustics; public void SetUnder(float k) { if (MathF.Abs(k - caustics) < 0.004f && (k > 0) == (caustics > 0)) return; caustics = k; mat.SetShaderParameter("caustics", k); }   // (UnderView)
 	Terrain T; ShaderMaterial mat; ArrayMesh grid;
 	public float DetailScale = 1f;
 	public ImageTexture MapTex, WaterTex, MtnTex, NrmTex;

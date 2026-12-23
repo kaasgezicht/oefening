@@ -1056,6 +1056,7 @@ public partial class Main
 			if (Want("speed")) await TestSpeed(Check);
 			if (Want("sheets")) await TestSheets(Check);
 			if (Want("deep")) await TestDeep(Check);
+			if (Want("under")) await TestUnder(Check);
 			if (Want("station-sheet")) await TestStations(Check);
 			if (Want("alerts")) await TestAlerts(Check);
 			if (Want("map")) await TestMap(Check);
@@ -1364,7 +1365,7 @@ public partial class Main
 				var win = GetWindow().Size; GetWindow().Size = new Vector2I(1280, 800); await Frames(3); ui.Visible = true; ui.ShowHud(true); ui.CloseSheet(); CloseBuild(); Pad.Active = false; var net = World.Net; var TR = World.Trains; var PL = World.Plane; var FI = World.Fishing; bool g0 = Guide, seen0 = Settings.D.GuideSeen, foll0 = Settings.D.EvenTrack; string hints0 = Settings.D.HintsSeen; int sp0 = Clock.Speed; var cam0 = (Cam.Target, Cam.Dist, Cam.Pitch, Cam.Yaw); double cash0 = World.Money.Cash; World.Money.Cash = 5e7; Settings.D.HintsSeen = "boat,plane,heli";
 				var keep = (net.Nodes.ToList(), net.Segs.ToList(), net.NextId, net.Stations.ToList(), net.Signals.ToList()); var had = TR.List.ToList(); TR.List.Clear(); var owned = World.Store.Owned.ToList(); if (!World.Store.Owned.Contains("sonar")) World.Store.Owned.Add("sonar");
 				var universe = Enumerable.Range((int)Key.A, 26).Concat(Enumerable.Range((int)Key.Key0, 10)).Select(i => (Key)i).Concat(new[] { Key.Enter, Key.F11, Key.KpEnter, Key.Backspace, Key.Escape, Key.Tab, Key.Space, Key.Bracketleft, Key.Bracketright, Key.Pageup, Key.Pagedown, Key.Comma, Key.Period, Key.Slash, Key.Semicolon, Key.Apostrophe, Key.Minus, Key.Equal, Key.Insert, Key.Delete, Key.Home, Key.End, Key.Left, Key.Right, Key.Up, Key.Down, Key.F1 }).ToList(); var buttons = Enumerable.Range(0, 15).Select(i => (JoyButton)i).Where(j => j != JoyButton.Guide).ToList();
-				bool Held(Keymap.Row r) => r.Id.StartsWith("cam.") || r.Id == "boat.helm" || r.Id.StartsWith("fly.") && r.Id != "fly.leave" || r.Id is "sheet.move" or "sheet.press" or "chart.pan" or "chart.zoom";   // read every frame (checked below), or Godot's own
+				bool Held(Keymap.Row r) => r.Id.StartsWith("cam.") || r.Id.StartsWith("dive.") || r.Id == "boat.helm" || r.Id.StartsWith("fly.") && r.Id != "fly.leave" || r.Id is "sheet.move" or "sheet.press" or "chart.pan" or "chart.zoom";   // read every frame (checked below), or Godot's own
 				var bad = new List<string>(); int pressed = 0;
 				async System.Threading.Tasks.Task Both(string name, string[] sits, Func<System.Threading.Tasks.Task>[] states)
 				{
@@ -1382,7 +1383,8 @@ public partial class Main
 				var at = SidingSpots().flat; float gy = World.T.SampleH(at.X, at.Y) + 60; void Lay() { TR.List.Clear(); (net.Nodes, net.Segs, net.NextId, net.Stations, net.Signals) = (keep.Item1.ToList(), keep.Item2.ToList(), keep.Item3, keep.Item4.ToList(), keep.Item5.ToList()); net.AddPieces(null, new List<Piece> { new() { X0 = at.X + 300, Z0 = at.Y, L = 200, Y0 = gy, Y1 = gy } }); }
 				Lay(); Train Fallen() { TR.List.Clear(); var t = TR.Add(new Vector3(at.X + 400, gy, at.Y), 1, false); if (t != null) { t.Derailed = 1; t.DerailT = 1; t.V = 0; } return t; }
 				Guide = true; await Frames(60);
-				await Both("map", new[] { "map", "train" }, new Func<System.Threading.Tasks.Task>[] { async () => { if (Builder.Active) CloseBuild(); ui.CloseSheet(); ui.DismissCard(); Fallen(); if (ui.GuideCard == null) await Frames(3); } });
+				await Both("map", new[] { "map", "train" }, new Func<System.Threading.Tasks.Task>[] { async () => { if (Builder.Active) CloseBuild(); ui.CloseSheet(); ui.DismissCard(); Cam.ComeUp(); Fallen(); if (ui.GuideCard == null) await Frames(3); } });
+				if (World.Coast?.On == true) { var sp = SeaSpot(12); await Both("under water", new[] { "map", "dive" }, new Func<System.Threading.Tasks.Task>[] { async () => { if (Builder.Active) CloseBuild(); ui.CloseSheet(); ui.DismissCard(); TR.List.Clear(); if (!Cam.Under) { Cam.Follow = null; Cam.Goal = null; Cam.Target = new Vector3(sp.X, World.T.Sea.Value, sp.Y); Cam.Dive(); await Frames(1); } if (ui.GuideCard == null) await Frames(3); } }); Cam.ComeUp(); }
 				TR.List.Clear();
 				// building: each tool, with something to work on
 				Func<System.Threading.Tasks.Task> Tool(BuildTool.Mode m, bool siding = false) => async () =>
@@ -1410,7 +1412,7 @@ public partial class Main
 				if (PL.On) ui.LeavePlane(); await Frames(2);
 				await Both("the map", new[] { "chart" }, new Func<System.Threading.Tasks.Task>[] { () => { ui.ShowMap(); return System.Threading.Tasks.Task.CompletedTask; } });
 				await Both("sheet", new[] { "sheet" }, new Func<System.Threading.Tasks.Task>[] { () => { ui.ShowHelp("map"); return System.Threading.Tasks.Task.CompletedTask; } });
-				Check(bad.Count == 0, $"help: {pressed} presses in 7 situations agree with the table of {Keymap.All.Length} rows{(bad.Count > 0 ? ": " + string.Join("; ", bad.Take(12)) : "")}");
+				Check(bad.Count == 0, $"help: {pressed} presses in 8 situations agree with the table of {Keymap.All.Length} rows{(bad.Count > 0 ? ": " + string.Join("; ", bad.Take(12)) : "")}");
 
 				// the keys that are held: each of them moves what its row says, and lets go
 				bad.Clear(); int held = 0; void Key1(Key k, bool d) => Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = d }); void Pad1(JoyButton j, bool d) => Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = j, Pressed = d, Device = 0 });
@@ -1421,6 +1423,7 @@ public partial class Main
 				}
 				void Cam0() { Cam.Goal = null; Cam.Follow = null; Cam.Target = new Vector3(World.T.W / 2, 0, World.T.W / 2); Cam.Dist = 300; Cam.Yaw = 1; Cam.Pitch = 0.8f; }
 				await Hold("cam.pan", () => { var d = new Vector2(Cam.Target.X - World.T.W / 2, Cam.Target.Z - World.T.W / 2); return d.Length(); }, Cam0, false); await Hold("cam.turn", () => -Cam.Yaw, Cam0); await Hold("cam.zoom", () => Cam.Dist, Cam0);
+				if (World.Coast?.On == true) { var sp = SeaSpot(30); Vector3 e0 = default; void Down() { if (!Cam.Under) { Cam.Follow = null; Cam.Goal = null; Cam.Target = new Vector3(sp.X, World.T.Sea.Value, sp.Y); Cam.Dive(15); } e0 = new Vector3(sp.X, World.T.Sea.Value - 15, sp.Y); Cam.PutEye(e0, 1, 0); } await Hold("dive.swim", () => new Vector2(Cam.Eye.X - e0.X, Cam.Eye.Z - e0.Z).Length(), Down, false); await Hold("dive.look", () => -Cam.Yaw, Down); await Hold("dive.rise", () => -Cam.Eye.Y, Down); Cam.ComeUp(); }
 				if (hb != null) { ui.TakeBoat(hb, bt); await Frames(3); await Hold("boat.helm", () => FI.InSteer, () => FI.InSteer = 0); ui.LeaveBoat(); await Frames(2); }
 				void Air(Plane.Spec k) { if (!PL.On || PL.K != k) ui.Fly(k); PL.P = new Vector3(World.T.W / 2, 900, World.T.W / 2); PL.OnG = 0; PL.Thr = 0.5f; PL.Gear = 0; PL.Flaps = 0; PL.Brake = 0; PL.WaterKg = 3000; PL.DropT = 0; World.Rescue.WinchDir = 0; }
 				foreach (var k in new[] { Plane.CL415, Plane.Heli })

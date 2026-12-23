@@ -21,6 +21,7 @@ uniform float sea_level = -1000.0;
 uniform float tide = 0.0;       // the sea now, above or below sea_level (Coast.Tide)
 uniform float tide_amp = 0.0;   // high water above sea_level; 0 without tides
 uniform float snow_height = 900.0;
+uniform float caustics = 0.0;   // light patterns on the sea floor; only while the eye is under water (UnderView)
 global uniform vec4 season;    // spring, summer, autumn, winter weights (WeatherView)
 global uniform vec4 weather;   // rain, snow, wet, snow cover
 global uniform sampler2D cloud_shadow : filter_linear;
@@ -133,6 +134,12 @@ void fragment() {
 	c = mix(c, bed * vec3(0.55, 0.75, 0.78), smoothstep(0.0, 2.5, depth));
 	c *= mix(1.0, 0.45, smoothstep(1.0, 12.0, depth));
 	c *= 1.0 - texture(cloud_shadow, (wpos.xz - cloud_map.xy) / cloud_map.z).r * cloud_map.w;   // cloud shadows drifting over the land
+	if (caustics > 0.0 && depth > 0.3) {
+		// seen from down here: pale sand instead of the dim bottom seen through the surface
+		c /= mix(1.0, 0.45, smoothstep(1.0, 12.0, depth)); c = mix(c, srgb(vec3(0.80, 0.73, 0.57)) * (0.75 + 0.5 * dn(wpos.xz * 0.045)), 0.6 * smoothstep(0.3, 3.0, depth) * (1.0 - smoothstep(0.12, 0.4, slope)));
+		vec2 cq = wpos.xz / 17.0; float ca = dn(cq + vec2(TIME * 0.013, TIME * 0.008)), cb = dn(cq * 1.23 + vec2(0.37 - TIME * 0.011, 0.61 + TIME * 0.009));
+		float web = 1.0 - smoothstep(0.0, 0.09, abs(ca - cb)); c *= 1.0 + caustics * (web * web * 1.7 - 0.15) * exp(-depth / 16.0) * (1.0 - smoothstep(25.0, 60.0, dist));
+	}
 	ALBEDO = c;
 	ROUGHNESS = mix(mix(0.92, 0.5, max(weather.z, tidal) * (1.0 - snow)), 0.55, snow);
 	SPECULAR = 0.25;

@@ -15,7 +15,7 @@ public partial class GameWorld : Node3D
 		if (Coast.TideOn && !was) main.Props.RemoveWhere(new Rect2(0, 0, T.W, T.W), q => q.Y < TideTop, n => !n.StartsWith("rock"));   // no trees or bushes where high water comes (rocks may stand in it)
 		Ground.SetTide(Coast.Tide, Coast.TideAmp * Coast.TideMix); }
 	public TerrainView Ground;
-	public WaterView Water;
+	public WaterView Water; public UnderView UnderView;
 	public Clouds Clouds;
 	public TrackNet Net = new();
 	public TrackView Rails;
@@ -155,6 +155,9 @@ public partial class GameWorld : Node3D
 			};
 			{ var c0 = main.Cam.World; Villages.EnsureNow(c0.X, c0.Z, 3000); }
 			Veg.Keep = KeepPlant; var swp = System.Diagnostics.Stopwatch.StartNew(); main.Props.Prefill(main.Cam.World); Log.Info($"plants placed ({main.Props.Count} props in {main.Props.Tiles} tiles, {swp.ElapsedMilliseconds} ms)");
+			main.Cam.Bed = (x, z) => T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W));
+			main.Cam.Sea = (x, z) => Coast?.On != true || x < 20 || z < 20 || x > T.W - 20 || z > T.W - 20 || T.SampleWater(x, z) is var w && !(w.presence > 0 && MathF.Abs(w.surface - T.Sea.Value) < 0.6f) ? null : Coast.Height(x, z, Coast.ShaderTime);
+			UnderView = new UnderView(); AddChild(UnderView); UnderView.Init(main, this);
 			main.Cam.Ground = (x, z) => T.Surface(x, z); main.Cam.Waves = (x, z) => Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : -1e9f;
 			Loaded?.Invoke(); Log.Info("world loaded");
 		});

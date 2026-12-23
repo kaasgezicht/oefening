@@ -32,6 +32,8 @@ uniform sampler2D wake_tex : filter_linear, repeat_enable, hint_default_black;  
 uniform vec3 wake_c = vec3(0.0);       // its middle x, z and whether it is used
 uniform vec4 shoal = vec4(0.0);          // the nearest shoal of fish: x, z, how dark, radius
 uniform bool is_sea = false;
+uniform float under = 0.0;               // the eye is under water (UnderView): the surface from below
+uniform vec3 under_col : source_color = vec3(0.1, 0.4, 0.5);
 uniform float tide = 0.0;                // the tide now (m): a river's last stretch goes up and down with the sea (COLOR.a: how much; the sea's own mesh is moved as a whole)
 uniform float flow_scale = 6.0;
 uniform vec3 sky_zenith : source_color = vec3(0.30, 0.52, 0.88);
@@ -290,6 +292,14 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.0)).xyz);
 	vec3 nx = dFdx(N), ny = dFdy(N);
 	glintVar = 0.0015 + 0.5 * (dot(nx, nx) + dot(ny, ny)) + lostVar;
+	if (under > 0.5) {
+		// from below: straight up a round window onto the sky (Snell), beyond it the surface mirrors the water; the waves break its edge up
+		vec3 Nb = normalize(vec3(g.x * 0.8, -1.0, g.y * 0.8)); float c = max(dot(V, Nb), 0.0), sr = sqrt(1.0 - c * c) * 1.33, win = 1.0 - smoothstep(0.86, 1.04, sr);
+		vec3 up = mix(sky_horizon, mix(sky_zenith, vec3(1.0), 0.25), smoothstep(0.55, 1.0, c)) * (0.12 + 0.88 * day) * vec3(0.62, 0.98, 1.0);
+		float rim = smoothstep(0.75, 0.98, sr) * (1.0 - smoothstep(0.98, 1.12, sr));
+		EMISSION = mix(under_col * (1.0 + 0.5 * clamp(g.x + g.y, -0.6, 0.6)), up * (0.85 + 0.6 * clamp(length(g), 0.0, 0.7)), win) + up * rim * 0.12 + foamc * (0.1 + 0.4 * day) * clamp(fo, 0.0, 1.0) * 0.3 * (0.3 + 0.7 * win);
+		ALBEDO = vec3(0.0); ALPHA = 1.0; crestK = 0.0; NORMAL = -flatN;
+	}
 }
 
 void light() {

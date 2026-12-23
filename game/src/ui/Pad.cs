@@ -62,7 +62,7 @@ public partial class Pad : CanvasLayer
 			case JoyButton.A: aDown = true; Click(true); return true;
 			case JoyButton.B: if (!ui.CancelBuild() && !(B.Active && B.TakeLast())) ui.Back(); return true;
 			case JoyButton.Back: if (B.Active) main.CloseBuild(); else main.OpenBuild(); return true;
-			case JoyButton.X: if (!B.Active) return ui.RerailNow(); B.Confirm(); return true;
+			case JoyButton.X: if (!B.Active) return main.Cam.Under ? ui.ToggleUnder() : ui.RerailNow() || ui.ToggleUnder(); B.Confirm(); return true;
 			case JoyButton.Y: if (B.Active) B.UndoLast(); else ui.ShowTrains(); return true;
 			case JoyButton.LeftStick: case JoyButton.RightStick: return ui.BuildTurn(right ? 1 : -1) || (right ? ui.ShowMap() : ui.GuideShow() || ui.ShowClock());
 			case JoyButton.LeftShoulder: case JoyButton.RightShoulder:

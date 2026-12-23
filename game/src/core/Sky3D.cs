@@ -49,6 +49,7 @@ public partial class Sky3D : Node3D
 		Apply();
 	}
 
+	public float KeyEnergy;   // the sun's or moon's light above water (UnderView dims it)
 	public bool Ultra { get; private set; }
 	/// ultra lighting (Forward+ only): light bouncing off the ground and walls (SDFGI + screen-space indirect light), shadows in
 	/// corners and under eaves (SSAO), sun shafts and mist (volumetric fog lit by the sun with forward scattering), reflections
@@ -129,7 +130,7 @@ public partial class Sky3D : Node3D
 		float e = keyC.Length();
 		Sun.LightColor = e > 1e-4f ? C(keyC / Math.Max(keyC.X, Math.Max(keyC.Y, keyC.Z))) : Colors.White;
 		Sun.LightEnergy = 1.45f * Math.Max(keyC.X, Math.Max(keyC.Y, keyC.Z));
-		Sun.Visible = Sun.LightEnergy > 0.003f;
+		KeyEnergy = Sun.LightEnergy; Sun.Visible = Sun.LightEnergy > 0.003f;
 		if (key.Y > -0.99f) Sun.LookAtFromPosition(Vector3.Zero, -key, Mathf.Abs(key.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
 		// sky
 		SkyMat.SetShaderParameter("rainbow", Rainbow);
