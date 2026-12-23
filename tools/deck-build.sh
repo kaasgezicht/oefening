@@ -14,6 +14,7 @@ $G --headless --import >/dev/null 2>&1 || true
 rm -rf build/linux && mkdir -p build/linux
 $G --headless --export-release "Linux" build/linux/trein.x86_64 2>&1 | grep -E "ERROR|error:" | grep -v EditorSettings | head -10 || true
 [[ -s build/linux/trein.x86_64 && -s build/linux/trein.pck ]] || { echo "export failed"; exit 1; }
+cp ../tools/bench-options.sh build/linux/   # one command on the Deck: ~/trein/bench-options.sh
 tar -czf build/trein-deck.tar.gz -C build linux && ls -la build/trein-deck.tar.gz | awk '{print "deck build", $5/1048576 " MB"}'
 if [[ -n "$1" ]]; then
   rsync -az --delete build/linux/ "$1":trein/

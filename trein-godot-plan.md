@@ -11,7 +11,7 @@ This file is the source of truth for the port. With every commit: update "Next u
 
 
 ## Next up (in order; update with every commit, one line each)
-Handover 22 Dec (loop run 3 is running: steps 1–4 done):
+Handover 22 Dec (loop run 3 is running: steps 1–5 done):
 - Done: loop runs 1 and 2, 8 of 8 each (details: `trein-godot-log.md` → "Loop runs 1 and 2"). CI green on tides (`a8e77fd`).
 - Open: nothing of both runs has been seen on a real GPU: measure and try the list in item 1. A lowered line leaves a village square's paving over it; a grown village's street shows gaps from 250 m away (`--build=busy --size=8192 --seed=7`, older than P1: the ribbon lies right on the ground data, so look at the coarser ground drawn at a distance); some harbours are silted up (see S4).
 - Next: loop run 3 (item 0; running since 22 Dec), or item 1 when the user is at the Mac or the Deck.
@@ -19,7 +19,7 @@ Handover 22 Dec (loop run 3 is running: steps 1–4 done):
    One step per iteration, mark ✔ + date or ✖ + why. A step too big for one go: split it here into a/b/c, one iteration each. The order lets you stop after any step with a good game.
    What to build and the "Accept" lines: the section named with each step. Done means: every "Accept" line is a self-test check or was seen in a picture.
    Part A, base:
-   1 ✔ 22 Dec **X1** signals and passing trains put right (`rail/Dispatch.cs`, `--build=passing`, self-test `passing [--rnd=N]`, `checks/port-passing.png`) · 2 ✔ 22 Dec **P1** no work when nothing changes (`--build=busy [--measure]`, `tools/bench.sh --busy`, self-test `idle`, `checks/port-busy.png`) · 3 ✔ 22 Dec **P2** no stalls (`--stalls[=drag,…]`, `tools/bench.sh --stalls`, self-test `stalls`, `checks/port-stalls.png`) · 4 ✔ 22 Dec **P3** fewer triangles, same picture (`core/Detail.cs`, `--views=<dir>`, `tools/views.py`, self-test `tris`, `checks/port-views.png`) · 5 ☐ **P4** speed settings (looks a little less, player's choice)
+   1 ✔ 22 Dec **X1** signals and passing trains put right (`rail/Dispatch.cs`, `--build=passing`, self-test `passing [--rnd=N]`, `checks/port-passing.png`) · 2 ✔ 22 Dec **P1** no work when nothing changes (`--build=busy [--measure]`, `tools/bench.sh --busy`, self-test `idle`, `checks/port-busy.png`) · 3 ✔ 22 Dec **P2** no stalls (`--stalls[=drag,…]`, `tools/bench.sh --stalls`, self-test `stalls`, `checks/port-stalls.png`) · 4 ✔ 22 Dec **P3** fewer triangles, same picture (`core/Detail.cs`, `--views=<dir>`, `tools/views.py`, self-test `tris`, `checks/port-views.png`) · 5 ✔ 23 Dec **P4** speed settings (Settings → Speed; `core/Speed.cs` is the one table, `tools/bench-options.sh`, self-test `speed`, `checks/port-speed-options.png`)
    Part B, interface (see "Interface"):
    6 ☐ **I1** frame: top bar, short menu, Vehicles, Company, settings in tabs · 7 ☐ **I2** stations answer a click, money you can see · 8 ☐ **I3** train list and "what needs me" · 9 ☐ **I4** map · 10 ☐ **I5** goals, clock panel, new-game screen
    Part C, under water (see "Submarine" and "Sea monsters while fishing"):
@@ -37,6 +37,7 @@ Handover 22 Dec (loop run 3 is running: steps 1–4 done):
    Slow frames (P2): `tools/bench.sh --stalls --quick` on the Mac and the Deck: is any system above 8 ms, how long are the collector's pauses; the first station, the first village and the first flight of a new game: no hitch; the first seconds after loading while the last models are read; a new piece of music starting.
    Triangles (P3): `tools/bench.sh --busy --quick` and the six `--views` before (`521f019`) and now: ms on the Mac and the Deck; does anything visibly change shape when you come closer (houses, trees, trains, viaducts at 600 m), any shadow that jumps; the first start after an update makes the levels once (a few seconds longer?).
    Clouds (22 Dec): they now reach the horizon, a strip of long rays more than before: ms looking level at the horizon, Medium and Ultra, against Settings > simple clouds; rain, steam and spray over water (hidden behind the water until now): right amount?
+   Speed settings (P4): `tools/bench-options.sh` on the Mac and on the Deck (`~/trein/bench-options.sh`, 15 minutes a renderer): a table in `bench/`, from which the presets, above all **Steam Deck** (a guess now: 40 fps, clouds at half size, house detail 80 %, automatic resolution), are set. By eye: automatic resolution going down and up, F11 and V-sync, simple water, tearing.
    Tides (Settings > Tides): fps with them on against off, the look of wet sand, wrack line and quay weed, is ±0.6 m twice a day right, a boat trip at low water.
    **User checks on the Mac** (`tools/mac-play.sh`, F2 to mark): click a boat → helm; fishing round trip; upgrades sheet; sonar look
    (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?
@@ -231,7 +232,7 @@ Advice, by what it gives a player for the work it costs:
   already). (f) Automatic levels (`ImporterMesh.GenerateLods`) for models that have one only: helicopter 99k, locomotives, coaches, planes, animals.
   Accept: six fixed views (village, harbour, station with trains, forest, mountain, plane): mean difference ≤ 1/255 and no 16 × 16 block with a visible one; village view ≥ 40 % fewer triangles (picture + shadow); a self-test keeps triangle budgets per view.
 
-**A little less to see: choices in Settings → Speed** (P4; existing settings keep their value, so nobody's picture changes)
+**A little less to see: choices in Settings → Speed** (P4 ✔ 23 Dec; existing settings keep their value, so nobody's picture changes)
 - Frame limit off / 60 / 40 / 30, V-sync, full screen (all three missing now) · automatic resolution "keep at least 30 / 40 / 55 fps" (web `autoRes`: down in steps of 5 % to half, up again slowly; off by default)
 - Clouds: none / puffs / full, their fineness apart from the quality preset, and at half resolution · Water: full / simple (one wave layer less, 15 updates a second, coarser mesh, no lingering foam)
 - Shadows of plants: all / near / none · House detail apart from plant detail · Animals and people: all / half / few · Smoke, spray and rain: full / half · Smooth edges: off / MSAA 2× / 4× / FSR 2

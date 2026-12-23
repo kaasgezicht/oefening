@@ -24,7 +24,8 @@ public partial class Clouds : Node3D
 	void ShadowMap()
 	{
 		float span = W + 2 * margin, x0 = -margin, z0 = -margin, px = span / ShN; var sd = SunDir().Normalized();
-		if (shImg == null) { shImg = Image.CreateEmpty(ShN, ShN, false, Image.Format.L8); shTex = ImageTexture.CreateFromImage(shImg); shBuf = new float[ShN * ShN]; }
+		if (shImg == null) { shImg = Image.CreateEmpty(ShN, ShN, false, Image.Format.L8); shTex = ImageTexture.CreateFromImage(shImg); }
+		shBuf ??= new float[ShN * ShN];   // (the picture may be there from the full clouds)
 		Array.Clear(shBuf);
 		float up = Math.Max(sd.Y, 0.08f);
 		foreach (var c in clouds)
@@ -72,21 +73,43 @@ public partial class Clouds : Node3D
 		var det = new NoiseTexture3D { Width = 64, Height = 64, Depth = 64, Seamless = true, Invert = true,
 			Noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Cellular, Frequency = 0.06f, FractalType = FastNoiseLite.FractalTypeEnum.Fbm, FractalOctaves = 3, Seed = seed + 9 } };
 		vmat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/clouds.gdshader"), RenderPriority = 100 };   // after the water (it is transparent too)
-		vmat.SetShaderParameter("weather_tex", ImageTexture.CreateFromImage(img)); vmat.SetShaderParameter("detail_tex", det);
-		vmat.SetShaderParameter("base", Base); vmat.SetShaderParameter("thick", Thick); vmat.SetShaderParameter("tile", Tile);
+		hmat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/clouds_half.gdshader") };
+		Set("weather_tex", ImageTexture.CreateFromImage(img)); Set("detail_tex", det); Set("base", Base); Set("thick", Thick); Set("tile", Tile);
 		vol = new MeshInstance3D { Mesh = new BoxMesh { Size = Vector3.One }, MaterialOverride = vmat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 16000 };
-		vol.CustomAabb = new Aabb(new Vector3(-1e5f, -1e4f, -1e5f), new Vector3(2e5f, 3e4f, 2e5f)); AddChild(vol);
+		vol.CustomAabb = new Aabb(new Vector3(-1e5f, -1e4f, -1e5f), new Vector3(2e5f, 3e4f, 2e5f)); AddChild(vol); if (half) HalfSize();
 	}
+	ShaderMaterial hmat; void Set(string name, Variant v) { vmat.SetShaderParameter(name, v); hmat.SetShaderParameter(name, v); }   // (the same clouds in both sizes)
+	// ---- half size (Settings → Speed): the clouds in a small picture of their own, with the game's camera, put into the scene by the same box. That costs a
+	// quarter of the rays; only where something stands inside the layer the ray is still worked out at full size
+	SubViewport small; Camera3D smallCam; MeshInstance3D smallVol; Follower follow; bool half;
+	public bool Half { get => half; set { if (half == value) return; half = value; if (vmat != null) HalfSize(); } }
+	public Vector2I SmallSize => small?.Size ?? Vector2I.Zero;
+	void HalfSize()
+	{
+		vmat.Shader = GD.Load<Shader>(half ? "res://shaders/clouds_put.gdshader" : "res://shaders/clouds.gdshader");
+		if (!half) { small?.QueueFree(); follow?.QueueFree(); small = null; follow = null; return; }
+		small = new SubViewport { OwnWorld3D = true, World3D = new World3D(), TransparentBg = true, UseHdr2D = true, Size = new Vector2I(64, 64), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, PositionalShadowAtlasSize = 0 };
+		smallCam = new Camera3D { Current = true }; smallVol = new MeshInstance3D { Mesh = vol.Mesh, MaterialOverride = hmat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = vol.CustomAabb, ExtraCullMargin = 16000 };
+		small.AddChild(smallCam); small.AddChild(smallVol); AddChild(small); vmat.SetShaderParameter("half_tex", small.GetTexture());
+		follow = new Follower { Do = Follow, ProcessPriority = 1000 }; AddChild(follow);   // after everything that moves the camera, or the clouds trail behind the picture
+	}
+	void Follow()
+	{
+		if (small == null) return; bool on = IsVisibleInTree() && Volumetric && vol != null; small.RenderTargetUpdateMode = on ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled; if (!on) return;
+		var vp = GetViewport(); var cam = vp?.GetCamera3D(); if (cam == null) return; var s = vp.GetVisibleRect().Size * vp.Scaling3DScale / 2; var q = new Vector2I(Math.Max(16, (int)MathF.Ceiling(s.X)), Math.Max(16, (int)MathF.Ceiling(s.Y))); if (small.Size != q) small.Size = q;
+		smallCam.GlobalTransform = cam.GlobalTransform; smallCam.Fov = cam.Fov; smallCam.Near = cam.Near; smallCam.Far = cam.Far; smallCam.KeepAspect = cam.KeepAspect; smallVol.GlobalTransform = vol.GlobalTransform;
+	}
+	sealed partial class Follower : Node { public Action Do; public override void _Process(double delta) => Do(); }
 	/// the sky's colours and the sun for the volumetric clouds (called every frame)
 	public void SetSky(Sky3D sky)
 	{
 		if (vmat == null || !Volumetric) return; var (sun, _, _) = sky.SunState();
-		vmat.SetShaderParameter("sun_dir", sun.Y > -0.05f ? sun : new Vector3(sun.X, 0.05f, sun.Z));
+		Set("sun_dir", sun.Y > -0.05f ? sun : new Vector3(sun.X, 0.05f, sun.Z));
 		var sc = sky.Sun != null ? sky.Sun.LightColor * Math.Clamp(sky.Sun.LightEnergy, 0, 1.6f) : new Color(1, 1, 1);
-		vmat.SetShaderParameter("sun_col", new Vector3(sc.R, sc.G, sc.B));
+		Set("sun_col", new Vector3(sc.R, sc.G, sc.B));
 		var z = sky.Zenith.SrgbToLinear(); var h = sky.Horizon.SrgbToLinear(); var f = sky.FogColour.SrgbToLinear();
-		vmat.SetShaderParameter("sky_top", new Vector3(z.R, z.G, z.B)); vmat.SetShaderParameter("sky_low", new Vector3(h.R, h.G, h.B)); vmat.SetShaderParameter("fog_col", new Vector3(f.R, f.G, f.B));
-		vmat.SetShaderParameter("night", sky.Night);
+		Set("sky_top", new Vector3(z.R, z.G, z.B)); Set("sky_low", new Vector3(h.R, h.G, h.B)); Set("fog_col", new Vector3(f.R, f.G, f.B));
+		Set("night", sky.Night);
 	}
 	/// shadows from the weather map: 16 km round the camera, worked out on a worker twice a second
 	void VolShadows(Vector3 cp)
@@ -153,8 +176,8 @@ public partial class Clouds : Node3D
 			near.Visible = false; far.Visible = false;
 			float y0 = Math.Min(cp.Y, Base) - 60, y1 = Math.Max(cp.Y, Base + Thick) + 60;
 			vol.Transform = new Transform3D(Basis.Identity.Scaled(new Vector3(Wide, y1 - y0, Wide)), new Vector3(cp.X, (y0 + y1) / 2, cp.Z));
-			vmat.SetShaderParameter("offs", drift); vmat.SetShaderParameter("coverage", Coverage); vmat.SetShaderParameter("steps", Steps);
-			vmat.SetShaderParameter("map_fade", Flying() ? 1f : 0.45f);
+			Set("offs", drift); Set("coverage", Coverage); Set("steps", Steps);
+			Set("map_fade", Flying() ? 1f : 0.45f);
 			if ((shT -= delta) <= 0) { shT = 0.5; VolShadows(cp); }
 			return;
 		}

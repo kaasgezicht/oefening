@@ -30,7 +30,7 @@ public partial class Props : Node3D
 		public bool Dirty = true;
 		public string Name; public CellData Cell;
 	}
-	class CellData { public readonly Dictionary<string, Group> Groups = new(); public Vector3 Centre; public bool Near; public bool Far; public Region Reg; }
+	class CellData { public readonly Dictionary<string, Group> Groups = new(); public Vector3 Centre; public bool Near, Far, Close; public Region Reg; }
 	// the coarsest level of all cells in a block of Block×Block cells is drawn together: one draw per model per block instead of
 	// per cell (an 8 km world has 16 000 cells; that many separate draws brought phone GPU drivers down)
 	public const int Block = 8;
@@ -40,6 +40,13 @@ public partial class Props : Node3D
 	static bool Within(Vector3 a, Vector3 b, float d) => a.DistanceSquaredTo(b) < d * d;
 	public float DetailScale = 1f;   // quality setting: larger = finer models further away
 	public float ViewDistance = 3500f;
+	/// which plants throw a shadow (Settings → Speed): 0 none, 1 those within some 60 m, 2 all but the farthest
+	int shadows = 2; public int Shadows { get => shadows; set { if (shadows == value) return; shadows = value; foreach (var c in cells.Values) foreach (var g in c.Groups.Values) ShowNodes(g, c); foreach (var r in regions.Values) foreach (var (name, nd) in r.Nodes) nd.CastShadow = FarShade(Models.Get(name)); } }
+	bool Shades(CellData c) => shadows == 2 || shadows == 1 && c.Close;
+	void ShowNodes(Group g, CellData c) { if (g.Nodes == null) return; int L = g.M.Lods.Length; for (int q = 0; q < g.Nodes.Length; q++) if (g.Nodes[q] != null) g.Nodes[q].Visible = !c.Far && (q < L || Shades(c)); }
+	GeometryInstance3D.ShadowCastingSetting FarShade(Model m) => m.Lods.Length >= 3 || shadows < 2 ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
+	/// plants whose shadow is drawn now (self-test)
+	public int Shaded => cells.Values.Sum(c => c.Groups.Values.Sum(g => g.Nodes == null ? 0 : g.Nodes.Skip(g.M.Lods.Length).Sum(n => n is { Visible: true } ? n.Multimesh.InstanceCount : 0)));
 	public int Count { get; private set; }
 	// a round over all cells while the camera moves; standing still, one more for exactly this place, then only cells that changed
 	Vector3 lastCam = new(1e9f, 0, 0), roundCam = new(1e9f, 0, 0); (float, float) roundFor; readonly List<(int, int)> order = new(); int upI; readonly HashSet<(int, int)> touched = new(); bool regionsDirty = true, stands;
@@ -255,9 +262,9 @@ public partial class Props : Node3D
 					Lean(g, c.Centre, cam, dn);
 				}
 				if (g.Dirty) { Rebuild(g); if (g.Bias != null) for (int l = 0; l < g.Nodes.Length; l++) if (g.Nodes[l] is { } nb && l % g.M.Lods.Length < g.Bias.Length) nb.LodBias = l < g.M.Lods.Length ? g.Bias[l] : g.Shade[l - g.M.Lods.Length]; }
-				if (g.Nodes != null && c.Far != far) foreach (var nd in g.Nodes) if (nd != null) nd.Visible = !far;
 			}
-			c.Near = near; c.Far = far;
+			bool close = d < 60 * DetailScale + Cell * 0.5f; if (c.Far != far || c.Close != close) { c.Far = far; c.Close = close; foreach (var g in c.Groups.Values) ShowNodes(g, c); }
+			c.Near = near;
 		}
 		float rh = Block * Cell * 0.71f; regionsDirty = false;
 		foreach (var r in regions.Values)
@@ -338,7 +345,7 @@ public partial class Props : Node3D
 			node = r.Nodes[name] = new MultiMeshInstance3D
 			{
 				Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, UseColors = true, Mesh = m.Lods[last] },
-				CastShadow = last >= 2 ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On, Visible = false,
+				CastShadow = FarShade(m), Visible = false,
 			};
 			AddChild(node);
 		}
@@ -389,6 +396,7 @@ public partial class Props : Node3D
 					{
 						Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, UseColors = true, Mesh = g.M.Lods[l] },
 						CastShadow = q < L ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.ShadowsOnly,
+						Visible = q < L || Shades(g.Cell),
 					};
 					AddChild(g.Nodes[q]);
 				}

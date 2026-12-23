@@ -135,8 +135,10 @@ void fragment() {
 		// the animals: graze, walk to another spot in their pasture
 		// (only the herds within 1.5 km of the camera, in one pass)
 		var cam = GetViewport().GetCamera3D(); var cp = (cam?.GlobalPosition ?? Vector3.Zero) + Origin.Shift; var cnt = new Dictionary<string, int>();
+		int nr = 0;
 		foreach (var a in F.Animals)
 		{
+			if (!Speed.Shown(nr++)) continue;
 			if (MathF.Abs(a.X - cp.X) > 1500 || MathF.Abs(a.Z - cp.Z) > 1500 || !beasts.TryGetValue(a.Kind, out var mm)) continue;
 			int i = cnt.GetValueOrDefault(a.Kind); if (mm.InstanceCount <= i) mm.InstanceCount = i * 2 + 16;
 			mm.SetInstanceTransform(i, new Transform3D(new Basis(Vector3.Up, -a.H), new Vector3(a.X, T.SampleH(a.X, a.Z), a.Z))); mm.SetInstanceCustomData(i, new Color((i * 0.37f) % 1, 0.5f, 0, 0)); cnt[a.Kind] = i + 1;

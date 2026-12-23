@@ -180,6 +180,8 @@ public partial class Ui : CanvasLayer
 		c.Toggled += x => set(x); return c;
 	}
 
+	/// the open sheet from this heading on (pictures)
+	public void ScrollTo(string heading) { var l = sheet?.FindChildren("*", "Label", true, false).OfType<Label>().FirstOrDefault(q => q.Text == heading); for (Node n = l; n != null; n = n.GetParent()) if (n is ScrollContainer sc) { sc.ScrollVertical += (int)(l.GlobalPosition.Y - sc.GlobalPosition.Y); break; } }
 	Control Choice(string name, string[] labels, int index, Action<int> set)
 	{
 		var h = new HBoxContainer(); var l = Text(name, 13); l.VerticalAlignment = VerticalAlignment.Center; l.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; h.AddChild(l);
@@ -410,9 +412,9 @@ public partial class Ui : CanvasLayer
 		b.AddChild(Text("Quality", 15, true));
 		// the quality buttons flow onto a second line when the sheet is narrow (portrait)
 		var qrow = new HFlowContainer(); qrow.AddThemeConstantOverride("h_separation", (int)(8 * S)); qrow.AddThemeConstantOverride("v_separation", (int)(8 * S)); b.AddChild(qrow);
-		foreach (var q in Settings.Qualities)
+		foreach (var q in Settings.Qualities.Append(Settings.Deck))
 		{
-			var qb = Btn(char.ToUpper(q[0]) + q[1..], () => { Settings.Preset(q); Settings.Save(); main.ApplySettings(); ShowSettings(back); }, primary: D.Quality == q);
+			var qb = Btn(Settings.NameOf(q), () => { Settings.Preset(q); Settings.Save(); main.ApplySettings(); ShowSettings(back); }, primary: D.Quality == q);
 			qb.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; qb.CustomMinimumSize = new Vector2(96 * S, qb.CustomMinimumSize.Y); qrow.AddChild(qb);
 		}
 		if (D.Quality == "custom") b.AddChild(Text("Custom (changed by hand)", 12));
@@ -431,7 +433,6 @@ public partial class Ui : CanvasLayer
 		b.AddChild(Check("Bounced light, whole world (SDFGI: heavy)", D.Sdfgi, v => Light(() => D.Sdfgi = v)));
 		b.AddChild(Check("Sun rays in the haze (volumetric fog)", D.VolFog, v => Light(() => D.VolFog = v)));
 		b.AddChild(Check("Reflections (water, wet ground)", D.Ssr, v => Light(() => D.Ssr = v)));
-		b.AddChild(Check("Smooth edges (FSR 2: no shimmer, a little soft)", D.Fsr2, v => Light(() => D.Fsr2 = v)));
 		if (Settings.NeedsRestart)
 		{
 			b.AddChild(Text(D.BestLight ? "These lighting parts need a different renderer: they start after a restart."
@@ -443,11 +444,17 @@ public partial class Ui : CanvasLayer
 		b.AddChild(Slider("Shadow distance", 80, 1000, 10, D.ShadowDistance, v => $"{v:0} m", v => { D.ShadowDistance = v; Changed(true); }));
 		b.AddChild(Slider("Trees and rocks drawn up to", 600, 8000, 50, D.TreeDistance, v => $"{v / 1000:0.0} km", v => { D.TreeDistance = v; Changed(true); }));
 		b.AddChild(Slider("Model detail", 0.4f, 2f, 0.05f, D.Detail, v => $"{v:0.00}×", v => { D.Detail = v; Changed(true); }));
-		b.AddChild(Check("Clouds", D.Clouds, v => { D.Clouds = v; Changed(true); }));
-		b.AddChild(Check("Volumetric clouds (off: simple puffs)", D.VolClouds, v => { D.VolClouds = v; Changed(true); }));
 		b.AddChild(Choice("Tall grass", new[] { "Off", "Low", "Medium", "High" }, D.TallGrass, i => { D.TallGrass = i; Changed(true); if (main.World?.Grass != null) { main.World.Grass.Level = i; main.World.Grass.Reset(); } }));
 		b.AddChild(Check("Tides (the sea rises and falls twice a day)", D.Tides, v => { D.Tides = v; Changed(false); }));
 		b.AddChild(Slider("Boat's bridge sways with the waves", 0, 1, 0.1f, D.BoatSway, v => v < 0.05f ? "steady" : $"{v * 100:0} %", v => { D.BoatSway = v; Changed(true); }));
+		b.AddChild(Text("Speed", 15, true));
+		b.AddChild(Text("The first choice of each looks best, the last one is the fastest. If the game runs smoothly, leave them.", 12));
+		b.AddChild(Check("Full screen (F11)", main.FullScreen, v => main.FullScreen = v));
+		foreach (var c in Speed.All)
+		{
+			b.AddChild(Choice(c.Name, c.Labels, c.Get(), i => { c.Set(i); Changed(!c.Play); if (c.Restart) ShowSettings(back); }));
+			b.AddChild(Text(c.Loses, 12));
+		}
 		b.AddChild(Text("Town badges", 15, true));
 		b.AddChild(Check("Town names", D.TownNames, v => { D.TownNames = v; Settings.Save(); }));
 		b.AddChild(Slider("Badge size", 0.2f, 1.5f, 0.05f, D.TownLabelSize, v => $"{v * 100:0} %", v => { D.TownLabelSize = v; Settings.Save(); }));

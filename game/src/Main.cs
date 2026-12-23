@@ -72,7 +72,7 @@ public partial class Main : Node3D
 			var kv = sa[6..].Split('=', 2); var pr = typeof(SettingsData).GetProperty(kv[0]); if (pr == null || kv.Length < 2) { Log.Warn("unknown setting " + sa); continue; }
 			pr.SetValue(Settings.D, Convert.ChangeType(kv[1], pr.PropertyType, System.Globalization.CultureInfo.InvariantCulture)); Settings.SyncRenderer();
 		}
-		ApplySettings();
+		ApplySettings(); if (!InTest && Settings.D.FullScreen && !FullScreen) GetWindow().Mode = Window.ModeEnum.Fullscreen;
 		bool test = args.Any(a => a == "--selftest" || a.StartsWith("--selftest=") || a.StartsWith("--shot="));
 		var shot = args.FirstOrDefault(a => a.StartsWith("--shot="));
 		if (test && args.Contains("--menu")) { MenuScene(); while (World.T == null) await Frames(1); await Frames(30); if (shot != null) await Shot(shot.Substring(7)); return; }
@@ -221,7 +221,7 @@ public partial class Main : Node3D
 		var to = best - at; Cam.Yaw = Mathf.Atan2(-to.X, -to.Z);
 	}
 
-	public void ApplySettings() { Settings.Apply(GetViewport(), Sky, Props, World?.Clouds); Trains.WearOn = Settings.D.TrackWear; Trains.DerailOn = Settings.D.Derail; Trains.DerailAccel = Math.Clamp(Settings.D.DerailAccel, 1, 8); RailSettings.FollowProfile = !Settings.D.EvenTrack; }
+	public void ApplySettings() { Settings.Apply(GetViewport(), Sky, Props, World?.Clouds); Speed.Apply(GetTree()); if (!InTest) ApplyScreen(); Trains.WearOn = Settings.D.TrackWear; Trains.DerailOn = Settings.D.Derail; Trains.DerailAccel = Math.Clamp(Settings.D.DerailAccel, 1, 8); RailSettings.FollowProfile = !Settings.D.EvenTrack; }
 
 	// ---- saving
 
@@ -283,11 +283,27 @@ public partial class Main : Node3D
 		else if (what == NotificationOsMemoryWarning) Log.Warn("the system says memory is low: " + MemLine());
 	}
 
+	static bool InTest => OS.GetCmdlineUserArgs().Any(q => q.StartsWith("--selftest") || q.StartsWith("--shot=") || q.StartsWith("--play="));
+	/// the frame limit (also while the window is behind another), V-sync and the automatic resolution's start; the window's own shape is changed by FullScreen alone
+	public void ApplyScreen()
+	{
+		int cap = Settings.D.FpsCap; if (fpsBefore >= 0) { fpsBefore = cap; Engine.MaxFps = cap > 0 ? Math.Min(cap, AwayFps) : AwayFps; } else Engine.MaxFps = cap;
+		var v = Settings.D.VSync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled; if (DisplayServer.WindowGetVsyncMode() != v) DisplayServer.WindowSetVsyncMode(v);
+	}
+	/// the whole screen or a window. Asked of the window itself: on the Mac its green button does the same
+	public bool FullScreen { get => GetWindow().Mode is Window.ModeEnum.Fullscreen or Window.ModeEnum.ExclusiveFullscreen; set { Settings.D.FullScreen = value; Settings.Save(); if (value != FullScreen) GetWindow().Mode = value ? Window.ModeEnum.Fullscreen : Window.ModeEnum.Windowed; } }
+	/// the automatic resolution, once a picture (not in the background and not in tests)
+	void StepAutoRes(double delta)
+	{
+		if (InTest || fpsBefore >= 0 || (Settings.D.AutoRes <= 0 && Settings.Auto.K == 1)) return; float hz = Settings.D.VSync ? DisplayServer.ScreenGetRefreshRate() : 0, cap = Settings.D.FpsCap; if (hz > 0) cap = cap > 0 ? Math.Min(cap, hz) : hz;
+		if (Settings.Auto.Step((float)delta, Settings.D.AutoRes, cap)) { Settings.Resize(GetViewport()); Log.Info($"automatic resolution: × {Settings.Auto.K:0.00}"); }
+	}
+
 	/// the window is not in front: 20 pictures a second are enough (the plane and the rescue take steps of at most 1/20 s, so the game keeps its pace); never in tests and measurements
 	public const int AwayFps = 20; int fpsBefore = -1;
 	public void Away(bool on, bool test = false)
 	{
-		if (!test && OS.GetCmdlineUserArgs().Any(q => q.StartsWith("--selftest") || q.StartsWith("--shot=") || q.StartsWith("--play="))) return;
+		if (!test && InTest) return;
 		if (on && fpsBefore < 0) { fpsBefore = Engine.MaxFps; Engine.MaxFps = fpsBefore > 0 ? Math.Min(fpsBefore, AwayFps) : AwayFps; }
 		else if (!on && fpsBefore >= 0) { Engine.MaxFps = fpsBefore; fpsBefore = -1; }
 	}
@@ -351,7 +367,7 @@ public partial class Main : Node3D
 		Sky.TimeOfDay = Clock.ShownTime; Sky.Days = Clock.Day;
 		if (Clock.Season != lastSeason) { lastSeason = Clock.Season; Sky.Season = Clock.SeasonWeights(); }
 		using (Prof.S("Props")) Props.Update(Cam.World, delta);
-		Beat(delta); Tidy.Step();
+		Beat(delta); Tidy.Step(); StepAutoRes(delta);
 		// frame times for the performance line
 		double ms = delta * 1000; frameMs.Enqueue(ms); fpsSum += ms; if (frameMs.Count > 120) fpsSum -= frameMs.Dequeue();
 	}
@@ -368,7 +384,7 @@ public partial class Main : Node3D
 		long prims = (long)RenderingServer.ViewportGetRenderInfo(vp, RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.PrimitivesInFrame);
 		long shad = (long)RenderingServer.ViewportGetRenderInfo(vp, RenderingServer.ViewportRenderInfoType.Shadow, RenderingServer.ViewportRenderInfo.PrimitivesInFrame);
 		long vmem = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed);
-		return $"{Engine.GetFramesPerSecond():0} fps · {avg:0.0} ms (worst {worst:0.0}) · {draws} draws · {prims / 1000:0}k tris + {shad / 1000:0}k in shadows · video {vmem >> 20} MB · " +
+		return $"{Engine.GetFramesPerSecond():0} fps{(Settings.Auto.K < 1 ? $" at {Settings.Auto.K * 100:0} % size" : "")} · {avg:0.0} ms (worst {worst:0.0}) · {draws} draws · {prims / 1000:0}k tris + {shad / 1000:0}k in shadows · video {vmem >> 20} MB · " +
 			$"C# {GC.GetTotalMemory(false) >> 20} MB · {Props.Count} props · {Jobs.Pending} jobs · {Clock.TicksLastFrame} ticks";
 	}
 
@@ -507,11 +523,12 @@ public partial class Main : Node3D
 		var sv = args.FirstOrDefault(x => x.StartsWith("--save="));   // keep this game as a save (for --load checks)
 		if (sv != null) SaveGame(sv[7..]);
 		var sh = args.FirstOrDefault(x => x.StartsWith("--sheet="));   // a menu sheet in the picture
-		if (sh != null) { ui.Visible = true; switch (sh[8..]) { case "menu": ui.ShowGameMenu(); break; case "settings": ui.ShowSettings(null); break; case "load": ui.ShowLoad(null); break; case "new": ui.ShowNewGame(); break; case "help": ui.ShowHelp(args.FirstOrDefault(x => x.StartsWith("--tab="))?[6..]); break; case "stats": ui.ShowStats(); break; case "store": ui.ShowStore(); break; case "messages": ui.ShowMessages(); break; case "main": ui.ShowMainMenu(); break; case "log": ui.ShowLog(null); break; case "crash": ui.ShowCrashNotice(() => { }); break; } }
+		if (sh != null) { ui.Visible = true; switch (sh[8..]) { case "menu": ui.ShowGameMenu(); break; case "settings": ui.ShowSettings(null); break; case "speed": ui.ShowSettings(null); await Frames(5); ui.ScrollTo("Speed"); break; case "load": ui.ShowLoad(null); break; case "new": ui.ShowNewGame(); break; case "help": ui.ShowHelp(args.FirstOrDefault(x => x.StartsWith("--tab="))?[6..]); break; case "stats": ui.ShowStats(); break; case "store": ui.ShowStore(); break; case "messages": ui.ShowMessages(); break; case "main": ui.ShowMainMenu(); break; case "log": ui.ShowLog(null); break; case "crash": ui.ShowCrashNotice(() => { }); break; } }
 		var pl = args.FirstOrDefault(x => x.StartsWith("--play="));   // --play=rail[,sheet.png]: a scripted play-through with checks (Main.Play.cs)
 		if (pl != null) { var pq = pl[7..].Split(','); if (pq[0] == "rail") await PlayRail(pq.Length > 1 ? pq[1] : null); Quit(playFails == 0 ? 0 : 1); return; }
 		var bn = args.FirstOrDefault(x => x == "--bench" || x.StartsWith("--bench="));   // --bench[=<csv>]: frame times while the camera zooms and flies (vsync off)
 		if (args.FirstOrDefault(x => x == "--stalls" || x.StartsWith("--stalls=")) is { } st0) { await Stalls(st0.Length > 9 ? st0[9..] : null); Quit(0); return; }   // the slowest frame of each system on the benchmark's flights
+		if (args.FirstOrDefault(x => x.StartsWith("--bench-options=")) is { } bo) { await BenchOptions(bo[16..]); Quit(0); return; }   // what each choice of Settings → Speed saves (Main.Options.cs)
 		if (args.FirstOrDefault(x => x.StartsWith("--views=")) is { } vw) { await Views(vw[8..]); Quit(0); return; }   // six fixed views to compare (Main.Views.cs)
 		if (args.Contains("--measure")) { await MeasureAll(); Quit(0); return; }   // what each system costs here (Main.Busy.cs)
 		if (bn != null) { await Bench(bn.Length > 8 ? bn[8..] : null); Quit(0); return; }

@@ -74,10 +74,10 @@ public partial class TrainView : Node3D
 		s.X = new Transform3D[s.Cars.Count]; s.C = new Color[s.Cars.Count]; Array.Fill(s.C, new Color(-1, 0, 0, 0));
 		s.Smoke = new GpuParticles3D { Amount = 90, Lifetime = 4.5, ProcessMaterial = smokeProc, DrawPass1 = smokeQuad, LocalCoords = false, Emitting = true,
 			VisibilityAabb = new Aabb(new Vector3(-40, -10, -40), new Vector3(80, 60, 80)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-		AddChild(s.Smoke);
+		AddChild(Speed.Fx(s.Smoke));
 		s.Sparks = new GpuParticles3D { Amount = 40, Lifetime = 0.5, ProcessMaterial = sparkProc, DrawPass1 = sparkQuad, LocalCoords = false, Emitting = false,
 			VisibilityAabb = new Aabb(new Vector3(-20, -5, -20), new Vector3(40, 20, 40)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-		AddChild(s.Sparks); SteamMake(s);
+		AddChild(Speed.Fx(s.Sparks)); SteamMake(s);
 		return s;
 	}
 

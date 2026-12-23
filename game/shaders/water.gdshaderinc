@@ -13,6 +13,8 @@ uniform float world_size = 8192.0;
 uniform sampler2DArray wave_disp : filter_linear_mipmap, repeat_enable;    // dx, h, dz, foam
 uniform sampler2DArray wave_deriv : filter_linear_mipmap, repeat_enable;   // dh/dx, dh/dz, dDx/dx, dDz/dz
 uniform vec4 wave_L = vec4(96.0, 24.0, 6.0, 64.0);
+uniform int wave_n = 3;                // how many of the three are used (Settings → Speed, simple water: 2)
+uniform float sea_quad = 1.25;         // the sea mesh's finest quads (m)
 uniform float wave_on = 0.0;
 global uniform vec4 weather2;   // ice, mist, lightning flash, rainbow (WeatherView)
 global uniform vec3 world_origin;   // the floating origin: world = local + world_origin
@@ -142,10 +144,10 @@ void vertex() {
 	flatN = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	// FFT waves move the vertices: the sea's fine rings near the camera, low-passed to what the mesh spacing can carry (the web's waveD)
 	if (wave_on > 0.5) {
-		float spc = is_sea ? max(1.25, dc * 0.0625) : cell;   // the mesh's spacing here (WaterView.SeaMesh)
+		float spc = is_sea ? max(sea_quad, dc * 0.0625) : cell;   // the mesh's spacing here (WaterView.SeaMesh)
 		float fd = smoothstep(0.1, 2.2, dep) * (1.0 - smoothstep(500.0, 1100.0, dc)) * (1.0 - fallf) * wave_k;
 		vec3 d = vec3(0.0);
-		for (int c = 0; c < 3; c++) { float lod = log2(max(spc * 2.0 / (wave_L[c] / wave_L.w), 1.0)); d += textureLod(wave_disp, vec3(wp0 / wave_L[c], float(c)), lod).xyz; }
+		for (int c = 0; c < wave_n; c++) { float lod = log2(max(spc * 2.0 / (wave_L[c] / wave_L.w), 1.0)); d += textureLod(wave_disp, vec3(wp0 / wave_L[c], float(c)), lod).xyz; }
 		d *= fd; VERTEX += d; wpos += d; wH += d.y;
 	}
 }
@@ -207,7 +209,7 @@ void fragment() {
 	float lkw = wave_on > 0.5 ? (1.0 - smoothstep(0.002, 0.02, sp)) * (1.0 - fallf) * (1.0 - iceF) : 0.0, wf = 0.0;
 	if (lkw > 0.0) {
 		vec4 dv = vec4(0.0);
-		for (int c = 0; c < 3; c++) { vec3 u = vec3(wp0 / wave_L[c], float(c)); dv += texture(wave_deriv, u); wf += texture(wave_disp, u).w * (c == 2 ? 0.5 : 1.0); }
+		for (int c = 0; c < wave_n; c++) { vec3 u = vec3(wp0 / wave_L[c], float(c)); dv += texture(wave_deriv, u); wf += texture(wave_disp, u).w * (c == 2 ? 0.5 : 1.0); }
 		float sf = clamp(depth / 1.5, 0.0, 1.0) * wave_k;
 		g = mix(g, vec2(dv.x / max(1.0 + dv.z * wave_k, 0.2), dv.y / max(1.0 + dv.w * wave_k, 0.2)) * sf + g * 0.25, lkw); wf *= sf;
 	}

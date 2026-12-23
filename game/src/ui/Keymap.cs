@@ -35,6 +35,7 @@ public static class Keymap
 		new() { Id = "map.speed", Sit = new[] { "map", "build", "train" }, What = "Time slower, faster", K = K(Key.Comma, Key.Period), P = P(JoyButton.LeftShoulder, JoyButton.RightShoulder) },
 		new() { Id = "map.guide", Sit = new[] { "map" }, What = "First steps: show me where", K = K(Key.H), P = P(JoyButton.LeftStick) },
 		new() { Id = "map.back", Sit = new[] { "map", "train" }, What = "One step back, at last the menu", K = K(Key.Escape), P = P(JoyButton.B) },
+		new() { Id = "full", Sit = new[] { "map", "build", "train", "boat", "plane", "heli", "sheet" }, What = "Full screen or window", K = K(Key.F11) },
 		new() { Id = "help", Sit = new[] { "map", "boat", "plane", "heli", "sheet" }, What = "This help", K = K(Key.F1), KeyText = "F1  ?", PadText = "Start, then Help" },
 
 		new() { Id = "build.tool", Sit = new[] { "build" }, What = "Choose a tool", K = K(Key.Key1, Key.Key2, Key.Key3, Key.Key4, Key.Key5, Key.Key6), KeyText = "1 to 6", P = P(JoyButton.LeftStick, JoyButton.RightStick), PadText = "L3 R3" },

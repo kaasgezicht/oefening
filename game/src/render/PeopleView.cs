@@ -36,7 +36,7 @@ public partial class PeopleView : Node3D
 		foreach (var b in buf) b.Clear();
 		foreach (var w in P.List)
 		{
-			if (w.Hidden) continue;
+			if (w.Hidden || !Speed.Shown(w.Hash)) continue;
 			float x = float.IsNaN(w.PX) ? w.X : Mathf.Lerp(w.PX, w.X, a), z = float.IsNaN(w.PX) ? w.Z : Mathf.Lerp(w.PZ, w.Z, a);
 			float y1 = w.Y ?? P.Ground(w.X, w.Z) - 0.05f, y = float.IsNaN(w.PX) ? y1 : Mathf.Lerp(w.PY, y1, a);
 			float d = cam.DistanceTo(new Vector3(x, y, z)); if (d > MaxD) continue;

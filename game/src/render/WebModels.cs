@@ -174,27 +174,42 @@ public static class WebModels
 		return mm;
 	}
 
+	static float houseDetail = 1;
+	/// the distances at which buildings lose detail (Settings → Speed), also of those that stand already
+	public static void SetHouseDetail(SceneTree tree, float k)
+	{
+		k = Math.Clamp(k, 0.3f, 1.5f); houseDetail = k;
+		foreach (var root in tree.GetNodesInGroup("kit"))
+		{
+			if ((float)root.GetMeta("detail", 1f) == k) continue; root.SetMeta("detail", k);
+			foreach (var c in root.GetChildren()) if (c is MultiMeshInstance3D g && g.HasMeta("range")) Range(g, (Vector2)g.GetMeta("range"));
+		}
+	}
+	static MultiMeshInstance3D Range(MultiMeshInstance3D g, Vector2 full)
+	{
+		g.SetMeta("range", full); bool shade = g.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly; g.VisibilityRangeBegin = full.X * houseDetail; g.VisibilityRangeEnd = full.Y * houseDetail;
+		if (!shade) { g.VisibilityRangeBeginMargin = full.X * houseDetail * 0.1f; g.VisibilityRangeEndMargin = full.Y * houseDetail * 0.1f; } return g;
+	}
 	/// a kit building with its four levels of detail, switched by distance like the web version (size on screen 150/93/29 px at
 	/// the web's pixel scale, the radius clamped to 8–16 m), with Godot's dithered fade between levels
 	public static Node3D Building(string type, Transform3D at, float hash = 0.5f, float pxScale = 1150f)
 	{
 		var root = new Node3D { Name = type, Transform = at };
 		var m0 = Get(type + "@0"); if (m0 == null) return root;
-		float r = Math.Clamp(m0.Box.Size.Length() / 2, 8, 16); float[] TH = { 150, 93, 29 };
+		float r = Math.Clamp(m0.Box.Size.Length() / 2, 8, 16); float[] TH = { 150, 93, 29 }; root.AddToGroup("kit"); root.SetMeta("detail", houseDetail);
 		float prev = 0, first = 0, near = 0;
 		for (int l = 0; l < 4; l++)
 		{
 			var m = Get(type + "@" + l); if (m == null) continue;
 			float end = l < 3 ? r * pxScale / TH[l] : 0;
 			var mi = new MultiMeshInstance3D { Multimesh = Multi(m.Mesh, new[] { Transform3D.Identity }, new[] { new Color(hash, 0.5f, 0, 0) }), Name = "lod" + l, CustomAabb = m.Box,
-				VisibilityRangeBegin = prev, VisibilityRangeEnd = end, VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
-				VisibilityRangeBeginMargin = prev * 0.1f, VisibilityRangeEndMargin = end * 0.1f };
+				VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self };
 			if (l < 2) mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-			root.AddChild(Detail.Follow(mi, m.Box, part: 0.4f)); if (l == 0) first = end; prev = end; if (l == 1) near = end;   // (four levels of its own; between them an automatic one, off by less than half a pixel: with a whole one the flowers in the garden go)
+			root.AddChild(Detail.Follow(Range(mi, new Vector2(prev, end)), m.Box, part: 0.4f)); if (l == 0) first = end; prev = end; if (l == 1) near = end;   // (four levels of its own; between them an automatic one, off by less than half a pixel: with a whole one the flowers in the garden go)
 		}
 		// shadows on their own: from level 1 while the picture shows level 0 (as the web does), from level 2 while it shows level 1 (13k triangles for 62k)
 		foreach (var (sl, from, to) in new[] { (1, 0f, first), (2, first, near) })
-			if (Get(type + "@" + sl) is { } ms) root.AddChild(Detail.Follow(new MultiMeshInstance3D { Multimesh = Multi(ms.Mesh, new[] { Transform3D.Identity }), CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, VisibilityRangeBegin = from, VisibilityRangeEnd = to, Name = "shadow" + sl, CustomAabb = ms.Box }, ms.Box, off: 0.2f));
+			if (Get(type + "@" + sl) is { } ms) root.AddChild(Detail.Follow(Range(new MultiMeshInstance3D { Multimesh = Multi(ms.Mesh, new[] { Transform3D.Identity }), CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, Name = "shadow" + sl, CustomAabb = ms.Box }, new Vector2(from, to)), ms.Box, off: 0.2f));
 		return root;
 	}
 }

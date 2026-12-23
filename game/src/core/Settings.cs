@@ -16,6 +16,19 @@ public class SettingsData
 	public float Detail { get; set; } = 1f;              // detailed models further away (×)
 	public bool Clouds { get; set; } = true;
 	public bool VolClouds { get; set; } = true;   // raymarched clouds (else the simple puffs)
+	// Settings → Speed (core/Speed.cs). Everything here is the full picture of before, so a settings file without them keeps what it had
+	public int CloudSteps { get; set; } = 0;             // steps along each ray through the clouds (0: not chosen yet, follows the quality)
+	public bool CloudHalf { get; set; } = false;         // the clouds drawn at half size and stretched
+	public bool WaterSimple { get; set; } = false;       // one wave layer less, coarser, fewer steps a second, no foam that stays
+	public int PlantShadows { get; set; } = 2;           // 0 none, 1 near, 2 all
+	public float HouseDetail { get; set; } = 1f;         // detailed houses further away (×)
+	public int Life { get; set; } = 2;                   // animals and people drawn: 0 few, 1 half, 2 all
+	public bool FxHalf { get; set; } = false;            // half the smoke, spray and rain
+	public int Msaa { get; set; } = 2;                   // 0, 2, 4 (not with FSR 2)
+	public int FpsCap { get; set; } = 0;                 // pictures a second at most (0: no limit)
+	public bool VSync { get; set; } = true;
+	public bool FullScreen { get; set; } = false;
+	public int AutoRes { get; set; } = 0;                // draws smaller to keep this many pictures a second (0: off)
 	public int TallGrass { get; set; } = 2;              // 0 off, 1 low, 2 medium, 3 high (radius and density)
 	public float TextSize { get; set; } = 1f;
 	public bool ShowPerf { get; set; } = false;          // the performance line under the top bar
@@ -61,6 +74,8 @@ public static class Settings
 	const string Path = "user://settings.json";
 
 	public static readonly string[] Qualities = { "low", "medium", "high", "ultra" };
+	public const string Deck = "deck"; public static string NameOf(string q) => q == Deck ? "Steam Deck" : char.ToUpper(q[0]) + q[1..];
+	static int StepsOf(string q) => q switch { "low" => 12, "high" => 28, "ultra" => 40, _ => 18 };
 	public static readonly string[] LightNames = { "Low", "Medium", "High", "Ultra" };
 
 	/// the lighting parts of a level (tuned with tools/bench.sh on the M1 and the Deck: see the plan's log of 19 Dec 2026)
@@ -76,9 +91,13 @@ public static class Settings
 	/// sets the drawing settings of a quality preset
 	public static void Preset(string q)
 	{
-		D.Quality = q; LightPreset(Math.Max(0, Array.IndexOf(Qualities, q)));
+		bool deck = q == Deck; if (D.Quality == Deck && !deck) { if (D.FpsCap == 40) D.FpsCap = 0; if (D.AutoRes == 40) D.AutoRes = 0; }   // what the Deck's choice brought goes with it
+		D.Quality = q; LightPreset(deck ? 1 : Math.Max(0, Array.IndexOf(Qualities, q)));
+		// the full picture; the Deck: what hardly shows on 800 rows is left out (a guess until tools/bench-options.sh has run on one)
+		D.CloudSteps = deck ? 12 : StepsOf(q); D.CloudHalf = deck; D.WaterSimple = false; D.PlantShadows = 2; D.HouseDetail = deck ? 0.8f : 1; D.Life = 2; D.FxHalf = false; D.Msaa = 2;
 		switch (q)
 		{
+			case Deck: D.FpsCap = 40; D.AutoRes = 40; D.RenderScale = 0.67f; D.Shadows = true; D.ShadowDistance = 260; D.TreeDistance = 3000; D.Detail = 1f; D.Clouds = true; break;
 			case "low": D.RenderScale = 0.55f; D.Shadows = true; D.ShadowDistance = 160; D.TreeDistance = 1800; D.Detail = 0.7f; D.Clouds = true; break;
 			case "medium": D.RenderScale = 0.67f; D.Shadows = true; D.ShadowDistance = 260; D.TreeDistance = 3000; D.Detail = 1f; D.Clouds = true; break;
 			case "high": D.RenderScale = 0.85f; D.Shadows = true; D.ShadowDistance = 420; D.TreeDistance = 4500; D.Detail = 1.3f; D.Clouds = true; break;
@@ -90,12 +109,13 @@ public static class Settings
 	{
 		try
 		{
-			if (!FileAccess.FileExists(Path)) return;
-			using var f = FileAccess.Open(Path, FileAccess.ModeFlags.Read);
-			D = JsonSerializer.Deserialize<SettingsData>(f.GetAsText()) ?? new SettingsData();
+			if (!FileAccess.FileExists(Path)) { D = Parse("{}"); return; }
+			using var f = FileAccess.Open(Path, FileAccess.ModeFlags.Read); D = Parse(f.GetAsText());
 		}
-		catch (Exception e) { Log.Error("settings: " + e.Message); D = new SettingsData(); }
+		catch (Exception e) { Log.Error("settings: " + e.Message); D = Parse("{}"); }
 	}
+	/// a settings file, also one from before Settings → Speed: the fineness of its clouds was a part of the quality
+	public static SettingsData Parse(string json) { var d = JsonSerializer.Deserialize<SettingsData>(json) ?? new SettingsData(); if (d.CloudSteps <= 0) d.CloudSteps = StepsOf(d.Quality); return d; }
 
 	public static void Save()
 	{
@@ -132,9 +152,19 @@ public static class Settings
 		Save(); OS.SetRestartOnExit(true, OS.GetCmdlineArgs()); tree.Quit();
 	}
 
-	/// puts the settings into effect (Main passes what it owns)
 	/// how edges are smoothed and how many of the screen's pixels a coarser level may be off. FSR 2 smooths the edges itself, so no MSAA with it
-	public static (Viewport.Msaa msaa, float off) Edges(bool fsr2, float scale) => fsr2 ? (Viewport.Msaa.Disabled, 1) : (Viewport.Msaa.Msaa2X, 1 / scale);
+	public static (Viewport.Msaa msaa, float off) Edges(bool fsr2, float scale, int msaa = 2) => fsr2 ? (Viewport.Msaa.Disabled, 1) : (msaa >= 4 ? Viewport.Msaa.Msaa4X : msaa >= 2 ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Disabled, 1 / scale);
+	/// the automatic resolution's share of the chosen one (Main steps it every picture)
+	public static readonly AutoRes Auto = new();
+	/// the size the 3D picture is drawn at
+	public static void Resize(Viewport vp)
+	{
+		vp.Scaling3DScale = Math.Clamp(Math.Clamp(D.RenderScale, 0.4f, 1f) * Auto.K, 0.25f, 1f); bool fsr2 = vp.Scaling3DMode == Viewport.Scaling3DModeEnum.Fsr2;
+		// coarser levels (Detail) may be off by one pixel as it is drawn, not by one of the screen. FSR 2 builds the screen's own pixels up from several pictures
+		(vp.Msaa3D, vp.MeshLodThreshold) = Edges(fsr2, vp.Scaling3DScale, D.Msaa);
+		Detail.Fit(vp);
+	}
+	/// puts the settings into effect (Main passes what it owns)
 	public static void Apply(Viewport vp, Sky3D sky, Props props, Clouds clouds)
 	{
 		// FSR needs the Forward+ renderer; the Mobile renderer (phones) scales bilinearly
@@ -144,12 +174,10 @@ public static class Settings
 		vp.UseDebanding = fplus && D.BestLight;
 		bool ssr = fplus && D.Ssr;
 		sky?.SetLighting(fplus, D); WaterView.Ssr = ssr; WaterView.Current?.UseSsr(ssr);
-		vp.Scaling3DScale = Math.Clamp(D.RenderScale, 0.4f, 1f); bool fsr2 = vp.Scaling3DMode == Viewport.Scaling3DModeEnum.Fsr2;
-		// coarser levels (Detail) may be off by one pixel as it is drawn, not by one of the screen. FSR 2 builds the screen's own pixels up from several pictures
-		(vp.Msaa3D, vp.MeshLodThreshold) = Edges(fsr2, vp.Scaling3DScale);
-		Detail.Fit(vp);
+		Resize(vp);
 		if (sky?.Sun != null) { sky.Sun.ShadowEnabled = D.Shadows; sky.Sun.DirectionalShadowMaxDistance = Math.Clamp(D.ShadowDistance, 80, 1000); }
-		if (props != null) { props.ViewDistance = Math.Clamp(D.TreeDistance, 600, 8000); props.DetailScale = Math.Clamp(D.Detail, 0.4f, 2f); }
-		if (clouds != null) { clouds.Visible = D.Clouds; clouds.Volumetric = D.VolClouds; clouds.Steps = D.Quality switch { "low" => 12, "high" => 28, "ultra" => 40, _ => 18 }; }
+		if (props != null) { props.ViewDistance = Math.Clamp(D.TreeDistance, 600, 8000); props.DetailScale = Math.Clamp(D.Detail, 0.4f, 2f); props.Shadows = Math.Clamp(D.PlantShadows, 0, 2); }
+		if (clouds != null) { clouds.Visible = D.Clouds; clouds.Volumetric = D.VolClouds; clouds.Steps = Math.Clamp(D.CloudSteps, 6, 60); clouds.Half = D.CloudHalf; }
+		if (WaterView.Current is { } wv) wv.Simple = D.WaterSimple;
 	}
 }

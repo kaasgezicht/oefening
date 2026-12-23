@@ -67,7 +67,7 @@ public partial class CoastView : Node3D
 	/// a puff of white spray (whale's blow: up; a breach: out and up)
 	void Spray(Vector3 at, int n, float up, float spread)
 	{
-		var p = new CpuParticles3D { Amount = n, OneShot = true, Explosiveness = 0.85f, Lifetime = 2.2f, Direction = Vector3.Up, Spread = 25, InitialVelocityMin = up * 0.6f, InitialVelocityMax = up, Gravity = new Vector3(0, -6, 0),
+		var p = new CpuParticles3D { Amount = Speed.Drops(n), OneShot = true, Explosiveness = 0.85f, Lifetime = 2.2f, Direction = Vector3.Up, Spread = 25, InitialVelocityMin = up * 0.6f, InitialVelocityMax = up, Gravity = new Vector3(0, -6, 0),
 			EmissionShape = CpuParticles3D.EmissionShapeEnum.Sphere, EmissionSphereRadius = spread, ScaleAmountMin = 0.6f, ScaleAmountMax = 1.4f,
 			Mesh = new QuadMesh { Size = new Vector2(0.9f, 0.9f), Material = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.95f, 0.97f, 1f, 0.55f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled } },
 			Position = at, Emitting = true };
@@ -185,8 +185,10 @@ public partial class CoastView : Node3D
 		}
 		else main.World.Water?.SetShoal(Vector4.Zero);
 		// gulls
+		int gn = 0;
 		foreach (var g in C.Gulls)
 		{
+			if (!Speed.Shown(gn++)) continue;
 			if (g.Sit != null ? !Near(g.Sit.X, g.Sit.Z, 760) : !Near(g.Cx, g.Cz, 700 + g.R)) continue;   // far: not worked out at all
 			float x, y, z, hd, bank = 0, fl;
 			if (g.Sit != null) { var h = g.Sit; float c = MathF.Cos(h.Rot), s = MathF.Sin(h.Rot), lz = g.Side * 2.1f; x = h.X + c * g.At - s * lz; z = h.Z + s * g.At + c * lz; y = sea + 1.62f; hd = h.Rot + g.Side * 1.4f + MathF.Sin(t * 0.2f + g.Ph) * 0.6f; fl = -1.3f; }

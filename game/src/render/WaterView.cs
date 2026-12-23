@@ -46,7 +46,7 @@ public partial class WaterView : Node3D
 		}
 		else { Fetch = 15000; WaveSize = 1; Chop = 0.9f; Foam = 1; }
 		foreach (var m in new[] { InlandMat, SeaMat }) if (m != null) { m.SetShaderParameter("foam_k", 1 + 0.8f * Foam); m.SetShaderParameter("wind", new Vector2(MathF.Cos(Mathf.DegToRad(WindDir)), MathF.Sin(Mathf.DegToRad(WindDir)))); }
-		waves = null; waveInit = false; restCam = default;
+		waves = null; waveInit = false; restCam = default; simple = Settings.D.WaterSimple; PutSimple();
 		// inland water by chunks of 64 cells (on worker threads)
 		int N = T.N, C = 64, nc = N / C;
 		for (int cj = 0; cj < nc; cj++) for (int ci = 0; ci < nc; ci++)
@@ -236,10 +236,10 @@ public partial class WaterView : Node3D
 	public float WindSpeed = 6.5f, Fetch = 15000f, WaveSize = 1, Chop = 0.9f, Foam = 1, WindDir = 60f;   // the web's defaults: fair weather 1 + 11·0.55·(0.5 + 0.45) m/s, fetch 15 km, 60°
 	public int WaveSteps { get; private set; } public int WaveInitThread => waves?.InitThread ?? 0;
 	readonly byte[] half = new byte[Waves.N * Waves.N * 8];   // used by one step at a time
-	Godot.Collections.Array<Image> Layers(float[] a)
+	Godot.Collections.Array<Image> Layers(float[] a, int count = Waves.NC)
 	{
 		int n = Waves.N; var o = new Godot.Collections.Array<Image>(); var b = half;
-		for (int c = 0; c < Waves.NC; c++)
+		for (int c = 0; c < count; c++)
 		{
 			for (int i = 0; i < n * n * 4; i++) BitConverter.TryWriteBytes(new Span<byte>(b, i * 2, 2), (Half)a[c * n * n * 4 + i]);
 			var im = Image.CreateFromData(n, n, false, Image.Format.Rgbah, b); im.GenerateMipmaps(); o.Add(im);
@@ -267,7 +267,7 @@ public partial class WaterView : Node3D
 	}
 	void InitWaves()
 	{
-		waves = new Waves { Chop = Chop, FoamTh = 0.2f + 0.3f * Foam }; waves.Init(WindSpeed, Fetch, WindDir * Mathf.Pi / 180, WaveSize);
+		waves = new Waves { Chop = Chop, FoamTh = 0.2f + 0.3f * Foam, Layers = WaveLayers, Linger = !simple }; waves.Init(WindSpeed, Fetch, WindDir * Mathf.Pi / 180, WaveSize);
 		wDisp = new Texture2DArray(); wDisp.CreateFromImages(Layers(dispBuf)); wDeriv = new Texture2DArray(); wDeriv.CreateFromImages(Layers(derivBuf));
 		foreach (var m in new[] { InlandMat, SeaMat })
 		{
@@ -280,23 +280,35 @@ public partial class WaterView : Node3D
 	/// the wind waves stand still at a fixed moment, the same in every run (pictures to compare: Main.Views.cs)
 	public bool Freeze()
 	{
-		frozen = true; if (stood || waves == null || wDisp == null) return true; if (waveBusy) return false; stood = true; waves = new Waves { Chop = Chop, FoamTh = 0.2f + 0.3f * Foam }; waves.Init(WindSpeed, Fetch, WindDir * Mathf.Pi / 180, WaveSize);
+		frozen = true; if (stood || waves == null || wDisp == null) return true; if (waveBusy) return false; stood = true; waves = new Waves { Chop = Chop, FoamTh = 0.2f + 0.3f * Foam, Layers = WaveLayers, Linger = !simple }; waves.Init(WindSpeed, Fetch, WindDir * Mathf.Pi / 180, WaveSize);
 		for (int i = 0; i < 60; i++) waves.Step(100 + i / 30.0, 1 / 30f, dispBuf, derivBuf); var (a, b) = (Layers(dispBuf), Layers(derivBuf));
 		for (int c = 0; c < Waves.NC; c++) { RenderingServer.Texture2DUpdate(wDisp.GetRid(), a[c], c); RenderingServer.Texture2DUpdate(wDeriv.GetRid(), b[c], c); }
 		return true;
 	}
+	// ---- simple water (Settings → Speed): without the smallest waves and lasting foam, half as many steps, a coarser mesh; the mesh and the pace stay
+	// at the wheel of a boat (the sea is what it is about, and the hull lies in the finer waves)
+	bool simple; public bool Simple { get => simple; set { if (simple == value) return; simple = value; PutSimple(); } }
+	public bool Coarse => simple && !Afloat(); public double WavePace => Coarse ? 1.0 / 15 : 1.0 / 30;
+	public int WaveLayers => simple ? 2 : Waves.NC;
+	void PutSimple()
+	{
+		foreach (var m in new[] { InlandMat, SeaMat }) { m?.SetShaderParameter("wave_n", WaveLayers); m?.SetShaderParameter("sea_quad", Coarse ? 5f : SeaQuad); }
+		wasCoarse = Coarse;
+	}
+	bool wasCoarse; int layersSent = Waves.NC;
 	void StepWaves(Vector3 cam)
 	{
 		if (frozen) return;
 		if (waves == null) InitWaves();
-		double now = Time.GetTicksMsec() / 1000.0; if (waveBusy || now - waveLast < 1.0 / 30) return;
+		double now = Time.GetTicksMsec() / 1000.0; if (waveBusy || now - waveLast < WavePace) return;
+		waves.Layers = WaveLayers; waves.Linger = !simple; int send = layersSent != WaveLayers ? Waves.NC : WaveLayers; layersSent = WaveLayers;   // (a layer that goes is sent once more, empty)
 		if (WavesResting = WaveSteps > 5 && !WavesNeeded(cam)) return;
 		float dt = waveLast < 0 ? 0.033f : (float)Math.Min(now - waveLast, 0.2); waveLast = now; waveBusy = true;
 		var buf = dispBuf; bool wind = waveInit; waveInit = false; var (ws, wf, wd, wz) = (WindSpeed, Fetch, WindDir * Mathf.Pi / 180, WaveSize);   // (new wind: the spectrum too on the worker, 12 ms)
-		Jobs.Run(() => { if (wind) waves.Init(ws, wf, wd, wz); waves.Step(now, dt, buf, derivBuf); return (Layers(dispBuf), Layers(derivBuf)); }, r =>
+		Jobs.Run(() => { if (wind) waves.Init(ws, wf, wd, wz); waves.Step(now, dt, buf, derivBuf); return (Layers(dispBuf, send), Layers(derivBuf, send)); }, r =>
 		{
 			waveBusy = false; if (wDisp == null) return;
-			for (int c = 0; c < Waves.NC; c++) { RenderingServer.Texture2DUpdate(wDisp.GetRid(), r.Item1[c], c); RenderingServer.Texture2DUpdate(wDeriv.GetRid(), r.Item2[c], c); }
+			for (int c = 0; c < send; c++) { RenderingServer.Texture2DUpdate(wDisp.GetRid(), r.Item1[c], c); RenderingServer.Texture2DUpdate(wDeriv.GetRid(), r.Item2[c], c); }
 			(dispBuf, dispNow) = (dispNow ?? new float[buf.Length], buf); WaveSteps++;
 			if (WaveSteps == 5)
 			{
@@ -338,7 +350,7 @@ public partial class WaterView : Node3D
 		// what is drawn of it: nothing when there is only land in view, a coarser one from high up (the rings have the same quads at that distance)
 		if (GetViewport()?.GetCamera3D() is { } eye) { bool on = SeaInView(cam, eye.GlobalBasis, HalfView(eye) * 1.2f);   // (a bit wider: the camera may still turn this frame)
 			 if (sea.Visible != on) sea.Visible = on; }
-		float up = cam.Y - T.Sea.Value; bool hi = up > (seaHigh.Visible ? 320 : 380); if (hi != seaHigh.Visible) { seaHigh.Visible = hi; seaFine.Visible = !hi; }
+		float up = cam.Y - T.Sea.Value; bool hi = Coarse || up > (seaHigh.Visible ? 320 : 380); if (Coarse != wasCoarse) PutSimple(); if (hi != seaHigh.Visible) { seaHigh.Visible = hi; seaFine.Visible = !hi; }
 		float g = hi ? 10f : 5f;   // snap so the wave grid does not swim: a whole number of quads near the camera
 		sea.Position = new Vector3(Mathf.Round(cam.X / g) * g, Coast?.On == true ? Coast.Level : T.Sea.Value, Mathf.Round(cam.Z / g) * g);
 	}

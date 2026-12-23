@@ -39,7 +39,7 @@ public partial class WeatherView : Node3D
 		var p = new GpuParticles3D { Amount = max, Lifetime = life * 2.6f, ProcessMaterial = pm, DrawPass1 = q, Emitting = false, LocalCoords = false, FixedFps = 30,
 			VisibilityAabb = new Aabb(new Vector3(-40, -40, -40), new Vector3(80, 80, 80)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, AmountRatio = 0 };
 		p.Preprocess = p.Lifetime;   // already falling everywhere when it starts
-		AddChild(p); return p;
+		AddChild(Speed.Fx(p)); return p;
 	}
 
 	/// a branching bolt (the web's strike(): midpoint displacement, a few side branches) d metres from the camera, toward where it looks

@@ -30,7 +30,7 @@ public partial class FireView : Node3D
 			Mesh = new QuadMesh { Size = Vector2.One, Material = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = c, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled } }
 		};
 		curtain = P(new Color(0.95f, 0.97f, 1f, 0.5f), 5, 300, 2.5f, 0); curtain.Direction = Vector3.Down; curtain.Gravity = new Vector3(0, -9.8f, 0); curtain.InitialVelocityMin = 2; curtain.InitialVelocityMax = 5; AddChild(curtain);
-		plume = P(new Color(0.95f, 0.97f, 1f, 0.45f), 3, 120, 1.4f, 4); AddChild(plume);
+		plume = P(new Color(0.95f, 0.97f, 1f, 0.45f), 3, 120, 1.4f, 4); AddChild(plume); Speed.Fx(curtain); Speed.Fx(plume);
 	}
 
 	public override void _Process(double delta)
@@ -50,7 +50,7 @@ public partial class FireView : Node3D
 		// a smoke column and a glow per fire
 		while (cols.Count < F.List.Count) { var s = new CpuParticles3D { Amount = 160, Lifetime = 14, Direction = Vector3.Up, Spread = 10, InitialVelocityMin = 6, InitialVelocityMax = 9, Gravity = new Vector3(2, 0.4f, 1), ScaleAmountMin = 12, ScaleAmountMax = 28, LocalCoords = false, EmissionShape = CpuParticles3D.EmissionShapeEnum.Sphere, EmissionSphereRadius = 25,
 				Mesh = new QuadMesh { Size = Vector2.One, Material = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.32f, 0.3f, 0.29f, 0.4f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled } } };
-			s.Preprocess = 10; var gl = new OmniLight3D { LightColor = new Color(1f, 0.5f, 0.2f), OmniRange = 220, LightEnergy = 0 }; AddChild(s); AddChild(gl); cols.Add((s, gl)); }
+			s.Preprocess = 10; var gl = new OmniLight3D { LightColor = new Color(1f, 0.5f, 0.2f), OmniRange = 220, LightEnergy = 0 }; AddChild(Speed.Fx(s)); AddChild(gl); cols.Add((s, gl)); }
 		for (int i = 0; i < cols.Count; i++)
 		{
 			bool on = i < F.List.Count && !F.List[i].Done; cols[i].smoke.Emitting = on; cols[i].glow.LightEnergy = on ? 4 * F.List[i].H : 0;

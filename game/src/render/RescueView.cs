@@ -22,7 +22,7 @@ public partial class RescueView : Node3D
 		boat = WebModels.Building("fishBoatB", Transform3D.Identity, 0.5f) ?? new Node3D(); boat.Visible = false; AddChild(boat);
 		smoke = new CpuParticles3D { Amount = 80, Lifetime = 9, Direction = Vector3.Up, Spread = 12, InitialVelocityMin = 2.5f, InitialVelocityMax = 3.5f, Gravity = new Vector3(0.4f, 0.2f, 0.2f),
 			ScaleAmountMin = 3, ScaleAmountMax = 7, Emitting = false, Mesh = new QuadMesh { Size = new Vector2(1, 1), Material = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.36f, 0.12f, 0.35f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled } } };
-		AddChild(smoke);
+		AddChild(Speed.Fx(smoke));
 		for (int i = 0; i < 3; i++) { var p = WebModels.Place(i == 2 ? "pp_woman" : "pp_man", Transform3D.Identity, new Color(0.3f + i * 0.2f, 0.02f, 22, 0), moves: true); if (p == null) continue; p.Visible = false; AddChild(p); people.Add(p); }
 	}
 

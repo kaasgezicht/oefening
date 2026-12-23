@@ -510,7 +510,7 @@ public partial class Main
 			// itself. Water comes before everything else that is see-through (rain, steam, spray, names)
 			{
 				var C = World.Clouds; bool v0 = C.Volumetric; C.Volumetric = true; await Frames(2); var box = C.CloudBox; float worst = 0; for (int k = 0; k < 8 && box != null; k++) worst = MathF.Max(worst, (box.GlobalTransform * box.Mesh.GetAabb().GetEndpoint(k) - Cam.GlobalPosition).Length()); C.Volumetric = v0;
-				var code = ((box?.MaterialOverride as ShaderMaterial)?.Shader.Code ?? "").Split("render_mode")[^1]; bool test = !code.Split(';')[0].Contains("depth_test_disabled") && code.Contains("DEPTH = ");
+				var code = ((box?.MaterialOverride as ShaderMaterial)?.Shader.Code ?? "").Replace("#include \"res://shaders/clouds.gdshaderinc\"", FileAccess.GetFileAsString("res://shaders/clouds.gdshaderinc")).Split("render_mode")[^1]; bool test = !code.Split(';')[0].Contains("depth_test_disabled") && code.Contains("DEPTH = ");
 				int w1 = World.Water.InlandMat.RenderPriority, w2 = World.Water.SeaMat.RenderPriority; int rain = World.GetChildren().OfType<WeatherView>().First().GetChildren().OfType<GpuParticles3D>().Min(p => (p.DrawPass1 as QuadMesh)?.Material.RenderPriority ?? -9);
 				Check(worst > 5000 && worst < Cam.Far && test && w1 < 0 && w2 < 0 && rain >= 0, $"clouds: drawn up to {worst / 1000:0.0} km, the camera sees {Cam.Far / 1000:0} km; hidden by what stands in front {test}; water ({w1}, {w2}) drawn before the rain ({rain})");
 			}
@@ -1052,6 +1052,7 @@ public partial class Main
 			}
 			if (Want("idle")) await TestIdle(Check);
 			if (Want("stalls")) await TestStalls(Check);
+			if (Want("speed")) await TestSpeed(Check);
 			if (Want("parallel")) {
 			// T5: a second track beside a stretch of line, at a chosen side and distance, with crossovers at the ends, clear of what stands there
 			{
@@ -1355,7 +1356,7 @@ public partial class Main
 			{
 				var win = GetWindow().Size; GetWindow().Size = new Vector2I(1280, 800); await Frames(3); ui.Visible = true; ui.ShowHud(true); ui.CloseSheet(); CloseBuild(); Pad.Active = false; var net = World.Net; var TR = World.Trains; var PL = World.Plane; var FI = World.Fishing; bool g0 = Guide, seen0 = Settings.D.GuideSeen, foll0 = Settings.D.EvenTrack; string hints0 = Settings.D.HintsSeen; int sp0 = Clock.Speed; var cam0 = (Cam.Target, Cam.Dist, Cam.Pitch, Cam.Yaw); double cash0 = World.Money.Cash; World.Money.Cash = 5e7; Settings.D.HintsSeen = "boat,plane,heli";
 				var keep = (net.Nodes.ToList(), net.Segs.ToList(), net.NextId, net.Stations.ToList(), net.Signals.ToList()); var had = TR.List.ToList(); TR.List.Clear(); var owned = World.Store.Owned.ToList(); if (!World.Store.Owned.Contains("sonar")) World.Store.Owned.Add("sonar");
-				var universe = Enumerable.Range((int)Key.A, 26).Concat(Enumerable.Range((int)Key.Key0, 10)).Select(i => (Key)i).Concat(new[] { Key.Enter, Key.KpEnter, Key.Backspace, Key.Escape, Key.Tab, Key.Space, Key.Bracketleft, Key.Bracketright, Key.Pageup, Key.Pagedown, Key.Comma, Key.Period, Key.Slash, Key.Semicolon, Key.Apostrophe, Key.Minus, Key.Equal, Key.Insert, Key.Delete, Key.Home, Key.End, Key.Left, Key.Right, Key.Up, Key.Down, Key.F1 }).ToList(); var buttons = Enumerable.Range(0, 15).Select(i => (JoyButton)i).Where(j => j != JoyButton.Guide).ToList();
+				var universe = Enumerable.Range((int)Key.A, 26).Concat(Enumerable.Range((int)Key.Key0, 10)).Select(i => (Key)i).Concat(new[] { Key.Enter, Key.F11, Key.KpEnter, Key.Backspace, Key.Escape, Key.Tab, Key.Space, Key.Bracketleft, Key.Bracketright, Key.Pageup, Key.Pagedown, Key.Comma, Key.Period, Key.Slash, Key.Semicolon, Key.Apostrophe, Key.Minus, Key.Equal, Key.Insert, Key.Delete, Key.Home, Key.End, Key.Left, Key.Right, Key.Up, Key.Down, Key.F1 }).ToList(); var buttons = Enumerable.Range(0, 15).Select(i => (JoyButton)i).Where(j => j != JoyButton.Guide).ToList();
 				bool Held(Keymap.Row r) => r.Id.StartsWith("cam.") || r.Id == "boat.helm" || r.Id.StartsWith("fly.") && r.Id != "fly.leave" || r.Id is "sheet.move" or "sheet.press";   // read every frame (checked below), or Godot's own
 				var bad = new List<string>(); int pressed = 0;
 				async System.Threading.Tasks.Task Both(string name, string[] sits, Func<System.Threading.Tasks.Task>[] states)

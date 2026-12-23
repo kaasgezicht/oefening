@@ -20,6 +20,7 @@ public partial class Ui
 	{
 		if (k.Echo && k.Keycode is not (Key.Pageup or Key.Pagedown)) return false;
 		if (k.Keycode == Key.F1 || k.Unicode == '?') { ToggleHelp(); return true; }
+		if (k.Keycode == Key.F11) { main.FullScreen = !main.FullScreen; return true; }
 		if (HelpOpen && k.Keycode is Key.Comma or Key.Period && HelpPage(k.Keycode == Key.Period ? 1 : -1)) return true;
 		if (!main.InGame) return false;
 		var b = main.Builder; bool building = b != null && b.Active, flying = main.World?.Plane?.On == true || main.World?.Fishing?.Drv != null;

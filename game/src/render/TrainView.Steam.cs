@@ -26,7 +26,7 @@ public partial class TrainView
 	{
 		var p = new GpuParticles3D { Amount = n, Lifetime = life, Randomness = 0.4f, ProcessMaterial = m, DrawPass1 = steamQuad, LocalCoords = false, Emitting = false,
 			VisibilityAabb = new Aabb(new Vector3(-12, -3, -12), new Vector3(24, 18, 24)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-		AddChild(p); return p;
+		AddChild(Speed.Fx(p)); return p;
 	}
 	void SteamMake(Shown s) { s.DrainL = Jet(drainProc, 36, 1.4); s.DrainR = Jet(drainProc, 36, 1.4); s.Whistle = Jet(whistleProc, 40, 1.1); }
 
