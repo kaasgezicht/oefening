@@ -70,7 +70,7 @@ public partial class Fishing
 			var gate = Gate(h); int made = 0;
 			for (int k = 0; k < 160 && made < 3; k++)
 			{
-				float a = h.Rot + (Rn() - 0.5f) * 2.4f, d = 400 + Rn() * 1600, x = gate.X + MathF.Cos(a) * d, z = gate.Y + MathF.Sin(a) * d; if (!SeaC(x, z, 6)) continue;
+				float a = h.Rot + (Rn() - 0.5f) * 2.4f, d = 400 + Rn() * 1600, x = gate.X + MathF.Cos(a) * d, z = gate.Y + MathF.Sin(a) * d; if (!SeaC(x, z, 6) || t.DeepSea && x > 0 && z > 0 && x < T.W && z < T.W && sea - T.SampleH(x, z, T.H) > WorldGen.ShelfDeep + 5) continue;   // (fish live on the shelf, not over the deep)
 				bool ok = true; for (float tt = 0.05f; tt <= 1 && ok; tt += 0.05f) if (!SeaC(gate.X + (x - gate.X) * tt, gate.Y + (z - gate.Y) * tt, 2.5f)) ok = false;
 				for (int j = 0; j < 8 && ok; j++) { float b = j / 8f * 6.283f; if (!SeaC(x + MathF.Cos(b) * 90, z + MathF.Sin(b) * 90, 3)) ok = false; }
 				if (!ok || G.Any(g => new Vector2(g.X - x, g.Z - z).Length() < 350)) continue;

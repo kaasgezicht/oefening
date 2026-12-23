@@ -9,7 +9,7 @@ namespace Trein;
 // cell (at most 2048 across). Runs on a worker; the texture is made on the main thread.
 public static class MapImage
 {
-	public static readonly Color Deep = new(0.24f, 0.45f, 0.62f), Shallow = new(0.6f, 0.82f, 0.86f), River = new(0.4f, 0.66f, 0.8f);
+	public static readonly Color Deep = new(0.24f, 0.45f, 0.62f), Shallow = new(0.6f, 0.82f, 0.86f), River = new(0.4f, 0.66f, 0.8f), Abyss = new(0.12f, 0.24f, 0.42f);
 	static readonly Color Sand = new(0.93f, 0.87f, 0.68f), Low = new(0.72f, 0.83f, 0.52f), Mid = new(0.62f, 0.72f, 0.44f), Rock = new(0.72f, 0.67f, 0.58f), Snow = new(0.97f, 0.97f, 0.98f), Wood = new(0.4f, 0.6f, 0.36f), Ink = new(0.2f, 0.3f, 0.36f);
 	/// height lines: about ten from the lowest to the highest ground
 	public static float LineStep(float range) { foreach (float s in new[] { 5f, 10, 20, 25, 50, 100, 200 }) if (range / s <= 12) return s; return 400; }
@@ -28,7 +28,7 @@ public static class MapImage
 				if (wet)
 				{
 					bool salt = h < sea && (T.Water == null || T.Water[k * 4 + 3] <= 0 || MathF.Abs(T.Water[k * 4] - sea) < 0.6f);
-					c = salt ? Shallow.Lerp(Deep, MathF.Sqrt(Math.Clamp((sea - h) / 45, 0, 1))) : River;
+					c = salt ? Shallow.Lerp(Deep, MathF.Sqrt(Math.Clamp((sea - h) / 45, 0, 1))).Lerp(Abyss, Math.Clamp((sea - h - 45) / 190, 0, 1)) : River;
 				}
 				else
 				{

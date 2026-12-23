@@ -23,6 +23,7 @@ public static partial class WorldGen
 		T.Stats["erosion ms"] = sw.ElapsedMilliseconds;
 		GenWater(p, T, (f, l) => progress(0.65f + f * 0.2f, l));
 		FlattenShores(p, T);
+		if (p.deepGen >= 1) { long t0 = sw.ElapsedMilliseconds; T.Stats["trenches"] = DeepSea(p, T); T.Stats["deep ms"] = sw.ElapsedMilliseconds - t0; }
 		T.Stats["water ms"] = sw.ElapsedMilliseconds;
 		GenMaps(T);
 		GenVegetation(p, T, (f, l) => progress(0.85f + f * 0.15f, l));

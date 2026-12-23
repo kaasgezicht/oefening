@@ -209,7 +209,7 @@ public static class TrackGeo
 		}
 	}
 
-	public class Stats { public float Bridge, Tunnel, MaxCut, MaxFill; }
+	public class Stats { public float Bridge, Tunnel, MaxCut, MaxFill, Deep; }   // Deep: the deepest water a bridge stands in
 
 	/// decides which stretches become bridges (high over the ground, or over water) and tunnels (deep under it)
 	public static Stats Classify(List<Piece> pieces)
@@ -221,7 +221,7 @@ public static class TrackGeo
 			for (int k = 0; k <= n; k++)
 			{
 				float t = p.L * k / n; var q = Point(p, t); float gg = Ground0(q.x, q.z); var w = Water0(q.x, q.z);
-				f[k] = Y(p, t) - FormationDrop - gg; wet[k] = w.presence > 0 && w.surface > gg - 0.2f;
+				f[k] = Y(p, t) - FormationDrop - gg; wet[k] = w.presence > 0 && w.surface > gg - 0.2f; if (wet[k]) st.Deep = Math.Max(st.Deep, w.surface - gg);
 			}
 			var spans = new List<Span>();
 			void Run(Func<int, bool> want, Func<int, bool> ext, char type, float minL)

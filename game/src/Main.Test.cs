@@ -1055,6 +1055,7 @@ public partial class Main
 			if (Want("stalls")) await TestStalls(Check);
 			if (Want("speed")) await TestSpeed(Check);
 			if (Want("sheets")) await TestSheets(Check);
+			if (Want("deep")) await TestDeep(Check);
 			if (Want("station-sheet")) await TestStations(Check);
 			if (Want("alerts")) await TestAlerts(Check);
 			if (Want("map")) await TestMap(Check);

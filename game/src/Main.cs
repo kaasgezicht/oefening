@@ -172,6 +172,7 @@ public partial class Main : Node3D
 	{
 		Origin.Move(Vector3.Zero);   // a new world starts unshifted
 		if (save == null) p.shoreGen = OS.GetCmdlineUserArgs().Contains("--oldshore") ? null : 1;   // a new game gets sloping beaches; a saved one keeps its land (--oldshore: as before, to compare)
+		if (save == null) p.deepGen = OS.GetCmdlineUserArgs().Contains("--olddeep") ? null : 1;   // and a deep sea
 		InGame = true; Preset = preset ?? ""; TrackLimits(save); ui.CloseSheet(); ui.ShowHud(false);
 		World = new GameWorld(this); AddChild(World); World.Position = -Origin.Shift;
 		var loaded = new System.Threading.Tasks.TaskCompletionSource();

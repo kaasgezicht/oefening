@@ -79,7 +79,7 @@ public static class Planner
 		var parts = new List<string> { $"{Lt:0} m" };
 		if (minR < 1e8f) parts.Add($"curves {minR:0} m radius");
 		if (steep > 0.004f) parts.Add($"up to {steep * 100:0.#} %");
-		if (stt.Bridge > 0) parts.Add($"bridge {stt.Bridge:0} m");
+		if (stt.Bridge > 0) parts.Add($"bridge {stt.Bridge:0} m" + (stt.Deep > WorldGen.ShelfDeep + 5 ? $" on piers {stt.Deep:0} m under water" : ""));
 		if (stt.Tunnel > 0) parts.Add($"tunnel {stt.Tunnel:0} m");
 		if (stt.MaxCut > 7) parts.Add($"cutting {stt.MaxCut:0} m deep");
 		if (stt.MaxFill > 7) parts.Add($"embankment {stt.MaxFill:0} m high");

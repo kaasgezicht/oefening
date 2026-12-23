@@ -409,14 +409,17 @@ public partial class TrackView : Node3D
 		}
 		return false;
 	}
+	/// the ground a pier takes its shape from: over the deep sea no lower than the shelf (its foot goes on straight down), or it grew into a wall
+	static float Ground(float x, float z) => TrackGeo.T.DeepSea ? Math.Max(TrackGeo.T.SampleH(x, z), TrackGeo.T.Sea.Value - WorldGen.ShelfDeep) : TrackGeo.T.SampleH(x, z);
 	/// a pier from the ground up to top: tapered (batter), with a cap and a plinth; skipped where it would stand on track below
 	static void Pier(Buf B, Seg s, Seg[] all, Q q, float top, float hw, float hl, Color col, float bat, Color? cap)
 	{
-		var T = TrackGeo.T; float gy = T.SampleH(q.x, q.z), g = gy - 1.5f, h = top - g;
+		float gy = Ground(q.x, q.z), g = gy - 1.5f, h = top - g, deep = TrackGeo.T.SampleH(q.x, q.z);
 		if (h < 1.5f || TrackUnder(s, all, q.x, q.z, top, hw + h * bat + 3.4f)) return;
 		var f = Fw(q); var l = Lat(q, 1); float kb = 1 + h * bat / Math.Max(hw, hl);
 		Vector3 Pt(float a, float b, float y, float k) => new(q.x + f.X * a * hl * k + l.X * b * hw * k, y, q.z + f.Z * a * hl * k + l.Z * b * hw * k);
 		Prism(B, new[] { Pt(-1, -1, g, kb), Pt(1, -1, g, kb), Pt(1, 1, g, kb), Pt(-1, 1, g, kb) }, new[] { Pt(-1, -1, top, 1), Pt(1, -1, top, 1), Pt(1, 1, top, 1), Pt(-1, 1, top, 1) }, col, true);
+		if (deep < gy - 0.5f) { Prism(B, new[] { Pt(-1, -1, deep - 1.5f, kb), Pt(1, -1, deep - 1.5f, kb), Pt(1, 1, deep - 1.5f, kb), Pt(-1, 1, deep - 1.5f, kb) }, new[] { Pt(-1, -1, g, kb), Pt(1, -1, g, kb), Pt(1, 1, g, kb), Pt(-1, 1, g, kb) }, col, true); gy = deep; }
 		if (cap != null) Box(B, new Vector3(q.x, top + 0.15f, q.z), q, hl + 0.25f, hw + 0.25f, 0.15f, cap.Value);
 		if (h > 3) Box(B, new Vector3(q.x, gy + 0.3f, q.z), q, hl * kb + 0.35f, hw * kb + 0.35f, 0.5f, col);
 	}
@@ -427,9 +430,9 @@ public partial class TrackView : Node3D
 	{
 		float St(float near) => far ? 9 : near;
 		var T = TrackGeo.T; float len = sp.T1 - sp.T0;
-		var mid = At(s, (sp.T0 + sp.T1) / 2); float hMid = mid.y - T.SampleH(mid.x, mid.z);
+		var mid = At(s, (sp.T0 + sp.T1) / 2); float hMid = mid.y - Ground(mid.x, mid.z);
 		(int n, float l) Split(float target) { int n = Math.Max(1, (int)MathF.Round(len / target)); return (n, len / n); }
-		float Gy(Q q) => T.SampleH(q.x, q.z);
+		float Gy(Q q) => Ground(q.x, q.z);
 		int bt = Math.Clamp(sp.Style, 0, 5);
 		if (bt <= 1)
 		{

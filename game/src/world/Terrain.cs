@@ -25,6 +25,7 @@ public partial class Terrain
 	public List<BigMountain> BigMtns;
 	public List<Bay> Bays;
 	public Dictionary<string, double> Stats = new();
+	public bool DeepSea => Stats.ContainsKey("trenches");   // its sea floor was shaped (WorldGen.Deep.cs); it is kept with the world on disk
 
 	/// the ground (with earthworks) at x, z; with `arr` the bilinear sample of a coarse array (the generator's)
 	public float SampleH(float x, float z, float[] arr = null)

@@ -11,7 +11,7 @@ This file is the source of truth for the port. With every commit: update "Next u
 
 
 ## Next up (in order; update with every commit, one line each)
-Handover 22 Dec (loop run 3 is running: steps 1–10 done):
+Handover 22 Dec (loop run 3 is running: steps 1–11a done):
 - Done: loop runs 1 and 2, 8 of 8 each (details: `trein-godot-log.md` → "Loop runs 1 and 2"). CI green on tides (`a8e77fd`).
 - Open: nothing of both runs has been seen on a real GPU: measure and try the list in item 1. A lowered line leaves a village square's paving over it; a grown village's street shows gaps from 250 m away (`--build=busy --size=8192 --seed=7`, older than P1: the ribbon lies right on the ground data, so look at the coarser ground drawn at a distance); some harbours are silted up (see S4).
 - Next: loop run 3 (item 0; running since 22 Dec), or item 1 when the user is at the Mac or the Deck.
@@ -23,7 +23,7 @@ Handover 22 Dec (loop run 3 is running: steps 1–10 done):
    Part B, interface (see "Interface"):
    6 ✔ 23 Dec **I1** frame: top bar, short menu, Vehicles, Company, settings in tabs (`ui/Ui.Frame.cs`, `Ui.Settings.cs`, self-test `sheets`, `--sheets=`, `checks/port-frame.png`) · 7a ✔ 23 Dec **I2** stations answer a click (`ui/Ui.Station.cs`, `rail/Calls.cs`, `--build=station-sheet [--view=light|sheet|name]`, self-test `station-sheet`, `checks/port-station-sheet.png`) · 7b ✔ 23 Dec **I2** payments you can see and hear, the village sheet in the same look (`render/PayView.cs`, `--view=pay|village`) · 8 ✔ 23 Dec **I3** the train list and "what needs me" (`world/Alerts.cs`, `ui/Ui.Alerts.cs`, `--build=trains-list [--view=list|money|note|messages]`, self-test `alerts`, `checks/port-trains-list.png`) · 9 ✔ 23 Dec **I4** the map (`ui/MapView.cs`, `ui/Ui.Map.cs`, `world/MapImage.cs`, `--build=map [--view=world|near|village|info]`, self-test `map`, `checks/port-map.png`) · 10a ✔ 23 Dec **I5** goals (`world/Goals.cs`, `ui/Ui.Goals.cs`, `--build=goals [--view=hud|page|reached]`, self-test `goals`, `checks/port-goals.png`) · 10b ✔ 23 Dec **I5** clock panel, new-game screen, a tip while loading (`ui/Ui.Clock.cs`, `ui/Ui.NewGame.cs`, `core/Facts.cs`, `--sheets=<dir>,clock,new,details:Land,loading`, self-test `newgame`, `checks/port-new-game.png`)
    Part C, under water (see "Submarine" and "Sea monsters while fishing"):
-   11 ☐ **SUB1** deep sea and the look under water · 12 ☐ **SUB2** the submarine · 13 ☐ **SUB3** wrecks, claw and finds · 14 ☐ **SUB4** parts, workshop, museum, the lost locomotive (with R1) ·
+   11a ✔ 23 Dec **SUB1** the deep sea floor (`world/WorldGen.Deep.cs`, `WorldParams.deepGen`, `--olddeep` = the plain, self-test `deep`, `checks/port-deep-map.png`) · 11b ☐ **SUB1** the look under water with a free camera (`--build=under --depth=…`; `checks/port-under.png`; also look at a bridge's piers over a trench) · 12 ☐ **SUB2** the submarine · 13 ☐ **SUB3** wrecks, claw and finds · 14 ☐ **SUB4** parts, workshop, museum, the lost locomotive (with R1) ·
    15 ☐ **SUB5** sea monsters · 16 ☐ **SUB6** charts, contracts, the last wreck, balance · 17 ☐ **SM1** sea monsters while fishing (setting)
    Part D, a livelier world (see "What the web version still has"; 19–21 added 23 Dec, user: yes):
    18 ☐ **L1** the web's lively things · 19 ☐ **SE1** seasons that change by themselves · 20 ☐ **FI1** finish what is there · 21 ☐ **CO1** cosy details

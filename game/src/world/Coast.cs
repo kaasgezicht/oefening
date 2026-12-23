@@ -168,9 +168,9 @@ public class Coast
 		foreach (var h in H) { Flock(h.X + MathF.Cos(h.Rot) * 20, h.Z + MathF.Sin(h.Rot) * 20, 5 + rng.Next(4), 40, 10); for (int i = 0; i < 3; i++) Gulls.Add(new Gull { Sit = h, At = 4 + i * 7 + Rn() * 3, Side = Rn() < 0.5f ? -1 : 1, Ph = Rn() * 20 }); }
 		foreach (var l in L) Flock(l.X + MathF.Cos(l.Rot) * 40, l.Z + MathF.Sin(l.Rot) * 40, 3 + rng.Next(3), 55, l.Y - sea + 12);
 		foreach (var c in C) if (c.area > 1.2f) for (int k = 0; k < Math.Min(6, (int)MathF.Round(c.area / 6) + 1); k++) { int g = c.coast[rng.Next(c.coast.Count)]; Flock((g % G + 0.5f) * gc, (g / G + 0.5f) * gc, 2 + rng.Next(4), 70, 14); }
-		// wrecks: one per 2 km square that is mostly sea, in shallow water (5–13 m: the floor shows) if it can, else 6–70 m deep, clear of harbours
+		// wrecks: one per 2 km square that is mostly sea, in shallow water (5–13 m: the floor shows) if it can, else 6–70 m deep (on the shelf, where the sea has one), clear of harbours
 		{
-			const float Cw = 2000; (string k, float share, float lift)[] KIND = { ("wreckSail", 0.45f, 2.9f), ("wreckSteam", 0.3f, 2.9f), ("wreckTrawl", 0.25f, 0.9f) };
+			float deepest = T.DeepSea ? WorldGen.ShelfDeep + 5 : 70; const float Cw = 2000; (string k, float share, float lift)[] KIND = { ("wreckSail", 0.45f, 2.9f), ("wreckSteam", 0.3f, 2.9f), ("wreckTrawl", 0.25f, 0.9f) };
 			bool IsDeep(float x, float z) => x > 60 && z > 60 && x < W - 60 && z < W - 60 && Hc(x, z) < sea - 6;
 			bool Ok(float x, float z) { if (x < 60 || z < 60 || x > W - 60 || z > W - 60 || H.Any(h => new Vector2(h.X - x, h.Z - z).Length() < 350)) return false; for (int a = 0; a < 6; a++) { float q = Hc(x + MathF.Cos(a) * 16, z + MathF.Sin(a) * 16); if (MathF.Abs(q - Hc(x, z)) > 4 || q > sea - 3) return false; } return true; }
 			for (float cz = 0; cz < W; cz += Cw) for (float cx = 0; cx < W; cx += Cw)
@@ -179,7 +179,7 @@ public class Coast
 					var sh = new List<Vector2>(); for (float gz = cz + 25; gz < cz + Cw; gz += 50) for (float gx = cx + 25; gx < cx + Cw; gx += 50) { float d = sea - Hc(gx, gz); if (d >= 5 && d <= 13) sh.Add(new Vector2(gx, gz)); }
 					Vector2? spot = null;
 					for (int k = 0; k < 30 && sh.Count > 0 && spot == null; k++) { var q = sh[rng.Next(sh.Count)]; float x = q.X + (Rn() - 0.5f) * 40, z = q.Y + (Rn() - 0.5f) * 40, d = sea - Hc(x, z); if (d >= 5 && d <= 13 && Ok(x, z)) spot = new Vector2(x, z); }
-					for (int k = 0; k < 40 && spot == null; k++) { float x = cx + Rn() * Cw, z = cz + Rn() * Cw, d = sea - Hc(x, z); if (d >= 6 && d <= 70 && Ok(x, z)) spot = new Vector2(x, z); }
+					for (int k = 0; k < 40 && spot == null; k++) { float x = cx + Rn() * Cw, z = cz + Rn() * Cw, d = sea - Hc(x, z); if (d >= 6 && d <= deepest && Ok(x, z)) spot = new Vector2(x, z); }
 					if (spot is not Vector2 sp) continue; float u = Rn(); int ki = 0; for (; ki < KIND.Length - 1; ki++) { if (u < KIND[ki].share) break; u -= KIND[ki].share; }
 					var kd = KIND[ki]; float roll = kd.k == "wreckTrawl" ? (Rn() < 0.5f ? -1 : 1) * (1.0f + Rn() * 0.3f) : (Rn() - 0.5f) * 0.5f, pitch = (Rn() - 0.5f) * 0.12f;
 					Wrecks.Add(new Wreck { X = sp.X, Z = sp.Y, Y = T.SampleH(sp.X, sp.Y) + kd.lift * MathF.Cos(roll) - 0.3f, Rot = Rn() * 6.283f, Kind = kd.k, Pitch = pitch, Roll = roll, Hash = Rn() });
