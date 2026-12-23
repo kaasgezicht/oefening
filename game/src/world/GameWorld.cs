@@ -19,7 +19,7 @@ public partial class GameWorld : Node3D
 	public Clouds Clouds;
 	public TrackNet Net = new();
 	public TrackView Rails;
-	public StationView StationsView;
+	public StationView StationsView; public PayView Pays;
 	public SignalView SignalsView;
 	public Trains Trains; public TrainView TrainsView; public Money Money = new();
 	readonly Main main;
@@ -70,7 +70,7 @@ public partial class GameWorld : Node3D
 				main.Props.RemoveWhere(new Rect2(r.Position.X * GG.cs, r.Position.Y * GG.cs, (r.Size.X + 1) * GG.cs, (r.Size.Y + 1) * GG.cs), p => GG.MaskAt(p.X, p.Z) > 20 || GG.HoleAt(p.X, p.Z) > 0);
 			};
 			Rails = new TrackView(); AddChild(Rails); Rails.Init(Net); StationsView = new StationView(); AddChild(StationsView); StationsView.Init(Net); SignalsView = new SignalView(); AddChild(SignalsView); SignalsView.Init(Net); Log.Info("track view ready");
-			Trains = new Trains(Net); TrainsView = new TrainView(); AddChild(TrainsView); TrainsView.Init(main, Trains, SignalsView);
+			Trains = new Trains(Net); TrainsView = new TrainView(); AddChild(TrainsView); TrainsView.Init(main, Trains, SignalsView); Pays = new PayView(); AddChild(Pays); Pays.Init(main, Trains, Net);
 			Net.Changed += Trains.TrackChanged; Trains.Say += main.Toast; Trains.Money = Money; Net.PointsChanged += SignalsView.Sync;
 			// villages: the ground under new plots, trees off them, passengers from the houses, growth from the trains
 			VillagesView = new VillageView(); AddChild(VillagesView); VillagesView.Init(Villages, T);

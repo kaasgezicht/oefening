@@ -148,6 +148,55 @@ public partial class Ui
 		}, primary: true, small: true));
 	}
 
+	// ---- a village's sheet
+	static readonly Color BarGrow = new(0.98f, 0.70f, 0.55f);
+	/// what it is, what it needs for the next size (bars), and what belongs to it: stations, farm, sawmill, harbour, airstrip, each a button away
+	public void ShowVillage(Village v)
+	{
+		var W = main.World; var VL = W.Villages; var T = W.Trains; void Again() => ShowVillage(v); var (a, b) = Cols(Sheet(v.Name, wide: 900));
+		void Look(float x, float z, float dist) { CloseSheet(); if (InCab) LeaveCab(); CloseCard(); main.Cam.Follow = null; main.Cam.Target = new Vector3(x, W.T.SampleH(x, z), z); main.Cam.Dist = dist; }
+		HBoxContainer Row(string t, string under = null)
+		{
+			var r = new HBoxContainer(); b.AddChild(r); var c = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter }; c.AddThemeConstantOverride("separation", 0); r.AddChild(c); c.AddChild(Text(t, 14)); if (under != null) c.AddChild(Text(under, 13)); return r;
+		}
+		void B(HBoxContainer r, string t, Action go) => r.AddChild(Btn(t, go, small: true, wrap: false));
+
+		var level = Text("", 16, true); a.AddChild(level); var (gc, gset) = Bar(BarGrow); a.AddChild(gc); var (hc, hset) = Bar(BarGoods); a.AddChild(hc); var carried = Text("", 14); a.AddChild(carried);
+		live.Add(() =>
+		{
+			int n = v.Houses.Count(h => !h.Gone && h.Done), sites = v.Houses.Count(h => !h.Gone && !h.Done), more = Math.Max(0, VL.WantHouses(v) - v.Houses.Count(h => !h.Gone && !h.Fixed)); level.Text = Villages.Levels[v.Level].name;
+			if (v.Level + 1 < Villages.Levels.Length) { var nx = Villages.Levels[v.Level + 1]; gset(v.Gp - Villages.Levels[v.Level].need, nx.need - Villages.Levels[v.Level].need, $"Growth {v.Gp:0} of {nx.need:0} for a {nx.name.ToLower()}"); } else gset(1, 1, $"Growth {v.Gp:0}: as big as it gets");
+			hset(n, n + sites + more, $"{Many(n, "house")}" + (sites > 0 ? $", {sites} being built" : "") + (more > 0 ? $", room for {more} more" : "")); carried.Text = $"{Many(v.Trans, "passenger").Replace("passenger", "person").Replace("persons", "people")} carried by train";
+		});
+		a.AddChild(Text("Every passenger who gets on or off here makes it grow by half a point.", 13));
+		Flow(a).AddChild(Btn("Show", () => Look(v.X, v.Z, 180), small: true, wrap: false));
+
+		// what belongs to it
+		b.AddChild(Text("Here", 15, true)); var sts = W.Net.Stations.Where(s => s.TwinOf == 0 && W.Net.StationFrame(s) is { } f && VL.Nearest(f.Origin.X, f.Origin.Z) == v).ToList();
+		if (sts.Count == 0) b.AddChild(Text("No station yet: build one within 420 m, and people come to the trains.", 14));
+		Paged(b, "vstations", sts, 2, s => { var r = Row(s.Name, WaitLine(s)); var w = (Label)r.GetChild(0).GetChild(1); live.Add(() => w.Text = WaitLine(s)); B(r, "Station", () => ShowStation(s)); }, Again);
+		if (W.Farms is { } FA) foreach (var (kind, name, has, need) in new[] { ("farm", "Farm", "Produce at stations near it, grain at the one by its tower", Farms.FarmTrans), ("sawmill", "Sawmill", "Timber for the station beside it", Farms.SawTrans) })
+			{
+				var why = FA.Offer(v, kind); var site = kind == "farm" ? FA.FarmOf(v) : FA.SawmillOf(v);
+				if (why == null) B(Row(name, has), "Show", () => Look(site.X, site.Z, 140));
+				else if (why == "") B(Row(name, has), "Build for € 1", () => { var err = FA.Build(v, kind); Toast(err ?? (kind == "farm" ? $"{v.Name} farms now: build a station by the grain tower" : $"{v.Name} has a sawmill: build a station beside it")); Again(); });
+				else if (v.Trans < need && !(kind == "farm" && v.Level < 1)) { var (c, set) = Bar(BarPeople); b.AddChild(c); live.Add(() => set(v.Trans, need, $"{name}: {v.Trans} of {need} people carried")); }
+				else b.AddChild(Text($"{name}: {why}", 13));
+			}
+		if (HarbourOf(v) is Coast.Harbour hb)
+		{
+			var F = W.Fishing; var r = Row($"Fishing harbour: {Many(hb.Boats.Count, "boat")}, {hb.Boats.Count(q => F?.Of(q)?.St == "moor")} in"); B(r, "Show", () => Look(hb.X, hb.Z, 160)); B(r, "Take a boat out", () => TakeBoat(hb));
+			if (Settings.D.Tides && W.Coast.On) b.AddChild(Text(Coast.TideText(main.Clock.TimeOfDay), 14)); if (F != null && WishText(F.MarketOf(hb)) is { } wt) b.AddChild(Text(wt, 13));
+		}
+		if (W.Air is { } AI)
+		{
+			if (AI.List.Find(q => q.V == v) is { } mine) B(Row($"Airstrip {mine.N}", "Fly cargo to the other strips"), "Vehicles", () => ShowVehicles());
+			else if (v.Level >= 1) B(Row("Airstrip", "For cargo flights to other villages"), "Build for € 60.000", () => { var err = AI.Build(v); Toast(err ?? $"Airstrip built at {v.Name}"); Again(); });
+			else b.AddChild(Text("Airstrip: once it is a village", 13));
+		}
+		LiveTick();
+	}
+
 	// ---- names (stations, trains)
 	/// a small sheet with a name to type; "Another idea" makes one up (no keyboard needed)
 	void ShowName(string title, string now, Func<string, bool> set, Func<string, string> idea, Action back)

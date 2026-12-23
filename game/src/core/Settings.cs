@@ -40,6 +40,8 @@ public class SettingsData
 	public bool Tides { get; set; } = false;             // the sea rises and falls twice a day
 	public float BoatSway { get; set; } = 0.6f;          // how much the bridge view leans with the boat (0: steady)
 	public bool ShowFps { get; set; } = false;
+	public bool PayFloat { get; set; } = true;           // what a train earns floats up from the station
+	public bool PayCoin { get; set; } = true;            // … with a soft coin
 	public bool SoundFx { get; set; } = true;            // train sounds
 	public bool EvenTrack { get; set; } = false;         // drawn and routed track: one even grade (else along the ground)
 	public bool Derail { get; set; } = false;            // too fast in a curve by hand: off the rails

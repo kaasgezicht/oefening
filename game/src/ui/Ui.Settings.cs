@@ -78,6 +78,7 @@ public partial class Ui
 			{
 				a.AddChild(Slider("Volume", 0, 1, 0.01f, D.Volume, v => $"{v * 100:0} %", v => { D.Volume = v; Settings.Save(); }));
 				a.AddChild(Check("Train sounds", D.SoundFx, v => { D.SoundFx = v; Changed(false); }));
+				a.AddChild(Check("A soft coin when a station near you earns", D.PayCoin, v => { D.PayCoin = v; Settings.Save(); }));
 				a.AddChild(Slider("Sounds of the world (birds, wind, rain, water)", 0, 1, 0.01f, D.AmbVolume, v => $"{v * 100:0} %", v => { D.AmbVolume = v; Settings.Save(); }));
 				b.AddChild(Check("Music (Chopin)", D.MusicOn, v => { D.MusicOn = v; Settings.Save(); }));
 				b.AddChild(Slider("Music volume", 0, 1, 0.01f, D.MusicVolume, v => $"{v * 100:0} %", v => { D.MusicVolume = v; Settings.Save(); }));
@@ -89,6 +90,7 @@ public partial class Ui
 				a.AddChild(Btn("Apply text size", () => { Rebuild(); Again(); }, small: true));
 				a.AddChild(Check("Frames per second in the bar", D.ShowFps, v => { D.ShowFps = v; Changed(false); }));
 				a.AddChild(Check("Performance measurements (with a copy button)", D.ShowPerf, v => { D.ShowPerf = v; Changed(false); ((Control)perf.GetMeta("row")).Visible = v; }));
+				a.AddChild(Check("Payments float up from the stations", D.PayFloat, v => { D.PayFloat = v; Settings.Save(); }));
 				b.AddChild(Text("Town badges", 15, true));
 				b.AddChild(Check("Town names", D.TownNames, v => { D.TownNames = v; Settings.Save(); }));
 				b.AddChild(Check("Station names", D.StationNames == true, v => { D.StationNames = v; Settings.Save(); main.World?.StationsView?.Names(); }));

@@ -33,7 +33,7 @@ public partial class Main
 			while (todo.Count > 0) { var c = todo.Dequeue(); foreach (var side in new[] { Side.Left, Side.Top, Side.Right, Side.Bottom }) { if (c is Godot.Range && (side is Side.Left or Side.Right)) continue; if (c.FindValidFocusNeighbor(side) is { } n && ui.SheetNode.IsAncestorOf(n) && seen.Add(n)) todo.Enqueue(n); } }
 			var miss = L.Where(c => !seen.Contains(c)).ToList(); which = string.Join(", ", miss.Take(4).Select(c => c.GetType().Name + " " + Said(c))); return miss.Count;
 		}
-		var sheets = new[] { "menu", "more", "main", "load", "trains", "station", "vehicles", "vehicles:Staggerwing", "vehicles:DHC-2 Beaver", "settings:picture", "settings:light", "settings:speed", "settings:play", "settings:sound", "settings:screen", "company:overview", "company:money", "company:stats", "company:messages" }
+		var sheets = new[] { "menu", "more", "main", "load", "trains", "station", "village", "village:harbour", "vehicles", "vehicles:Staggerwing", "vehicles:DHC-2 Beaver", "settings:picture", "settings:light", "settings:speed", "settings:play", "settings:sound", "settings:screen", "company:overview", "company:money", "company:stats", "company:messages" }
 			.Concat(World.Coast?.On == true ? new[] { "company:catch" } : Array.Empty<string>()).Concat(Keymap.Situations.Select(q => "help:" + q.id)).ToArray();
 		var bad = new List<string>(); var words = new HashSet<string>(); float full = 0; string fullest = ""; int stops = 0, over0 = ui.SheetOverflow;
 		foreach (var name in sheets)

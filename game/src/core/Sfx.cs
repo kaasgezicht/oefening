@@ -40,6 +40,13 @@ public partial class Sfx : Node3D
 		for (int i = 0; i < 14; i++) { var p = new AudioStreamPlayer3D { UnitSize = 18, MaxDistance = 450, AttenuationFilterCutoffHz = 9000 }; AddChild(p); pool.Add(p); }
 	}
 
+	/// a soft coin: two small bells, the second a fifth higher
+	public static AudioStreamWav Coin() => Make(0.7f, (t, rnd) =>
+	{
+		float Bell(float u, float f) => u < 0 ? 0 : MathF.Min(1, u * 160) * MathF.Exp(-u * 9) * (0.75f * MathF.Sin(2 * MathF.PI * f * u) + 0.2f * MathF.Sin(2 * MathF.PI * f * 2.01f * u) * MathF.Exp(-u * 14));
+		return 0.42f * (Bell(t, 988) + Bell(t - 0.075f, 1480)) * MathF.Min(1, (0.7f - t) * 12);
+	}, 0.8f);
+
 	/// one-pole low-pass on noise (k: 0..1, lower = darker)
 	static AudioStreamWav Make(float len, Func<float, Random, float> f, float k)
 	{

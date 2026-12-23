@@ -97,7 +97,7 @@ public partial class Trains
 	public event Action<Train> JointClick;      // a rail joint every 18 m
 	public event Action<Train> Toot;            // the whistle (leaving a station)
 	public event Action<string> Say;            // a message for the player
-	public event Action<Train, double, string> Paid;   // a train earned money at a station
+	public event Action<Train, double, Station> Paid;   // a train earned money at a station
 	readonly TrackNet net;
 	readonly Dictionary<string, HashSet<int>> occ = new();
 	readonly Dictionary<int, bool> face = new();   // what each signal shows the train that comes up to it, this step: red?
@@ -379,7 +379,7 @@ public partial class Trains
 		}
 		LoadGoods(tr, st);
 		double total = Math.Round(pay + gpay);
-		if (total > 0) { tr.Earned += total; Take(st, total); Money?.Earn(total, $"{tr.Name} at {st.Name}"); Paid?.Invoke(tr, total, st.Name); }
+		if (total > 0) { tr.Earned += total; Take(st, total); Money?.Earn(total, $"{tr.Name} at {st.Name}"); Paid?.Invoke(tr, total, st); }
 		var lb = Ledger.Current; lb?.Add("train:" + tr.Id, tr.Name, "train", "inc", total); lb?.Add("train:" + tr.Id, tr.Name, "train", "pax", off); lb?.Add("train:" + tr.Id, tr.Name, "train", "cargo", tons);
 		Log.Info($"{tr.Name} at {st.Name}: {off} off, {on} on" + (tons > 0 ? $", {tons:0} t of goods delivered" : "") + (total > 0 ? $", € {Money.F(total)}" : ""));
 	}
