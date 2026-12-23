@@ -1063,6 +1063,8 @@ public partial class Main
 			if (Want("loco")) await TestLoco(Check);
 			if (Want("museum")) await TestMuseum(Check);
 			if (Want("monsters")) await TestMonsters(Check);
+			if (Want("charts")) await TestCharts(Check);
+			if (Want("riddles")) await TestRiddles(Check);
 			if (Want("station-sheet")) await TestStations(Check);
 			if (Want("alerts")) await TestAlerts(Check);
 			if (Want("map")) await TestMap(Check);

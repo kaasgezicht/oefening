@@ -46,6 +46,7 @@ public partial class Ui
 			foreach (var q in ws) { float dp = W.Coast.Level - T0(q); L.Add(new Mark { X = q.X, Z = q.Z, Kind = "wreck", Name = $"{q.Name}, {dp:0} m deep{(q.Open ? $", {Many(q.Items.Count, "find")} left" : "")}{(dp > sm.MaxDepth + 4 ? " (needs a stronger hull)" : "")}", Col = new Color("d9a441"), Id = q, Auto = !home && q == goal }); }
 			foreach (var q in ls) L.Add(new Mark { X = q.X, Z = q.Z, Kind = "crate", Name = $"{(q.Storm ? q.Name + (q.Off != null ? $" off {q.Off}" : "") : q.Name)}, {Many(q.Items.Count, "find")}", Col = new Color("ff9ad0"), Id = q, Auto = !home && q == goal });
 			foreach (var i in Near(DV.Near.Where(i => i.Heard && (i.At == null || D(i.X, i.Z) < 60)), i => D(i.X, i.Z), 4)) L.Add(new Mark { X = i.X, Z = i.Z, Kind = "crate", Name = D(i.X, i.Z) < 25 ? i.F.Name : "Something on the sea floor", Col = new Color("ff9ad0"), Id = i });
+			for (int i = 0; i < 3; i++) if (W.Charts.Circle(i) is { r: > 0 } ci) L.Add(new Mark { X = ci.at.X, Z = ci.at.Y, Kind = "text", Label = Charts.Names[i], Name = $"Chart {Charts.Names[i]}: somewhere within {ci.r:0} m of here", Col = new Color("ff9ad0"), Id = (W.Charts, i) });
 			float T0(Dive.Site q) => W.T.SampleH(q.X, q.Z);
 			return L;
 		}
@@ -68,7 +69,7 @@ public partial class Ui
 			return L;
 		}
 	}
-	static string Cap(string s) => string.IsNullOrEmpty(s) ? s : char.ToUpper(s[0]) + s[1..];
+	public static string Cap(string s) => string.IsNullOrEmpty(s) ? s : char.ToUpper(s[0]) + s[1..];
 	/// the open water nearest to the aeroplane where it can skim 600 m (looked for every 5 s)
 	Vector2? ScoopSpot(Fires.Fire f)
 	{

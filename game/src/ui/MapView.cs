@@ -39,6 +39,8 @@ public partial class MapView : Control
 	void NetChanged() { rails.Fresh = false; rails.QueueRedraw(); itemT = 0; }
 
 	public float KMin => MathF.Min(Size.X, Size.Y) / W.T.W * 0.8f; public float KMax => 0.8f * S;
+	/// this place in the middle, with r metres round it in view
+	public void LookAt(Vector2 w, float r) => Show(w, MathF.Min(GetViewportRect().Size.X, GetViewportRect().Size.Y) / (r * 2.6f));
 	public Vector2 ToScreen(Vector2 w) => (w - C) * K + Size / 2; public Vector2 ToWorld(Vector2 p) => (p - Size / 2) / K + C;
 	/// zoom by a factor; the place under `at` stays there
 	public void Zoom(float f, Vector2 at, bool now = false) { if (hold == null || (hold.Value - at).Length() > 1) { hold = at; holdW = ToWorld(at); } KTo = Math.Clamp(KTo * f, KMin, KMax); if (now) { K = KTo; Keep(); } }
@@ -124,7 +126,8 @@ public partial class MapView : Control
 			if (F != null) foreach (var g in F.Known) Add("wreck", W.Dive?.Sites.Find(q => q.W != null && q.Open && q.X == g.X && q.Z == g.Z) is { } st ? st.Items.Count > 0 ? $"{st.Name}: {Ui.Many(st.Items.Count, "find")} left" : $"{st.Name}, empty" : $"Wreck: {g.Fish}", V(g.X, g.Z), g, 11, new Color("d9a441"), 0, K > 0.02f * S);
 			if (W.Dive != null) foreach (var q in W.Dive.Sites) if (q.W == null) { if (q.Den == null || q.Found) Add("wreck", q.Name, V(q.X, q.Z), q, 4, new Color("ff9ad0")); } else if (q.Own && q.Found) Add("wreck", !q.Open ? q.Name : q.Items.Count > 0 ? $"{q.Name}: {Ui.Many(q.Items.Count, "find")} left" : $"{q.Name}, empty", V(q.X, q.Z), q, 5, new Color("d9a441"));
 			if (K > 0.03f * S) foreach (var h in CO.H) foreach (var b in h.Boats) if (b != F?.Drv && !(F?.Of(b)?.St == "moor")) Add("boat", "Fishing boat", V(b.X, b.Z), b, 12, new Color("e8f4f7"), b.Hd, false);
-			foreach (var l in CO.L) Add("light", "Lighthouse", V(l.X, l.Z), l, 13, new Color("fff3b0"), 0, false);
+			if (W.Charts != null) for (int i = 0; i < 3; i++) if (W.Charts.Circle(i) is { r: > 0 } ci) Add("wreck", $"Chart {Charts.Names[i]}: somewhere in this circle", ci.at, (W.Charts, i), 3, new Color("ff9ad0"));
+			foreach (var l in CO.L) Add("light", Ui.Cap(Charts.LightName(W.Villages, l) ?? "Lighthouse"), V(l.X, l.Z), l, 13, new Color("fff3b0"), 0, false);
 		}
 		return L;
 	}
@@ -160,6 +163,8 @@ public partial class MapView : Control
 		if (W?.T == null) return; ulong t0 = Time.GetTicksUsec(); font ??= GetThemeDefaultFont(); if (fs != (int)(13 * S)) { fs = (int)(13 * S); widths.Clear(); }
 		if (K > 0.12f * S) Near();
 		items = Gather(); GatherMs = (Time.GetTicksUsec() - t0) / 1000.0; Shown = Lay(items, ToScreen, Size, Covered?.Invoke() ?? new(), Measure, S, HasSel ? Sel?.Ref : null, Math.Clamp(26 - K / S * 500, 13, 26)); LayMs = (Time.GetTicksUsec() - t0) / 1000.0;   // (from far away fewer signs, with more room for their names)
+		// where the crew thinks a chart leads
+		if (W.Charts != null && On("sea")) for (int i = 0; i < 3; i++) if (W.Charts.Circle(i) is { r: > 0 } ci) { var p = ToScreen(ci.at); DrawCircle(p, ci.r * K, new Color(1, 0.45f, 0.7f, 0.16f)); DrawArc(p, ci.r * K, 0, MathF.Tau, 72, new Color("c2286e"), 2.5f * S, true); }
 		// what you were looking at before the map opened
 		if (!W.AtHelm)
 		{

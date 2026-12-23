@@ -59,7 +59,7 @@ public partial class Ui
 	public void ShowRack(string tab = null)
 	{
 		var s = TheSub; var D = main.World?.Dive; if (s == null || !main.World.Store.Has("sub")) return; if (s.On) s.SetOrder(0); bool quay = D.AtQuay; var WS = main.World.Shop; tab ??= WS.Ready > 0 && D.Hold.Count == 0 ? "shop" : D.Hold.Count == 0 && D.Stock.Count > 0 ? "store" : "rack";
-		var b = Sheet("Finds", wide: tab == "shop" ? 1000 : tab == "store" ? 900 : 720, tabs: new[] { ("rack", $"On board ({D.Used}/{D.Rack})"), ("store", $"Your store ({D.Stock.Count})"), ("shop", WS.Ready > 0 ? $"Workshop ({WS.Ready})" : "Workshop") }, tab: tab, go: t => ShowRack(t)); b.AddThemeConstantOverride("separation", (int)(4 * S));
+		var b = Sheet("Finds", wide: tab is "shop" or "charts" ? 1000 : tab == "store" ? 900 : 720, tabs: new[] { ("rack", $"On board ({D.Used}/{D.Rack})"), ("store", $"Your store ({D.Stock.Count})"), ("shop", WS.Ready > 0 ? $"Workshop ({WS.Ready})" : "Workshop"), ("charts", main.World.Charts.Open is > 0 and var whole ? $"Charts ({whole})" : "Charts") }, tab: tab, go: t => ShowRack(t)); b.AddThemeConstantOverride("separation", (int)(4 * S));
 		Control Row(string name, string text, string val, string act, Action a, bool on = true) { var h = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; h.AddThemeConstantOverride("separation", (int)(8 * S)); var v = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; v.AddThemeConstantOverride("separation", 0); h.AddChild(v); v.AddChild(Text(name + val, 14, true)); v.AddChild(Text(text, 12)); if (act != null) { var x = Btn(act, () => { a(); ShowRack(tab); }, small: true); x.Disabled = !on; h.AddChild(x); } return h; }
 		if (tab == "rack")
 		{
@@ -68,10 +68,10 @@ public partial class Ui
 			if (D.CanUnload) b.AddChild(Btn(D.Worth > 0 ? $"Unload: sell the goods for € {Money.F(D.Worth)}, keep the rest" : "Unload to your store", () => { D.Unload(); ShowRack(); }, primary: true));
 			else if (D.Hold.Count > 0) b.AddChild(Text("Goods are sold at any harbour quay. Treasure, parts and chart pieces go to your store.", 13)); return;
 		}
-		if (tab == "shop") { ShopPage(b); return; }
+		if (tab == "shop") { ShopPage(b); return; } if (tab == "charts") { ChartPage(b); return; }
 		{ var mus = main.World.Museum; var top = new HBoxContainer(); b.AddChild(top); var say = Text($"Treasures found: {D.Kinds("treasure")} of {Find.Treasures}. {(quay ? "Sell a treasure here, or keep it" : "Treasure can be sold at a harbour quay")}{(mus.Open ? ", or give it to the museum: visitors come for it." : ". A sea museum in a harbour village would show it, and visitors come for that.")}", 13); say.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; top.AddChild(say); top.AddChild(Btn(!mus.Open ? "About a museum" : mus.Ready.Count() is > 0 and var rn ? $"Museum: {rn} to show" : "Museum", () => ShowMuseum(() => ShowRack("store")), small: true, wrap: false)); }
 		var g = new GridContainer { Columns = 2, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; g.AddThemeConstantOverride("h_separation", (int)(20 * S)); g.AddThemeConstantOverride("v_separation", (int)(6 * S)); b.AddChild(g);
-		foreach (var f in D.Stock.Select(Find.Of).OrderBy(f => f.What == "treasure" ? 0 : f.What == "part" ? 1 : 2).ThenBy(f => f.Name)) g.AddChild(Row(f.Name, f.Text, D.Value(f) > 0 ? $" · € {Money.F(D.Value(f))}" : "", D.Value(f) > 0 && quay ? "Sell" : null, () => D.SellTreasure(f.Id)));
+		foreach (var f in D.Stock.Select(Find.Of).Where(f => f.What != "chart").OrderBy(f => f.What == "treasure" ? 0 : f.What == "part" ? 1 : 2).ThenBy(f => f.Name)) g.AddChild(Row(f.Name, f.Text, D.Value(f) > 0 ? $" · € {Money.F(D.Value(f))}" : "", D.Value(f) > 0 && quay ? "Sell" : null, () => D.SellTreasure(f.Id)));
 	}
 	/// the workshop: what each part does and what it costs to fit; a row shows the next step of its kind
 	void ShopPage(VBoxContainer b)
