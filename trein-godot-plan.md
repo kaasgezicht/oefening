@@ -25,7 +25,8 @@ Handover 22 Dec (loop run 3 is running: steps 1–4 done):
    Part C, under water (see "Submarine" and "Sea monsters while fishing"):
    11 ☐ **SUB1** deep sea and the look under water · 12 ☐ **SUB2** the submarine · 13 ☐ **SUB3** wrecks, claw and finds · 14 ☐ **SUB4** parts, workshop, museum, the lost locomotive (with R1) ·
    15 ☐ **SUB5** sea monsters · 16 ☐ **SUB6** charts, contracts, the last wreck, balance · 17 ☐ **SM1** sea monsters while fishing (setting)
-   Part D: 18 ☐ **L1** the web's lively things (see "What the web version still has")
+   Part D, a livelier world (see "What the web version still has"; 19–21 added 23 Dec, user: yes):
+   18 ☐ **L1** the web's lively things · 19 ☐ **SE1** seasons that change by themselves · 20 ☐ **FI1** finish what is there · 21 ☐ **CO1** cosy details
    - X1 signals: (a) a lamp stays green once a train has passed: `Trains.face` is never cleared; copy the web (network.js l.92 + 143: clear each step; else red when a block beside it is taken). (b) Two trains meeting at a passing
      loop both take the shortest track and wait nose to nose for ever: `AutoRoute` (Trains.cs) must count a track held by another train as longer and choose again while it waits at red (the web has this fault too).
      Accept: the lamp behind a passed train is red until its block is free, then green; two trains on one line with a passing loop make ≥ 6 calls each in 30 game minutes and none stands > 3 minutes; the same with three trains and two loops; all old `trains` checks unchanged.
@@ -194,6 +195,18 @@ Advice, by what it gives a player for the work it costs:
   and sailing boats on lakes, a paddle steamer on lakes ≥ 150 000 m² between two landings, a tractor on a farm's fields, birds in flocks; glowing algae on one summer night in four (in the existing water shader, no extra pass).
   Made per area near the camera and dropped far away, as the coast does it. Places from the seed and never on track, plots or runways, also in old saves (what stands in the way of new track disappears as trees do).
   Accept: self-test `lively`: counts per world, nothing within 12 m of track or in water that shouldn't be, all gone from memory 4 km away, ≤ 0.3 ms a frame together; `--build=lively`; `checks/port-lively.png` (mill, castle, lake, night algae).
+- **SE1 seasons that change by themselves** (js/core.js `autoSeason`, `daysPerSeason`). All four seasons work (leaves, grass, fields, snow, light, weather), but only change in Settings. Settings: on/off and 1–10 days a season (1 is standard); on in new games,
+  off in old saves. Colours, snow and light blend slowly, never in one jump; the clock panel (I5) shows the season and the days left. Interest and the books use the real length of the year; old saves keep their year of 4 days.
+  Accept: self-test `seasons` runs a whole year: four seasons in order, no jump in the colours, season and setting saved and loaded, an old save unchanged; `checks/port-seasons.png`: the same village in all four.
+- **FI1 finish what is there** (may be split a/b/c). (a) Sawmill: water wheel that turns (`sawWheel` is exported), its brook, log crane at the station; the farm's grain arm moves when it loads. (b) Farm and sawmill cost € 1 ("for now", `Farms.FarmCost/SawCost`):
+  a real price that fits the other upgrades and what they earn back; bought ones stay, at no extra cost. (c) Fishing harbour: fishermen on the quay, hanging gear that swings with the boat, deck lights on the water at night. (d) Choose an airstrip's
+  place yourself, with a ghost, the price and why a spot is refused; the game's own best spot stays the first proposal. (e) Spray at waterfalls.
+  Accept: self-test `finish`: the wheel and the arm move, the brook reaches water and never crosses track or houses, prices are asked once and a save with a bought farm loads unchanged, an airstrip can be placed with mouse, keys and pad and is refused on a
+  bad spot, spray only at falls near the camera; `--build=finish`; `checks/port-finish.png`.
+- **CO1 cosy details** (js/life.js). Smoke from chimneys (more in the cold and in the evening), falling leaves in autumn, pools of light under village lamps (no real lights: on the ground shader or flat patches), towels and parasols at villages by the water on warm
+  days, people at work: gardeners, a postman on his round, playing children, the inn's guests (models `pp_gard`, `pp_post`, `towel`, `parasol`… are exported). Everything near the camera only.
+  Accept: self-test `cosy`: each appears at its season, hour and weather and not outside it, nobody walks through houses or over track, all gone 1.5 km away, ≤ 0.3 ms a frame together, within the budgets of `tris`; `--build=cosy`; `checks/port-cosy.png` (day, autumn, evening).
+- Not in this run (23 Dec): rivers that rise after heavy rain (touches track, bridges and boats) · five more music styles · the bank for gold, silver and diamonds (with Industry).
 
 ## Performance (measured 22 Dec 2026 in the cloud: CPU, memory, triangles and draw calls; no GPU there, so no fps)
 8 km world, seed 7, Medium. A busy world = 17 trains, 34 signals, 25 km of track. The old benchmarks all ran in an empty world, so they never showed the first line.
