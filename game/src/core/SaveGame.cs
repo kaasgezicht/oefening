@@ -44,6 +44,7 @@ public class SaveData
 	public Goals.Saved Goals { get; set; }         // null: a game without them (all older saves)
 	public bool Guide { get; set; }                // the first steps are still on the screen (absent in older saves: never)
 	public Sub.Saved Sub { get; set; }             // the submarine (null: not bought, and in older saves)
+	public Dive.Saved Dive { get; set; }           // what was found and what still lies there (null: never dived, and in older saves)
 	public Fishing.Saved Fishing { get; set; }     // catch log, markets, fish in holds (null in older saves)
 }
 

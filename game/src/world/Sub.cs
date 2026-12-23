@@ -34,7 +34,7 @@ public class Sub
 	public float MinutesLeft => Batt / Drain(V, Lights) / 60;
 
 	// ---- the ping: one ring of sound; what lies there answers (render/PingView.cs draws it, SubFx.cs plays it)
-	public class Echo { public Vector3 At; public float R, D; public int Kind; public string Name; }   // kind 1 wreck, 2 fish; D: metres from the ping
+	public class Echo { public Vector3 At; public float R, D; public int Kind; public string Name; }   // kind 1 wreck, 2 fish, 3 a find; D: metres from the ping
 	public const float PingR = 160, PingV = 80, PingLast = 13, PingWait = 4, PingCost = 0.004f;
 	public Func<float, float, float, IEnumerable<Echo>> Around; public readonly List<Echo> Found = new(); public int Pings; public float PingT = 99; public Vector3 PingAt;
 	public bool PingReady => On && PingT >= PingWait && (Batt > PingCost || !under);
@@ -44,10 +44,12 @@ public class Sub
 		if (Around != null) foreach (var e in Around(X, Z, PingR)) { e.D = new Vector2(e.At.X - X, e.At.Z - Z).Length(); if (e.D <= PingR) Found.Add(e); }
 		Found.Sort((a, b) => a.D.CompareTo(b.D)); return true;
 	}
+	// a find close by first, then wrecks, finds, fish
+	int Rank(Echo e) => e.Kind == 3 ? new Vector2(e.At.X - X, e.At.Z - Z).Length() < 45 ? 0 : 2 : e.Kind == 1 ? 1 : 3;
 	/// what the last ping heard, seen from where the boat is now: wrecks before fish (null: nothing to say)
 	public string Heard()
 	{
-		if (PingT > PingLast) return null; Echo e = null; foreach (var q in Found) if (q.D * 2 / PingV <= PingT && (e == null || q.Kind < e.Kind)) e = q;
+		if (PingT > PingLast) return null; Echo e = null; foreach (var q in Found) if (q.D * 2 / PingV <= PingT && (e == null || Rank(q) < Rank(e))) e = q;
 		if (e == null) return PingT < 1.5f ? "Ping…" : PingT > PingR * 2 / PingV ? "No echo but the ground" : "Listening…";
 		float dx = e.At.X - X, dz = e.At.Z - Z, a = Mathf.RadToDeg(Mathf.AngleDifference(Hd, MathF.Atan2(dz, dx))); return $"{e.Name} · {MathF.Round(MathF.Sqrt(dx * dx + dz * dz) / 10) * 10:0} m {(MathF.Abs(a) < 20 ? "ahead" : MathF.Abs(a) > 150 ? "behind" : a < 0 ? "left" : "right")}";
 	}
@@ -95,11 +97,15 @@ public class Sub
 		if (!AtQuay || Hull > 0.995f) return false; double c = RepairCost; if (Money != null && !Money.Has(c)) { double all = Math.Max(0, Money.Cash); if (all < 100) { Say($"Not enough money: the repair costs € {Money.F(c)}"); return false; } c = all; }
 		Hull = Math.Min(1, Hull + (float)(c / RepairFull)); Money?.Spend(c, "Submarine repair"); Say(Hull > 0.99f ? $"Hull repaired for € {Trein.Money.F(c)}" : $"Hull repaired to {Hull * 100:0} % for € {Trein.Money.F(c)}"); return true;
 	}
-	void Hurt(float k, string why)
+	public void Hurt(float k, string why)
 	{
 		if (k <= 0) return; Hull = Math.Max(0, Hull - k); if (why != null && sayT <= 0) { sayT = 6; Say(why); }
 		if (Hull <= 0 && under && !Blow) { Blow = true; sayT = 8; Say("The hull is leaking: the ballast goes, you float up safely"); }
 	}
+
+	public Func<float, float, float> Solid;   // wrecks: gone over, not through
+	/// the claw is out: it holds its place
+	public void Steady(float dt) { V *= MathF.Exp(-dt * 2.5f); turn *= MathF.Exp(-dt * 3); }
 
 	// ---- where it fits
 	bool In(float x, float z) => x > 25 && z > 25 && x < T.W - 25 && z < T.W - 25;
@@ -109,7 +115,7 @@ public class Sub
 	/// the highest ground under the hull there (1e9: no way through)
 	float Floor(float x, float z, float hd)
 	{
-		float c = MathF.Cos(hd), s = MathF.Sin(hd), m = -1e9f; foreach (var (u, w) in Feet) { float px = x + c * u - s * w, pz = z + s * u + c * w; if (!In(px, pz) || Quay(px, pz)) return 1e9f; m = Math.Max(m, T.SampleH(px, pz)); }
+		float c = MathF.Cos(hd), s = MathF.Sin(hd), m = -1e9f; foreach (var (u, w) in Feet) { float px = x + c * u - s * w, pz = z + s * u + c * w; if (!In(px, pz) || Quay(px, pz)) return 1e9f; m = Math.Max(m, T.SampleH(px, pz)); if (Solid != null) m = Math.Max(m, Solid(px, pz)); }
 		return m;
 	}
 	/// touching ground or quay with the engine on: it works itself loose, slowly, to where the water is deeper (else a swung stern could lock it in on all sides)

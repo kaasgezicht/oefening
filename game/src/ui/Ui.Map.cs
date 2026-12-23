@@ -94,6 +94,7 @@ public partial class Ui
 			case Coast.Harbour h: { var o = W.Fishing?.MarketOf(h).O; return (i.Name, $"{Many(h.Boats.Count, "boat")}{(o != null ? $" · wants {o.Kg:0} kg of {o.Fish}" : "")}"); }
 			case Coast.Boat b: return (b == W.Fishing?.Drv ? "Your boat" : "Fishing boat", b == W.Fishing?.Drv ? "You are at the wheel" : "Out for fish");
 			case Fishing.Ground: return (i.Name, "Fish gather here; mind your net");
+			case Dive.Site ds: return (i.Name, $"{Many(ds.Items.Count, "find")}, {main.World.Coast.Level - ds.Y:0} m deep: fetch it with the submarine");
 			case Air.Strip a: return (i.Name, $"By {a.V?.Name}, {a.X / 1000:0.0} km east, {a.Z / 1000:0.0} km south");
 			case Coast.Lighthouse: return ("Lighthouse", "It shows the boats the way home");
 			case Rescue.Mission m: return (i.Name, Rescue.What(m));

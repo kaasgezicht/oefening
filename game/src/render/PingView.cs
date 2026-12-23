@@ -21,7 +21,7 @@ void vertex() {
 	float ring = exp(-pow(age * 7.0, 2.0)); glow = (age < 0.0 ? ring : 0.55 * exp(-age / 3.2) + ring) * (1.0 - smoothstep(0.88, 1.0, r / radius)) * smoothstep(3.0, 9.0, r);
 	bool hide = g.r < -900.0 || glow < 0.012;
 	col = mix(vec3(0.10, 1.0, 0.50), vec3(0.36, 0.26, 1.0), clamp(0.5 - g.r / 50.0, 0.0, 1.0));
-	if (g.g > 0.5) { col = g.g > 1.5 ? vec3(1.0, 0.42, 0.12) : vec3(1.0, 0.76, 0.22); glow *= 1.7; }
+	if (g.g > 0.5) { col = g.g > 2.5 ? vec3(1.0, 0.45, 0.80) : g.g > 1.5 ? vec3(1.0, 0.42, 0.12) : vec3(1.0, 0.76, 0.22); glow *= 1.7; }
 	vec4 vp = MODELVIEW_MATRIX * vec4(VERTEX.x, g.r + 0.25, VERTEX.z, 1.0); float d = length(vp.xyz); dist = d;
 	vp.xy += UV * max(0.16, -vp.z * 0.0034) * (g.g > 0.5 ? 1.5 : 1.0);
 	float to = min(d * 0.97 - 0.3, sees * (0.72 + 0.2 * min(d / (radius * 1.3), 1.0))); if (d > 1.0) { vp.xyz *= to / d; }
@@ -56,7 +56,7 @@ void fragment() {
 			{
 				var p = At(i, j); float x = at.X + p.X, z = at.Z + p.Y; int q = (j * N + i) * 2; if (p.Length() > Sub.PingR || x < 2 || z < 2 || x > T.W - 2 || z > T.W - 2) { f[q] = -999; continue; }
 				float h = T.SampleH(x, z); if (h > level - 0.4f) { f[q] = -999; continue; }
-				foreach (var e in found) { float d = new Vector2(x - e.At.X, z - e.At.Z).Length() / e.R; if (d >= 1) continue; if (e.Kind == 2 && (i + j) % 2 != 0) continue; f[q + 1] = e.Kind; h = e.Kind == 1 ? h + 5 * MathF.Sqrt(1 - d * d) : Math.Clamp(e.At.Y + 1.5f * MathF.Sin(x * 1.3f + z), h, level - 0.5f); break; }
+				foreach (var e in found) { float d = new Vector2(x - e.At.X, z - e.At.Z).Length() / e.R; if (d >= 1) continue; if (e.Kind == 2 && (i + j) % 2 != 0) continue; f[q + 1] = e.Kind; h = e.Kind == 3 ? h + 1.2f : e.Kind == 1 ? h + 5 * MathF.Sqrt(1 - d * d) : Math.Clamp(e.At.Y + 1.5f * MathF.Sin(x * 1.3f + z), h, level - 0.5f); break; }
 				f[q] = h - at.Y;
 			}
 		var b = new byte[f.Length * 4]; Buffer.BlockCopy(f, 0, b, 0, b.Length); return b;

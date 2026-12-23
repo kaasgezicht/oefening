@@ -120,7 +120,8 @@ public partial class MapView : Control
 		if (On("sea") && CO?.On == true)
 		{
 			foreach (var h in CO.H) Add("harbour", $"Harbour {h.V?.Name}".Trim(), V(h.X, h.Z), h, 10, new Color("bfe3ee"), 0, K > 0.02f * S);
-			if (F != null) foreach (var g in F.Known) Add("wreck", $"Wreck: {g.Fish}", V(g.X, g.Z), g, 11, new Color("d9a441"), 0, K > 0.02f * S);
+			if (F != null) foreach (var g in F.Known) Add("wreck", W.Dive?.Sites.Find(q => q.W != null && q.Open && q.X == g.X && q.Z == g.Z) is { } st ? st.Items.Count > 0 ? $"{st.Name}: {Ui.Many(st.Items.Count, "find")} left" : $"{st.Name}, empty" : $"Wreck: {g.Fish}", V(g.X, g.Z), g, 11, new Color("d9a441"), 0, K > 0.02f * S);
+			if (W.Dive != null) foreach (var q in W.Dive.Sites) if (q.W == null) Add("wreck", "Your lost haul", V(q.X, q.Z), q, 4, new Color("ff9ad0"));
 			if (K > 0.03f * S) foreach (var h in CO.H) foreach (var b in h.Boats) if (b != F?.Drv && !(F?.Of(b)?.St == "moor")) Add("boat", "Fishing boat", V(b.X, b.Z), b, 12, new Color("e8f4f7"), b.Hd, false);
 			foreach (var l in CO.L) Add("light", "Lighthouse", V(l.X, l.Z), l, 13, new Color("fff3b0"), 0, false);
 		}

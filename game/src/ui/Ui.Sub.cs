@@ -40,16 +40,36 @@ public partial class Ui
 	public void CloseSubCard() { if (subCard != null && IsInstanceValid(subCard)) subCard.QueueFree(); subCard = null; }
 	void SubButtons()
 	{
-		var s = TheSub; bool quay = s.AtQuay, hurt = s.Hull < 0.995f; string sig = $"{quay}|{(quay ? s.RepairCost : 0)}|{hurt}|{s.Lights}|{s.Under}|{s.Blow}|{s.PingReady}|{Pad.Active}|{subCam}"; if (sig == subSig) return; subSig = sig;
+		var s = TheSub; bool quay = s.AtQuay, hurt = s.Hull < 0.995f; var D = main.World.Dive; bool load = D.CanUnload; string claw = D.Carry == null && D.Item0 is { } it0 ? D.Room(it0.F) ? it0.F.Name : "full" : ""; string sig = $"{claw}|{load}|{D.Worth}|{quay}|{(quay ? s.RepairCost : 0)}|{hurt}|{s.Lights}|{s.Under}|{s.Blow}|{s.PingReady}|{Pad.Active}|{subCam}"; if (sig == subSig) return; subSig = sig;
 		foreach (var c in subBtns.GetChildren()) { subBtns.RemoveChild(c); c.QueueFree(); }
 		Button B(string t, Action a, string id, bool primary = false, bool on = false, string tag = null) { var x = Btn(t, a, primary, small: true); x.ToggleMode = on; x.ButtonPressed = on; SlimButton(x, primary, tag ?? Keymap.Tag(id)); subBtns.AddChild(x); return x; }
-		if (quay && hurt) B($"Repair the hull · € {Money.F(s.RepairCost)}", () => s.Repair(), "sub.act", primary: true);
+		if (load) B(D.Worth > 0 ? $"Unload: sell for € {Money.F(D.Worth)}" : "Unload to your store", () => D.Unload(), "sub.act", primary: true);
+		else if (quay && hurt) B($"Repair the hull · € {Money.F(s.RepairCost)}", () => s.Repair(), "sub.act", primary: true);
 		// held: up and down with the mouse too
 		Button Hold(string t, float d, string key) { var x = B(t, () => { }, "sub.rise", tag: key); x.ButtonDown += () => subMouse = d; x.ButtonUp += () => subMouse = 0; return x; }
+		if (claw == "full") B("Rack full: make room", () => ShowRack(), "sub.rack", primary: true); else if (claw != "" && !load) { var x = B("Hold: take it", () => { }, "sub.act", primary: true); x.ButtonDown += () => subClaw = true; x.ButtonUp += () => subClaw = false; }
 		Hold("Down", -1, Pad.Active ? "LT" : "Ctrl"); if (s.Under) { Hold("Up", 1, Pad.Active ? "RT" : "Shift"); B(s.Blow ? "Coming up…" : "Surface now", () => s.Blow = !s.Blow, "sub.blow", on: s.Blow, tag: Pad.Active ? "hold B" : "hold B"); }
 		B("Ping", SubPing, "sub.ping").Disabled = !s.PingReady; B("Lamps", SubLamps, "sub.lights", on: s.Lights); B(subCam == "chase" ? "View: behind" : subCam == "window" ? "View: window" : "View: free", NextSubCam, "sub.cam"); if (!s.Under) B("Leave the submarine", () => LeaveSub(), "sub.leave");
 	}
-	float subMouse;
+	float subMouse, subLow; bool subClaw; public bool HoldClaw;   // (HoldClaw: pictures and tests)
+	/// what is on board and what lies in your store; the engine stops while you look
+	public void ShowRack(string tab = null)
+	{
+		var s = TheSub; var D = main.World?.Dive; if (s?.On != true) return; s.SetOrder(0); bool quay = s.AtQuay; tab ??= D.Hold.Count == 0 && D.Stock.Count > 0 ? "store" : "rack";
+		var b = Sheet("Finds", wide: tab == "store" ? 900 : 720, tabs: new[] { ("rack", $"On board ({D.Used}/{Dive.Rack})"), ("store", $"Your store ({D.Stock.Count})") }, tab: tab, go: t => ShowRack(t)); b.AddThemeConstantOverride("separation", (int)(4 * S));
+		Control Row(string name, string text, string val, string act, Action a, bool on = true) { var h = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; h.AddThemeConstantOverride("separation", (int)(8 * S)); var v = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; v.AddThemeConstantOverride("separation", 0); h.AddChild(v); v.AddChild(Text(name + val, 14, true)); v.AddChild(Text(text, 12)); if (act != null) { var x = Btn(act, () => { a(); ShowRack(tab); }, small: true); x.Disabled = !on; h.AddChild(x); } return h; }
+		if (tab == "rack")
+		{
+			if (D.Hold.Count == 0) b.AddChild(Text("Nothing on board. Things to take twinkle on the sea floor: stop close above one and hold " + Keymap.Tag("sub.act") + ".", 13));
+			foreach (var i in D.Hold.ToList()) b.AddChild(Row(i.F.Name, i.F.Text, (i.Pay > 0 ? $" · about € {Money.F(i.Pay)}" : i.F.What == "part" ? " · for the workshop" : "") + (i.F.Size > 1 ? $" · {i.F.Size} places" : ""), quay ? null : "Put back", () => D.PutBack(i)));
+			if (D.CanUnload) b.AddChild(Btn(D.Worth > 0 ? $"Unload: sell the goods for € {Money.F(D.Worth)}, keep the rest" : "Unload to your store", () => { D.Unload(); ShowRack(); }, primary: true));
+			else if (D.Hold.Count > 0) b.AddChild(Text("Goods are sold at any harbour quay. Treasure, parts and chart pieces go to your store.", 13)); return;
+		}
+		b.AddChild(Text($"Treasures found: {D.Kinds("treasure")} of {Find.Treasures}. {(quay ? "Sell a treasure here, or keep it." : "Treasure can be sold at a harbour quay.")}", 13));
+		var g = new GridContainer { Columns = 2, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; g.AddThemeConstantOverride("h_separation", (int)(20 * S)); g.AddThemeConstantOverride("v_separation", (int)(6 * S)); b.AddChild(g);
+		foreach (var f in D.Stock.Select(Find.Of).OrderBy(f => f.What == "treasure" ? 0 : f.What == "part" ? 1 : 2).ThenBy(f => f.Name)) g.AddChild(Row(f.Name, f.Text, f.Pay > 0 ? $" · € {Money.F(f.Pay)}" : "", f.What == "treasure" && quay ? "Sell" : null, () => D.SellTreasure(f.Id)));
+	}
+
 
 	bool SubKey(Key k)
 	{
@@ -58,7 +78,8 @@ public partial class Ui
 		{
 			case Key.W or Key.Up: s.SetOrder(s.Order + 1); return true;
 			case Key.S or Key.Down: s.SetOrder(s.Order - 1); return true;
-			case Key.Space when s.AtQuay && s.Hull < 0.995f: s.Repair(); return true;
+			case Key.Space: if (main.World.Dive.CanUnload) main.World.Dive.Unload(); else if (main.World.Dive.Item0 == null && s.AtQuay && s.Hull < 0.995f) s.Repair(); return true;   // (held: the claw, SubTick)
+			case Key.G: ShowRack(); return true;
 			case Key.L: SubLamps(); return true;
 			case Key.R: SubPing(); return true;
 			case Key.C: NextSubCam(); return true;
@@ -68,7 +89,7 @@ public partial class Ui
 	}
 	public bool SubPad(JoyButton b) => TheSub?.On == true && b switch
 	{
-		JoyButton.DpadUp => SubKey(Key.W), JoyButton.DpadDown => SubKey(Key.S), JoyButton.A => SubKey(Key.Space), JoyButton.X => SubKey(Key.L), JoyButton.LeftShoulder => SubKey(Key.R), JoyButton.Y => SubKey(Key.C), _ => false
+		JoyButton.DpadUp => SubKey(Key.W), JoyButton.DpadDown => SubKey(Key.S), JoyButton.A => SubKey(Key.Space), JoyButton.X => SubKey(Key.L), JoyButton.LeftShoulder => SubKey(Key.R), JoyButton.RightShoulder => SubKey(Key.G), JoyButton.Y => SubKey(Key.C), _ => false
 	};
 
 	/// the strip: engine, speed, helm, depth, battery and hull
@@ -77,7 +98,7 @@ public partial class Ui
 		public override void _GuiInput(InputEvent e)
 		{
 			var s = Ui.TheSub; if (s?.On != true) return;
-			if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) { AcceptEvent(); if (!mb.Pressed) { Ui.mouseHelming = false; return; } float x = mb.Position.X / K; int st = StepAt(x); if (st > -9) s.SetOrder(st); else if (x > 352 && x < 446) { Ui.mouseHelming = true; Ui.mouseHelm = Math.Clamp((x - 399) / 36, -1, 1); } }
+			if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) { AcceptEvent(); if (!mb.Pressed) { Ui.mouseHelming = false; return; } float x = mb.Position.X / K; int st = StepAt(x); if (x > 620 && mb.Position.Y / K > 36) { Ui.ShowRack(); return; } if (st > -9) s.SetOrder(st); else if (x > 352 && x < 446) { Ui.mouseHelming = true; Ui.mouseHelm = Math.Clamp((x - 399) / 36, -1, 1); } }
 			else if (e is InputEventMouseMotion mm && Ui.mouseHelming) Ui.mouseHelm = Math.Clamp((mm.Position.X / K - 399) / 36, -1, 1);
 		}
 		public override void _Draw()
@@ -87,11 +108,14 @@ public partial class Ui
 			float x = 458, w = 150, max = s.MaxDepth * 1.25f, d = s.Depth, g = Math.Max(0, s.C.Level - s.SeaBed - Sub.Keel); float Px(float v) => x + w * Math.Clamp(v / max, 0, 1); bool deep = d > s.MaxDepth;
 			Tx(s.Under ? $"{d:0} m deep" : "At the surface", x, 12.5f, 10, deep ? Bad : Cream, -1); Tx($"hull {s.MaxDepth:0} m", x + w, 12.5f, 10, deep ? Bad : Dim, 1); Rd(new Rect2(x, 17, w, 13), new Color(0.35f, 0.65f, 0.85f, 0.25f), 5);
 			if (g < max) Rd(new Rect2(Px(g), 17, x + w - Px(g), 13), new Color(0.62f, 0.48f, 0.3f, 0.75f), 3); if (d > 0.5f) Rd(new Rect2(x, 19, Math.Max(3, Px(d) - x), 9), deep ? Bad : new Color("5ad1ff"), 4); DrawLine(new Vector2(Px(s.MaxDepth), 15), new Vector2(Px(s.MaxDepth), 32), Bad, 2);
-			string echo = deep || s.Blow ? null : s.Heard();
+			var D = Ui.main.World.Dive; var th = D.Carry ?? D.Item0; string echo = deep || s.Blow ? null : th != null ? D.Carry != null ? "Got it!" : D.Room(th.F) ? th.F.Name : "No room in the rack" : s.Heard();
+			if (D.Arm > 0) Rd(new Rect2(x, 48, w * D.Arm, 4), Amber, 2);
 			Tx(echo ?? (s.Blow ? "Coming up" : deep ? "Too deep: go up!" : s.Under && s.Below < 6 ? $"{Math.Max(0, s.Below):0} m above the ground" : $"{g + Sub.Keel:0} m of water here"), x, 45, 12, deep ? Bad : echo != null ? Amber : Cream, -1);
 			void Bar(string n, string t, float v, float y, Color c) { Tx(n, 624, y + 9, 10, Dim, -1); Rd(new Rect2(668, y, 80, 11), new Color(1, 1, 1, 0.12f), 4); if (v > 0.02f) Rd(new Rect2(668, y, 80 * v, 11), c, 4); Tx(t, 708, y + 9, 9, v > 0.45f ? new Color(0.1f, 0.1f, 0.08f) : Cream); }
-			Bar("Battery", !s.Under && s.Batt < 0.995f ? "filling" : $"{s.Batt * 100:0} %", s.Batt, 9, s.Batt < 0.25f ? Bad : s.Batt < 0.5f ? Amber : Good); Bar("Hull", $"{s.Hull * 100:0} %", s.Hull, 24, s.Hull < 0.3f ? Bad : s.Hull < 0.7f ? Amber : Good);
-			if (s.Under) Tx($"about {Math.Clamp(s.MinutesLeft, 0, 99):0} min left at this speed", 748, 49, 10, Dim, 1);
+			Bar("Battery", !s.Under && s.Batt < 0.995f ? "filling" : s.Under ? $"{s.Batt * 100:0} % · {Math.Clamp(s.MinutesLeft, 0, 99):0} min" : $"{s.Batt * 100:0} %", s.Batt, 7, s.Batt < 0.25f ? Bad : s.Batt < 0.5f ? Amber : Good); Bar("Hull", $"{s.Hull * 100:0} %", s.Hull, 21, s.Hull < 0.3f ? Bad : s.Hull < 0.7f ? Amber : Good);
+			// the rack: six places, a big thing over two of them; brighter once it is safe
+			Tx("Rack", 624, 47.5f, 10, Dim, -1); int at = 0; for (int i = 0; i < Dive.Rack; i++) Rd(new Rect2(668 + i * 13.6f, 37, 12, 13), new Color(1, 1, 1, 0.12f), 3);
+			foreach (var q in D.Hold) { var c = q.F.What switch { "treasure" => Amber, "part" => new Color("8fc7ff"), "chart" => new Color("ff9ad0"), _ => new Color("d8c39a") }; if (!q.Safe) c.A = 0.72f; Rd(new Rect2(668 + at * 13.6f, 37, 12 + (q.F.Size - 1) * 13.6f, 13), c, 3); at += q.F.Size; }
 		}
 	}
 
@@ -101,12 +125,13 @@ public partial class Ui
 	void SubGuide(Sub s, double delta)
 	{
 		if (toastT > 0.5 || !SubKnows("sub")) { subHintT = 0; return; } if (s.Under) SubTold("subdive"); if (s.Under && s.Lights) SubTold("sublamp");
-		string now = !s.Under ? s.C.Level - s.SeaBed > 12 && !SubKnows("subdive") ? "subdive" : null : s.Depth > 3 && !SubKnows("subping") ? "subping" : !SubKnows("sublamp") && UnderView.Light(s.Depth) * main.Sky.DayF < 0.45f ? "sublamp" : null;
+		string now = !s.Under ? s.C.Level - s.SeaBed > 12 && !SubKnows("subdive") ? "subdive" : null : main.World.Dive.Item0 != null && !SubKnows("subclaw") ? "subclaw" : s.Depth > 3 && !SubKnows("subping") ? "subping" : !SubKnows("sublamp") && UnderView.Light(s.Depth) * main.Sky.DayF < 0.45f ? "sublamp" : null;
 		if (now == null) { subHintT = 0; return; } if ((subHintT += delta) < 2) return; SubTold(now); subHintT = 0;
 		Toast(now switch
 		{
 			"subdive" => $"Deep enough here: hold {(Pad.Active ? "LT" : "Ctrl")} to dive",
-			"subping" => $"{Keymap.T("sub.ping")}: one ping lights up the sea floor around you. Gold is a wreck, orange is fish",
+			"subclaw" => $"Something to take! Stop close above it and hold {Keymap.Tag("sub.act")}: the claw brings it in",
+			"subping" => $"{Keymap.T("sub.ping")}: one ping lights up the sea floor around you. Gold is a wreck, pink a find, orange fish",
 			_ => $"It gets dark down here: {Keymap.T("sub.lights")} switches the lamps on",
 		}); toastT = 9;
 	}
@@ -118,11 +143,13 @@ public partial class Ui
 		float steer = off ? 0 : Keymap.Axis("sub.helm"), rise = off ? 0 : Keymap.Axis("sub.rise"); if (mouseHelming) steer = mouseHelm; if (!off && MathF.Abs(ax) > 0.15f) steer = ax; if (!off && MathF.Abs(rt - lt) > 0.12f) rise = rt - lt; if (!off && subMouse != 0) rise = subMouse;
 		if (steer != 0 || !HoldHelm) s.InSteer += Math.Clamp(steer - s.InSteer, -3.5f * dt, 3.5f * dt); if (rise != 0 || !HoldHelm) s.InRise = rise;
 		bool b = !off && s.Under && Keymap.Held("sub.blow"); subBlow = b ? subBlow + dt : 0; if (b && subBlow >= 0.5f && !s.Blow) { s.Blow = true; Toast("Blowing the ballast: up we go"); }
+		main.World.Dive.Use = !off && !main.World.Dive.CanUnload && (Keymap.Held("sub.act") || subClaw || HoldClaw);
 		SubButtons(); subDial.QueueRedraw(); SubGuide(s, delta);
 		// the camera: behind it, at the window (at the surface: from the tower), or free round it; under water it stays under the waves
 		var C = main.Cam; C.Below = s.Under && s.Y < s.Sea - (C.Below ? 1.6f : 2.6f); main.World.SubView.Window = subCam == "window";
 		if (subCam == "window") { C.Cab = () => { var f = s.Frame; float k = C.BelowK; return new Transform3D(new Basis(f.X, Vector3.Up, f.Z), s.Pos + f * new Vector3(3.5f, 0.35f, 0).Lerp(new Vector3(0.9f, 4.1f, 0), 1 - k)); }; return; }
-		C.Cab = null; C.Follow = () => s.Pos + Vector3.Up * 1.2f; C.Dist = Math.Clamp(C.Dist, 13, 70); if (subCam == "free") return;
+		C.Cab = null; { var dv = main.World.Dive; subLow = Mathf.MoveToward(subLow, dv.Busy || dv.Item0 != null && s.V < 1 ? 1 : 0, dt * 0.7f); } C.Follow = () => s.Pos + Vector3.Up * (1.2f - 2.6f * Mathf.SmoothStep(0, 1, subLow));   // (a thing below: the view sinks a little, so the claw stays clear of the strip)
+		 C.Dist = Math.Clamp(C.Dist, 13, 70); if (subCam == "free") return;
 		if (MathF.Abs(C.Yaw - subYaw) > 1e-4f || MathF.Abs(C.Pitch - subPitch) > 1e-4f) subLook = 2.5f; else subLook -= dt;   // you look round: the view waits a moment before it goes back behind
 		if (subLook <= 0) { float k = Math.Min(1, dt * 1.8f); C.Yaw = Mathf.LerpAngle(C.Yaw, MathF.Atan2(-MathF.Cos(s.Hd), -MathF.Sin(s.Hd)), k); C.Pitch = Mathf.Lerp(C.Pitch, C.Below ? 0.22f - s.Pitch * 0.6f : 0.3f, k); } subYaw = C.Yaw; subPitch = C.Pitch;
 	}

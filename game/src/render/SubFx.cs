@@ -7,7 +7,7 @@ namespace Trein;
 // near and below what the hull stands, a ping with its echoes, and air from the tanks when it dives, comes up or blows its ballast.
 public partial class SubFx : Node3D
 {
-	const int Max = 140; Sub S; Main main; AudioStreamPlayer motor, one, air; AudioStreamWav ping, echo, creak, hiss; MultiMesh mm; MultiMeshInstance3D mi; readonly Random rnd = new(5); float R() => (float)rnd.NextDouble();
+	const int Max = 140; Sub S; Main main; AudioStreamPlayer motor, one, air; AudioStreamWav ping, echo, creak, hiss, grab, whirr, coin; AudioStreamPlayer arm; int grabs, sales; bool armOn; MultiMesh mm; MultiMeshInstance3D mi; readonly Random rnd = new(5); float R() => (float)rnd.NextDouble();
 	struct B { public Vector3 P; public float S, V, Life, Ph; } readonly B[] b = new B[Max]; int next, alive, pings; float acc, creakT = 3, hum; bool under; float puff;
 	public float Hum => hum; public int Alive => alive; public int Echoes, Creaks;   // for the self-test
 	public void Init(Main m, Sub s) { main = m; S = s; }
@@ -19,6 +19,9 @@ public partial class SubFx : Node3D
 		echo = Sfx.Make(1.4f, (t, r) => MathF.Min(1, t * 14) * MathF.Exp(-t * 3.6f) * MathF.Min(1, (1.4f - t) * 6) * 0.45f * (Sin(587, t) + 0.3f * Sin(590, t)), 0.8f);
 		creak = Sfx.Make(1.1f, (t, r) => { float e = MathF.Min(1, t * 9) * MathF.Min(1, (1.1f - t) * 3), f = 95 + 38 * MathF.Sin(t * 3.1f) + 14 * MathF.Sin(t * 17); float ph = f * t % 1; return e * 0.5f * (MathF.Exp(-ph * 7) - 0.14f) * (0.75f + 0.25f * Sin(9, t)); }, 0.22f);
 		hiss = Sfx.Make(2.2f, (t, r) => MathF.Min(1, t * 5) * MathF.Min(1, (2.2f - t) * 0.9f) * (0.5f + 0.5f * MathF.Pow(MathF.Abs(MathF.Sin(t * 21 + 3 * MathF.Sin(t * 8))), 3)) * (float)(r.NextDouble() * 2 - 1), 0.10f);
+		// the claw: a small motor, and two soft bells when it has something
+		whirr = Sfx.Loop(0.5f, t => 0.16f * Sin(180, t) + 0.10f * Sin(362, t) * (0.7f + 0.3f * Sin(14, t)) + 0.05f * Sin(540, t)); arm = new AudioStreamPlayer { Stream = whirr, VolumeDb = -14 }; AddChild(arm); coin = Sfx.Coin();
+		grab = Sfx.Make(0.9f, (t, r) => 0.5f * MathF.Exp(-t * 40) * Sin(120, t) + 0.3f * Bell(t - 0.10f, 523) + 0.3f * Bell(t - 0.22f, 784), 0.8f); static float Bell(float u, float f) => u < 0 ? 0 : MathF.Min(1, u * 120) * MathF.Exp(-u * 7) * Sin(f, u) * MathF.Min(1, Math.Max(0, 0.68f - u) * 10);
 		one = new AudioStreamPlayer(); air = new AudioStreamPlayer(); AddChild(one); AddChild(air);
 		mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = new QuadMesh { Size = Vector2.One }, InstanceCount = Max, VisibleInstanceCount = 0 };
 		mi = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/sub_bubbles.gdshader") }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-60, -60, -60), new Vector3(120, 120, 120)) }; AddChild(mi);
@@ -29,11 +32,12 @@ public partial class SubFx : Node3D
 
 	public override void _Process(double delta)
 	{
-		if (S == null || !S.On && alive == 0) { if (motor?.Playing == true) motor.Stop(); if (mi != null) mi.Visible = false; hum = 0; return; }
+		if (S == null || !S.On && alive == 0) { if (motor?.Playing == true) motor.Stop(); if (arm?.Playing == true) arm.Stop(); if (mi != null) mi.Visible = false; hum = 0; return; }
 		using var __prof = Prof.S("Sub"); if (mm == null) Build(); bool run = main.Clock.Speed > 0 && main.InGame && S.On; float dt = main.Clock.Speed > 0 ? (float)Math.Min(delta, 0.05) : 0;
 		// the motor: loud with the speed asked for; silent when slow under water
 		float v = MathF.Abs(S.V), want = !run ? 0 : S.Under ? Math.Clamp((v - 1.9f) / 3.1f, 0, 1) * 0.9f + (S.Order != 0 ? 0.06f : 0) : Math.Clamp(v / 8, 0, 1) * 0.6f + (S.Batt < 1 ? 0.12f : 0); hum += (want - hum) * Math.Min(1, (float)delta * 2.5f);
 		bool play = hum > 0.02f && Settings.D.SoundFx; if (play != motor.Playing) { if (play) motor.Play(); else motor.Stop(); } if (play) { motor.VolumeDb = Mathf.LinearToDb(hum) - 13; motor.PitchScale = 0.75f + 0.55f * Math.Clamp(v / 5, 0, 1.2f); }
+		var D = main.World.Dive; bool ar = run && D.Arm > 0 && Settings.D.SoundFx; if (ar != arm.Playing) { if (ar) arm.Play(); else arm.Stop(); } if (D.Grabs != grabs) { if (D.Grabs > grabs) Say(one, grab, -8); grabs = D.Grabs; } if (D.Unloads != sales) { if (D.Unloads > sales) Say(one, coin, -8); sales = D.Unloads; }
 		if (S.Pings != pings) { if (S.PingT < 1) { Say(one, ping, -9); Echoes = 0; } pings = S.Pings; }
 		// the echoes come back one by one, nearest first, softer from further away
 		if (Echoes < S.Found.Count && S.PingT < Sub.PingLast && S.PingT > S.Found[Echoes].D * 2 / Sub.PingV) { var e = S.Found[Echoes++]; if (Echoes <= 3) Say(one, echo, -13 - e.D / 20, e.Kind == 1 ? 1 : 1.3f); }

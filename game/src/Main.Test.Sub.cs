@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace Trein;
 
-// Plan step SUB2, the salvage submarine: the scenario --build=sub --view=quay|sail|dive|window|free|cross|up|ping|pingtop|map|vehicles [--t=seconds after the ping] [--depth=14 --hour= --wx=storm --nolamps] (--size=8192 --seed=7 for all
+// Plan step SUB2, the salvage submarine: the scenario --build=sub --view=quay|sail|dive|window|free|cross|up|ping|pingtop|wreck|claw|rack|map|vehicles [--t=seconds after the ping] [--depth=14 --hour= --wx=storm --nolamps] (--size=8192 --seed=7 for all
 // depths) and the self-test "sub".
 public partial class Main
 {
@@ -22,6 +22,14 @@ public partial class Main
 			// near a wreck, off to one side of it
 			var w = World.Coast.Wrecks.Where(q => World.Coast.Level - q.Y > 9).OrderBy(q => new Vector2(q.X - S.X, q.Z - S.Z).Length()).First(); float hd = 0; for (int k = 0; k < 16; k++) { hd = k * MathF.Tau / 16; float wx1 = w.X - MathF.Cos(hd) * 75, wz1 = w.Z - MathF.Sin(hd) * 75; if (wx1 > 100 && wz1 > 100 && wx1 < T.W - 100 && wz1 < T.W - 100 && T.SampleH(wx1, wz1) < sea - 9) break; }
 			float px = w.X - MathF.Cos(hd) * 75, pz = w.Z - MathF.Sin(hd) * 75; S.Put(px, pz, view == "ping" ? T.SampleH(px, pz) + 5 : sea, hd + 0.25f); S.Lights = view == "ping"; S.SetOrder(1); Cam.Dist = 17; Cam.Yaw = MathF.Atan2(-MathF.Cos(S.Hd), -MathF.Sin(S.Hd)); if (view == "pingtop") { Cam.Dist = 45; ui.LookSub("free"); Cam.Dist = 45; Cam.Pitch = 0.5f; } await Frames(30); S.Ping(); await Frames(8); while (S.PingT < float.Parse(A("t") ?? "1.7")) await Frames(1); if (!args.Any(q => q.StartsWith("--frames"))) Clock.Speed = 0; return;
+		}
+		if (view is "wreck" or "claw" or "rack")
+		{
+			// close above a find beside the nearest wreck that is deep enough to look at
+			var D = World.Dive; var ds = D.Sites.Where(q => q.W != null && World.Coast.Level - q.Y > 7).OrderBy(q => new Vector2(q.X - S.X, q.Z - S.Z).Length()).ToList(); var st = A("kind") is { } kd ? ds.First(q => q.W.Kind == kd) : ds[0]; D.Open(st); var it = st.Items.OrderBy(i => A("find") is { } fm ? i.F.Model == fm ? 0 : 1 : i.F.Model == "chest" ? 0 : 1).First();
+			float hd = MathF.Atan2(st.Z - it.Z, st.X - it.X) + 0.9f; S.Put(it.X - MathF.Cos(hd) * 4.5f, it.Z - MathF.Sin(hd) * 4.5f, it.Y + Sub.Keel + 1.6f, hd); S.Lights = true; D.Look(); await Frames(3); ui.LookSub("free"); Cam.Dist = view == "wreck" ? 24 : 15; Cam.Yaw = MathF.Atan2(-MathF.Cos(hd), -MathF.Sin(hd)) + 1.9f; Cam.Pitch = 0.25f; await Frames(30); S.Ping();
+			if (view == "claw") { ui.HoldClaw = true; if (args.Any(q => q.StartsWith("--frames"))) return; while (D.Carry == null && D.Item0 != null) await Frames(1); while (D.Carry != null && D.Arm > float.Parse(A("t") ?? "0.75")) await Frames(1); if (!args.Any(q => q.StartsWith("--frames"))) Clock.Speed = 0; }
+			if (view == "rack") { foreach (var i in st.Items.Take(4).ToList()) { if (!D.Room(i.F)) continue; st.Items.Remove(i); D.Hold.Add(i); } D.Stock.AddRange(new[] { "cat", "letter", "hull2", "purse", "clock", "amphora", "bower", "cask", "superheater", "chart1", "chart2", "lucky", "dowry", "batt2" }); await Frames(3); ui.ShowRack(A("tab")); } await Frames(8); Log.Info($"salvage scene: {st.Name} {World.Coast.Level - st.Y:0} m deep, {it.F.Name}, {string.Join(", ", st.Items.Select(i => i.F.Name))}"); return;
 		}
 		if (view == "map") { ui.ShowMap(); await Frames(30); return; }
 		if (view is "window" or "free") ui.LookSub(view); if (view == "free") { Cam.Dist = 19; Cam.Pitch = 0.12f; } if (view != "free") { Cam.Dist = 17; Cam.Yaw = MathF.Atan2(-MathF.Cos(S.Hd), -MathF.Sin(S.Hd)) + (view == "quay" ? 1.0f : 0.5f); }

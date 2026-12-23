@@ -25,7 +25,7 @@ public partial class GameWorld : Node3D
 	readonly Main main;
 	public bool Ready => T != null;
 	public bool UseCache = true, WithVillages = true;
-	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView; public Sub Sub; public SubView SubView; public PingView PingView; public SubFx SubFx; public bool AtHelm => Plane?.On == true || Fishing?.Drv != null || Sub?.On == true; public Rescue Rescue; public RescueView RescueView; public Fires Fires; public FireView FireView; public Ledger Ledger = new(); public Store Store = new(); public SonarView SonarView; public Farms Farms; public FarmView FarmView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
+	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView; public Sub Sub; public SubView SubView; public Dive Dive; public DiveView DiveView; public PingView PingView; public SubFx SubFx; public bool AtHelm => Plane?.On == true || Fishing?.Drv != null || Sub?.On == true; public Rescue Rescue; public RescueView RescueView; public Fires Fires; public FireView FireView; public Ledger Ledger = new(); public Store Store = new(); public SonarView SonarView; public Farms Farms; public FarmView FarmView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
 	public event Action Loaded;
 
 	public GameWorld(Main m) { main = m; }
@@ -159,6 +159,7 @@ public partial class GameWorld : Node3D
 			main.Cam.Sea = (x, z) => Coast?.On != true || x < 20 || z < 20 || x > T.W - 20 || z > T.W - 20 || T.SampleWater(x, z) is var w && !(w.presence > 0 && MathF.Abs(w.surface - T.Sea.Value) < 0.6f) ? null : Coast.Height(x, z, Coast.ShaderTime);
 			UnderView = new UnderView(); AddChild(UnderView); UnderView.Init(main, this);
 			Sub = new Sub { T = T, C = Coast, Money = Money, Gear = Store, Say = main.Toast }; SubView = new SubView(); AddChild(SubView); SubView.Init(main, Sub); PingView = new PingView(); AddChild(PingView); PingView.Init(main, Sub); SubFx = new SubFx(); AddChild(SubFx); SubFx.Init(main, Sub);
+			Dive = new Dive { T = T, C = Coast, S = Sub, Money = Money, Say = main.Toast, Seed = P.seed, Seen = w => { if (Fishing?.G.Find(g => Fishing.IsWreck(g) && g.X == w.X && g.Z == w.Z) is { } g) Fishing.Known.Add(g); } }; Dive.Init(); Sub.Solid = Dive.Solid; DiveView = new DiveView(); AddChild(DiveView); DiveView.Init(main, Dive);
 			Sub.Around = Echoes;
 			main.Cam.Ground = (x, z) => T.Surface(x, z); main.Cam.Waves = (x, z) => Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : -1e9f;
 			Loaded?.Invoke(); Log.Info("world loaded");
@@ -245,6 +246,7 @@ public partial class GameWorld : Node3D
 	IEnumerable<Sub.Echo> Echoes(float x, float z, float r)
 	{
 		foreach (var w in Coast.Wrecks) if (MathF.Abs(w.X - x) < r && MathF.Abs(w.Z - z) < r) yield return new Sub.Echo { At = new Vector3(w.X, w.Y, w.Z), R = 13, Kind = 1, Name = "Wreck" };
+		if (Dive != null) foreach (var e in Dive.Echoes(x, z, r)) yield return e;
 		if (Fishing?.NearestShoal(x, z) is { } q && q.d < r) yield return new Sub.Echo { At = new Vector3(q.at.X, Coast.Level - q.at.Y * Fishing.SeaDepth(q.at.X, q.at.Z), q.at.Z), R = 16, Kind = 2, Name = "Fish" };
 	}
 }

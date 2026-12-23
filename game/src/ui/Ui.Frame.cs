@@ -170,7 +170,7 @@ public partial class Ui
 		b.AddChild(Text("Lately", 14, true)); if (Messages.Count == 0) b.AddChild(Text("Nothing yet.", 13));
 		foreach (var (when, what) in Enumerable.Reverse(Messages).Take(5)) { var t = Text($"{when} · {what}", 12); t.MaxLinesVisible = 2; t.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; b.AddChild(t); }
 	}
-	static string Many(int n, string one) => $"{Money.F(n)} {one}{(n == 1 ? "" : "s")}";
+	public static string Many(int n, string one) => $"{Money.F(n)} {one}{(n == 1 ? "" : "s")}";
 
 	void MoneyPage(VBoxContainer page)
 	{
