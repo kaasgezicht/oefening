@@ -56,7 +56,7 @@ public partial class MonsterView : Node3D
 
 	public override void _Process(double delta)
 	{
-		if (M == null) return; Friends(delta); var m = M.Near; var S = M.S; bool on = S?.On == true && m != null; if (!on && inkT > 9) { if (body != null) body.Visible = ink.Visible = false; return; }
+		if (M == null) return; Friends(delta); Great(delta); var m = M.Near; var S = M.S; bool on = S?.On == true && m != null; if (!on && inkT > 9) { if (body != null) body.Visible = ink.Visible = false; return; }
 		using var __prof = Prof.S("Monsters"); if (body == null) Build(); float dt = main.Clock.Speed > 0 && main.InGame ? (float)Math.Min(delta, 0.05) : 0; bool under = main.World.UnderView?.On == true, soft = Settings.D.Fright == 0;
 		if (M.Knocks != knocks) { if (M.Knocks > knocks) Say(one, knock, soft ? -17 : -11, 0.94f + 0.12f * (M.Knocks % 3) / 2); knocks = M.Knocks; } if (M.Moans != moans) { if (M.Moans > moans) Say(far, song, soft ? -20 : -14); moans = M.Moans; }
 		if (M.Zaps != zaps) { if (M.Zaps > zaps) Say(one, buzz, -13); zaps = M.Zaps; } if (M.Frees != frees) { if (M.Frees > frees && M.Zaps == zaps) Say(far, plop, -9); frees = M.Frees; }

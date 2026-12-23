@@ -17,6 +17,7 @@ public class Workshop
 		new("subbatt2", "batt2", "Submarine", "Battery", "Half as long again under water", 12000), new("subbatt3", "batt3", "Submarine", "Battery", "More than twice as long as the first one", 30000),
 		new("sublamps2", "lamps2", "Submarine", "Lamps", "Brighter lamps that reach half as far again", 18000), new("subrack2", "rack2", "Submarine", "Rack", "Eight places for finds in place of six", 15000),
 		new("subquiet", "quiet", "Submarine", "Screw", "Silent at half speed, saves battery", 30000), new("subshock", "shock", "Submarine", "Shock coil", "Makes a giant squid let go at once", 25000),
+		new("subdecoy", "decoy", "Submarine", "Music boxes", "Three to drop: what hunts you listens", 20000),
 		new("boatscrew", "screw", "Fishing boat", "Propeller", "3 knots faster", 15000), new("boatlight", "searchlight", "Fishing boat", "Searchlight", "A long beam at night, with the lights on", 12000),
 		new("trainheat", "superheater", "Trains", "Superheater", "10 % more power for all locomotives", 25000), new("trainroll", "bearings", "Trains", "Bearings", "All your trains roll 20 % lighter", 25000),
 		new("trainwhistle", "whistle", "Trains", "Whistle", "Three brass tones for all your trains", 8000), new("stagengine", "engine", "Staggerwing", "Engine", "8 % more power", 30000),

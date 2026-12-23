@@ -69,7 +69,7 @@ public partial class Audio : Node
 		var e = we?.Eff() ?? (0f, 0f, 0f, 0f, 0f, 0f, 0.3f, 0f, 0f);
 		// ---- music: a piece for the mood, a pause, the next (not one of the last four)
 		string want = e.rain > 0.4f && pieces.Any(f => f.Contains("/rain_")) && Random.Shared.NextDouble() < 0.5 ? "rain" : night > 0.5f || hour < 6.5f || hour > 20.5f ? "night" : "day";
-		music.VolumeDb = Mathf.LinearToDb(Math.Max(1e-4f, D.MusicOn ? D.MusicVolume * master : 0));
+		music.VolumeDb = Mathf.LinearToDb(Math.Max(1e-4f, D.MusicOn ? D.MusicVolume * master * (1 - (inGame ? W.Monsters?.Hush ?? 0 : 0)) : 0));
 		if (!D.MusicOn) { if (music.Playing) music.Stop(); }
 		else if (!music.Playing && (pauseT -= delta) <= 3 && next == null)   // chosen and read from disk a little ahead, in the background (at once it held the picture for 20–35 ms)
 		{

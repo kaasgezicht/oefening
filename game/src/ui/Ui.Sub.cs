@@ -40,7 +40,7 @@ public partial class Ui
 	public void CloseSubCard() { if (subCard != null && IsInstanceValid(subCard)) subCard.QueueFree(); subCard = null; }
 	void SubButtons()
 	{
-		var s = TheSub; bool quay = s.AtQuay, hurt = s.Hull < 0.995f; var D = main.World.Dive; bool load = D.CanUnload; string claw = D.Carry == null && D.Item0 is { } it0 ? D.Room(it0.F) ? it0.F.Name : "full" : D.Hatch != null ? D.Cutter ? "cut" : "shut" : ""; int fit = main.World.Shop.Ready; bool zap = main.World.Monsters.CanShock; string sig = $"{zap}|{fit}|{claw}|{load}|{D.Worth}|{quay}|{(quay ? s.RepairCost : 0)}|{hurt}|{s.Lights}|{s.Under}|{s.Blow}|{s.PingReady}|{Pad.Active}|{subCam}"; if (sig == subSig) return; subSig = sig;
+		var s = TheSub; bool quay = s.AtQuay, hurt = s.Hull < 0.995f; var D = main.World.Dive; bool load = D.CanUnload; string claw = D.Carry == null && D.Item0 is { } it0 ? D.Room(it0.F) ? it0.F.Name : "full" : D.Hatch != null ? D.Cutter ? "cut" : "shut" : ""; int fit = main.World.Shop.Ready; bool zap = main.World.Monsters.CanShock; var MO = main.World.Monsters; bool tune = MO.HasBoxes && s.Under; string sig = $"{(tune ? $"{MO.BoxesLeft}{MO.CanBox}{MO.Danger}" : "")}|{zap}|{fit}|{claw}|{load}|{D.Worth}|{quay}|{(quay ? s.RepairCost : 0)}|{hurt}|{s.Lights}|{s.Under}|{s.Blow}|{s.PingReady}|{Pad.Active}|{subCam}"; if (sig == subSig) return; subSig = sig;
 		foreach (var c in subBtns.GetChildren()) { subBtns.RemoveChild(c); c.QueueFree(); }
 		Button B(string t, Action a, string id, bool primary = false, bool on = false, string tag = null) { var x = Btn(t, a, primary, small: true); x.ToggleMode = on; x.ButtonPressed = on; SlimButton(x, primary, tag ?? Keymap.Tag(id)); subBtns.AddChild(x); return x; }
 		if (zap) B("Shock coil!", () => main.World.Monsters.Shock(), "sub.act", primary: true);
@@ -51,6 +51,7 @@ public partial class Ui
 		Button Hold(string t, float d, string key) { var x = B(t, () => { }, "sub.rise", tag: key); x.ButtonDown += () => subMouse = d; x.ButtonUp += () => subMouse = 0; return x; }
 		if (claw == "full") B("Rack full: make room", () => ShowRack(), "sub.rack", primary: true); else if (claw == "shut") B("Shut: needs a cutting torch", () => D.Say("A cutting torch lies in one of the wrecks in shallow water: bring it ashore and it is yours"), "sub.act"); else if (claw != "" && !load) { var x = B(claw == "cut" ? "Hold: cut it open" : "Hold: take it", () => { }, "sub.act", primary: true); x.ButtonDown += () => subClaw = true; x.ButtonUp += () => subClaw = false; }
 		Hold("Down", -1, Pad.Active ? "LT" : "Ctrl"); if (s.Under) { Hold("Up", 1, Pad.Active ? "RT" : "Shift"); B(s.Blow ? "Coming up…" : "Surface now", () => s.Blow = !s.Blow, "sub.blow", on: s.Blow, tag: Pad.Active ? "hold B" : "hold B"); }
+		if (tune) B($"Music box ({MO.BoxesLeft})", () => MO.DropBox(), "sub.box", primary: MO.CanBox && MO.Danger).Disabled = !MO.CanBox;
 		B("Ping", SubPing, "sub.ping").Disabled = !s.PingReady; B("Lamps", SubLamps, "sub.lights", on: s.Lights); B(subCam == "chase" ? "View: behind" : subCam == "window" ? "View: window" : "View: free", NextSubCam, "sub.cam"); if (!s.Under) B("Leave the submarine", () => LeaveSub(), "sub.leave");
 	}
 	float subMouse, subLow; bool subClaw; public bool HoldClaw;   // (HoldClaw: pictures and tests)
@@ -104,6 +105,7 @@ public partial class Ui
 			case Key.S or Key.Down: s.SetOrder(s.Order - 1); return true;
 			case Key.Space: if (main.World.Monsters.CanShock) main.World.Monsters.Shock(); else if (main.World.Dive.CanUnload) main.World.Dive.Unload(); else if (main.World.Dive.Item0 == null && main.World.Dive.Hatch == null && s.AtQuay && s.Hull < 0.995f) s.Repair(); return true;   // (held: the claw, SubTick)
 			case Key.G: ShowRack(); return true;
+			case Key.F: main.World.Monsters.DropBox(); return true;
 			case Key.L: SubLamps(); return true;
 			case Key.R: SubPing(); return true;
 			case Key.C: NextSubCam(); return true;
@@ -113,7 +115,7 @@ public partial class Ui
 	}
 	public bool SubPad(JoyButton b) => TheSub?.On == true && b switch
 	{
-		JoyButton.DpadUp => SubKey(Key.W), JoyButton.DpadDown => SubKey(Key.S), JoyButton.A => SubKey(Key.Space), JoyButton.X => SubKey(Key.L), JoyButton.LeftShoulder => SubKey(Key.R), JoyButton.RightShoulder => SubKey(Key.G), JoyButton.Y => SubKey(Key.C), _ => false
+		JoyButton.DpadUp => SubKey(Key.W), JoyButton.DpadDown => SubKey(Key.S), JoyButton.A => SubKey(Key.Space), JoyButton.X => SubKey(Key.L), JoyButton.LeftShoulder => SubKey(Key.R), JoyButton.RightShoulder => SubKey(Key.G), JoyButton.Y => SubKey(Key.C), JoyButton.RightStick => SubKey(Key.F), _ => false
 	};
 
 	/// the strip: engine, speed, helm, depth, battery and hull

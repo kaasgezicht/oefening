@@ -15,6 +15,7 @@ public partial class UnderView : Node3D
 	public bool On { get; private set; }
 	public float Depth { get; private set; }   // of the camera, m
 	public float Sees { get; private set; }    // how far
+	public float Far; public Color HazeColor;    // (Far: the eye reaches at least this far while something great is about, render/MonsterView.Big.cs)
 	public int Plants { get; private set; }
 	public bool AtOnce;   // no waiting for lamp and plants (pictures, tests)
 	SpotLight3D lamp; OmniLight3D glow; MultiMeshInstance3D beams, motes; MeshInstance3D dome; ShaderMaterial domeMat, beamMat, moteMat, plantMat; AudioEffectLowPassFilter muffle; float lampK;
@@ -73,10 +74,10 @@ public partial class UnderView : Node3D
 		float level = W.Coast.Level; float d = c.Y > level + 15 ? -1 : (main.Cam.Sea?.Invoke(c.X, c.Z) ?? -1e9f) - c.Y; Depth = d;
 		bool on = d > (On ? 0 : 0.1f); if (on != On) Switch(on); if (!on) return;
 		var sky = main.Sky; var env = sky.Env.Environment; float storm = Math.Clamp(sky.Overcast * 0.35f + sky.Storm * 0.5f, 0, 0.8f), day = sky.DayF * (1 - 0.5f * storm), l = Light(d); d = Math.Max(0, d);
-		Sees = See(d) * (1 - 0.3f * storm); var haze = Haze(d, day); env.BackgroundColor = haze; env.FogLightColor = haze; env.FogDepthBegin = 0; env.FogDepthEnd = Sees; env.FogDepthCurve = 0.75f; cam.Far = Sees * 1.2f + 6;
+		Sees = See(d) * (1 - 0.3f * storm); var haze = Haze(d, day); env.BackgroundColor = haze; env.FogLightColor = haze; env.FogDepthBegin = 0; env.FogDepthEnd = Sees; env.FogDepthCurve = 0.75f; cam.Far = Math.Max(Sees * 1.2f + 6, Far); HazeColor = haze.SrgbToLinear();
 		env.AmbientLightColor = new Color(0.45f, 0.80f, 0.90f); env.AmbientLightEnergy = 0.10f + 0.85f * l * (0.08f + 0.92f * day); env.AdjustmentBrightness = 1;
 		sky.Sun.LightEnergy = sky.KeyEnergy * l * 1.1f;
-		dome.GlobalTransform = new Transform3D(Basis.FromScale(Vector3.One * (Sees * 1.12f)), cam.GlobalPosition); domeMat.SetShaderParameter("haze", haze);
+		dome.GlobalTransform = new Transform3D(Basis.FromScale(Vector3.One * Math.Max(Sees * 1.12f, Far * 0.96f)), cam.GlobalPosition); domeMat.SetShaderParameter("haze", haze);
 		// the lamp comes on by itself where it gets dark
 		bool boat = W.Sub?.On == true; float want = boat ? W.Sub.Lights ? 1 : 0 : Math.Clamp((0.42f - l * (0.1f + 0.9f * day)) / 0.25f, 0, 1); lampK += (want - lampK) * Math.Min(1, (float)delta * 2); if (AtOnce) lampK = want; var b = cam.GlobalBasis;
 		lamp.Visible = glow.Visible = lampK > 0.01f; lamp.GlobalTransform = new Transform3D(b.Rotated(b.X.Normalized(), -0.06f), cam.GlobalPosition - b.Y * 0.8f); if (boat) lamp.GlobalTransform = W.SubView.Lamp(); { bool big = boat && W.Sub.BigLamps; lamp.LightEnergy = (big ? 9 : 5.5f) * lampK; lamp.SpotRange = big ? 82 : 55; lamp.SpotAngle = big ? 46 : 40; } glow.GlobalPosition = boat ? W.Sub.Pos + W.Sub.Frame * new Vector3(2, 3.5f, 0) - Origin.Shift : cam.GlobalPosition - b.Z * 3; glow.LightEnergy = 0.7f * lampK;

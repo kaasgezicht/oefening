@@ -14,7 +14,7 @@ public partial class Monsters
 	public readonly List<Squid> Kids = new(), Lanterns = new(); public Squid Gran, Friend; public Dive.Item Toy; public int Chirps, Thefts, Bites, Songs, Growls, Leads, Dazzles; public Dive.Site Target;
 	readonly HashSet<int> gardens = new(), lights = new(); int places; float kidCool, granCool, dark, gentle, rough, farT, lanD; bool pinged, warm; Dive.Site aim;
 	public const float LanternNear = 20, LanternSigns = 10, BiteHurt = 0.15f; public const int Places = 3;
-	public bool Busy => Friend != null; bool Free1 => Friend == null && !About;
+	public bool Busy => Friend != null; bool Free1 => Friend == null && !About && Near?.St != "lured";
 
 	void InitGentle()
 	{
@@ -40,7 +40,7 @@ public partial class Monsters
 		if (!ReferenceEquals(D.Dropped?.Target, this)) D.Dropped = Given; var bow = Bow(); if (lastBow0.DistanceSquaredTo(bow) > 25) lastBow0 = bow; kidCool -= dt; granCool -= dt; if (About && Friend != null && Friend.St != "snap") { if (Friend.St is "follow" or "beside" or "lead" or "wake") { Friend.St = "home"; Friend.T = 0; } if (Toy == null) Friend = null; }
 		foreach (var q in Kids) Kid(q, dt); foreach (var q in Lanterns) Lantern(q, dt); if (Gran != null) Whale(Gran, dt); pinged = false; lastBow0 = bow;
 		// a place nobody knew is on the compass once you have seen it
-		foreach (var s in D.Sites) if (s.Den != null && !s.Found && S.Under && new Vector2(s.X - S.X, s.Z - S.Z).Length() < 45 && S.Y - s.Y < 40) { s.Found = true; sayT = 0; Tell(s.Den == "garden" ? "A little garden of lost things, between the stones" : s.Den == "light" ? "Something lies below that warm light" : "Something lies here that is on no map"); }
+		foreach (var s in D.Sites) if (s.Den != null && !s.Found && S.Under && new Vector2(s.X - S.X, s.Z - S.Z).Length() < 45 && S.Y - s.Y < 40) { s.Found = true; sayT = 0; Tell(s.Den == "garden" ? "A little garden of lost things, between the stones" : s.Den == "light" ? "Something lies below that warm light" : s.Den == "kraken" ? "Treasure, heaped up in a hollow. Something very big sleeps here: go softly" : "Something lies here that is on no map"); }
 	}
 
 	// ---- the young squid
