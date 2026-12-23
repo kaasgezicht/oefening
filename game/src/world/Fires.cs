@@ -111,7 +111,7 @@ public class Fires
 					}
 		if (best < 0) return null; int i = (int)(best / 65536), j = (int)(best % 65536); return f.Cells[best] = new Cell { I = i, J = j, Int = 0.3f, Trees = Trees(i, j) };
 	}
-	void Finish(Fire f, bool won)
+	public void Finish(Fire f, bool won)
 	{
 		float saved = Math.Clamp(1 - f.L, 0, 1), ha = f.Cells.Values.Count(c => c.St == "burnt") * Cs * Cs / 10000;
 		if (won) { double pay = MathF.Round((40000 + 70000 * saved) / 500) * 500; Money?.Earn(pay, "forest fire put out"); Ledger.Current?.Add("plane:cl415", "CL-415 water bomber", "plane", "inc", pay); Ledger.Current?.Add("plane:cl415", "CL-415 water bomber", "plane", "fires", 1); Say($"Fire out above {f.Place}! {f.Hits} drops, {ha:0.0} ha lost, {saved * 100:0} % saved — € {Money.F(pay)}"); }

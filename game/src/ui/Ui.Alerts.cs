@@ -60,7 +60,7 @@ public partial class Ui
 	{
 		CloseNote(); var A = Al; var L = A.List; int at = L.FindIndex(q => q.Key == i.Key); alertKey = i.Key; float w = Math.Min(340 * S, GetViewport().GetVisibleRect().Size.X - 20 * S); var safe = SafeInsets();
 		bool beside = guideCard != null && IsInstanceValid(guideCard) && guideCard.Visible;
-		var p = new PanelContainer { CustomMinimumSize = new Vector2(w, 0), OffsetLeft = (beside ? 350 : 10) * S + safe.Position.X, OffsetTop = (beside ? 126 : 114) * S + safe.Position.Y }; p.AddThemeStyleboxOverride("panel", Box(new Color(0.99f, 0.93f, 0.78f, 0.96f), 12, 12, 10)); alertNote = p; hud.AddChild(p);
+		var p = new PanelContainer { CustomMinimumSize = new Vector2(w, 0), OffsetLeft = (beside ? 350 : 10) * S + safe.Position.X, OffsetTop = (beside ? 126 : goalPill?.Visible == true ? 160 : 114) * S + safe.Position.Y }; p.AddThemeStyleboxOverride("panel", Box(new Color(0.99f, 0.93f, 0.78f, 0.96f), 12, 12, 10)); alertNote = p; hud.AddChild(p);
 		var v = new VBoxContainer(); v.AddThemeConstantOverride("separation", (int)(6 * S)); p.AddChild(v);
 		v.AddChild(Text(L.Count > 1 ? $"This needs you · {at + 1} of {L.Count}" : "This needs you", 14, true)); var t = Text(i.Text, 13); t.CustomMinimumSize = new Vector2(w - 26 * S, 0); v.AddChild(t);
 		var r = Flow(v); void B(string s, Action a, bool first = false, string key = null) { var b = Btn(s, a, small: true, wrap: false); SlimButton(b, first, key); b.FocusMode = Control.FocusModeEnum.None; r.AddChild(b); }

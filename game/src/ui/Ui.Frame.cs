@@ -147,10 +147,10 @@ public partial class Ui
 	public void ShowCompany(string tab = null)
 	{
 		var W = main.World; if (W?.Money == null) return; bool fish = W.Coast?.On == true && W.Fishing != null;
-		var tabs = new List<(string, string)> { ("overview", "Overview"), ("money", "Money"), ("stats", "Statistics") }; if (fish) tabs.Add(("catch", "Catch log")); tabs.Add(("messages", "Messages"));
+		var tabs = new List<(string, string)> { ("overview", "Overview"), ("goals", "Goals"), ("money", "Money"), ("stats", "Statistics") }; if (fish) tabs.Add(("catch", "Catch log")); tabs.Add(("messages", "Messages"));
 		if (tab != null) companyTab = tab; if (!tabs.Any(t => t.Item1 == companyTab)) companyTab = "overview";
 		var b = Sheet("Company", wide: 900, tabs: tabs.ToArray(), tab: companyTab, go: t => ShowCompany(t));
-		switch (companyTab) { case "money": MoneyPage(b); break; case "stats": StatsPage(b); break; case "catch": CatchPage(b); break; case "messages": MessagesPage(b); break; default: OverviewPage(b); break; }
+		switch (companyTab) { case "goals": GoalsPage(b); break; case "money": MoneyPage(b); break; case "stats": StatsPage(b); break; case "catch": CatchPage(b); break; case "messages": MessagesPage(b); break; default: OverviewPage(b); break; }
 	}
 	public void ShowMoney() => ShowCompany("money"); public void ShowStats() => ShowCompany("stats"); public void ShowMessages() => ShowCompany("messages"); public void ShowCatchLog() => ShowCompany("catch");
 

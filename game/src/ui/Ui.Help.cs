@@ -121,7 +121,7 @@ public partial class Ui
 			1 => $"Give each village a station. {open} {tools("Station", 4)}, {take} on the line close to the houses. {T("build.ok")} builds it.",
 			2 => $"Buy a train: look at your line and open the trains ({T("map.trains")}). The first button puts one there.",
 			3 => $"The train calls at both stations by itself. Wait for the first passengers to arrive; {T("map.speed")} makes time go faster.",
-			_ => $"Your first passengers have arrived. Next: more villages, a second train with signals, or a fishing boat from a harbour. {(Pad.Active ? "Start" : "F1")}: help.",
+			_ => $"Your first passengers have arrived. Next: more villages, a second train with signals, or a goal (★ under the money). {(Pad.Active ? "Start" : "F1")}: help.",
 		};
 		string title = GuideStep >= 4 ? "Well done!" : $"First steps · {GuideStep + 1} of 4";
 		guideCard?.QueueFree(); float w = Math.Min(330 * S, GetViewport().GetVisibleRect().Size.X - 20 * S);

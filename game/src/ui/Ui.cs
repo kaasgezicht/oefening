@@ -72,7 +72,7 @@ public partial class Ui : CanvasLayer
 		pr.Visible = Settings.D.ShowPerf; perf.SetMeta("row", pr);
 		// the money pill: cash (and the loan); a click opens the company
 		var mr = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; col.AddChild(mr);
-		moneyPill = Btn("€", () => ShowCompany("overview"), small: true, wrap: false); moneyPill.AddThemeStyleboxOverride("normal", Box(new Color(0.98f, 0.96f, 0.9f, 0.85f), 20, 12)); mr.AddChild(moneyPill); MakePill(mr);
+		moneyPill = Btn("€", () => ShowCompany("overview"), small: true, wrap: false); moneyPill.AddThemeStyleboxOverride("normal", Box(new Color(0.98f, 0.96f, 0.9f, 0.85f), 20, 12)); mr.AddChild(moneyPill); MakePill(mr); MakeGoalPill(col);
 		card = null; cardTrain = null;
 		RefreshSpeed();
 
@@ -420,7 +420,7 @@ public partial class Ui : CanvasLayer
 		fps.Text = Settings.D.ShowFps ? $"{Engine.GetFramesPerSecond():0} fps" : "";
 		TrainsTick(delta); HoverTick(delta);
 		BoatTick(delta);
-		PlaneTick(delta); GuideTick(delta); CompassTick(); ToastPlace();
+		PlaneTick(delta); GuideTick(delta); GoalsTick(delta); CompassTick(); ToastPlace();
 		if (Settings.D.ShowPerf && (perfT -= delta) < 0) { perfT = 0.5; perf.Text = main.PerfLine(); }
 		if (speedBtns.Count > 0 && speedBtns.FindIndex(x => x.ButtonPressed) != Array.IndexOf(GameClock.Speeds, main.Clock.Speed)) RefreshSpeed();
 	}

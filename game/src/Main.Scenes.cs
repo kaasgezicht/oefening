@@ -208,6 +208,7 @@ public partial class Main
 			for (int i = 0; i < 6; i++) await Frames(10);
 			Log.Info($"{kind} scenario: {CO.L.Count} lighthouses, {CO.H.Count} harbours ({CO.H.Sum(h => h.Boats.Count)} boats), {CO.Gulls.Count} gulls, {CO.Whales.Count} whales, {World.CoastView.Drawn} drawn"); return;
 		}
+		if (kind == "goals") { await GoalsScene(); return; }
 		if (kind == "map") { await MapScene(); return; }
 		if (kind == "busy")
 		{

@@ -19,7 +19,7 @@ public partial class GameWorld : Node3D
 	public Clouds Clouds;
 	public TrackNet Net = new();
 	public TrackView Rails;
-	public StationView StationsView; public PayView Pays; public Alerts Alerts = new();
+	public StationView StationsView; public PayView Pays; public Alerts Alerts = new(); Goals goals; public Goals Goals => goals ??= new Goals(this);
 	public SignalView SignalsView;
 	public Trains Trains; public TrainView TrainsView; public Money Money = new();
 	readonly Main main;

@@ -134,7 +134,7 @@ public partial class Main : Node3D
 			if (d != null) { await StartGame(d.World, d.Preset, d); return; }
 			Log.Warn($"could not read save {b.Slot}");
 		}
-		else if (b?.P != null) { await StartGame(b.P, b.Preset, null); Guide = !Settings.D.GuideSeen; return; }
+		else if (b?.P != null) { await StartGame(b.P, b.Preset, null); Guide = !Settings.D.GuideSeen; World.Goals.Switch(true); return; }
 		MenuScene();
 		updater.Check(quiet: true);
 		// --newgame[=<preset index>]: press New game as soon as the menu world is up (dev: the menu → game reload path, unattended)
@@ -187,7 +187,7 @@ public partial class Main : Node3D
 		Clock.Tick += dt => { using (Prof.S("PeopleStep")) World.People?.Step((float)dt); };
 		Clock.Tick += dt => { using (Prof.S("WeatherStep")) World.Weather?.Step((float)dt); };
 		Clock.Tick += dt => { using (Prof.S("Ledger")) LedgerTick(dt); };
-		Clock.Tick += dt => { using (Prof.S("Alerts")) World.Alerts.Step((float)dt); };
+		Clock.Tick += dt => { using (Prof.S("Alerts")) World.Alerts.Step((float)dt); if (!Guide) World.Goals.Step((float)dt); };
 		Clock.Tick += dt => { using (Prof.S("FarmsStep")) World.Farms?.Step((float)dt); };
 		Clock.Tick += dt => { using (Prof.S("WildStep")) World.Wild?.Step((float)dt, Cam.World); };
 		Clock.Tick += _ => { if ((moneyT += 1) % 10 == 0) World.Money.Check(World.Net, World.Trains); };
@@ -234,7 +234,7 @@ public partial class Main : Node3D
 			World = World.P, Preset = Preset, SimTime = Clock.SimTime, Day = Clock.Day, TimeOfDay = Clock.TimeOfDay, TimeSpeed = Clock.TimeSpeed,
 			Season = Clock.Season, Speed = Clock.Speed, Guide = Guide, Camera = new[] { Cam.Target.X, Cam.Target.Y, Cam.Target.Z, Cam.Dist, Cam.Yaw, Cam.Pitch },
 			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), Stations = N.Stations.ToList(), Signals = N.Signals.ToList(), NextId = N.NextId, MinRadius = RailSettings.MinRadius, MaxGrade = RailSettings.MaxGrade,
-			Muted = World.Alerts.Save(), Trains = World.Trains?.Save(), Stops = World.Trains?.SaveStops(), Money = World.Money.Save(), Villages = World.Villages?.Save(), Weather = World.Weather?.Save(), Airstrips = World.Air?.Save(), Ledger = World.Ledger.Save(), Farms = World.Farms?.Save(), Owned = World.Store.Owned.ToList(), Fishing = World.Fishing?.Save(),
+			Muted = World.Alerts.Save(), Goals = World.Goals.Save(), Trains = World.Trains?.Save(), Stops = World.Trains?.SaveStops(), Money = World.Money.Save(), Villages = World.Villages?.Save(), Weather = World.Weather?.Save(), Airstrips = World.Air?.Save(), Ledger = World.Ledger.Save(), Farms = World.Farms?.Save(), Owned = World.Store.Owned.ToList(), Fishing = World.Fishing?.Save(),
 		};
 	}
 
@@ -253,7 +253,7 @@ public partial class Main : Node3D
 		else StartView();
 		var N = World.Net; N.Nodes = d.Nodes ?? new(); N.Segs = d.Segs ?? new(); N.Stations = d.Stations ?? new(); N.Signals = d.Signals ?? new(); N.NextId = Math.Max(d.NextId, 1);
 		if (N.Segs.Count > 0) N.RaiseChanged();
-		World.Trains?.Load(d.Trains); World.Trains?.LoadStops(d.Stops); World.Alerts.Load(d.Muted); World.Money.Load(d.Money); World.Villages?.Load(d.Villages); World.Weather?.Load(d.Weather); World.Air?.Load(d.Airstrips); World.Ledger.Load(d.Ledger); World.Farms?.Load(d.Farms); World.Store.Load(d.Owned); World.Fishing?.Load(d.Fishing); World.Money.Baseline(N, World.Trains);
+		World.Trains?.Load(d.Trains); World.Trains?.LoadStops(d.Stops); World.Alerts.Load(d.Muted); World.Money.Load(d.Money); World.Villages?.Load(d.Villages); World.Weather?.Load(d.Weather); World.Air?.Load(d.Airstrips); World.Ledger.Load(d.Ledger); World.Farms?.Load(d.Farms); World.Store.Load(d.Owned); World.Fishing?.Load(d.Fishing); World.Goals.Load(d.Goals); World.Money.Baseline(N, World.Trains);
 		Log.Info($"loaded: day {d.Day + 1}, {N.Segs.Count} track pieces");
 	}
 

@@ -41,6 +41,7 @@ public class SaveData
 	public List<Farms.Saved> Farms { get; set; }
 	public List<string> Owned { get; set; }
 	public List<string> Muted { get; set; }        // cases of "what needs me" put away for good
+	public Goals.Saved Goals { get; set; }         // null: a game without them (all older saves)
 	public bool Guide { get; set; }                // the first steps are still on the screen (absent in older saves: never)
 	public Fishing.Saved Fishing { get; set; }     // catch log, markets, fish in holds (null in older saves)
 }

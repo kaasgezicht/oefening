@@ -116,7 +116,7 @@ public partial class Fishing
 	{
 		var m = MarketOf(h); double p = 0; foreach (var l in lots) p += l.Price * Fresh(l) * (l.Kg * m.Dem[l.Fish] + (m.O?.Fish == l.Fish ? OrderBonus * Math.Min(l.Kg, m.O.Kg) : 0)); return Math.Round(p / 10) * 10;
 	}
-	void SellAt(Coast.Harbour h, BoatState s)
+	public void SellAt(Coast.Harbour h, BoatState s)
 	{
 		var m = MarketOf(h); double pay = Quote(h, s.Lots); float kg = s.Kg; string what = s.Lots.Count == 1 ? s.Lots[0].Fish : "fish", name = h.V?.Name ?? "the harbour", extra = "";
 		Money?.Earn(pay, $"{kg:0} kg of {what}"); Ledger.Current?.Add("boat", "Fishing boat", "boat", "inc", pay); Ledger.Current?.Add("boat", "Fishing boat", "boat", "fish", kg);
