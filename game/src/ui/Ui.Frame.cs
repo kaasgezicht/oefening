@@ -254,7 +254,7 @@ public partial class Ui
 		if (ride != null)
 		{
 			var d = Sheet(ride.Name, onClose: () => ShowVehicles()); d.AddChild(Text(ride.Sub, 14, true)); d.AddChild(Preview(ride.Model, 320, 180)); foreach (var sp in ride.Specs) d.AddChild(Text("• " + sp, 13));
-			d.AddChild(Text(ride.Desc, 13)); if (ride.Where != null) d.AddChild(Text(ride.Where, 13)); if (ride.Buy != null) d.AddChild(Text($"€ {Money.F(ride.Buy.Price)} · you have € {Money.F(W.Money.Cash)}", 13, true)); Act(d, ride, false); return;
+			d.AddChild(Text(ride.Desc, 13)); if (ride.Where != null) d.AddChild(Text(ride.Where, 13)); if (ride.Buy != null) d.AddChild(Text($"€ {Money.F(ride.Buy.Price)} · you have € {Money.F(W.Money.Cash)}", 13, true)); Act(d, ride, false); if (ride.Buy == null && ride.Model == "art:submarine") d.AddChild(Btn(W.Shop?.Ready > 0 ? $"Finds and workshop ({W.Shop.Ready} to fit)" : "Finds and workshop", () => ShowRack(W.Shop.Ready > 0 ? "shop" : null), wrap: true)); return;
 		}
 		var page = Sheet("Vehicles", wide: 960); var g = new GridContainer { Columns = Wide ? 2 : 1 }; g.AddThemeConstantOverride("h_separation", (int)(10 * S)); g.AddThemeConstantOverride("v_separation", (int)(8 * S)); page.AddChild(g);
 		foreach (var r in all)

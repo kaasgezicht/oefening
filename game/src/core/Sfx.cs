@@ -9,7 +9,7 @@ namespace Trein;
 // nothing plays when the setting is off or the place is far from the camera.
 public partial class Sfx : Node3D
 {
-	public AudioStreamWav Chuff, Whistle, Clack, Crash, Place, Reject, Undo;   // the last three: the build tool (not in the world)
+	public AudioStreamWav Chuff, Whistle, Whistle3, Hammer, Clack, Crash, Place, Reject, Undo;   // the last three: the build tool (not in the world)
 	AudioStreamPlayer ui;
 	readonly List<AudioStreamPlayer3D> pool = new(); int next;
 	const int Rate = 22050;
@@ -22,6 +22,17 @@ public partial class Sfx : Node3D
 			float env = MathF.Min(1, t * 8) * MathF.Min(1, (1.4f - t) * 4), w = 2 * MathF.PI * t;
 			return env * (0.45f * MathF.Sin(w * 620) + 0.3f * MathF.Sin(w * 745) + 0.12f * MathF.Sin(w * 1240) + 0.08f * (float)(rnd.NextDouble() * 2 - 1));
 		}, 0.5f);
+		// the brass whistle from the workshop: three tones that come in one after another; and the workshop itself: a ratchet and three taps
+		Whistle3 = Make(2.0f, (t, rnd) =>
+		{
+			float o = 0; for (int i = 0; i < 3; i++) { float u = t - i * 0.09f, f = i == 0 ? 392 : i == 1 ? 494 : 587; if (u > 0) { float w = 2 * MathF.PI * u * f; o += MathF.Min(1, u * 9) * (0.26f * MathF.Sin(w + 0.35f * MathF.Sin(2 * MathF.PI * 5.5f * u)) + 0.07f * MathF.Sin(2 * w) + 0.03f * MathF.Sin(3 * w)); } }
+			return MathF.Min(1, (2.0f - t) * 2.5f) * (o + 0.05f * (float)(rnd.NextDouble() * 2 - 1));
+		}, 0.7f);
+		Hammer = Make(1.3f, (t, rnd) =>
+		{
+			float o = 0; for (int i = 0; i < 6; i++) { float u = t - i * 0.06f; if (u > 0) o += 0.25f * MathF.Exp(-u * 160) * (float)(rnd.NextDouble() * 2 - 1); }
+			for (int i = 0; i < 3; i++) { float u = t - 0.5f - i * 0.2f; if (u > 0) o += 0.4f * MathF.Exp(-u * 16) * MathF.Sin(2 * MathF.PI * 830 * u) + 0.25f * MathF.Exp(-u * 60) * MathF.Sin(2 * MathF.PI * 210 * u); } return o;
+		}, 0.7f);
 		Clack = Make(0.16f, (t, rnd) =>
 		{
 			float a = t < 0.03f ? MathF.Exp(-t * 180) : 0, b = t > 0.09f ? MathF.Exp(-(t - 0.09f) * 180) : 0;

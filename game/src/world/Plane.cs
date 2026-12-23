@@ -66,7 +66,7 @@ public class Plane
 	// the helicopter's rotor speed 0..1, thrust, and what its linkages show (collective, cyclic, pedals, nose wheel, wheels, door)
 	public bool WinchOpen;   // the rescue winch wants the door open
 	public float RotorUp, Thrust, FanA, AnColl, AnLon, AnLat, AnPed, AnSw, AnWa, AnWn, AnDoor = 1;
-	public Spec K = Stag;
+	public Spec K = Stag; public Func<string, bool> Fitted = _ => false; public float Boost => K == Stag && Fitted("stagengine") ? 1.08f : 1;   // (the engine from a wreck: Workshop)
 	public static readonly Vector2 GearHinge = new(1.05f, -0.69f); public const float GearZ = 1.0f;
 	public Func<float, float, float?> WaterY = (x, z) => null;
 	public Func<Vector3, (float x, float z, float h)?> Pad = _ => null;   // the helipad beside the nearest airstrip   // the water surface (with the swell on the sea), null on dry land
@@ -174,7 +174,7 @@ public class Plane
 		float CD = K.Cd0 + 0.06f * CL * CL / (MathF.PI * 6.0f * 0.8f) + GearPos * 0.016f + fl * 0.045f + (MathF.Abs(ae) > aS ? 0.25f * MathF.Sin(MathF.Abs(ae)) : 0), CY = -0.9f * beta;
 		float ux = Vv > 0.1f ? vb.X / Vv : 1, uy = Vv > 0.1f ? vb.Y / Vv : 0, uz = Vv > 0.1f ? vb.Z / Vv : 0, L = qd * K.S * CL, D = qd * K.S * CD, Y = qd * K.S * CY;
 		float hx = MathF.Sqrt(ux * ux + uy * uy); var lift = new Vector3(-uy * L / Math.Max(hx, 1e-3f) * hx, ux * L, 0);
-		float thr = Thr * Math.Min(K.Thr0, K.Power * 0.82f / Math.Max(Vv, 8)) * (rho / 1.225f);
+		float thr = Boost * Thr * Math.Min(K.Thr0, K.Power * 0.82f / Math.Max(Vv, 8)) * (rho / 1.225f);
 		var F = new Vector3(thr + lift.X - ux * D, lift.Y - uy * D, Y - uz * D);
 		float qw = qd + 0.5f * rho * MathF.Pow(Thr * 28, 2) * 0.6f, b = K.Span, ch = 1.5f;
 		// the rudder: with the assists it is softer, the turn coordinator gentler and the yaw damper strong (else the nose swings to

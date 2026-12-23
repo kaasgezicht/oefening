@@ -79,6 +79,8 @@ public partial class Trains
 	// gravityScale 0.5, dwell 30 s); the 01 pulls 1.35× the standard loco
 	public static float TE = 180, Power = 1100, Adhesion = 1, BrakeStrength = 1, RollingRes = 0.002f, Gravity = 0.5f, DwellTime = 30, TePull = 1.35f;
 	public static bool WearOn = false;
+	/// what the workshop fitted to all trains (world/Workshop.cs)
+	public Func<string, bool> Fitted = _ => false; public float PowerMul => Fitted("trainheat") ? 1.1f : 1; public float RollMul => Fitted("trainroll") ? 0.8f : 1;
 	public const float PaxRate = 0.12f, PaxMax = 150, GoodsRate = 0.025f, GoodsMax = 60;
 	/// what gathers at a station (per second, by cargo) and whether it takes a cargo (null / unset: the old trickle of produce and mail, taken anywhere)
 	public Func<Station, Dictionary<string, float>> GoodsSupply = _ => null;
@@ -447,10 +449,10 @@ public partial class Trains
 		}
 		float Fg = 0; for (int i = 0; i < tr.Veh.Count && i < tr.Grade.Length; i++) { float gr = tr.Grade[i]; Fg -= tr.Veh[i].Mass * g * gr / MathF.Sqrt(1 + gr * gr); }
 		float vs = MathF.Max(MathF.Abs(v), 1.2f);
-		float Ft = tr.Throttle * MathF.Min(TE * 1000, Power * 1000 / vs) * tr.Rev * TePull;
+		float Ft = tr.Throttle * MathF.Min(TE * 1000, Power * PowerMul * 1000 / vs) * tr.Rev * TePull;
 		float adh = 0.26f * (tr.Veh[0].M + 10000) * 9.81f * Adhesion; if (MathF.Abs(Ft) > adh) Ft = MathF.Sign(Ft) * adh * 0.75f;
 		float Rr = MathF.Abs(tr.K) > 1e-6f ? 1 / MathF.Abs(tr.K) : 1e9f;
-		float resist = M * g * RollingRes + M * g * MathF.Min(0.012f, 0.5f / MathF.Max(Rr, 60)) + tr.Brake * 0.14f * M * g * BrakeStrength + (tr.Derailed != 0 ? M * 9.81f * 0.55f : 0);
+		float resist = M * g * RollingRes * RollMul + M * g * MathF.Min(0.012f, 0.5f / MathF.Max(Rr, 60)) + tr.Brake * 0.14f * M * g * BrakeStrength + (tr.Derailed != 0 ? M * 9.81f * 0.55f : 0);
 		float Fa = 0.5f * 1.2f * (9 + 2.5f * (tr.Veh.Count - 2)) * v * MathF.Abs(v), Fn = Ft + Fg - Fa;
 		float nv;
 		if (MathF.Abs(v) < 0.05f && MathF.Abs(Fn) <= resist) nv = 0;

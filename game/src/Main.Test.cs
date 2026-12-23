@@ -1059,6 +1059,7 @@ public partial class Main
 			if (Want("under")) await TestUnder(Check);
 			if (Want("sub")) await TestSub(Check);
 			if (Want("salvage")) await TestSalvage(Check);
+			if (Want("workshop")) await TestWorkshop(Check);
 			if (Want("station-sheet")) await TestStations(Check);
 			if (Want("alerts")) await TestAlerts(Check);
 			if (Want("map")) await TestMap(Check);

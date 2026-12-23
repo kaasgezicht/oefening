@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace Trein;
 
-// Plan step SUB2, the salvage submarine: the scenario --build=sub --view=quay|sail|dive|window|free|cross|up|ping|pingtop|wreck|claw|rack|ship|hold|cut|loco|deepwreck|storm|chart|map|vehicles [--t=seconds after the ping] [--depth=14 --hour= --wx=storm --nolamps] (--size=8192 --seed=7 for all
+// Plan step SUB2, the salvage submarine: the scenario --build=sub --view=quay|sail|dive|window|free|cross|up|ping|pingtop|wreck|claw|rack|ship|hold|cut|loco|deepwreck|storm|chart|shop|lamps|lamps2|searchlight|map|vehicles [--t=seconds after the ping] [--depth=14 --hour= --wx=storm --nolamps] (--size=8192 --seed=7 for all
 // depths) and the self-test "sub".
 public partial class Main
 {
@@ -38,6 +38,22 @@ public partial class Main
 			var st = view == "storm" ? D.Uncover() : D.Sites.Where(q => q.Own && q.Ship == (view != "deepwreck")).OrderBy(q => new Vector2(q.X - S.X, q.Z - S.Z).Length()).First(); World.Store.Owned.Add("subhull2"); World.Store.Owned.Add("subhull3"); D.Open(st); float hd = st.W?.Rot ?? 0, cc = MathF.Cos(hd), n = MathF.Sin(hd); void PutAt(float u, float v, float up) => S.Put(st.X + cc * u - n * v, st.Z + n * u + cc * v, st.Y + up, hd); S.Lights = true; D.Stock.Add("cutter");
 			if (view == "loco") { st.Shut = false; } PutAt(view switch { "hold" => 10.5f, "cut" => -9, "loco" => -8, "ship" => 6, _ => -9 }, view switch { "loco" => 1.6f, "ship" => 13, _ => 0 }, view switch { "hold" or "loco" => Dive.HoldFloor + Sub.Keel + 0.7f, "cut" => Dive.Deck + Sub.Keel + 2.6f, "ship" => 9, _ => 8 }); D.Look(); await Frames(3); ui.LookSub("free"); Cam.Dist = float.Parse(A("dist") ?? (view is "ship" ? "38" : view is "hold" or "loco" ? "17" : "18")); Cam.Yaw = MathF.Atan2(-cc, -n) + float.Parse(A("yaw") ?? (view == "ship" ? "2.1" : "1.9")); Cam.Pitch = float.Parse(A("pitch") ?? (view is "hold" or "loco" ? "0.85" : "0.35")); await Frames(30); if (view == "cut") { ui.HoldClaw = true; if (!args.Any(q => q.StartsWith("--frames"))) { while (D.Hatch != null && D.Hatch.Cut < 0.35f) await Frames(1); Clock.Speed = 0; } } await Frames(12);
 			Log.Info($"{view}: {st.Name} {seaL - st.Y:0} m deep, sub {S.Depth:0} m, {D.Sites.Count(q => q.Own)} deep wrecks ({string.Join(",", D.Sites.Where(q => q.Own).GroupBy(q => q.Zone).Select(g => $"{g.Key}:{g.Count()}"))}), shelf {D.Sites.Count(q => !q.Own && q.Zone == 0)}; {string.Join(", ", st.Items.Select(i => i.F.Name))}"); return;
+		}
+		if (view == "shop")
+		{
+			// tied up at the quay with some parts in store, a few fitted already
+			var D = World.Dive; S.Put(S.Berth(hb).Value.X, S.Berth(hb).Value.Y, sea, 0.6f); S.SetOrder(0); World.Money.Cash = 60000; D.Stock.AddRange(new[] { "hull3", "batt2", "screw", "whistle", "superheater", "cat", "cutter" }); foreach (var id in new[] { "subhull2", "trainroll" }) World.Store.Owned.Add(id);
+			foreach (var q in D.Sites.Where(q => q.W != null).Take(int.Parse(A("n") ?? "4")).ToList()) D.Open(q); await Frames(3); ui.ShowRack("shop"); await Frames(20); return;
+		}
+		if (view is "lamps" or "lamps2")
+		{
+			// the arc lamps next to the first ones: the same place at night
+			if (view == "lamps2") World.Store.Owned.Add("sublamps2"); ui.LookSub("free"); S.SetOrder(0); await Frames(3); Cam.Dist = 24; Cam.Pitch = 0.16f; Cam.Yaw = MathF.Atan2(-MathF.Cos(S.Hd), -MathF.Sin(S.Hd)) + 0.5f; await Frames(45); return;
+		}
+		if (view == "searchlight")
+		{
+			// a fishing boat at sea in the dark, with its lights on
+			ui.LeaveSub(true); var FI = World.Fishing; if (!args.Contains("--nolamps")) World.Store.Owned.Add("boatlight"); ui.TakeBoat(hb); await Frames(3); var b = FI.Drv; var sp = SeaSpot(14); b.X = sp.X; b.Z = sp.Y; b.Hd = 0.6f; FI.Of(b).Lights = true; FI.SetOrder(2); await Frames(5); Cam.Dist = 38; Cam.Pitch = 0.25f; Cam.Yaw = MathF.Atan2(-MathF.Cos(b.Hd), -MathF.Sin(b.Hd)) + 0.75f; await Frames(60); Log.Info($"searchlight {World.CoastView.SearchOn:0.00}, day {Sky.DayF:0.00}, own {FI.Owns("boatlight")}, driving {FI.Drv != null}"); return;
 		}
 		if (view == "map") { ui.ShowMap(); await Frames(30); return; }
 		if (view is "window" or "free") ui.LookSub(view); if (view == "free") { Cam.Dist = 19; Cam.Pitch = 0.12f; } if (view != "free") { Cam.Dist = 17; Cam.Yaw = MathF.Atan2(-MathF.Cos(S.Hd), -MathF.Sin(S.Hd)) + (view == "quay" ? 1.0f : 0.5f); }

@@ -30,7 +30,11 @@ public class Sub
 	public float OrderV(int o) => under ? o switch { < 0 => -1.8f, 0 => 0, 1 => 2, 2 => 3.5f, _ => 5 } : o switch { < 0 => -2.5f, 0 => 0, 1 => 2.5f, 2 => 5, _ => 8 };
 	public void SetOrder(int o) => Order = Math.Clamp(o, -1, 3);
 	/// how fast the battery goes: 1/s
-	public float Drain(float v, bool lamps) => 0.0004f + 0.0017f * MathF.Pow(MathF.Abs(v) / 3.5f, 1.8f) + (lamps ? 0.0003f : 0);
+	public float Drain(float v, bool lamps) => (0.0004f + 0.0017f * (Quiet ? 0.8f : 1) * MathF.Pow(MathF.Abs(v) / 3.5f, 1.8f) + (lamps ? 0.0003f : 0)) / BattMul;
+	// what the workshop fitted (world/Workshop.cs)
+	public float BattMul => Gear?.Has("subbatt3") == true ? 2.2f : Gear?.Has("subbatt2") == true ? 1.5f : 1; public bool Quiet => Gear?.Has("subquiet") == true; public bool BigLamps => Gear?.Has("sublamps2") == true; public float LampR => BigLamps ? 68 : 45; public int Rack => Gear?.Has("subrack2") == true ? 8 : 6;
+	/// how much the screw is heard under water: 0 (nothing: slow, or half speed with the quiet one) to 1 (full)
+	public float Noise => under ? Math.Clamp((MathF.Abs(V) - (Quiet ? 3.6f : 1.9f)) / 3.1f, 0, 1) : 0;
 	public float MinutesLeft => Batt / Drain(V, Lights) / 60;
 
 	// ---- the ping: one ring of sound; what lies there answers (render/PingView.cs draws it, SubFx.cs plays it)

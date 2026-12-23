@@ -39,7 +39,7 @@ public partial class Ui
 		}
 		if (W.Sub is { On: true } sm)
 		{
-			float D(float x, float z) => new Vector2(x - sm.X, z - sm.Z).Length(); var DV = W.Dive; bool home = sm.Hull < 0.4f || DV.Used >= Dive.Rack - 1; var hs = Near(W.Coast.H, h => D(h.X, h.Z), 3);
+			float D(float x, float z) => new Vector2(x - sm.X, z - sm.Z).Length(); var DV = W.Dive; bool home = sm.Hull < 0.4f || DV.Used >= DV.Rack - 1; var hs = Near(W.Coast.H, h => D(h.X, h.Z), 3);
 			// wrecks with something left; one that is too deep for this hull shows, but does not call
 			var ws = Near(DV.Sites.Where(q => q.W != null && (!q.Open || q.Items.Count > 0) && W.Coast.Level - q.Y < sm.MaxDepth + 50), q => D(q.X, q.Z), 3); var ls = Near(DV.Sites.Where(q => q.W == null), q => D(q.X, q.Z) + (q.Storm ? 1e5f : 0), 3); var goal = ls.FirstOrDefault(q => q.Lost) ?? ls.FirstOrDefault(q => D(q.X, q.Z) < 2500) ?? ws.FirstOrDefault(q => W.Coast.Level - q.Y < sm.MaxDepth + 4); home |= goal == null;
 			foreach (var h in hs) L.Add(new Mark { X = h.X, Z = h.Z, Kind = "anchor", Name = $"Harbour {h.V?.Name}".Trim(), Col = new Color("f1e7d0"), Id = h, Auto = home && h == hs[0] });

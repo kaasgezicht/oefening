@@ -242,6 +242,8 @@ public partial class Ui
 			var bt = Btn(why == "owned" ? "Fitted ✔" : why != null ? $"Buy ({why})" : "Buy", () => { if (F.BuyUpgrade(id)) { CloseBoatCard(); ShowBoatUpgrades(); } });
 			bt.Disabled = why != null; b.AddChild(bt);
 		}
+		// what the submarine's finds bring for the boat
+		if (main.World.Shop?.There == true) { foreach (var f in main.World.Shop.Rows().Where(f => f.Group == "Fishing boat")) b.AddChild(Text($"{f.Row}: {(F.Owns(f.Id) ? f.Does + " ✔" : $"{char.ToLowerInvariant(f.Does[0]) + f.Does[1..]}, with a part from a wreck")}", 13)); b.AddChild(Btn("Workshop", () => ShowRack("shop"))); }
 	}
 
 	/// the sonar's tilted little screen at the right edge while the sonar is on

@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 using System;
 
@@ -21,6 +22,7 @@ public partial class SubView : Node3D
 		coneMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/lamp_cone.gdshader") }; cones = new Node3D(); boat.AddChild(cones);
 		foreach (var l in new[] { LampL, LampR }) cones.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 2.6f, BottomRadius = 0.2f, Height = 13, RadialSegments = 24, Rings = 1, CapTop = false, CapBottom = false }, MaterialOverride = coneMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Transform = new Transform3D(new Basis(Vector3.Back, -MathF.PI / 2 - 0.06f), l + new Vector3(6.5f, -0.4f, 0)) });
 	}
+	bool bigCones; Transform3D[] cone0;   // the arc lamps from the workshop: a longer beam
 	/// the lamps' light: from between the two, a little down
 	public Transform3D Lamp() { var f = S.Frame; var x = (f * new Vector3(1, -0.09f, 0)).Normalized(); var z = x.Cross(f.Y).Normalized(); return new Transform3D(new Basis(z, z.Cross(x), -x), S.Pos + f * new Vector3(3.6f, 1.2f, 0) - Origin.Shift); }
 
@@ -40,6 +42,6 @@ public partial class SubView : Node3D
 		boat.Visible = true; boat.Transform = new Transform3D(b, p); int l = d < 45 ? 0 : d < 140 ? 1 : 2; if (hull.Mesh != body.Lods[l]) { hull.Mesh = body.Lods[l]; screw.Mesh = prop.Lods[l]; }
 		screw.Transform = new Transform3D(new Basis(Vector3.Right, S.Spin), Prop);
 		float dark = on && S.Under ? 1 - UnderView.Light(S.Depth) * main.Sky.DayF : 1 - main.Sky.DayF, want = on && S.Lights ? 1 : 0; lit += (want - lit) * Math.Min(1, (float)delta * 6);
-		mat.SetShaderParameter("lit", lit * (0.35f + 1.2f * dark)); cones.Visible = lit > 0.02f && S.Under && !Window; if (cones.Visible) coneMat.SetShaderParameter("strength", 0.16f * lit * dark);
+		mat.SetShaderParameter("lit", lit * (0.35f + 1.2f * dark)); if (S.BigLamps != bigCones) { bigCones = S.BigLamps; cone0 ??= cones.GetChildren().Select(q => ((Node3D)q).Transform).ToArray(); for (int i = 0; i < 2; i++) { var a = i == 0 ? LampL : LampR; cones.GetChild<Node3D>(i).Transform = bigCones ? new Transform3D(Basis.Identity, a) * new Transform3D(Basis.FromScale(new Vector3(1.45f, 1.15f, 1.15f)), Vector3.Zero) * new Transform3D(Basis.Identity, -a) * cone0[i] : cone0[i]; } } cones.Visible = lit > 0.02f && S.Under && !Window; if (cones.Visible) coneMat.SetShaderParameter("strength", 0.16f * lit * dark);
 	}
 }

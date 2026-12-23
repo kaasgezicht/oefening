@@ -25,7 +25,7 @@ public partial class GameWorld : Node3D
 	readonly Main main;
 	public bool Ready => T != null;
 	public bool UseCache = true, WithVillages = true;
-	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView; public Sub Sub; public SubView SubView; public Dive Dive; public DiveView DiveView; public PingView PingView; public SubFx SubFx; public bool AtHelm => Plane?.On == true || Fishing?.Drv != null || Sub?.On == true; public Rescue Rescue; public RescueView RescueView; public Fires Fires; public FireView FireView; public Ledger Ledger = new(); public Store Store = new(); public SonarView SonarView; public Farms Farms; public FarmView FarmView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
+	public Workshop Shop; public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView; public Sub Sub; public SubView SubView; public Dive Dive; public DiveView DiveView; public PingView PingView; public SubFx SubFx; public bool AtHelm => Plane?.On == true || Fishing?.Drv != null || Sub?.On == true; public Rescue Rescue; public RescueView RescueView; public Fires Fires; public FireView FireView; public Ledger Ledger = new(); public Store Store = new(); public SonarView SonarView; public Farms Farms; public FarmView FarmView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
 	public event Action Loaded;
 
 	public GameWorld(Main m) { main = m; }
@@ -70,7 +70,7 @@ public partial class GameWorld : Node3D
 				main.Props.RemoveWhere(new Rect2(r.Position.X * GG.cs, r.Position.Y * GG.cs, (r.Size.X + 1) * GG.cs, (r.Size.Y + 1) * GG.cs), p => GG.MaskAt(p.X, p.Z) > 20 || GG.HoleAt(p.X, p.Z) > 0);
 			};
 			Rails = new TrackView(); AddChild(Rails); Rails.Init(Net); StationsView = new StationView(); AddChild(StationsView); StationsView.Init(Net); SignalsView = new SignalView(); AddChild(SignalsView); SignalsView.Init(Net); Log.Info("track view ready");
-			Trains = new Trains(Net); TrainsView = new TrainView(); AddChild(TrainsView); TrainsView.Init(main, Trains, SignalsView); Pays = new PayView(); AddChild(Pays); Pays.Init(main, Trains, Net);
+			Trains = new Trains(Net) { Fitted = id => Store?.Has(id) == true }; TrainsView = new TrainView(); AddChild(TrainsView); TrainsView.Init(main, Trains, SignalsView); Pays = new PayView(); AddChild(Pays); Pays.Init(main, Trains, Net);
 			Net.Changed += Trains.TrackChanged; Trains.Say += main.Toast; Trains.Money = Money; Net.PointsChanged += SignalsView.Sync;
 			// villages: the ground under new plots, trees off them, passengers from the houses, growth from the trains
 			VillagesView = new VillageView(); AddChild(VillagesView); VillagesView.Init(Villages, T);
@@ -107,7 +107,7 @@ public partial class GameWorld : Node3D
 			Fishing = new Fishing { Money = Money, Gear = Store, Say = main.Toast, Night = () => main.Sky.Night > 0.35f, Days = () => main.Clock.Day + main.Clock.TimeOfDay / 24.0, Rough = () => Math.Clamp(((Water?.WindSpeed ?? 6) - 6) / 10, 0, 1) }; Fishing.Init(Coast, T, P.seed); CoastView = new CoastView(); AddChild(CoastView); CoastView.Init(main, Coast);
 			if (T.Sea is float seaLv) { SonarView = new SonarView(); AddChild(SonarView); SonarView.Init(Fishing, seaLv); SonarView.Level = () => Coast.Level; }   // the boat's sonar point cloud
 			// the plane: on the ground or the water surface, bridges from the track's bridge spans (every 6 m along the deck)
-			Plane = new Plane { T = T, Money = Money, Say = main.Toast,
+			Plane = new Plane { T = T, Money = Money, Say = main.Toast, Fitted = Store.Has,
 				Ground = (x, z) => { float g = T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)); var w = T.WaterNow(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W), Coast?.Tide ?? 0); return w.presence > 0 ? Math.Max(g, w.surface) : (T.Sea is float sl && (x < 0 || z < 0 || x > T.W || z > T.W) ? Math.Max(g, sl) : g); },
 				Water = (x, z) => { var w = T.WaterNow(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W), Coast?.Tide ?? 0); return w.presence > 0 && w.surface > T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)) - 0.2f; },
 				BridgeDecks = () => { var L = new System.Collections.Generic.List<(Vector3, Vector3)>(); foreach (var sg in Net.Segs) { if (sg.Spans == null) continue; foreach (var sp in sg.Spans) { if (sp.Type != 'b') continue; Vector3? prev = null; for (float t = sp.T0; t <= sp.T1 + 0.01f; t += Math.Max(2, Math.Min(6, (sp.T1 - sp.T0) / 2))) { float tt = Math.Min(t, sp.T1); var q = TrackGeo.Point(sg, tt); var cur = new Vector3(q.x, TrackGeo.Y(sg, tt), q.z); if (prev != null) L.Add((prev.Value, cur)); prev = cur; } } } return L; } };
@@ -160,7 +160,7 @@ public partial class GameWorld : Node3D
 			UnderView = new UnderView(); AddChild(UnderView); UnderView.Init(main, this);
 			Sub = new Sub { T = T, C = Coast, Money = Money, Gear = Store, Say = main.Toast }; SubView = new SubView(); AddChild(SubView); SubView.Init(main, Sub); PingView = new PingView(); AddChild(PingView); PingView.Init(main, Sub); SubFx = new SubFx(); AddChild(SubFx); SubFx.Init(main, Sub);
 			Dive = new Dive { T = T, C = Coast, S = Sub, Money = Money, Say = main.Toast, Seed = P.seed, Seen = w => { if (Fishing?.G.Find(g => Fishing.IsWreck(g) && g.X == w.X && g.Z == w.Z) is { } g) Fishing.Known.Add(g); } }; Dive.StormNow = () => Weather?.Cur.Storm ?? 0; Dive.Init(); Sub.Solid = Dive.Solid; Sub.Hold = Dive.InHold; DiveView = new DiveView(); AddChild(DiveView); DiveView.Init(main, Dive);
-			Sub.Around = Echoes;
+			Dive.Shop = Shop = new Workshop { Gear = Store, D = Dive, Money = Money, Say = main.Toast }; Sub.Around = Echoes;
 			main.Cam.Ground = (x, z) => T.Surface(x, z); main.Cam.Waves = (x, z) => Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : -1e9f;
 			Loaded?.Invoke(); Log.Info("world loaded");
 		});

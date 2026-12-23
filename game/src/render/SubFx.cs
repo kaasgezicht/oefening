@@ -35,7 +35,7 @@ public partial class SubFx : Node3D
 		if (S == null || !S.On && alive == 0) { if (motor?.Playing == true) motor.Stop(); if (arm?.Playing == true) arm.Stop(); if (mi != null) mi.Visible = false; hum = 0; return; }
 		using var __prof = Prof.S("Sub"); if (mm == null) Build(); bool run = main.Clock.Speed > 0 && main.InGame && S.On; float dt = main.Clock.Speed > 0 ? (float)Math.Min(delta, 0.05) : 0;
 		// the motor: loud with the speed asked for; silent when slow under water
-		float v = MathF.Abs(S.V), want = !run ? 0 : S.Under ? Math.Clamp((v - 1.9f) / 3.1f, 0, 1) * 0.9f + (S.Order != 0 ? 0.06f : 0) : Math.Clamp(v / 8, 0, 1) * 0.6f + (S.Batt < 1 ? 0.12f : 0); hum += (want - hum) * Math.Min(1, (float)delta * 2.5f);
+		float v = MathF.Abs(S.V), want = !run ? 0 : S.Under ? S.Noise * 0.9f + (S.Order != 0 ? 0.06f : 0) : Math.Clamp(v / 8, 0, 1) * 0.6f + (S.Batt < 1 ? 0.12f : 0); hum += (want - hum) * Math.Min(1, (float)delta * 2.5f);
 		bool play = hum > 0.02f && Settings.D.SoundFx; if (play != motor.Playing) { if (play) motor.Play(); else motor.Stop(); } if (play) { motor.VolumeDb = Mathf.LinearToDb(hum) - 13; motor.PitchScale = 0.75f + 0.55f * Math.Clamp(v / 5, 0, 1.2f); }
 		var D = main.World.Dive; bool ar = run && (D.Arm > 0 || D.Cutting) && Settings.D.SoundFx; if (ar != arm.Playing) { if (ar) arm.Play(); else arm.Stop(); } if (D.Grabs != grabs) { if (D.Grabs > grabs) Say(one, grab, -8); grabs = D.Grabs; } if (D.Opened != opened) { if (D.Opened > opened) Say(one, creak, -10); opened = D.Opened; } if (D.Unloads != sales) { if (D.Unloads > sales) Say(one, coin, -8); sales = D.Unloads; }
 		if (S.Pings != pings) { if (S.PingT < 1) { Say(one, ping, -9); Echoes = 0; } pings = S.Pings; }

@@ -19,6 +19,23 @@ public partial class CoastView : Node3D
 	float rot;   // the beams' turn (real time)
 	public float BeamSpeed = 1.2f, BeamBright = 1f, BeamWidth = 2.6f, BeamRange = 2600f, BeamDiverge = 3.5f;   // the web's defaults
 	public const float Lamp = 13.25f;   // the lamp above the tower's foot
+	// the searchlight from the workshop, high in the mast of the boat you steer: a long beam over the water when its lights are on and it is dark
+	SpotLight3D search; MeshInstance3D searchCone; ShaderMaterial searchMat; float searchK; public float SearchOn => searchK;
+	OmniLight3D deckLamp; public bool DeckLit => deckLamp?.Visible == true;
+	void Search()
+	{
+		var FI = main.World.Fishing; var b = FI?.Drv; float dark = Math.Clamp((0.7f - main.Sky.DayF) * 2.5f, 0, 1); bool deck = b != null && dark > 0 && FI.Of(b).Lights;
+		// the boat's own lights: a warm glow over its deck
+		if (deck && deckLamp == null) AddChild(deckLamp = new OmniLight3D { OmniRange = 13, OmniAttenuation = 1.2f, LightColor = new Color(1f, 0.82f, 0.55f), ShadowEnabled = false }); if (deckLamp != null) { deckLamp.Visible = deck; if (deck) { deckLamp.Position = new Vector3(b.X, b.Y, b.Z) + BoatBasis(b) * new Vector3(0, 5.5f, 2.5f); deckLamp.LightEnergy = 1.6f * dark; } }
+		float want = deck && FI.Owns("boatlight") ? dark : 0; if (want == 0 && search == null) return;
+		if (search == null)
+		{
+			search = new SpotLight3D { SpotRange = 150, SpotAngle = 15, SpotAngleAttenuation = 0.8f, SpotAttenuation = 0.3f, LightColor = new Color(1f, 0.95f, 0.8f), ShadowEnabled = false }; AddChild(search); searchMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/lamp_cone.gdshader") };
+			searchCone = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 7, BottomRadius = 0.25f, Height = 46, RadialSegments = 24, Rings = 1, CapTop = false, CapBottom = false }, MaterialOverride = searchMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Transform = new Transform3D(new Basis(Vector3.Right, -MathF.PI / 2), new Vector3(0, 0, -23)) }; search.AddChild(searchCone);
+		}
+		searchK += (want - searchK) * 0.15f; if (want == 0 && searchK < 0.01f) searchK = 0; search.Visible = searchK > 0; if (searchK == 0 || b == null) return;
+		var B = BoatBasis(b); search.Transform = new Transform3D(B * new Basis(Vector3.Right, -0.15f), new Vector3(b.X, b.Y, b.Z) + B * new Vector3(0, 7.2f, -3.6f)); search.LightEnergy = 90 * searchK; searchMat.SetShaderParameter("strength", 0.6f * searchK);
+	}
 	const float DeckU = 4.75f, DeckY = 1.0f;   // where the catch lands: metres astern of the middle, above the waterline
 	public int Drawn { get; private set; }
 
@@ -105,6 +122,7 @@ public partial class CoastView : Node3D
 	bool weedOn;
 
 	/// boats within 2.2 km and wrecks within 1.5 km get their nodes; farther ones are freed
+	public bool Shown(Coast.Boat b) => boats.TryGetValue(b, out var n) && n.Visible;
 	void Local(Vector3 cp)
 	{
 		float D(float x, float z) => new Vector2(x - cp.X, z - cp.Z).Length(); int made = 0;   // at most a few new nodes a round
@@ -116,7 +134,7 @@ public partial class CoastView : Node3D
 		}
 		foreach (var h in C.H) foreach (var b in h.Boats)
 		{
-			float d = D(h.X, h.Z);
+			float d = Math.Min(D(h.X, h.Z), D(b.X, b.Z));   // (also far from its harbour: the one you steer was gone after 2.6 km)
 			if (d < 2200 && !boats.ContainsKey(b) && made++ < 6) { var n = WebModels.Building(BoatK[b.K % 3], Transform3D.Identity, 0.5f); if (n != null) { AddChild(n); boats[b] = n; } }
 			else if (d > 2600 && boats.Remove(b, out var o)) o.QueueFree();
 		}
@@ -197,6 +215,7 @@ public partial class CoastView : Node3D
 			if (!Near(x, z, 700)) continue; var F = Mat(x, y, z, hd, 0, -bank, 1.6f); buf["coast_gull"].Add(F);
 			foreach (int e in new[] { -1, 1 }) buf["coast_wing"].Add(new Transform3D(F.Basis * new Basis(Vector3.Right, -e * fl) * Basis.FromScale(new Vector3(1, 1, e)), F.Origin));
 		}
+		Search();
 		// whales with their flukes, dolphins, shoals and leaping fish
 		StepWeed();
 		foreach (var w in C.Whales)

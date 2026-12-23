@@ -40,11 +40,12 @@ public partial class Ui
 	public void CloseSubCard() { if (subCard != null && IsInstanceValid(subCard)) subCard.QueueFree(); subCard = null; }
 	void SubButtons()
 	{
-		var s = TheSub; bool quay = s.AtQuay, hurt = s.Hull < 0.995f; var D = main.World.Dive; bool load = D.CanUnload; string claw = D.Carry == null && D.Item0 is { } it0 ? D.Room(it0.F) ? it0.F.Name : "full" : D.Hatch != null ? D.Cutter ? "cut" : "shut" : ""; string sig = $"{claw}|{load}|{D.Worth}|{quay}|{(quay ? s.RepairCost : 0)}|{hurt}|{s.Lights}|{s.Under}|{s.Blow}|{s.PingReady}|{Pad.Active}|{subCam}"; if (sig == subSig) return; subSig = sig;
+		var s = TheSub; bool quay = s.AtQuay, hurt = s.Hull < 0.995f; var D = main.World.Dive; bool load = D.CanUnload; string claw = D.Carry == null && D.Item0 is { } it0 ? D.Room(it0.F) ? it0.F.Name : "full" : D.Hatch != null ? D.Cutter ? "cut" : "shut" : ""; int fit = main.World.Shop.Ready; string sig = $"{fit}|{claw}|{load}|{D.Worth}|{quay}|{(quay ? s.RepairCost : 0)}|{hurt}|{s.Lights}|{s.Under}|{s.Blow}|{s.PingReady}|{Pad.Active}|{subCam}"; if (sig == subSig) return; subSig = sig;
 		foreach (var c in subBtns.GetChildren()) { subBtns.RemoveChild(c); c.QueueFree(); }
 		Button B(string t, Action a, string id, bool primary = false, bool on = false, string tag = null) { var x = Btn(t, a, primary, small: true); x.ToggleMode = on; x.ButtonPressed = on; SlimButton(x, primary, tag ?? Keymap.Tag(id)); subBtns.AddChild(x); return x; }
 		if (load) B(D.Worth > 0 ? $"Unload: sell for € {Money.F(D.Worth)}" : "Unload to your store", () => D.Unload(), "sub.act", primary: true);
 		else if (quay && hurt) B($"Repair the hull · € {Money.F(s.RepairCost)}", () => s.Repair(), "sub.act", primary: true);
+		if (fit > 0 && !load) B($"Workshop: {(fit == 1 ? "a part" : $"{fit} parts")} to fit", () => ShowRack("shop"), "sub.rack", primary: true);
 		// held: up and down with the mouse too
 		Button Hold(string t, float d, string key) { var x = B(t, () => { }, "sub.rise", tag: key); x.ButtonDown += () => subMouse = d; x.ButtonUp += () => subMouse = 0; return x; }
 		if (claw == "full") B("Rack full: make room", () => ShowRack(), "sub.rack", primary: true); else if (claw == "shut") B("Shut: needs a cutting torch", () => D.Say("A cutting torch lies in one of the wrecks in shallow water: bring it ashore and it is yours"), "sub.act"); else if (claw != "" && !load) { var x = B(claw == "cut" ? "Hold: cut it open" : "Hold: take it", () => { }, "sub.act", primary: true); x.ButtonDown += () => subClaw = true; x.ButtonUp += () => subClaw = false; }
@@ -55,8 +56,8 @@ public partial class Ui
 	/// what is on board and what lies in your store; the engine stops while you look
 	public void ShowRack(string tab = null)
 	{
-		var s = TheSub; var D = main.World?.Dive; if (s?.On != true) return; s.SetOrder(0); bool quay = s.AtQuay; tab ??= D.Hold.Count == 0 && D.Stock.Count > 0 ? "store" : "rack";
-		var b = Sheet("Finds", wide: tab == "store" ? 900 : 720, tabs: new[] { ("rack", $"On board ({D.Used}/{Dive.Rack})"), ("store", $"Your store ({D.Stock.Count})") }, tab: tab, go: t => ShowRack(t)); b.AddThemeConstantOverride("separation", (int)(4 * S));
+		var s = TheSub; var D = main.World?.Dive; if (s == null || !main.World.Store.Has("sub")) return; if (s.On) s.SetOrder(0); bool quay = D.AtQuay; var WS = main.World.Shop; tab ??= WS.Ready > 0 && D.Hold.Count == 0 ? "shop" : D.Hold.Count == 0 && D.Stock.Count > 0 ? "store" : "rack";
+		var b = Sheet("Finds", wide: tab == "shop" ? 1000 : tab == "store" ? 900 : 720, tabs: new[] { ("rack", $"On board ({D.Used}/{D.Rack})"), ("store", $"Your store ({D.Stock.Count})"), ("shop", WS.Ready > 0 ? $"Workshop ({WS.Ready})" : "Workshop") }, tab: tab, go: t => ShowRack(t)); b.AddThemeConstantOverride("separation", (int)(4 * S));
 		Control Row(string name, string text, string val, string act, Action a, bool on = true) { var h = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; h.AddThemeConstantOverride("separation", (int)(8 * S)); var v = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; v.AddThemeConstantOverride("separation", 0); h.AddChild(v); v.AddChild(Text(name + val, 14, true)); v.AddChild(Text(text, 12)); if (act != null) { var x = Btn(act, () => { a(); ShowRack(tab); }, small: true); x.Disabled = !on; h.AddChild(x); } return h; }
 		if (tab == "rack")
 		{
@@ -65,11 +66,32 @@ public partial class Ui
 			if (D.CanUnload) b.AddChild(Btn(D.Worth > 0 ? $"Unload: sell the goods for € {Money.F(D.Worth)}, keep the rest" : "Unload to your store", () => { D.Unload(); ShowRack(); }, primary: true));
 			else if (D.Hold.Count > 0) b.AddChild(Text("Goods are sold at any harbour quay. Treasure, parts and chart pieces go to your store.", 13)); return;
 		}
+		if (tab == "shop") { ShopPage(b); return; }
 		b.AddChild(Text($"Treasures found: {D.Kinds("treasure")} of {Find.Treasures}. {(quay ? "Sell a treasure here, or keep it." : "Treasure can be sold at a harbour quay.")}", 13));
 		var g = new GridContainer { Columns = 2, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; g.AddThemeConstantOverride("h_separation", (int)(20 * S)); g.AddThemeConstantOverride("v_separation", (int)(6 * S)); b.AddChild(g);
-		foreach (var f in D.Stock.Select(Find.Of).OrderBy(f => f.What == "treasure" ? 0 : f.What == "part" ? 1 : 2).ThenBy(f => f.Name)) g.AddChild(Row(f.Name, f.Text, f.Pay > 0 ? $" · € {Money.F(f.Pay)}" : "", f.What == "treasure" && quay ? "Sell" : null, () => D.SellTreasure(f.Id)));
+		foreach (var f in D.Stock.Select(Find.Of).OrderBy(f => f.What == "treasure" ? 0 : f.What == "part" ? 1 : 2).ThenBy(f => f.Name)) g.AddChild(Row(f.Name, f.Text, D.Value(f) > 0 ? $" · € {Money.F(D.Value(f))}" : "", D.Value(f) > 0 && quay ? "Sell" : null, () => D.SellTreasure(f.Id)));
 	}
-
+	/// the workshop: what each part does and what it costs to fit; a row shows the next step of its kind
+	void ShopPage(VBoxContainer b)
+	{
+		var D = main.World.Dive; var WS = main.World.Shop; string lack = WS.Orders ? "A part you haven't found can be ordered now, at a price." : $"Or order them, once you have searched {WS.Enough} wrecks ({WS.Searched} so far).";
+		b.AddChild(Text($"Parts from wrecks make your submarine, trains, boats and plane better. {lack}{(D.AtQuay ? "" : " Fitting is done at a harbour quay.")}", 13));
+		var two = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; two.AddThemeConstantOverride("separation", (int)(22 * S)); b.AddChild(two); var cols = new[] { new VBoxContainer(), new VBoxContainer() }; foreach (var c in cols) { c.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; c.CustomMinimumSize = new Vector2(10, 0); c.AddThemeConstantOverride("separation", (int)(5 * S)); two.AddChild(c); }
+		foreach (var g in WS.Rows().GroupBy(f => f.Group))
+		{
+			var col = cols[g.Key == "Submarine" ? 0 : 1]; col.AddChild(Text(g.Key, 15, true)); if (g.Key == "Submarine") Row(col, "Hatches", "Cutting torch: opens a shut hold", D.Cutter ? "Fitted ✔" : "Not found yet", null, false, D.Cutter ? null : "in a wreck in shallow water");
+			foreach (var f in g)
+			{
+				string why = WS.Block(f), part = Find.Of(f.Part).Name; bool own = why == "fitted", have = WS.Part(f), cash = main.World.Money.Has(WS.Cost(f)); string id = f.Id;
+				string act = own ? "Fitted ✔" : !have && !WS.Orders ? "Not found yet" : $"{(have ? "Fit" : "Order")} · € {Money.F(WS.Cost(f))}"; Row(col, f.Row, own ? f.Does : $"{part}: {char.ToLowerInvariant(f.Does[0]) + f.Does[1..]}", act, why == null && cash ? () => { if (WS.Do(id)) { var X = main.World.TrainsView.Sfx; X.PlayUi(id == "trainwhistle" ? X.Whistle3 : X.Hammer, -9); ShowRack("shop"); } } : null, have, own ? null : have ? D.AtQuay && !cash ? "in your store; not enough money yet" : null : WS.Where(f));
+			}
+		}
+		void Row(VBoxContainer col, string name, string text, string act, Action a, bool primary, string note)
+		{
+			var h = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; h.AddThemeConstantOverride("separation", (int)(8 * S)); var v = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; v.AddThemeConstantOverride("separation", 0); h.AddChild(v); v.AddChild(Text(name, 14, true)); v.AddChild(Text(text + (note != null ? $" ({note})" : ""), 12));
+			var x = Btn(act, a ?? (() => { }), primary: primary && a != null, small: true); x.Disabled = a == null; x.CustomMinimumSize = new Vector2(120 * S, x.CustomMinimumSize.Y); x.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter; h.AddChild(x); col.AddChild(h);
+		}
+	}
 
 	bool SubKey(Key k)
 	{
@@ -114,8 +136,8 @@ public partial class Ui
 			void Bar(string n, string t, float v, float y, Color c) { Tx(n, 624, y + 9, 10, Dim, -1); Rd(new Rect2(668, y, 80, 11), new Color(1, 1, 1, 0.12f), 4); if (v > 0.02f) Rd(new Rect2(668, y, 80 * v, 11), c, 4); Tx(t, 708, y + 9, 9, v > 0.45f ? new Color(0.1f, 0.1f, 0.08f) : Cream); }
 			Bar("Battery", !s.Under && s.Batt < 0.995f ? "filling" : s.Under ? $"{s.Batt * 100:0} % · {Math.Clamp(s.MinutesLeft, 0, 99):0} min" : $"{s.Batt * 100:0} %", s.Batt, 7, s.Batt < 0.25f ? Bad : s.Batt < 0.5f ? Amber : Good); Bar("Hull", $"{s.Hull * 100:0} %", s.Hull, 21, s.Hull < 0.3f ? Bad : s.Hull < 0.7f ? Amber : Good);
 			// the rack: six places, a big thing over two of them; brighter once it is safe
-			Tx("Rack", 624, 47.5f, 10, Dim, -1); int at = 0; for (int i = 0; i < Dive.Rack; i++) Rd(new Rect2(668 + i * 13.6f, 37, 12, 13), new Color(1, 1, 1, 0.12f), 3);
-			foreach (var q in D.Hold) { var c = q.F.What switch { "treasure" => Amber, "part" => new Color("8fc7ff"), "chart" => new Color("ff9ad0"), _ => new Color("d8c39a") }; if (!q.Safe) c.A = 0.72f; Rd(new Rect2(668 + at * 13.6f, 37, 12 + (q.F.Size - 1) * 13.6f, 13), c, 3); at += q.F.Size; }
+			Tx("Rack", 624, 47.5f, 10, Dim, -1); int at = 0; float pw = 81.6f / D.Rack; for (int i = 0; i < D.Rack; i++) Rd(new Rect2(668 + i * pw, 37, pw - 1.6f, 13), new Color(1, 1, 1, 0.12f), 3);
+			foreach (var q in D.Hold) { var c = q.F.What switch { "treasure" => Amber, "part" => new Color("8fc7ff"), "chart" => new Color("ff9ad0"), _ => new Color("d8c39a") }; if (!q.Safe) c.A = 0.72f; Rd(new Rect2(668 + at * pw, 37, q.F.Size * pw - 1.6f, 13), c, 3); at += q.F.Size; }
 		}
 	}
 

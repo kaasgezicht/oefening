@@ -1,0 +1,50 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Trein;
+
+/// The workshop at the harbour quay (plan step SUB4): a part from a wreck and some money make an upgrade, for the submarine and for the rest of the company.
+/// What is fitted is kept as an id in the Store, so it is saved with it; what it does is asked where it does it (Sub, Fishing, Plane, Trains). Without a submarine
+/// there is no workshop and nothing changes.
+public class Workshop
+{
+	/// Row: upgrades of the same row follow each other (the next one shows once this one is fitted)
+	public record Fit(string Id, string Part, string Group, string Row, string Does, double Price);
+	public static readonly Fit[] All =
+	{
+		new("subhull2", "hull2", "Submarine", "Hull", "A stronger hull: safe to 95 m", 15000), new("subhull3", "hull3", "Submarine", "Hull", "Safe to 165 m, where it is always night", 35000), new("subhull4", "hull4", "Submarine", "Hull", "Safe to 245 m, the deepest trench", 70000),
+		new("subbatt2", "batt2", "Submarine", "Battery", "Half as long again under water", 12000), new("subbatt3", "batt3", "Submarine", "Battery", "More than twice as long as the first one", 30000),
+		new("sublamps2", "lamps2", "Submarine", "Lamps", "Brighter lamps that reach half as far again", 18000), new("subrack2", "rack2", "Submarine", "Rack", "Eight places for finds in place of six", 15000),
+		new("subquiet", "quiet", "Submarine", "Screw", "Silent at half speed, saves battery", 30000),
+		new("boatscrew", "screw", "Fishing boat", "Propeller", "3 knots faster", 15000), new("boatlight", "searchlight", "Fishing boat", "Searchlight", "A long beam at night, with the lights on", 12000),
+		new("trainheat", "superheater", "Trains", "Superheater", "10 % more power for all locomotives", 25000), new("trainroll", "bearings", "Trains", "Bearings", "All your trains roll 20 % lighter", 25000),
+		new("trainwhistle", "whistle", "Trains", "Whistle", "Three brass tones for all your trains", 8000), new("stagengine", "engine", "Staggerwing", "Engine", "8 % more power", 30000),
+	};
+	public Store Gear; public Dive D; public Money Money; public Action<string> Say = _ => { }; public int Jobs;   // (Jobs: how often something was fitted, for the sound)
+	public bool There => Gear?.Has("sub") == true && D != null; public bool Has(string id) => Gear?.Has(id) == true;
+	/// what each row offers now: the first of it that is not fitted, else its last
+	public IEnumerable<Fit> Rows() => All.GroupBy(f => (f.Group, f.Row)).Select(g => g.FirstOrDefault(f => !Has(f.Id)) ?? g.Last());
+	public bool Part(Fit f) => D.Stock.Contains(f.Part);
+	/// the one before it in its row is fitted
+	bool Turn(Fit f) => All.TakeWhile(q => q != f).All(q => q.Row != f.Row || q.Group != f.Group || Has(q.Id));
+	/// a part that you haven't found can be ordered, at a price, once you have searched six wrecks (all of them, in a small sea)
+	public double Dear(Fit f) => f.Price * 3 + 20000; public int Searched => D.Sites.Count(s => s.Open && s.W != null); public int Enough => Math.Min(6, D.Sites.Count(s => s.W != null)); public bool Orders => Searched >= Enough;
+	public double Cost(Fit f) => Part(f) ? f.Price : Dear(f);
+	public string Block(Fit f) => !There ? "you have no submarine" : Has(f.Id) ? "fitted" : !Turn(f) ? "the one before it comes first" : !D.AtQuay ? "at a harbour quay" : !Part(f) && !Orders ? "needs its part" : null;
+	/// parts that can be fitted at once: here, and there is money for it
+	public int Ready => There && D.AtQuay ? Rows().Count(f => Part(f) && Block(f) == null && Money?.Has(f.Price) != false) : 0;
+	public bool Do(string id)
+	{
+		var f = Array.Find(All, q => q.Id == id); if (f == null) return false; var why = Block(f); if (why != null) { Say($"{f.Row}: {why}"); return false; }
+		double c = Cost(f); if (Money != null && !Money.Has(c)) { Say($"Not enough money: this costs € {Trein.Money.F(c)}"); return false; }
+		D.Stock.Remove(f.Part); Money?.Spend(c, $"workshop: {Find.Of(f.Part).Name.ToLowerInvariant()}"); Gear.Owned.Add(f.Id); Jobs++; Log.Info($"workshop: {f.Id} for {c:0}"); Say($"Fitted: {Find.Of(f.Part).Name}. {f.Does}"); return true;
+	}
+	/// what a harbour gives for a part you have no more use for: one that you had ordered before you found it (0: keep it)
+	public double Spare(Find p) => p?.What == "part" && Array.Find(All, f => f.Part == p.Id) is { } f && Has(f.Id) ? 4000 * p.Size : 0;
+	/// where a part you still lack lies
+	public string Where(Fit f)
+	{
+		int z = Math.Min(Find.Of(f.Part).Zone, D.Sites.Where(s => s.W != null).Select(s => s.Zone).DefaultIfEmpty(0).Max()); return z switch { 0 => "in a wreck in shallow water", 1 => "in a wreck 40 to 90 m deep", 2 => "in a wreck 90 to 160 m deep", _ => "in a wreck in a trench" };
+	}
+}

@@ -286,7 +286,7 @@ public partial class Fishing
 	public int EngineLv => Owns("engine2") ? 2 : Owns("engine1") ? 1 : 0;
 	public float HoldKg => Hold + 300 * NetsLv;
 	public float NetMul => NetsLv switch { 2 => 2.2f, 1 => 1.5f, _ => 1 };
-	public float SpeedMax => Speed + 3 * EngineLv;
+	public float SpeedMax => Speed + 3 * EngineLv + (Owns("boatscrew") ? 1.5f : 0);
 	public float Accel => 0.9f + 0.35f * EngineLv;
 	/// can it be bought now: owned, the level below missing, or the boat not at a quay
 	public string UpgradeBlock(string id)
