@@ -156,8 +156,8 @@ public class Sub
 		float floor = Floor(nx, nz, nh); bool blocked = floor > 1e8f || floor + Keel > High; if (blocked && Floor(X, Z, Hd) is var f0 && f0 + Keel > High && floor <= f0) blocked = false;   // aground (the tide went out): towards deeper water is always free
 		if (!blocked && under)
 		{
-			// a look ahead along the course: climb in time
-			float a = Math.Max(MathF.Abs(V) * 2.5f, 3) * MathF.Sign(V == 0 ? 1 : V), f2 = floor; if (!hold) for (int k = 1; k <= 3; k++) { float f = Floor(nx + MathF.Cos(nh) * a * k / 3, nz + MathF.Sin(nh) * a * k / 3, nh); if (f < 1e8f) f2 = Math.Max(f2, f); }
+			// a look ahead along the course: climb in time (lying still it looks only straight down: else it would not sink beside a wreck or into a hold with a wall before the bow)
+			float a = Math.Max(MathF.Abs(V) * 2.5f, Math.Min(3, MathF.Abs(V) * 6)) * MathF.Sign(V), f2 = floor; if (!hold) for (int k = 1; k <= 3; k++) { float f = Floor(nx + MathF.Cos(nh) * a * k / 3, nz + MathF.Sin(nh) * a * k / 3, nh); if (f < 1e8f) f2 = Math.Max(f2, f); }
 			if (hold && floor > Y - Keel + 0.5f) f2 = Floor(X, Z, Hd);   // (a wall ahead is no ground to climb)
 			float gap = Y - Keel - Clear - f2; if (gap < 2.5f) rise = Math.Max(rise, gap < 0 ? Math.Min(3, -gap * 1.5f) : -gap * 0.7f);
 			if (Y - Keel < floor && floor + Keel - Y > 0.25f + 3 * dt) blocked = true;   // too steep: it touches

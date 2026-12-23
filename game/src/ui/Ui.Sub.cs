@@ -150,14 +150,16 @@ public partial class Ui
 		}
 	}
 
-	// the first dives, one line each, once ever: where to go down, the ping, the lamps. What you found by yourself is not told
+	// the first dives, one line each, once ever: where to go down, the ping, the claw, later the lamps. What you found by yourself is not told
 	bool SubTold(string id) { string k = "," + Settings.D.HintsSeen + ","; if (k.Contains("," + id + ",")) return true; Settings.D.HintsSeen = (Settings.D.HintsSeen + "," + id).Trim(','); Settings.Save(); return false; }
-	bool SubKnows(string id) => ("," + Settings.D.HintsSeen + ",").Contains("," + id + ","); double subHintT;
+	bool SubKnows(string id) => ("," + Settings.D.HintsSeen + ",").Contains("," + id + ","); double subHintT; public int SubHints;   // (SubHints: shown so far, for the self-test)
 	void SubGuide(Sub s, double delta)
 	{
 		if (toastT > 0.5 || !SubKnows("sub")) { subHintT = 0; return; } if (s.Under) SubTold("subdive"); if (s.Under && s.Lights) SubTold("sublamp");
-		string now = !s.Under ? s.C.Level - s.SeaBed > 12 && !SubKnows("subdive") ? "subdive" : null : main.World.Dive.Item0 != null && !SubKnows("subclaw") ? "subclaw" : s.Depth > 3 && !SubKnows("subping") ? "subping" : !SubKnows("sublamp") && UnderView.Light(s.Depth) * main.Sky.DayF < 0.45f ? "sublamp" : null;
-		if (now == null) { subHintT = 0; return; } if ((subHintT += delta) < 2) return; SubTold(now); subHintT = 0;
+		// three on the first dive: down, look, take. Looking is the ping, or in the dark the lamps; the other of the two waits for the next dive
+		bool dark = UnderView.Light(s.Depth) * main.Sky.DayF < 0.45f, looked = s.Dives <= 1 && SubKnows("sublook");
+		string now = !s.Under ? s.C.Level - s.SeaBed > 12 && !SubKnows("subdive") ? "subdive" : null : main.World.Dive.Item0 != null && !SubKnows("subclaw") ? "subclaw" : looked || s.Depth <= 3 ? null : dark && !SubKnows("sublamp") ? "sublamp" : !SubKnows("subping") ? "subping" : null;
+		if (now == null) { subHintT = 0; return; } if ((subHintT += delta) < 2) return; SubTold(now); subHintT = 0; SubHints++; if (now is "subping" or "sublamp") SubTold("sublook");
 		Toast(now switch
 		{
 			"subdive" => $"Deep enough here: hold {(Pad.Active ? "LT" : "Ctrl")} to dive",
