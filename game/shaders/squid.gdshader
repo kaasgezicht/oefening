@@ -6,6 +6,7 @@ uniform float grip = 0.0;   // 0 free .. 1 round the hull
 uniform float mood = 0.0;   // 0 pale .. 1 flushed red
 uniform float swim = 0.0;   // how fast it goes: the arms close, the fins beat
 uniform float clock = 0.0;
+uniform float young = 0.0;  // a child: short body, short arms, eyes half as big again
 uniform float dark = 1.0;   // its own small lights show in the dark
 varying vec3 lp; varying vec4 cu; varying vec3 ln;
 vec3 srgb(vec3 c) { return c * c * (c * 0.31 + 0.69); }
@@ -20,9 +21,10 @@ vec3 path(float s, float a, float len, float k, float kind) {
 	return mix(free, held, smoothstep(0.05 * k, 0.05 * k + 0.45, grip));
 }
 void vertex() {
-	cu = CUSTOM0; lp = VERTEX; ln = NORMAL;
+	cu = CUSTOM0; lp = VERTEX; ln = NORMAL; float L = cu.z * (1.0 - 0.30 * young);
+	if (cu.w < 0.5 || cu.w > 3.5) VERTEX.x += min(VERTEX.x + 1.3, 0.0) * -0.45 * young; else if (cu.w > 2.5) { vec3 e = vec3(-0.15, 0.30, sign(VERTEX.z) * 0.92); VERTEX = e + (VERTEX - e) * (1.0 + 0.45 * young) + vec3(0.0, 0.0, 0.1 * sign(e.z) * young); }
 	if (cu.w > 0.5 && cu.w < 2.5) {
-		float s = cu.x * cu.z, k = floor(COLOR.r * 16.0 + 0.5), h = 0.12; vec3 p = path(s, cu.y, cu.z, k, cu.w), q = path(s + h, cu.y, cu.z, k, cu.w), T = normalize(q - p), ra = vec3(0.0, sin(cu.y), cos(cu.y));
+		float s = cu.x * L, k = floor(COLOR.r * 16.0 + 0.5), h = 0.12; vec3 p = path(s, cu.y, L, k, cu.w), q = path(s + h, cu.y, L, k, cu.w), T = normalize(q - p), ra = vec3(0.0, sin(cu.y), cos(cu.y));
 		vec3 c = vec3(p.x, 0.0, 0.0), rad = mix(ra, normalize(vec3(0.0, p.yz) + vec3(0.0, 1e-3, 0.0)), clamp(grip * 1.5, 0.0, 1.0)), n1 = normalize(rad - T * dot(rad, T)), n2 = cross(T, n1);
 		VERTEX = p + n1 * lp.y + n2 * lp.z; NORMAL = normalize(n1 * ln.y + n2 * ln.z + T * ln.x);
 	} else if (cu.w > 3.5) {
@@ -33,7 +35,7 @@ void vertex() {
 }
 float h2(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 void fragment() {
-	vec3 back = mix(vec3(0.80, 0.42, 0.42), vec3(0.78, 0.17, 0.13), mood), belly = mix(vec3(0.97, 0.80, 0.74), vec3(0.96, 0.62, 0.50), mood), c; float glow = 0.0, rough = 0.42; vec3 gc = vec3(0.35, 0.9, 1.0);
+	vec3 back = mix(mix(vec3(0.80, 0.42, 0.42), vec3(0.95, 0.56, 0.34), young), vec3(0.78, 0.17, 0.13), mood), belly = mix(vec3(0.97, 0.80, 0.74), vec3(0.96, 0.62, 0.50), mood), c; float glow = 0.0, rough = 0.42; vec3 gc = vec3(0.35, 0.9, 1.0);
 	if (cu.w > 2.5 && cu.w < 3.5) {
 		// the eye: big, round and a little surprised
 		vec3 d = normalize(ln), look = normalize(vec3(0.42, 0.10, sign(lp.z) * 0.9)); float a = dot(d, look); c = mix(vec3(0.98, 0.93, 0.80), vec3(0.93, 0.68, 0.20), smoothstep(0.50, 0.54, a)); c = mix(c, vec3(0.03, 0.03, 0.05), smoothstep(0.70, 0.73, a));

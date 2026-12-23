@@ -10,9 +10,9 @@ namespace Trein;
 /// with signs for at least twelve seconds; who is quiet by then is left alone. Else it holds the boat, and the hull suffers: free again with the shock coil, by full astern
 /// and the helm left and right, or up in the light. Fair: not in the first two dives, not in shallow water, one at a time, and three minutes of peace after each.
 /// The worst that can happen is what the hull at 0 always does: floating up safely, the haul marked below. Real time, with the submarine.
-public class Monsters
+public partial class Monsters
 {
-	public class Squid { public int Id; public Vector3 Den, P, V, Dir = Vector3.Right; public string St = "den"; public float T, Ph, Size = 1; public bool Gave; }
+	public class Squid { public int Id; public Vector3 Den, P, V, Dir = Vector3.Right; public string St = "den"; public float Hug, T, Ph, Size = 1; public bool Gave; }
 	public Terrain T; public Coast C; public Sub S; public Dive D; public Store Gear; public Action<string> Say = _ => { }; public Func<float> Day = () => 1; public int Seed;
 	/// settings: do they hunt at all (else they only swim by), and gently
 	public Func<bool> Hunts = () => Settings.D.SeaMonsters > 0, Gentle = () => Settings.D.Fright == 0;
@@ -29,12 +29,12 @@ public class Monsters
 		float lo = T.DeepSea ? 100 : 30, hi = 236; var spots = new List<(float x, float z, float s)>(); int n0 = 6000; for (int i = 0; i < n0; i++) { float x = 200 + R() * (T.W - 400), z = 200 + R() * (T.W - 400), d = sea - T.SampleH(x, z); if (d < lo || d > hi) continue; float s = 0; for (int k = 0; k < 4; k++) s = Math.Max(s, MathF.Abs(T.SampleH(x + (k == 0 ? 24 : k == 1 ? -24 : 0), z + (k == 2 ? 24 : k == 3 ? -24 : 0)) + d - sea)); spots.Add((x, z, s + R() * 3)); }
 		float km = spots.Count / (float)n0 * T.W * T.W / 1e6f; int want = T.DeepSea ? Math.Clamp((int)MathF.Ceiling(km / 0.75f), 2, 40) : Math.Clamp((int)(km / 14), 1, 6);
 		foreach (var (x, z, _) in spots.OrderByDescending(q => q.s)) { if (All.Count >= want) break; if (All.Any(q => new Vector2(q.Den.X - x, q.Den.Z - z).Length() < 380) || C.H.Any(h => new Vector2(h.X - x, h.Z - z).Length() < 600)) continue; Add(x, z, 0.85f + 0.3f * R()); }
-		Log.Info($"monsters: {All.Count} giant squids in {km:0.0} km² of deep water");
+		InitGentle(); Log.Info($"monsters: {All.Count} giant squids in {km:0.0} km² of deep water");
 	}
 	public Squid Add(float x, float z, float size = 1) { var q = new Squid { Id = All.Count, Den = new Vector3(x, Math.Min(T.SampleH(x, z) + 9, C.Level - 16), z), Size = size, Ph = x * 0.37f + z }; q.P = q.Den; All.Add(q); return q; }
 
 	/// what the sonar hears of them
-	public IEnumerable<Sub.Echo> Echoes(float x, float z, float r) { foreach (var q in All) if (MathF.Abs(q.P.X - x) < r && MathF.Abs(q.P.Z - z) < r) yield return new Sub.Echo { At = q.P, R = 12, Kind = 2, Name = "Something big, moving" }; }
+	public IEnumerable<Sub.Echo> Echoes(float x, float z, float r) { foreach (var q in All) if (MathF.Abs(q.P.X - x) < r && MathF.Abs(q.P.Z - z) < r) yield return new Sub.Echo { At = q.P, R = 12, Kind = 2, Name = "Something big, moving" }; foreach (var e in GentleEchoes(x, z, r)) yield return e; }
 	void Tell(string t, float quietFor = 7) { if (sayT > 0) return; sayT = quietFor; Say(t); }
 	bool Fair => S.Dives > CalmDives && Cool <= 0 && S.Under && S.Hull > 0 && !S.Blow && S.Depth > LightY + 3;
 	void Home(string t) { Near.St = "home"; Near.T = 0; Cool = Rest; Grip = 0; S.Grip = 0; Shake = 0; if (t != null) { sayT = 0; Tell(t); } }
@@ -44,10 +44,11 @@ public class Monsters
 	public void Step(float dt)
 	{
 		if (C?.On != true || dt <= 0) return; sayT -= dt; Cool -= dt;
-		if (!S.On) { if (Near != null) { Near.St = "den"; Near.P = Near.Den; Near = null; } Loud = 0; Grip = S.Grip = Shake = 0; pings = S.Pings; return; }
+		if (!S.On) { if (Near != null) { Near.St = "den"; Near.P = Near.Den; Near = null; } if (Friend != null) Quit(); Loud = 0; Grip = S.Grip = Shake = 0; pings = S.Pings; return; }
 		// how loud it is down here
-		if (S.Pings != pings) { if (S.Pings > pings && S.Under) Pinged(); pings = S.Pings; }
+		if (S.Pings != pings) { if (S.Pings > pings && S.Under) { Pinged(); pinged = true; } pings = S.Pings; }
 		float dark = 1 - MathF.Exp(-S.Depth / 36) * Day(), want = !S.Under ? 0 : Math.Min(1, S.Noise * 0.9f + (D?.Cutting == true ? 0.5f : 0) + (S.Lights ? 0.22f * dark : 0)); Loud += Math.Clamp(want - Loud, -dt / 9, dt / 5);
+		if (D != null) Gently(dt);
 		// the nearest one counts; the others stay at home
 		if (!About && Near?.St != "home") { Squid b = null; float bd = 420; foreach (var q in All) { float d = new Vector2(q.Den.X - S.X, q.Den.Z - S.Z).Length(); if (d < bd) { bd = d; b = q; } } if (b != Near) { if (Near != null) { Near.P = Near.Den; Near.St = "den"; } Near = b; heard = 0; } }
 		if (Near == null) return; var m = Near; m.T += dt; var sp = S.Pos; var bow0 = lastBow; lastBow = Bow(); if (bow0.DistanceSquaredTo(lastBow) > 25) bow0 = lastBow; float dist = m.P.DistanceTo(sp); bool shallow = !S.Under || S.Depth < LightY;
@@ -59,7 +60,7 @@ public class Monsters
 				{
 					// slowly round its den
 					float a = m.Ph + m.T * 0.09f; Swim(m, m.Den + new Vector3(MathF.Cos(a) * 15, 2.5f * MathF.Sin(a * 2.3f), MathF.Sin(a) * 15), 1.8f, dt, -m.V);
-					heard = Fair && Hunts() && Loud > 0.6f && dist < Hears ? heard + dt : 0; if (heard > 1.5f) { m.St = "come"; m.T = 0; quiet = 0; Moans++; Tell("A low song, far off. Something has heard you", 5); }
+					heard = Fair && Friend == null && Hunts() && Loud > 0.6f && dist < Hears ? heard + dt : 0; if (heard > 1.5f) { m.St = "come"; m.T = 0; quiet = 0; Moans++; Tell("A low song, far off. Something has heard you", 5); }
 					break;
 				}
 			case "come":
@@ -115,9 +116,9 @@ public class Monsters
 		if (!CanShock) return false; S.Batt -= ShockBatt; Zaps++; if (Holding) Free("Bzzt! It lets go and swims away in a cloud of ink"); else { Inks++; InkAt = Near.P; Home("Bzzt! It has had enough and swims away"); } return true;
 	}
 	/// one short line for the strip (null: nothing)
-	public string Line => Near?.St switch { "hold" => Shake > 0.02f ? $"Working loose: {Shake * 100:0} %" : "It holds you!", "watch" or "grab" => "Something is out there", "come" => "A low song...", _ => null };
+	public string Line => Near?.St switch { "hold" => Shake > 0.02f ? $"Working loose: {Shake * 100:0} %" : "It holds you!", "watch" or "grab" => "Something is out there", "come" => "A low song...", _ => GentleLine };
 
-	public class Saved { public List<int> Gave = new(); public float Cool; }
-	public Saved Save() => All.Any(q => q.Gave) ? new() { Gave = All.Where(q => q.Gave).Select(q => q.Id).ToList(), Cool = Math.Max(0, Cool) } : null;
-	public void Load(Saved o) { foreach (var q in All) { q.Gave = o?.Gave.Contains(q.Id) == true; q.St = "den"; q.P = q.Den; q.V = Vector3.Zero; } Near = null; Loud = Grip = Shake = Mood = 0; S.Grip = 0; Cool = Math.Max(o?.Cool ?? 0, 45); pings = S.Pings; }
+	public class Saved { public List<int> Gave = new(); public float Cool; public List<int> Gardens = new(), Lights = new(); public int Places; }
+	public Saved Save() => All.Any(q => q.Gave) || gardens.Count + lights.Count + places > 0 ? new() { Gardens = gardens.ToList(), Lights = lights.ToList(), Places = places, Gave = All.Where(q => q.Gave).Select(q => q.Id).ToList(), Cool = Math.Max(0, Cool) } : null;
+	public void Load(Saved o) { foreach (var q in All) { q.Gave = o?.Gave.Contains(q.Id) == true; q.St = "den"; q.P = q.Den; q.V = Vector3.Zero; } Quit(); gardens.Clear(); lights.Clear(); foreach (int i in o?.Gardens ?? new()) gardens.Add(i); foreach (int i in o?.Lights ?? new()) lights.Add(i); places = o?.Places ?? 0; kidCool = granCool = 0; Near = null; Loud = Grip = Shake = Mood = 0; S.Grip = 0; Cool = Math.Max(o?.Cool ?? 0, 45); pings = S.Pings; }
 }

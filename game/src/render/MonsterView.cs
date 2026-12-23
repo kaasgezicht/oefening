@@ -12,6 +12,8 @@ public partial class MonsterView : Node3D
 	public bool Shown => body?.Visible == true; public int Tris; public int Sounds; public bool Ink => ink?.Visible == true;
 	public void Init(Main m, Monsters mo) { main = m; M = mo; }
 
+	ArrayMesh squid; int squidTris;
+	ArrayMesh SquidMesh => squid ??= Squid(out squidTris);
 	public static ArrayMesh Squid(out int tris)
 	{
 		var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); st.SetCustomFormat(0, SurfaceTool.CustomFormat.RgbaFloat); int n = 0, t = 0;
@@ -41,8 +43,8 @@ public partial class MonsterView : Node3D
 
 	void Build()
 	{
-		mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/squid.gdshader") }; body = new MeshInstance3D { Mesh = Squid(out Tris), MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-13, -9, -9), new Vector3(32, 18, 18)) }; AddChild(body);
-		var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = new QuadMesh { Size = new Vector2(2, 2) }, InstanceCount = 16 }; ink = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/ink.gdshader") }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-20, -20, -20), new Vector3(40, 40, 40)), Visible = false }; AddChild(ink);
+		mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/squid.gdshader") }; body = new MeshInstance3D { Mesh = SquidMesh, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-13, -9, -9), new Vector3(32, 18, 18)) }; AddChild(body);
+		Tris = squidTris; var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = new QuadMesh { Size = new Vector2(2, 2) }, InstanceCount = 16 }; ink = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/ink.gdshader") }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-20, -20, -20), new Vector3(40, 40, 40)), Visible = false }; AddChild(ink);
 		var rnd = new Random(3); float R() => (float)rnd.NextDouble() * 2 - 1; for (int i = 0; i < 16; i++) puffs.Add((new Vector3(R(), R() * 0.7f, R()), 0.7f + 0.3f * R()));
 		static float Sin(float f, float t) => MathF.Sin(2 * MathF.PI * f * t); one = new AudioStreamPlayer(); far = new AudioStreamPlayer(); AddChild(one); AddChild(far);
 		knock = Sfx.Make(1.3f, (t, r) => { float H(float u) => u < 0 ? 0 : MathF.Min(1, u * 90) * MathF.Exp(-u * 11) * (Sin(92 - 20 * Math.Min(u, 0.3f), u) + 0.35f * Sin(181, u)); return 0.5f * (H(t) + 0.8f * H(t - 0.34f) + (t > 0.9f ? 0 : 0)) * MathF.Min(1, (1.3f - t) * 5); }, 0.6f);
@@ -54,7 +56,7 @@ public partial class MonsterView : Node3D
 
 	public override void _Process(double delta)
 	{
-		if (M == null) return; var m = M.Near; var S = M.S; bool on = S?.On == true && m != null; if (!on && inkT > 9) { if (body != null) body.Visible = ink.Visible = false; return; }
+		if (M == null) return; Friends(delta); var m = M.Near; var S = M.S; bool on = S?.On == true && m != null; if (!on && inkT > 9) { if (body != null) body.Visible = ink.Visible = false; return; }
 		using var __prof = Prof.S("Monsters"); if (body == null) Build(); float dt = main.Clock.Speed > 0 && main.InGame ? (float)Math.Min(delta, 0.05) : 0; bool under = main.World.UnderView?.On == true, soft = Settings.D.Fright == 0;
 		if (M.Knocks != knocks) { if (M.Knocks > knocks) Say(one, knock, soft ? -17 : -11, 0.94f + 0.12f * (M.Knocks % 3) / 2); knocks = M.Knocks; } if (M.Moans != moans) { if (M.Moans > moans) Say(far, song, soft ? -20 : -14); moans = M.Moans; }
 		if (M.Zaps != zaps) { if (M.Zaps > zaps) Say(one, buzz, -13); zaps = M.Zaps; } if (M.Frees != frees) { if (M.Frees > frees && M.Zaps == zaps) Say(far, plop, -9); frees = M.Frees; }
