@@ -30,6 +30,7 @@ public static class Keymap
 		new() { Id = "map.pick", Sit = new[] { "map" }, What = "Choose a train, village, station or boat", Mouse = "Click", P = P(JoyButton.A) },
 		new() { Id = "map.build", Sit = new[] { "map", "build" }, What = "Open or leave building", K = K(Key.B), P = P(JoyButton.Back) },
 		new() { Id = "map.trains", Sit = new[] { "map", "train" }, What = "The list of trains, and a new train", K = K(Key.T), P = P(JoyButton.Y) },
+		new() { Id = "map.need", Sit = new[] { "map", "train" }, What = "Go to what needs you (again: the next)", Mouse = "Click ⚠", K = K(Key.N), P = P(JoyButton.DpadLeft) },
 		new() { Id = "map.vehicles", Sit = new[] { "map", "train" }, What = "Vehicles: boats and aircraft, yours and to buy", K = K(Key.V), P = P(JoyButton.DpadRight) },
 		new() { Id = "map.company", Sit = new[] { "map", "train" }, What = "The company: money, statistics, messages", Mouse = "Click the money", K = K(Key.C), P = P(JoyButton.DpadUp) },
 		new() { Id = "map.next", Sit = new[] { "map", "train" }, What = "Follow the next train (Shift: the one before)", K = K(Key.Tab) },

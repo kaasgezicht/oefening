@@ -52,13 +52,13 @@ public class Train
 	public List<int> Orders = new(); public int OrderIdx, AutoDest;
 	public int Interval;             // timetable: leave stations on the next whole multiple of this many minutes (0: after the dwell)
 	public List<Pax> Pax = new();
-	public double Earned;            // € since it was bought
+	public double Earned, Today;     // € since it was bought, € today
 	public string Status = "Standing", Wait = "";
 	public int LastStation; public Station NextStation;
 	public float Dwell, Shake; public float? RedAt, VCap, StopRem, WearCap; public float DepAt = -1;
 	public int StopId; public bool Arrived, Whistle;
 	public List<string> Res; public int ResSig;      // the blocks it has claimed ahead, and the signal that guards them
-	public int Bump;                                 // the train it ran into last step (0: none)
+	public int Bump, BumpBy; public double BumpAt = -999;   // the train it ran into last step (0: none); the last one it ran into, and when
 	public List<int> WaitFor; public float RedT; public double BackAt = -1e9;     // the trains it waits for at a red (null: none), and for how long
 	public int Derailed; public float DerailT;   // off the rails: −1 / +1 the side it lies on (0: on them), and how far it has fallen (0..1)
 	// placement: each vehicle's transform now and one tick ago (drawn in between), its grade and the curvature under it
@@ -379,7 +379,7 @@ public partial class Trains
 		}
 		LoadGoods(tr, st);
 		double total = Math.Round(pay + gpay);
-		if (total > 0) { tr.Earned += total; Take(st, total); Money?.Earn(total, $"{tr.Name} at {st.Name}"); Paid?.Invoke(tr, total, st); }
+		if (total > 0) { tr.Earned += total; tr.Today += total; Take(st, total); Money?.Earn(total, $"{tr.Name} at {st.Name}"); Paid?.Invoke(tr, total, st); }
 		var lb = Ledger.Current; lb?.Add("train:" + tr.Id, tr.Name, "train", "inc", total); lb?.Add("train:" + tr.Id, tr.Name, "train", "pax", off); lb?.Add("train:" + tr.Id, tr.Name, "train", "cargo", tons);
 		Log.Info($"{tr.Name} at {st.Name}: {off} off, {on} on" + (tons > 0 ? $", {tons:0} t of goods delivered" : "") + (total > 0 ? $", € {Money.F(total)}" : ""));
 	}
@@ -619,7 +619,7 @@ public partial class Trains
 							float closing = (pb.Basis.X * B.V - pa.Basis.X * A.V).Dot((pb.Origin - pa.Origin).Normalized());
 							if (closing > 1e-4f) goto next;   // drawing apart again
 							if (MathF.Abs(A.V) + MathF.Abs(B.V) > 1.5f) { Say?.Invoke($"{A.Name} and {B.Name} collided!"); A.Shake = B.Shake = 0.8f; Crash?.Invoke(A); }
-							A.V = B.V = 0; A.Bump = B.Id; B.Bump = A.Id; goto next;
+							A.V = B.V = 0; A.Bump = A.BumpBy = B.Id; B.Bump = B.BumpBy = A.Id; A.BumpAt = B.BumpAt = Now; goto next;
 						}
 				next:;
 			}
@@ -630,12 +630,12 @@ public partial class Trains
 	{
 		public TPos Head { get; set; } public int Coaches { get; set; } public int Livery { get; set; } public List<string> Cars { get; set; } public List<float> Loads { get; set; }
 		public bool Auto { get; set; } = true; public float AutoKmh { get; set; } = 45; public string Name { get; set; } public int Rev { get; set; } = 1; public int LastStation { get; set; }
-		public List<int> Orders { get; set; } public int OrderIdx { get; set; } public int Interval { get; set; } public List<Pax> Pax { get; set; } public double Earned { get; set; } public int Derailed { get; set; }
+		public List<int> Orders { get; set; } public int OrderIdx { get; set; } public int Interval { get; set; } public List<Pax> Pax { get; set; } public double Earned { get; set; } public double Today { get; set; } public int Derailed { get; set; }
 	}
 	public List<Saved> Save() => List.Select(t => new Saved
 	{
 		Head = t.Head, Cars = t.Veh.Skip(2).Select(v => v.Code).ToList(), Loads = t.Veh.Skip(2).Select(v => v.Load).ToList(),
-		Auto = t.Auto, AutoKmh = t.AutoKmh, Name = t.Name, Rev = t.Rev, LastStation = t.LastStation, Orders = t.Orders.ToList(), OrderIdx = t.OrderIdx, Interval = t.Interval, Pax = t.Pax.ToList(), Earned = t.Earned, Derailed = t.Derailed,
+		Auto = t.Auto, AutoKmh = t.AutoKmh, Name = t.Name, Rev = t.Rev, LastStation = t.LastStation, Orders = t.Orders.ToList(), OrderIdx = t.OrderIdx, Interval = t.Interval, Pax = t.Pax.ToList(), Earned = t.Earned, Today = t.Today, Derailed = t.Derailed,
 	}).ToList();
 	public void Load(List<Saved> d)
 	{
@@ -647,7 +647,7 @@ public partial class Trains
 			if (o.Cars != null) for (int i = 0; i < o.Cars.Count; i++) { var v = Veh.Of(o.Cars[i]); if (o.Loads != null && i < o.Loads.Count) v.Load = o.Loads[i]; veh.Add(v); }
 			else for (int i = 0; i < o.Coaches; i++) veh.Add(Veh.Coach(o.Livery));
 			var tr = new Train { Id = NextId++, Head = o.Head, Veh = veh, Auto = o.Auto, AutoKmh = o.AutoKmh, Name = o.Name ?? $"Train {List.Count + 1}", Rev = o.Rev == 0 ? 1 : o.Rev, LastStation = o.LastStation,
-				Orders = o.Orders ?? new(), OrderIdx = o.OrderIdx, Interval = o.Interval, Pax = o.Pax ?? new(), Earned = o.Earned, Derailed = Math.Sign(o.Derailed), DerailT = o.Derailed != 0 ? 1 : 0 };
+				Orders = o.Orders ?? new(), OrderIdx = o.OrderIdx, Interval = o.Interval, Pax = o.Pax ?? new(), Earned = o.Earned, Today = o.Today, Derailed = Math.Sign(o.Derailed), DerailT = o.Derailed != 0 ? 1 : 0 };
 			List.Add(tr); Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length);
 		}
 	}

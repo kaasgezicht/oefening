@@ -19,7 +19,7 @@ public partial class GameWorld : Node3D
 	public Clouds Clouds;
 	public TrackNet Net = new();
 	public TrackView Rails;
-	public StationView StationsView; public PayView Pays;
+	public StationView StationsView; public PayView Pays; public Alerts Alerts = new();
 	public SignalView SignalsView;
 	public Trains Trains; public TrainView TrainsView; public Money Money = new();
 	readonly Main main;
@@ -128,6 +128,7 @@ public partial class GameWorld : Node3D
 			Fires = new Fires { T = T, Veg = Veg, Vil = Villages, Air = Air, Money = Money, Say = main.Toast, Water = Plane.Water, Ground = Plane.Ground, Rain = () => Weather.Eff().rain,
 				KillTrees = r => main.Props.RemoveWhere(r, q => true) };
 			// the books: the company's money flows, cash and loan sampled every minute of play
+			Alerts.Trains = Trains; Alerts.Net = Net; Alerts.Money = Money; Alerts.Fishing = Fishing; Alerts.Coast = Coast; Alerts.Village = st => VillageOf(st) != null;
 			Store.Money = Money; Store.Say = main.Toast;
 			// farmland: fields round the villages (trees and tall grass off them), farms and sawmills as village upgrades, goods by their rules
 			Farms = new Farms { T = T, Vil = Villages, Money = Money, Say = main.Toast, OnTrack = Air.OnTrack };

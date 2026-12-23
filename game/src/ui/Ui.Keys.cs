@@ -42,6 +42,7 @@ public partial class Ui
 			case Key.Pageup or Key.Pagedown when building && sheet == null:
 				if (!BuildLift(k.Keycode == Key.Pageup ? 1 : -1, k.ShiftPressed)) { if (k.Echo) return false; Toast("Point at a gold ring or a junction to raise or lower it"); } break;
 			case Key.B when !flying && sheet == null && !cmd: if (building) main.CloseBuild(); else main.OpenBuild(); break;
+			case Key.N when !building && !flying && sheet == null && !cmd: NeedNext(); break;
 			case Key.N when flying && sheet == null && !cmd: NextGoal(k.ShiftPressed ? -1 : 1); break;
 			case Key.Backspace when main.World?.Plane?.On == true && sheet == null: AskLeave(); break;
 			case Key.H when !flying && sheet == null && !cmd: if (!GuideShow()) return false; break;

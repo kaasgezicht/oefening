@@ -50,12 +50,12 @@ public partial class Ui
 	string sheetTitle; public string SheetTitle => sheet == null ? null : sheetTitle;
 
 	/// two columns side by side where the screen is wide enough, else both are the page itself
-	(VBoxContainer a, VBoxContainer b) Cols(VBoxContainer page)
+	(VBoxContainer a, VBoxContainer b) Cols(VBoxContainer page, float first = 1)
 	{
 		if (!Wide) return (page, page);
 		var h = new HBoxContainer(); h.AddThemeConstantOverride("separation", (int)(20 * S)); page.AddChild(h);
 		VBoxContainer C() { var c = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1, CustomMinimumSize = new Vector2(10, 0) }; h.AddChild(c); return c; }
-		var l = C(); var q = C(); Wire(l, q); return (l, q);
+		var l = C(); var q = C(); l.SizeFlagsStretchRatio = first; Wire(l, q); return (l, q);
 	}
 	/// the D-pad goes straight up and down within a column (Godot's own choice jumps to the other one), from the top to the tab, and sideways to what lies at the same height
 	async void Wire(VBoxContainer l, VBoxContainer q)
@@ -200,8 +200,8 @@ public partial class Ui
 
 	void MessagesPage(VBoxContainer page)
 	{
-		Wire(page, page); if (Messages.Count == 0) page.AddChild(Text("Nothing yet.", 13));
-		Paged(page, "messages", Enumerable.Reverse(Messages).ToList(), 11, m => page.AddChild(Text($"{m.when} · {m.what}", 13)), ShowMessages, "Newer", "Older");
+		Wire(page, page); int per0 = page.GetChildCount(); NeedsRows(page); if (Messages.Count == 0) page.AddChild(Text("Nothing yet.", 13));
+		Paged(page, "messages", Enumerable.Reverse(Messages).ToList(), page.GetChildCount() > per0 ? 6 : 11, m => page.AddChild(Text($"{m.when} · {m.what}", 13)), ShowMessages, "Newer", "Older");
 	}
 
 	// ---- vehicles

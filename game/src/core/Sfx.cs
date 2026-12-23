@@ -47,6 +47,9 @@ public partial class Sfx : Node3D
 		return 0.42f * (Bell(t, 988) + Bell(t - 0.075f, 1480)) * MathF.Min(1, (0.7f - t) * 12);
 	}, 0.8f);
 
+	/// something needs you: one soft wooden tick
+	public static AudioStreamWav Tick() => Make(0.12f, (t, rnd) => MathF.Min(1, t * 900) * MathF.Exp(-t * 55) * 0.32f * (MathF.Sin(2 * MathF.PI * 620 * t) + 0.35f * MathF.Sin(2 * MathF.PI * 1370 * t)), 0.8f);
+
 	/// one-pole low-pass on noise (k: 0..1, lower = darker)
 	static AudioStreamWav Make(float len, Func<float, Random, float> f, float k)
 	{

@@ -6,7 +6,7 @@ using System.Linq;
 namespace Trein;
 
 // Trains in the interface:
-// - the trains sheet: a new train on the track nearest the middle of the view (coaches or goods wagons), and every train in a line
+// - the trains sheet: a new train on the track nearest the middle of the view (coaches or goods wagons), and every train on one line, problems first (Ui.Alerts.cs)
 // - tapping a train in the world selects it: a card at the bottom with what it does, its speed, passengers and load, and Follow,
 //   Cab (ride in the cab; drag to look around), Driver on/off (off: throttle, brake, forward/reverse and the whistle on the card),
 //   Orders (the stations it calls at, and a timetable), Vehicles (add or take off coaches and wagons) and Sell
@@ -21,25 +21,16 @@ public partial class Ui
 	public void ShowTrains()
 	{
 		var T = main.World?.Trains; if (T == null) return;
-		bool slim = guideCard != null; var page = Sheet("Trains", wide: slim ? 560 : 900); page.Name = "TrainsBody"; var (b, right) = slim ? (page, page) : Cols(page);   // (beside the card with the first steps)
+		bool slim = guideCard != null; var page = Sheet("Trains", wide: slim ? 560 : 980); var (b, right) = slim ? (page, page) : Cols(page, 1.9f);   // (beside the card with the first steps)
 		if (T.List.Count > 0) right.AddChild(Text("A new train where you look", 15, true));
 		NewTrain(right, ShowTrains, (n, cars) => T.Add(main.Cam.Target, n, true, cars));
 		if (T.List.Count == 0) { b.AddChild(Text("No trains yet. Look at a piece of track and tap \"New train here\": the steam train drives itself, calls at every station and turns back at the end of the line. Tap a train to see it, ride along or drive it yourself.", 14)); return; }
-		Paged(b, "trains", T.List, 4, t =>
-		{
-			b.AddChild(Text($"{t.Name}: {Consist(t)}, {t.Length:0} m", 16, true));
-			var st = Text("", 14); b.AddChild(st); st.SetMeta("train", t.Id);
-			var r = Flow(b);
-			if (t.Derailed != 0) r.AddChild(Btn("Rerail", () => { T.Rerail(t); ShowTrains(); }, primary: true, small: true));
-			r.AddChild(Btn("Show", () => { CloseSheet(); main.Cam.Follow = () => Lead(t); if (main.Cam.Dist > 160) main.Cam.Dist = 70; ShowCard(t); }, small: true));
-			var sg = Grp(r);
-			sg.AddChild(Btn("−", () => { t.AutoKmh = Math.Max(15, t.AutoKmh - 5); ShowTrains(); }, small: true));
-			sg.AddChild(Val($"{t.AutoKmh:0} km/h"));
-			sg.AddChild(Btn("+", () => { t.AutoKmh = Math.Min(120, t.AutoKmh + 5); ShowTrains(); }, small: true));
-		}, ShowTrains);
+		Al.Step(0); var so = Flow(b); so.AddChild(Text($"{Many(T.List.Count, "train")}, in order of", 13)); so.GetChild<Label>(0).AutowrapMode = TextServer.AutowrapMode.Off; so.GetChild<Label>(0).SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+		foreach (bool m in new[] { false, true }) { bool mm = m; var o = Btn(m ? "Today's money" : "Name", () => { byMoney = mm; listAt["trains"] = 0; ShowTrains(); }, small: true, wrap: false); SlimButton(o, byMoney == m, null); so.AddChild(o); }
+		Paged(b, "trains", TrainOrder(), 10, t => TrainRow(b, t), ShowTrains);
 		var worn = T.WornCost();
 		if (Trains.WearOn && worn > 0) { right.AddChild(new HSeparator()); right.AddChild(Btn($"Repair worn track (€ {Money.F(worn)})", () => { int n = T.RepairAll(); Toast($"{n} pieces of track repaired"); ShowTrains(); }, small: true)); }
-		RefreshTrains(page);
+		LiveTick();
 	}
 
 	HBoxContainer Grp(Container r) { var g = new HBoxContainer(); g.AddThemeConstantOverride("separation", (int)(4 * S)); r.AddChild(g); return g; }
@@ -76,18 +67,11 @@ public partial class Ui
 		return s;
 	}
 
-	void RefreshTrains(Node b)
-	{
-		var T = main.World?.Trains; if (T == null || b == null) return;
-		foreach (var l in b.FindChildren("*", "Label", true, false).OfType<Label>())
-			if (l.HasMeta("train")) { int id = (int)l.GetMeta("train"); var t = T.List.FirstOrDefault(q => q.Id == id); if (t != null) l.Text = Line(t); }
-	}
-
 	/// called every frame: keeps the trains sheet, the card and the money pill current
 	void TrainsTick(double delta)
 	{
 		if ((trainsT -= delta) > 0) return; trainsT = 0.5;
-		if (sheet != null) { var body = sheet.FindChild("TrainsBody", true, false); if (body != null) RefreshTrains(body); LiveTick(); }
+		if (sheet != null) LiveTick(); AlertsTick();
 		if (moneyPill != null && main.World?.Money != null) { var m = main.World.Money; moneyPill.Text = $"€ {Money.F(m.Cash)}" + (m.Loan > 0 ? $"  (loan {Money.F(m.Loan)})" : "") + (m.Free ? "  · free building" : ""); }
 		if (card != null && cardTrain != null)
 		{

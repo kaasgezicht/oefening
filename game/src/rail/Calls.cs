@@ -14,7 +14,7 @@ public partial class Trains
 	/// earned per station: today, yesterday
 	public readonly Dictionary<int, double[]> Takings = new();
 	void Take(Station st, double v) { if (!Takings.TryGetValue(st.Id, out var t)) Takings[st.Id] = t = new double[2]; t[0] += v; }
-	public void NewDay() { foreach (var t in Takings.Values) { t[1] = t[0]; t[0] = 0; } }
+	public void NewDay() { foreach (var t in Takings.Values) { t[1] = t[0]; t[0] = 0; } foreach (var t in List) t.Today = 0; }
 
 	/// the station a platform belongs to (the second track of a grand station: the grand station)
 	public Station Home(Station st) => st.TwinOf != 0 ? net.Stations.Find(s => s.Id == st.TwinOf) ?? st : st;

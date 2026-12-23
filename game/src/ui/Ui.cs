@@ -72,7 +72,7 @@ public partial class Ui : CanvasLayer
 		pr.Visible = Settings.D.ShowPerf; perf.SetMeta("row", pr);
 		// the money pill: cash (and the loan); a click opens the company
 		var mr = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; col.AddChild(mr);
-		moneyPill = Btn("€", () => ShowCompany("overview"), small: true, wrap: false); moneyPill.AddThemeStyleboxOverride("normal", Box(new Color(0.98f, 0.96f, 0.9f, 0.85f), 20, 12)); mr.AddChild(moneyPill);
+		moneyPill = Btn("€", () => ShowCompany("overview"), small: true, wrap: false); moneyPill.AddThemeStyleboxOverride("normal", Box(new Color(0.98f, 0.96f, 0.9f, 0.85f), 20, 12)); mr.AddChild(moneyPill); MakePill(mr);
 		card = null; cardTrain = null;
 		RefreshSpeed();
 

@@ -1055,6 +1055,7 @@ public partial class Main
 			if (Want("speed")) await TestSpeed(Check);
 			if (Want("sheets")) await TestSheets(Check);
 			if (Want("station-sheet")) await TestStations(Check);
+			 if (Want("alerts")) await TestAlerts(Check);
 			if (Want("parallel")) {
 			// T5: a second track beside a stretch of line, at a chosen side and distance, with crossovers at the ends, clear of what stands there
 			{

@@ -20,9 +20,9 @@ public partial class Main
 		M.Recent.Clear(); for (int i = 0; i < 12; i++) M.Recent.Add((i % 2 == 0 ? 1234 * i : -5000 * i, "Passengers, Station Zonnedal"));
 		M.Cash = 500000; World.Store.Owned.Clear(); World.Store.Owned.Add("heli");
 
-		// a station with six trains, all goods and a long name; the first of the list
+		// a station with forty trains, all goods and a long name; the first of the list
 		var undoLine = LineForTest(); var trains0 = World.Trains.List.ToList(); var st0 = World.Net.Stations.ToList(); var ln = World.Net.Segs.OrderByDescending(q => q.L).First(); World.Net.Stations.Clear(); var busy = World.Net.PlaceStation(new Station { Seg = ln.Id, T = ln.L / 2, Len = 44, Name = "" }); World.Trains.Rename(busy, "Zonnedal aan Zee Centraal");
-		for (int i = 0; i < 6; i++) World.Trains.List.Add(new Train { Id = 9000 + i, Name = $"De Vliegende Hollander {i}", Head = new TPos { Sid = ln.Id, T = 30 }, Veh = new() { Veh.Loco01(), Veh.Tender01(), Veh.Coach(0), Veh.Wagon("mail") } }); World.Trains.Stock[busy.Id] = new() { ["produce"] = 20, ["mail"] = 30, ["grain"] = 60, ["wood"] = 9 };
+		for (int i = 0; i < 40; i++) World.Trains.List.Add(new Train { Id = 9000 + i, Name = $"De Vliegende Hollander {i}", Head = new TPos { Sid = ln.Id, T = 30 }, Veh = new() { Veh.Loco01(), Veh.Tender01(), Veh.Coach(0), Veh.Wagon("mail") } }); World.Trains.Stock[busy.Id] = new() { ["produce"] = 20, ["mail"] = 30, ["grain"] = 60, ["wood"] = 9 };
 		IEnumerable<Control> In<T>() => ui.SheetNode.FindChildren("*", "Control", true, false).OfType<Control>().Where(c => c is T && c.IsVisibleInTree());
 		string Said(Control c) => c switch { Button b => b.Text, Label l => l.Text, _ => "" };
 		List<Control> Stops() => In<Control>().Where(c => c.FocusMode == Control.FocusModeEnum.All && c is BaseButton or Godot.Range or LineEdit).ToList();
