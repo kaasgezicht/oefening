@@ -475,6 +475,7 @@ public partial class Main
 			var t0 = Time.GetTicksMsec(); var img = WorldGen.Preview(pp, 128); var pt = Time.GetTicksMsec() - t0;
 			int seaPx = 0, landPx = 0; for (int j = 0; j < 128; j += 4) for (int i = 0; i < 128; i += 4) { var c = img.GetPixel(i, j); if (c.B > c.G && c.B > c.R) seaPx++; else landPx++; }
 			Check(seaPx > 20 && landPx > 20, $"new-game picture: {landPx} land and {seaPx} sea samples, {pt} ms");
+			await TestNewGame(Check);
 			}
 
 			if (Want("ui")) {

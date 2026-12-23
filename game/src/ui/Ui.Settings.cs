@@ -66,12 +66,7 @@ public partial class Ui
 				b.AddChild(Choice("Steepest grade", GradeSteps.Select(g => $"{g * 100:0.#} %").ToArray(), Near(GradeSteps, RailSettings.MaxGrade), i => Limits(RailSettings.MinRadius, GradeSteps[i])));
 				b.AddChild(Choice("Tightest curve", RadiusSteps.Select(r => $"{r:0} m radius").ToArray(), Near(RadiusSteps, RailSettings.MinRadius), i => Limits(RadiusSteps[i], RailSettings.MaxGrade)));
 				b.AddChild(Text("Time and weather", 15, true));
-				b.AddChild(Slider("Day clock speed", 0, 600, 1, main.Clock.TimeSpeed, v => v == 0 ? "stopped" : $"{v:0}× (a day in {24 * 60 / Math.Max(v, 1):0} min)", v => main.Clock.TimeSpeed = v));
-				b.AddChild(Slider("Time of day", 0, 23.9f, 0.1f, main.Clock.TimeOfDay, v => $"{(int)v:00}:{(int)(v % 1 * 60):00}", v => main.Clock.TimeOfDay = v));
-				b.AddChild(Choice("Season", new[] { "Spring", "Summer", "Autumn", "Winter" }, Math.Max(0, Array.IndexOf(GameClock.SeasonNames, main.Clock.Season)), i => main.Clock.Season = GameClock.SeasonNames[i]));
-				var WX = main.World?.Weather;
-				if (WX != null) b.AddChild(Choice("Weather", Weather.Names.Select(n => n == "auto" ? "Changing (auto)" : char.ToUpper(n[0]) + n[1..]).ToArray(), Math.Max(0, Array.IndexOf(Weather.Names, WX.Mode)),
-					i => { WX.Mode = Weather.Names[i]; if (WX.Mode != "auto") WX.Name = WX.Mode; }));
+				b.AddChild(Text("A click on the clock opens these, at any time.", 13)); b.AddChild(Btn("Time, season and weather", () => ShowClock(), small: true));
 				break;
 			}
 			case "sound":

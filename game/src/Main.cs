@@ -176,7 +176,7 @@ public partial class Main : Node3D
 		World = new GameWorld(this); AddChild(World); World.Position = -Origin.Shift;
 		var loaded = new System.Threading.Tasks.TaskCompletionSource();
 		World.Loaded += () => loaded.TrySetResult();
-		World.Generate(p, (f, l) => CallDeferred(nameof(Progress), f, l));
+		ui.TipsFor(p, save); World.Generate(p, (f, l) => CallDeferred(nameof(Progress), f, l));
 		await loaded.Task;
 		ui.Loading(1, null);
 		if (save != null) ApplySave(save); else { StartView(); Clock = new GameClock(); }

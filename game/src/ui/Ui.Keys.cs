@@ -48,6 +48,7 @@ public partial class Ui
 			case Key.N when flying && sheet == null && !cmd: NextGoal(k.ShiftPressed ? -1 : 1); break;
 			case Key.Backspace when main.World?.Plane?.On == true && sheet == null: AskLeave(); break;
 			case Key.H when !flying && sheet == null && !cmd: if (!GuideShow()) return false; break;
+			case Key.O when !building && !flying && sheet == null && !cmd: ShowClock(); break;
 			case Key.T when !flying && sheet == null && !cmd: ShowTrains(); break;
 			case Key.V when !building && !flying && sheet == null && !cmd: ShowVehicles(); break;
 			case Key.C when !flying && sheet == null && !cmd: ShowCompany("overview"); break;

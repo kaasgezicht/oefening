@@ -194,7 +194,7 @@ public static partial class WorldGen
 		var img = Godot.Image.CreateEmpty(n, n, false, Godot.Image.Format.Rgb8);
 		for (int j = 0; j < n; j++) for (int i = 0; i < n; i++)
 			{
-				float h = H[j * n + i];
+				float h = H[Math.Clamp(j, 3, n - 4) * n + Math.Clamp(i, 3, n - 4)];   // (the generator leaves odd cells along the edge)
 				Godot.Color c;
 				if (h < sea) { float d = Math.Clamp((sea - h) / 60f, 0, 1); c = new Godot.Color(0.45f, 0.75f, 0.85f).Lerp(new Godot.Color(0.12f, 0.33f, 0.55f), d); }
 				else

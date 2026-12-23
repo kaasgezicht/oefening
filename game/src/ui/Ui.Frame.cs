@@ -67,7 +67,7 @@ public partial class Ui
 		foreach (var L in cols) foreach (var c in L)
 			{
 				var r = c.GetGlobalRect(); var up = L.Where(o => o.GetGlobalRect().End.Y <= r.Position.Y + 1).OrderByDescending(o => MathF.Round(Row(o))).ThenBy(o => Math.Abs(Mid(o) - Mid(c))).FirstOrDefault(); var down = L.Where(o => o.GetGlobalRect().Position.Y >= r.End.Y - 1).OrderBy(o => MathF.Round(Row(o))).ThenBy(o => Math.Abs(Mid(o) - Mid(c))).FirstOrDefault();
-				if ((up ?? tab) is { } u) c.FocusNeighborTop = c.GetPathTo(u); c.FocusNeighborBottom = c.GetPathTo(down ?? c);
+				if ((up ?? tab) is { } u) c.FocusNeighborTop = c.GetPathTo(u); c.FocusNeighborBottom = c.GetPathTo(down ?? (footButton != null && IsInstanceValid(footButton) ? footButton : c));
 				var other = L == cols[0] ? cols[1] : cols[0]; bool edge = !L.Any(o => o != c && Math.Abs(Row(o) - Row(c)) < 8 && (L == cols[0] ? Mid(o) > Mid(c) : Mid(o) < Mid(c)));
 				if (edge && l != q && other.OrderBy(o => Math.Abs(Row(o) - Row(c))).FirstOrDefault() is { } side) { if (L == cols[0]) c.FocusNeighborRight = c.GetPathTo(side); else c.FocusNeighborLeft = c.GetPathTo(side); }
 			}
@@ -96,7 +96,7 @@ public partial class Ui
 		{
 			case "menu": ShowGameMenu(); break; case "more": ShowMore(ShowGameMenu); break; case "main": ShowMainMenu(); break; case "settings": ShowSettings(null, tab); break;
 			case "company": ShowCompany(tab); break; case "money": ShowMoney(); break; case "stats": ShowStats(); break; case "messages": ShowMessages(); break; case "catch": ShowCatchLog(); break;
-			case "vehicles": case "store": ShowVehicles(tab); break; case "trains": ShowTrains(); break; case "map": ShowMap(); break; case "village": if (main.World?.Villages.List.FirstOrDefault() is { } fv) ShowVillage(tab == "harbour" ? main.World.Coast?.H.FirstOrDefault()?.V ?? fv : fv); break; case "station": if (main.World?.Net.Stations.FirstOrDefault() is { } fs) ShowStation(fs); break; case "load": ShowLoad(null); break; case "new": ShowNewGame(); break;
+			case "vehicles": case "store": ShowVehicles(tab); break; case "trains": ShowTrains(); break; case "clock": ShowClock(); break; case "loading": ShowHud(false); TipsFor(main.World.P, null); Loading(0.4f, "Growing the woods"); break; case "details": ShowNewGame(); ShowNewDetails(tab ?? "Land"); break; case "map": ShowMap(); break; case "village": if (main.World?.Villages.List.FirstOrDefault() is { } fv) ShowVillage(tab == "harbour" ? main.World.Coast?.H.FirstOrDefault()?.V ?? fv : fv); break; case "station": if (main.World?.Net.Stations.FirstOrDefault() is { } fs) ShowStation(fs); break; case "load": ShowLoad(null); break; case "new": ShowNewGame(); break;
 			case "help": ShowHelp(tab); break; case "log": ShowLog(null); break; case "crash": ShowCrashNotice(() => { }); break;
 		}
 	}

@@ -64,7 +64,7 @@ public partial class Pad : CanvasLayer
 			case JoyButton.Back: if (B.Active) main.CloseBuild(); else main.OpenBuild(); return true;
 			case JoyButton.X: if (!B.Active) return ui.RerailNow(); B.Confirm(); return true;
 			case JoyButton.Y: if (B.Active) B.UndoLast(); else ui.ShowTrains(); return true;
-			case JoyButton.LeftStick: case JoyButton.RightStick: return ui.BuildTurn(right ? 1 : -1) || (right ? ui.ShowMap() : ui.GuideShow());
+			case JoyButton.LeftStick: case JoyButton.RightStick: return ui.BuildTurn(right ? 1 : -1) || (right ? ui.ShowMap() : ui.GuideShow() || ui.ShowClock());
 			case JoyButton.LeftShoulder: case JoyButton.RightShoulder:
 				{ int i = Array.IndexOf(GameClock.Speeds, main.Clock.Speed), n = GameClock.Speeds.Length; i = Math.Clamp(i + (right ? 1 : -1), 0, n - 1); main.Clock.Speed = GameClock.Speeds[i]; ui.RefreshSpeed(); return true; }
 			case JoyButton.DpadLeft: case JoyButton.DpadRight: if (B.Active) return ui.BuildPad(right ? 1 : -1); if (!right) return ui.NeedNext(); ui.ShowVehicles(); return true;
