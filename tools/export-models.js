@@ -55,8 +55,32 @@ function pack(kind, stride, v, idx) {
       return list.map(([k, M]) => [k, 0, 10, new Float32Array(M.v), null]);
     },
     veh: () => {
+      // The green engine and its tender: the web version keeps every cylinder at ten flat sides (for phones). Here, seen from the cab, they are round:
+      // more sides with smooth normals, the spoked wheels of the 01 with cranks for the rods, a real dome. The builders themselves stay as they are.
+      const soft = (f, more) => () => {
+        const c0 = vcyl, w0 = vwheel;
+        vcyl = (M, c, axis, r, len, col, mat, seg, anim, caps) => {
+          const n = r > 0.5 ? 36 : r > 0.2 ? 24 : r > 0.06 ? 12 : 8, [x, y, z] = c, D = k => { const a = k / n * 2 * Math.PI, u = Math.cos(a), v = Math.sin(a); return axis === 'x' ? [0, u, v] : axis === 'y' ? [u, 0, v] : [u, v, 0]; };
+          const ax = axis === 'x' ? [1, 0, 0] : axis === 'y' ? [0, 1, 0] : [0, 0, 1], P = (t, d, q) => [x + ax[0] * t + d[0] * q, y + ax[1] * t + d[1] * q, z + ax[2] * t + d[2] * q];
+          for (let k = 0; k < n; k++) {
+            const d0 = D(k), d1 = D(k + 1), at = M.v.length; vq(M, P(-len / 2, d0, r), P(len / 2, d0, r), P(len / 2, d1, r), P(-len / 2, d1, r), d0, col, mat, anim);
+            for (const i of [2, 3]) for (let j = 0; j < 3; j++) M.v[at + i * 14 + 3 + j] = d1[j];
+            if (caps !== false) for (const e of [-1, 1]) vt(M, P(e * len / 2, d0, 0), P(e * len / 2, d0, r), P(e * len / 2, d1, r), ax.map(q => q * e), col, mat, anim);
+          }
+        };
+        vwheel = (M, x, y, z, r, col) => vspoked(M, x, y, z, r, r > 0.7 ? 16 : 10, { w: 0.1, seg: r > 0.7 ? 32 : 22, col, ...(r > 0.7 ? { cw: 1.1, crank: 0.3, ph: z > 0 ? 0 : Math.PI / 2, pin: 0.17 } : {}) });
+        try { const M = f(); if (more) more(M); return M; } finally { vcyl = c0; vwheel = w0; }
+      };
+      // half an egg on top of a cylinder: centre, radius, height
+      const egg = (M, x, y, z, r, h, col, mat) => {
+        const n = 24, m = 6, P = (i, k) => { const a = i / m * Math.PI / 2, b = k / n * 2 * Math.PI, c = Math.cos(a); return [c * Math.cos(b), Math.sin(a), c * Math.sin(b)]; };
+        for (let i = 0; i < m; i++) for (let k = 0; k < n; k++) {
+          const q = [P(i, k), P(i, k + 1), P(i + 1, k + 1), P(i + 1, k)], at = M.v.length; vq(M, ...q.map(d => [x + d[0] * r, y + d[1] * h, z + d[2] * r]), q[0], col, mat);
+          q.forEach((d, j) => { const w = [d[0] / r, d[1] / h, d[2] / r], l = Math.hypot(...w); for (let e = 0; e < 3; e++) M.v[at + j * 14 + 3 + e] = w[e] / l; });
+        }
+      };
       const out = [], V = (k, M) => out.push([k, 1, 14, new Float32Array(M.v), new Uint32Array(M.i)]);
-      const T = [['loco', locoMesh], ['tender', tenderMesh], ['coachRed', () => coachMesh([0.72, 0.20, 0.17], [0.96, 0.88, 0.70])], ['coachGreen', () => coachMesh([0.20, 0.48, 0.34], [0.96, 0.90, 0.74])],
+      const T = [['loco', soft(locoMesh, M => egg(M, 1.85, 3.46, 0, 0.37, 0.3, COL.brass, 1))], ['tender', soft(tenderMesh)], ['coachRed', () => coachMesh([0.72, 0.20, 0.17], [0.96, 0.88, 0.70])], ['coachGreen', () => coachMesh([0.20, 0.48, 0.34], [0.96, 0.90, 0.74])],
         ['signal', signalMesh], ['stationOld', stationMesh], ['hopper', hopperMesh], ['wagon1', () => wagonMesh(1)], ['wagon2', () => wagonMesh(2)], ['wagon3', () => wagonMesh(3)],
         ['loadStage', loadStageMesh], ['gantry', gantryMesh], ['trolley', trolleyMesh], ['cable', cableMesh], ['hook', hookMesh],
         ['logRow0', () => logRowMesh(0)], ['logRow1', () => logRowMesh(1)], ['logRow2', () => logRowMesh(2)], ['logRowC0', () => logRowMesh(0, true)], ['logRowC1', () => logRowMesh(1, true)], ['logRowC2', () => logRowMesh(2, true)],

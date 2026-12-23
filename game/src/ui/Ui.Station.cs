@@ -129,18 +129,18 @@ public partial class Ui
 			c.AddChild(Text($"{t.Name}: {Consist(t)}", 14)); var w = Text("", 13); c.AddChild(w); live.Add(() => w.Text = Comes(t, st));
 			r.AddChild(Btn("Show", () => { CloseSheet(); SelectTrain(t); }, small: true, wrap: false)); r.AddChild(Btn("Orders", () => ShowOrders(t, Again), small: true, wrap: false));
 		}, Again);
-		b.AddChild(Text("A new train at this platform", 15, true)); NewTrain(b, Again, (n, cars) => { var tr = T.AddAt(st, n, cars, out var why); if (tr == null) Toast(why); return tr; });
+		b.AddChild(Text("A new train at this platform", 15, true)); NewTrain(b, Again, (n, cars) => { var tr = T.AddAt(st, n, cars, out var why, newLoco); if (tr == null) Toast(why); return tr; }, tight: true);
 		LiveTick();
 	}
 	public void RefreshLive() => LiveTick();
 	void LiveTick() { if (sheet == null || !IsInstanceValid(sheet)) return; if (SheetStation is { } st && !main.World.Net.Stations.Contains(st)) { CloseSheet(); return; } foreach (var a in live) a(); }
 
-	/// kind, length and the button to buy a train; add puts it on the line (null: it said why not)
-	void NewTrain(VBoxContainer to, Action again, Func<int, IList<Veh>, Train> add)
+	/// (tight: length and locomotive on one row, the station sheet is full) kind, length and the button to buy a train; add puts it on the line (null: it said why not)
+	void NewTrain(VBoxContainer to, Action again, Func<int, IList<Veh>, Train> add, bool tight = false)
 	{
 		var k = Flow(to); foreach (var (code, name) in new[] { ("coach", "Passengers"), ("produce", "Produce"), ("mail", "Mail") })
 		{ var c = code; var bt = Btn(name, () => { newKind = c; again(); }, small: true, wrap: false); bt.ToggleMode = true; bt.ButtonPressed = newKind == c; k.AddChild(bt); }
-		var g = Grp(Flow(to)); g.AddChild(Btn("−", () => { newCoaches = Math.Max(0, newCoaches - 1); again(); }, small: true)); g.AddChild(Val(Many(newCoaches, newKind == "coach" ? "coach" : "wagon").Replace("coachs", "coaches"))); g.AddChild(Btn("+", () => { newCoaches = Math.Min(8, newCoaches + 1); again(); }, small: true));
+		void Loco(Container row) => LocoChoice(to, newLoco, id => { newLoco = id; again(); }, again, row); if (!tight) Loco(null); var line = Flow(to); var g = Grp(line); g.AddChild(Btn("−", () => { newCoaches = Math.Max(0, newCoaches - 1); again(); }, small: true)); g.AddChild(Val(Many(newCoaches, newKind == "coach" ? "coach" : "wagon").Replace("coachs", "coaches"))); g.AddChild(Btn("+", () => { newCoaches = Math.Min(8, newCoaches + 1); again(); }, small: true)); if (tight) Loco(line);
 		to.AddChild(Btn($"+ New train here (€ {Money.F(Money.TrainPrice(newCoaches + 2))})", () =>
 		{
 			var tr = add(newCoaches, newKind == "coach" ? null : Enumerable.Range(0, newCoaches).Select(_ => Veh.Wagon(newKind)).ToList()); if (tr == null) return;

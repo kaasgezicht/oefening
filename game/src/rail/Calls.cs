@@ -85,10 +85,10 @@ public partial class Trains
 	}
 
 	/// a new train standing at the platform, doors open (either track of a grand station). Says why it can't
-	public Train AddAt(Station st, int coaches, IList<Veh> cars, out string why)
+	public Train AddAt(Station st, int coaches, IList<Veh> cars, out string why, string loco = null)
 	{
 		why = null; if (Money != null && !Money.CanBuild) { why = "Out of money: the bank will not lend more"; return null; }
-		var veh = new List<Veh> { Veh.Loco01(), Veh.Tender01() }; if (cars != null) veh.AddRange(cars); else for (int i = 0; i < coaches; i++) veh.Add(Veh.Coach(List.Count));
+		var veh = LocoKind.Of(loco).Pair(); if (cars != null) veh.AddRange(cars); else for (int i = 0; i < coaches; i++) veh.Add(Veh.Coach(List.Count));
 		float L = veh.Sum(v => v.Len + Couple); why = $"The track at {st.Name} is too short: this train needs {L:0} m";
 		foreach (var s in Platforms(st)) foreach (int dir in new[] { 1, -1 })
 			{

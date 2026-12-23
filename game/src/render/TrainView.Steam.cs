@@ -7,7 +7,6 @@ namespace Trein;
 // open, under 4 m/s), blowing out sideways and rolling away over the ballast; and a jet above the boiler with every whistle.
 public partial class TrainView
 {
-	static readonly Vector3 DrainAt = new(5.6f, 0.6f, 1.3f), WhistleAt = new(-2.0f, 4.58f, 0);   // LOCOS['01'].drain, .whistle
 	public const float WhistleSteam = 1.3f;   // seconds
 	ParticleProcessMaterial drainProc, whistleProc; QuadMesh steamQuad;
 
@@ -37,7 +36,7 @@ public partial class TrainView
 		if (drain != s.Drain) { s.Drain = drain; s.DrainL.Emitting = s.DrainR.Emitting = drain; }
 		if (blow != s.Blow) { s.Blow = blow; s.Whistle.Emitting = blow; }
 		if (!drain && !blow) return;
-		var o = Origin.Shift; var back = new Basis(-x.Basis.X, x.Basis.Y, -x.Basis.Z);   // the left jet: turned half round
+		var DrainAt = s.Loco.Drain; var WhistleAt = s.Loco.WhistleAt; var o = Origin.Shift; var back = new Basis(-x.Basis.X, x.Basis.Y, -x.Basis.Z);   // the left jet: turned half round
 		s.DrainR.GlobalTransform = new Transform3D(x.Basis, x * DrainAt - o); s.DrainL.GlobalTransform = new Transform3D(back, x * (DrainAt * new Vector3(1, 1, -1)) - o);
 		s.Whistle.GlobalPosition = x * WhistleAt - o;
 	}

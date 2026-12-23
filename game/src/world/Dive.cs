@@ -206,8 +206,8 @@ public class Dive
 	/// goods are sold; treasure, parts and chart pieces go to your store: those you decide about yourself
 	public double Unload()
 	{
-		if (!CanUnload) return 0; double c = Worth; int kept = 0; Find part = null; foreach (var q in Hold) if (q.F.Special) { Stock.Add(q.F.Id); kept++; if (Shop != null && Workshop.All.Any(w => w.Part == q.F.Id && !Shop.Has(w.Id))) part = q.F; } Hold.Clear(); if (c > 0) { Money?.Earn(c, "finds from the sea"); Sold += c; } Unloads++;
-		Say($"{(c > 0 ? $"Sold for € {Money.F(c)}" : "Brought ashore")}{(kept > 0 ? $"; {(kept == 1 ? "1 special find" : $"{kept} special finds")} in your store (Rack)" : "")}{(part != null ? $". The workshop can fit the {part.Name.ToLowerInvariant()}" : "")}"); return c;
+		if (!CanUnload) return 0; double c = Worth; int kept = 0; Find part = null; bool piece = Hold.Any(q => Loco.Contains(q.F.Id)); foreach (var q in Hold) if (q.F.Special) { Stock.Add(q.F.Id); kept++; if (Shop != null && Workshop.All.Any(w => w.Part == q.F.Id && !Shop.Has(w.Id))) part = q.F; } Hold.Clear(); if (c > 0) { Money?.Earn(c, "finds from the sea"); Sold += c; } Unloads++;
+		Say($"{(c > 0 ? $"Sold for € {Money.F(c)}" : "Brought ashore")}{(kept > 0 ? $"; {(kept == 1 ? "1 special find" : $"{kept} special finds")} in your store (Rack)" : "")}{(part != null ? $". The workshop can fit the {part.Name.ToLowerInvariant()}" : "")}{(piece && Shop?.Green != true ? Shop?.Pieces == 4 ? ". That is the whole locomotive: the workshop can restore it!" : $". {Shop?.Pieces} of 4 pieces of the locomotive" : "")}"); return c;
 	}
 	/// what a quay pays for something in your store (0: not for sale)
 	public double Value(Find f) => f?.What == "treasure" ? f.Pay : Shop?.Spare(f) ?? 0;

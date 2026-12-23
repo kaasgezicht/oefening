@@ -19,10 +19,11 @@ public class TPos { public int Sid; public float T; public int Dir = 1; public T
 
 public class Veh
 {
-	public string Kind, Model, Cargo; public float Len, Pf, Pr, M, Load; public bool Drive;
+	public string Kind, Model, Cargo; public float Len, Pf, Pr, M, Load, Nose; public bool Drive; public float Front => Nose > 0 ? Nose : Len / 2;   // (Front: from the front end back to the model's own middle)
 	public int FromId; public float FromX, FromZ;
 	public const int Seats = 48; public const float WagonCap = 20;
 	public float Mass => M + Load * 1000;
+	public string Id => Kind == "loco" && Model == LocoKind.Green.Model ? "green" : null;
 	public static Veh Loco01() => new() { Kind = "loco", Model = "loco01", Len = 15.2f, Pf = 4.95f, Pr = -4.3f, M = 108000, Drive = true };
 	public static Veh Tender01() => new() { Kind = "tender", Model = "tender01", Len = 8.0f, Pf = 2.45f, Pr = -2.45f, M = 70000 };
 	public static Veh Coach(int livery) => new() { Kind = "coach", Model = livery % 2 == 0 ? "coachRed" : "coachGreen", Len = 15, Pf = 4.9f, Pr = -4.9f, M = 27000 };
@@ -37,6 +38,20 @@ public class Veh
 		_ => Coach(0),
 	};
 	public string Code => Kind == "coach" ? (Model == "coachGreen" ? "coach1" : "coach0") : "wagon:" + Cargo;
+}
+
+/// The locomotives (js/train.js LOCOS): the black Pacific every train starts with, and the green engine that lies in the hold of the sunken freighter (or is bought).
+/// Chim, Drain, WhistleAt, Eye: chimney, right drain cock, whistle and the driver's eyes in the locomotive's frame; Te: pull against the standard engine; R: driving wheels
+public record LocoKind(string Id, string Name, string Text, string Model, string Tender, Vector3 Chim, Vector3 Drain, Vector3 WhistleAt, Vector3 Eye, float Te, float R, Func<Veh> Loco, Func<Veh> Tend)
+{
+	public static readonly LocoKind Black = new("01", "Black Pacific", "Big and strong: long trains, steep lines", "loco01", "tender01", new(5.9f, 4.62f, 0), new(5.6f, 0.6f, 1.3f), new(-2.0f, 4.58f, 0), new(-5.9f, 3.62f, 0.9f), 1.35f, 1, Veh.Loco01, Veh.Tender01);
+	// (both a little shorter than in the web version, where the tender rolled more than two metres behind the cab)
+	public static readonly LocoKind Green = new("green", "Green engine", "Small, light and loved: tickets bring 10 % more", "loco", "tender", new(4.55f, 3.95f, 0), new(3.9f, 0.9f, 1.3f), new(-0.9f, 3.75f, 0), new(-1.5f, 3.35f, 0.95f), 1, 0.8f,
+		() => new Veh { Kind = "loco", Model = "loco", Len = 9.6f, Nose = 5.6f, Pf = 3.4f, Pr = -1.6f, M = 72000, Drive = true }, () => new Veh { Kind = "tender", Model = "tender", Len = 7.4f, Nose = 3.6f, Pf = 2.2f, Pr = -2.2f, M = 38000 });
+	public static readonly LocoKind[] All = { Black, Green }; public const float Fare = 1.1f;
+	public static LocoKind Of(string id) => id == "green" ? Green : Black; public static LocoKind Of(Train t) => t.Veh.Count > 0 && t.Veh[0].Id == "green" ? Green : Black;
+	/// engine and tender
+	public List<Veh> Pair() => new() { Loco(), Tend() };
 }
 
 /// a group of passengers on board: where they got on, when, where they go
@@ -77,7 +92,7 @@ public partial class Trains
 	public const float Couple = 0.7f;
 	// the web version's defaults (js/core.js: locoTE 180 kN, locoPower 1100 kW, adhesion 1, brakeStrength 1, rollingRes 0.002,
 	// gravityScale 0.5, dwell 30 s); the 01 pulls 1.35× the standard loco
-	public static float TE = 180, Power = 1100, Adhesion = 1, BrakeStrength = 1, RollingRes = 0.002f, Gravity = 0.5f, DwellTime = 30, TePull = 1.35f;
+	public static float TE = 180, Power = 1100, Adhesion = 1, BrakeStrength = 1, RollingRes = 0.002f, Gravity = 0.5f, DwellTime = 30;
 	public static bool WearOn = false;
 	/// what the workshop fitted to all trains (world/Workshop.cs)
 	public Func<string, bool> Fitted = _ => false; public float PowerMul => Fitted("trainheat") ? 1.1f : 1; public float RollMul => Fitted("trainroll") ? 0.8f : 1;
@@ -148,7 +163,7 @@ public partial class Trains
 		float off = 0;
 		for (int i = 0; i < n; i++)
 		{
-			var v = tr.Veh[i]; float c = off + v.Len / 2; off += v.Len + Couple;
+			var v = tr.Veh[i]; float c = off + v.Front; off += v.Len + Couple;
 			var pf = Go(tr.Head, -(c - v.Pf)); var pr = Go(tr.Head, -(c - v.Pr)); var f = InfoAt(pf.s, pf.t, pf.dir); var r = InfoAt(pr.s, pr.t, pr.dir);
 			if (f == null || r == null) continue;
 			var X = f.Value.p - r.Value.p; X = X.LengthSquared() < 1e-8f ? new Vector3(MathF.Cos(f.Value.h), 0, MathF.Sin(f.Value.h)) : X.Normalized();
@@ -160,7 +175,7 @@ public partial class Trains
 	}
 
 	// ---- adding and removing
-	public Train Add(Vector3 near, int coaches = 3, bool auto = true, IList<Veh> cars = null)
+	public Train Add(Vector3 near, int coaches = 3, bool auto = true, IList<Veh> cars = null, string loco = null)
 	{
 		// the nearest point of track to `near`, then a way round that has room for the whole train behind the head
 		(Seg s, float t, float d)? best = null;
@@ -172,7 +187,7 @@ public partial class Trains
 		}
 		if (best == null) { Say?.Invoke("Build some track first"); return null; }
 		if (Money != null && !Money.CanBuild) { Say?.Invoke("Out of money: the bank will not lend more"); return null; }
-		var veh = new List<Veh> { Veh.Loco01(), Veh.Tender01() };
+		var veh = LocoKind.Of(loco).Pair();
 		if (cars != null) veh.AddRange(cars); else for (int i = 0; i < coaches; i++) veh.Add(Veh.Coach(List.Count));
 		float L = veh.Sum(v => v.Len + Couple); TPos head = null;
 		foreach (int dir in new[] { 1, -1 })
@@ -225,6 +240,14 @@ public partial class Trains
 		var v = tr.Veh[^1]; tr.Veh.RemoveAt(tr.Veh.Count - 1);
 		if (v.Kind == "coach") { int over = tr.OnBoard - tr.Seats; for (int i = tr.Pax.Count - 1; i >= 0 && over > 0; i--) { int k = Math.Min(over, tr.Pax[i].N); tr.Pax[i].N -= k; over -= k; } tr.Pax.RemoveAll(p => p.N <= 0); }
 		Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length); Money?.Earn(Money.CarCost * 0.5, $"a {(v.Kind == "coach" ? "coach" : "wagon")} sold"); return null;
+	}
+
+	/// another engine in front (js/train.js setLoco): the coaches stay; says why it can't
+	public string SetLoco(Train tr, string id)
+	{
+		if (LocoKind.Of(tr) == LocoKind.Of(id)) return null; if (MathF.Abs(tr.V) > 0.3f) return "Stop the train first"; if (tr.Derailed != 0) return "Put it back on the rails first";
+		var all = LocoKind.Of(id).Pair(); all.AddRange(tr.Veh.Skip(2)); if (Advance(tr.Head, -all.Sum(q => q.Len + Couple)).blocked) return $"No room for the longer locomotive behind {tr.Name}";
+		tr.Veh.Clear(); tr.Veh.AddRange(all); tr.Pose = Array.Empty<Transform3D>(); Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length); return null;
 	}
 
 	/// the train that stands on a piece (any part of it), or null
@@ -362,14 +385,14 @@ public partial class Trains
 	/// pulled up at a station: passengers off (they pay), on; goods paid and loaded
 	void Arrive(Train tr, Station st)
 	{
-		var here = Where(st); double pay = 0; int off = 0;
+		var here = Where(st); double pay = 0; int off = 0; bool green = LocoKind.Of(tr) == LocoKind.Green;
 		foreach (var p in tr.Pax)
 		{
 			if (p.Dest != st.Id && net.Stations.Any(s => s.Id == p.Dest)) continue;
 			off += p.N; if (p.Dest != st.Id) continue;
 			// the web's fare: €350 a km (as the crow flies, in blocks), full pay up to an expected trip time, less when slow
 			float d = MathF.Abs(here.X - p.X) + MathF.Abs(here.Z - p.Z); double T = Now - p.T0, exp = d / 15 + 75, f = Math.Clamp(1.6 - 0.6 * T / exp, 0.25, 1.3);
-			pay += p.N * 350 * (d / 1000) * f;
+			pay += p.N * 350 * (d / 1000) * f * (green ? LocoKind.Fare : 1);
 		}
 		tr.Pax.RemoveAll(p => p.Dest == st.Id || !net.Stations.Any(s => s.Id == p.Dest));
 		int on = Board(tr, st); if (off + on > 0) Moved?.Invoke(st, off + on); Stopped?.Invoke(tr, st, off, on);
@@ -449,7 +472,7 @@ public partial class Trains
 		}
 		float Fg = 0; for (int i = 0; i < tr.Veh.Count && i < tr.Grade.Length; i++) { float gr = tr.Grade[i]; Fg -= tr.Veh[i].Mass * g * gr / MathF.Sqrt(1 + gr * gr); }
 		float vs = MathF.Max(MathF.Abs(v), 1.2f);
-		float Ft = tr.Throttle * MathF.Min(TE * 1000, Power * PowerMul * 1000 / vs) * tr.Rev * TePull;
+		float Ft = tr.Throttle * MathF.Min(TE * 1000, Power * PowerMul * 1000 / vs) * tr.Rev * LocoKind.Of(tr).Te;
 		float adh = 0.26f * (tr.Veh[0].M + 10000) * 9.81f * Adhesion; if (MathF.Abs(Ft) > adh) Ft = MathF.Sign(Ft) * adh * 0.75f;
 		float Rr = MathF.Abs(tr.K) > 1e-6f ? 1 / MathF.Abs(tr.K) : 1e9f;
 		float resist = M * g * RollingRes * RollMul + M * g * MathF.Min(0.012f, 0.5f / MathF.Max(Rr, 60)) + tr.Brake * 0.14f * M * g * BrakeStrength + (tr.Derailed != 0 ? M * 9.81f * 0.55f : 0);
@@ -485,8 +508,8 @@ public partial class Trains
 			}
 		}
 		Place(tr); tr.Shake = MathF.Max(0, tr.Shake - dt);
-		// exhaust beats: four per turn of the 2 m driving wheels; a rail joint every 18 m
-		int b = (int)MathF.Floor(MathF.Abs(tr.Dist) / (2 * MathF.PI * 1.0f / 4));
+		// exhaust beats: four per turn of the driving wheels (2 m, or 1.6 m); a rail joint every 18 m
+		int b = (int)MathF.Floor(MathF.Abs(tr.Dist) / (2 * MathF.PI * LocoKind.Of(tr).R / 4));
 		if (b != tr.Beat) { tr.Beat = b; if (tr.Derailed == 0) Puff?.Invoke(tr); }
 		int j = (int)MathF.Floor(tr.Dist / 18); if (j != tr.Joint) { tr.Joint = j; JointClick?.Invoke(tr); }
 	}
@@ -630,13 +653,14 @@ public partial class Trains
 	// ---- saving
 	public class Saved
 	{
+		public string Loco { get; set; }   // (null: the black one, as in every older save)
 		public TPos Head { get; set; } public int Coaches { get; set; } public int Livery { get; set; } public List<string> Cars { get; set; } public List<float> Loads { get; set; }
 		public bool Auto { get; set; } = true; public float AutoKmh { get; set; } = 45; public string Name { get; set; } public int Rev { get; set; } = 1; public int LastStation { get; set; }
 		public List<int> Orders { get; set; } public int OrderIdx { get; set; } public int Interval { get; set; } public List<Pax> Pax { get; set; } public double Earned { get; set; } public double Today { get; set; } public int Derailed { get; set; }
 	}
 	public List<Saved> Save() => List.Select(t => new Saved
 	{
-		Head = t.Head, Cars = t.Veh.Skip(2).Select(v => v.Code).ToList(), Loads = t.Veh.Skip(2).Select(v => v.Load).ToList(),
+		Loco = t.Veh[0].Id, Head = t.Head, Cars = t.Veh.Skip(2).Select(v => v.Code).ToList(), Loads = t.Veh.Skip(2).Select(v => v.Load).ToList(),
 		Auto = t.Auto, AutoKmh = t.AutoKmh, Name = t.Name, Rev = t.Rev, LastStation = t.LastStation, Orders = t.Orders.ToList(), OrderIdx = t.OrderIdx, Interval = t.Interval, Pax = t.Pax.ToList(), Earned = t.Earned, Today = t.Today, Derailed = t.Derailed,
 	}).ToList();
 	public void Load(List<Saved> d)
@@ -645,7 +669,7 @@ public partial class Trains
 		foreach (var o in d)
 		{
 			if (o.Head == null || net.SegById(o.Head.Sid) == null) continue;
-			var veh = new List<Veh> { Veh.Loco01(), Veh.Tender01() };
+			var veh = LocoKind.Of(o.Loco).Pair();
 			if (o.Cars != null) for (int i = 0; i < o.Cars.Count; i++) { var v = Veh.Of(o.Cars[i]); if (o.Loads != null && i < o.Loads.Count) v.Load = o.Loads[i]; veh.Add(v); }
 			else for (int i = 0; i < o.Coaches; i++) veh.Add(Veh.Coach(o.Livery));
 			var tr = new Train { Id = NextId++, Head = o.Head, Veh = veh, Auto = o.Auto, AutoKmh = o.AutoKmh, Name = o.Name ?? $"Train {List.Count + 1}", Rev = o.Rev == 0 ? 1 : o.Rev, LastStation = o.LastStation,

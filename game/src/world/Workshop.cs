@@ -33,15 +33,23 @@ public class Workshop
 	public double Cost(Fit f) => Part(f) ? f.Price : Dear(f);
 	public string Block(Fit f) => !There ? "you have no submarine" : Has(f.Id) ? "fitted" : !Turn(f) ? "the one before it comes first" : !D.AtQuay ? "at a harbour quay" : !Part(f) && !Orders ? "needs its part" : null;
 	/// parts that can be fitted at once: here, and there is money for it
-	public int Ready => There && D.AtQuay ? Rows().Count(f => Part(f) && Block(f) == null && Money?.Has(f.Price) != false) : 0;
+	public int Ready => There && D.AtQuay ? (GreenBlock == null && Money?.Has(Restoring) != false ? 1 : 0) + Rows().Count(f => Part(f) && Block(f) == null && Money?.Has(f.Price) != false) : 0;
 	public bool Do(string id)
 	{
 		var f = Array.Find(All, q => q.Id == id); if (f == null) return false; var why = Block(f); if (why != null) { Say($"{f.Row}: {why}"); return false; }
 		double c = Cost(f); if (Money != null && !Money.Has(c)) { Say($"Not enough money: this costs € {Trein.Money.F(c)}"); return false; }
 		D.Stock.Remove(f.Part); Money?.Spend(c, $"workshop: {Find.Of(f.Part).Name.ToLowerInvariant()}"); Gear.Owned.Add(f.Id); Jobs++; Log.Info($"workshop: {f.Id} for {c:0}"); Say($"Fitted: {Find.Of(f.Part).Name}. {f.Does}"); return true;
 	}
+	// ---- the green engine: four pieces from the freighter and some money
+	public const double Restoring = 20000; public int Pieces => Dive.Loco.Count(D.Stock.Contains); public bool Green => Has(Store.Green.Id);
+	public string GreenBlock => !There ? "you have no submarine" : Green ? "restored" : Pieces < 4 ? "not all four pieces yet" : !D.AtQuay ? "at a harbour quay" : null;
+	public bool Restore()
+	{
+		if (GreenBlock is { } why) { Say($"Green engine: {why}"); return false; } if (Money != null && !Money.Has(Restoring)) { Say($"Not enough money: this costs € {Trein.Money.F(Restoring)}"); return false; }
+		foreach (var l in Dive.Loco) D.Stock.Remove(l); Money?.Spend(Restoring, "restoring the green engine"); Gear.Owned.Add(Store.Green.Id); Jobs++; Log.Info("workshop: the green engine"); Say("The green engine runs again! Choose it for a new train, or under Vehicles of a train you have"); return true;
+	}
 	/// what a harbour gives for a part you have no more use for: one that you had ordered before you found it (0: keep it)
-	public double Spare(Find p) => p?.What == "part" && Array.Find(All, f => f.Part == p.Id) is { } f && Has(f.Id) ? 4000 * p.Size : 0;
+	public double Spare(Find p) => p != null && Dive.Loco.Contains(p.Id) && Green ? 8000 : p?.What == "part" && Array.Find(All, f => f.Part == p.Id) is { } f && Has(f.Id) ? 4000 * p.Size : 0;
 	/// where a part you still lack lies
 	public string Where(Fit f)
 	{

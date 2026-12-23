@@ -289,14 +289,20 @@ public partial class Main
 			if (OS.GetCmdlineUserArgs().Contains("--taken")) { b.TakeLast(); b.TakeLast(); await Frames(3); }
 			Log.Info($"last piece: {b.LastHint}");
 		}
-		else if (kind == "steam" || kind == "derail")
+		else if (kind is "steam" or "derail" or "loco-green")
 		{
 			// steam: starting off with the drain cocks open and the whistle blowing (R5; --before: without); derail: a train that took a curve too fast (R2)
-			b.Close(); var opt = OS.GetCmdlineUserArgs(); var at = SidingSpots().flat; var n = World.Net; World.Money.Cash = 3e5; bool steam = kind == "steam"; float X = at.X - 60, Z = at.Y + 40, y = 0; for (int i = 0; i < 24; i++) y = Math.Max(y, TrackGeo.Ground0(X + i * 8, Z)); y += TrackGeo.FormationDrop;
+			b.Close(); var opt = OS.GetCmdlineUserArgs(); var at = SidingSpots().flat; var n = World.Net; World.Money.Cash = 3e5; bool steam = kind != "derail"; if (kind == "loco-green" && opt.Any(q => q.StartsWith("--view="))) opt = opt.Append("--before").ToArray(); float X = at.X - 60, Z = at.Y + 40, y = 0; for (int i = 0; i < 24; i++) y = Math.Max(y, TrackGeo.Ground0(X + i * 8, Z)); y += TrackGeo.FormationDrop;
 			var p0 = new Piece { X0 = X, Z0 = Z, L = 100, Y0 = y, Y1 = y }; var e0 = TrackGeo.Point(p0, 100); n.AddPieces(null, new List<Piece> { p0, new() { X0 = e0.x, Z0 = e0.z, K = steam ? 0 : 1 / 90f, L = 110, Y0 = y, Y1 = y } }); await Frames(10);
-			var tr = World.Trains.Add(new Vector3(X + 70, y, Z), 2, false); if (tr.Head.Dir * MathF.Cos(TrackGeo.Point(n.SegById(tr.Head.Sid), 0).h) < 0) tr.Rev = -1; await Frames(3);
+			if (kind == "loco-green") World.Store.Owned.Add(Store.Green.Id); var tr = World.Trains.Add(new Vector3(X + 70, y, Z), 2, false, null, kind == "loco-green" && !opt.Contains("--black") ? "green" : null); if (tr.Head.Dir * MathF.Cos(TrackGeo.Point(n.SegById(tr.Head.Sid), 0).h) < 0) tr.Rev = -1; await Frames(3);
 			if (steam) { tr.Throttle = opt.Contains("--before") ? 0 : 0.5f; tr.Brake = opt.Contains("--before") ? 1 : 0; }
 			var o = tr.Pose[0]; Cam.Goal = null; Cam.Target = o.Origin + o.Basis.X * 2 + Vector3.Up * 2; Cam.Dist = 26; Cam.Pitch = 0.28f; Cam.Yaw = MathF.Atan2(-o.Basis.Z.X, -o.Basis.Z.Z) - 0.75f;
+			if (kind == "loco-green")
+			{
+				// SUB4/R1: --view=close|far|cab|card|new|get, --black: the other one in its place
+				string view = opt.FirstOrDefault(q => q.StartsWith("--view="))?[7..] ?? "side"; World.Money.Free = view != "get"; World.Money.Cash = 250000; World.Money.Loan = 0; Cam.Target = o.Origin + Vector3.Up * 2 - o.Basis.X * (view == "close" ? 1 : 6); Cam.Dist = view == "close" ? 15 : view == "far" ? 90 : 30; Cam.Pitch = view == "far" ? 0.4f : 0.2f; Cam.Yaw = MathF.Atan2(-o.Basis.Z.X, -o.Basis.Z.Z) + (view == "close" ? 0.5f : 0.35f);
+				if (view == "run") { tr.Throttle = 0.5f; tr.Brake = 0; Cam.Follow = () => tr.Pose[0].Origin + Vector3.Up * 1.5f; Cam.Dist = 14; } if (view == "cab") ui.EnterCab(tr); if (view == "card") { ui.ShowCard(tr); ui.CardNode.FindChildren("*", "Button", true, false).OfType<Button>().First(q => q.Text == "Vehicles").EmitSignal(BaseButton.SignalName.Pressed); } if (view == "new") ui.ShowTrains(); if (view == "get") { World.Store.Owned.Remove(Store.Green.Id); ui.ShowGreen(ui.ShowTrains); }
+			}
 			if (!steam) { Trains.DerailOn = true; tr.V = 26 * tr.Rev; for (int i = 0; i < 200 && (tr.Derailed == 0 || tr.V != 0 || tr.DerailT < 1); i++) World.Trains.Step(0.1); o = tr.Pose[0]; Cam.Target = tr.Pose[1].Origin + Vector3.Up; Cam.Dist = 44; Cam.Pitch = 0.45f; Cam.Yaw += 0.2f; ui.ShowCard(tr); await Frames(4); Log.Info($"derail: {tr.Status}, side {tr.Derailed}"); }
 			if (steam) { Clock.Speed = 1; await Frames(1); void Again() { if (!World.Trains.List.Contains(tr)) return; World.Trains.Blow(tr); GetTree().CreateTimer(1).Timeout += Again; } if (!opt.Contains("--before")) Again(); await Frames(OS.GetCmdlineUserArgs().Any(q => q.StartsWith("--frames")) ? 1 : 14); Log.Info($"steam: {World.TrainsView.SteamOf(tr)}, {tr.Kmh:0.0} km/h"); }
 		}

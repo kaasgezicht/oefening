@@ -32,7 +32,7 @@ public partial class GameWorld : Node3D
 
 	/// the models the first village, train and farm need, read while the world is made (WebModels.Ahead), in the order they are likely to be seen
 	public static IEnumerable<string> HouseModels() => WebModels.Levels(Villages.Defs.Select(d => d.Kit).Distinct().ToArray()).Concat(new[] { "lamp", "site0", "site1", "site2" });
-	static IEnumerable<string> LaterModels() => WebModels.Levels("fishBoatA", "fishBoatB", "fishBoatC", "wreckSail", "wreckSteam").Append("lighthouse").Concat(new[] { "loco01", "tender01", "coachRed", "coachGreen", "hopper", "wagon1", "wagon2", "wagon3" })
+	static IEnumerable<string> LaterModels() => WebModels.Levels("fishBoatA", "fishBoatB", "fishBoatC", "wreckSail", "wreckSteam").Append("lighthouse").Concat(new[] { "loco", "tender", "loco01", "tender01", "coachRed", "coachGreen", "hopper", "wagon1", "wagon2", "wagon3" })
 		.Concat(WebModels.Levels("farmHouse", "farmBarn", "farmShed", "farmYard", "grainTower", "grainArm", "sawmillA", "sawmillB")).Concat(new[] { "logRow0", "logRow1", "logRow2" })
 		.Concat(WebModels.Names.Where(n => n.StartsWith("pp_") || n.StartsWith("wild_") || n.StartsWith("plane_") || n.StartsWith("heli_") || n.StartsWith("cl415_") || n.StartsWith("beaver_")));
 

@@ -95,7 +95,7 @@ public partial class Ui
 		switch (q[0])
 		{
 			case "menu": ShowGameMenu(); break; case "more": ShowMore(ShowGameMenu); break; case "main": ShowMainMenu(); break; case "settings": ShowSettings(null, tab); break;
-			case "company": ShowCompany(tab); break; case "money": ShowMoney(); break; case "stats": ShowStats(); break; case "messages": ShowMessages(); break; case "catch": ShowCatchLog(); break;
+			case "company": ShowCompany(tab); break; case "money": ShowMoney(); break; case "loco": ShowGreen(ShowTrains); break; case "stats": ShowStats(); break; case "messages": ShowMessages(); break; case "catch": ShowCatchLog(); break;
 			case "vehicles": case "store": ShowVehicles(tab); break; case "trains": ShowTrains(); break; case "clock": ShowClock(); break; case "loading": ShowHud(false); TipsFor(main.World.P, null); Loading(0.4f, "Growing the woods"); break; case "details": ShowNewGame(); ShowNewDetails(tab ?? "Land"); break; case "map": ShowMap(); break; case "village": if (main.World?.Villages.List.FirstOrDefault() is { } fv) ShowVillage(tab == "harbour" ? main.World.Coast?.H.FirstOrDefault()?.V ?? fv : fv); break; case "station": if (main.World?.Net.Stations.FirstOrDefault() is { } fs) ShowStation(fs); break; case "load": ShowLoad(null); break; case "new": ShowNewGame(); break;
 			case "help": ShowHelp(tab); break; case "log": ShowLog(null); break; case "crash": ShowCrashNotice(() => { }); break;
 		}

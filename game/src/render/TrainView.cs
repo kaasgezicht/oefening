@@ -12,10 +12,9 @@ public partial class TrainView : Node3D
 {
 	Trains trains; Main main; SignalView signals;
 	/// what a train's nodes show now: asked or set only when it changes (every call into the engine costs, and most trains stand still or only roll)
-	sealed class Shown { public List<MultiMesh> Mm = new(); public Transform3D[] X = Array.Empty<Transform3D>(); public Color[] C = Array.Empty<Color>(); public float Ratio = -1, Run = -1; public bool Spark, Drain, Blow; public Train T; public List<MultiMeshInstance3D> Cars = new(); public GpuParticles3D Smoke, Sparks, DrainL, DrainR, Whistle; public float WhistleT;
+	sealed class Shown { public List<MultiMesh> Mm = new(); public Transform3D[] X = Array.Empty<Transform3D>(); public Color[] C = Array.Empty<Color>(); public float Ratio = -1, Run = -1; public bool Spark, Drain, Blow; public Train T; public LocoKind Loco; public List<MultiMeshInstance3D> Cars = new(); public GpuParticles3D Smoke, Sparks, DrainL, DrainR, Whistle; public float WhistleT;
 		public void Free() { foreach (var c in Cars) c?.QueueFree(); foreach (var p in new[] { Smoke, Sparks, DrainL, DrainR, Whistle }) p?.QueueFree(); } }
 	readonly Dictionary<Train, Shown> shown = new();
-	static readonly Vector3 Chimney = new(5.9f, 4.62f, 0);   // js/train.js LOCOS['01'].chim, loco frame
 	double aspectT;
 	ParticleProcessMaterial smokeProc, sparkProc; QuadMesh smokeQuad, sparkQuad;
 	public Sfx Sfx;
@@ -23,6 +22,7 @@ public partial class TrainView : Node3D
 	Train lit; Material litMat;
 	/// the train under the pointer shines a little (null: none)
 	public void Light(Train tr) { lit = tr; litMat ??= StationView.Shine(); foreach (var s in shown.Values) foreach (var c in s.Cars) if (c != null) c.MaterialOverlay = s.T == lit ? litMat : null; }
+	public Vector3 ChimneyAt(Train tr) => shown.TryGetValue(tr, out var s) ? s.Smoke.Position : Vector3.Zero; public string ModelOf(Train tr) => shown.TryGetValue(tr, out var s) ? s.Loco.Model : null;
 	public bool IsLit(Train tr) => shown.TryGetValue(tr, out var s) && s.Cars.Exists(c => c?.MaterialOverlay != null);
 	public Vector3 CarAt(Train tr, int i) => shown.TryGetValue(tr, out var s) && s.Cars[i] is { } c ? c.Position : new Vector3(1e6f, 0, 0);   // where its node stands
 
@@ -31,8 +31,8 @@ public partial class TrainView : Node3D
 		main = m; trains = t; signals = sv;
 		Sfx = new Sfx(); AddChild(Sfx);
 		// sounds: a chuff per exhaust beat (louder when working), the whistle leaving a station, rail joints near the camera
-		trains.Puff += tr => { if (tr.Pose.Length > 0 && MathF.Abs(tr.V) < 25) Sfx.Play(Sfx.Chuff, tr.Pose[0] * Chimney, -14 + 12 * tr.Throttle, 0.9f + (float)GD.RandRange(0, 0.15)); };
-		trains.Toot += tr => { if (tr.Pose.Length > 0) { bool three = trains.Fitted("trainwhistle"); Sfx.Play(three ? Sfx.Whistle3 : Audio.Whistle ?? (AudioStream)Sfx.Whistle, tr.Pose[0] * Chimney, three || Audio.Whistle != null ? -6 : -2); } if (shown.TryGetValue(tr, out var s)) s.WhistleT = WhistleSteam; };
+		trains.Puff += tr => { if (tr.Pose.Length > 0 && MathF.Abs(tr.V) < 25) Sfx.Play(Sfx.Chuff, tr.Pose[0] * LocoKind.Of(tr).Chim, -14 + 12 * tr.Throttle, 0.9f + (float)GD.RandRange(0, 0.15)); };
+		trains.Toot += tr => { if (tr.Pose.Length > 0) { bool three = trains.Fitted("trainwhistle"); Sfx.Play(three ? Sfx.Whistle3 : Audio.Whistle ?? (AudioStream)Sfx.Whistle, tr.Pose[0] * LocoKind.Of(tr).Chim, three || Audio.Whistle != null ? -6 : -2); } if (shown.TryGetValue(tr, out var s)) s.WhistleT = WhistleSteam; };
 		trains.Crash += tr => { if (tr.Pose.Length > 0) Sfx.Play(Sfx.Crash, tr.Pose[0].Origin, 3); };
 		trains.JointClick += tr => { if (tr.Pose.Length > 1 && MathF.Abs(tr.V) > 2) Sfx.Play(Sfx.Clack, tr.Pose[1].Origin, -10, 0.8f + MathF.Min(MathF.Abs(tr.V) / 40, 0.5f)); };
 		sparkProc = new ParticleProcessMaterial
@@ -68,12 +68,12 @@ public partial class TrainView : Node3D
 		var gone = new List<Train>(); foreach (var k in shown.Keys) if (!trains.List.Contains(k)) gone.Add(k);
 		foreach (var k in gone) { shown[k].Free(); shown.Remove(k); }
 		// the consist changed (coaches added or taken off)
-		foreach (var tr in trains.List) if (shown[tr].Cars.Count != tr.Veh.Count) { shown[tr].Free(); shown[tr] = Make(tr); }
+		foreach (var tr in trains.List) if (shown[tr].Cars.Count != tr.Veh.Count || shown[tr].Loco != LocoKind.Of(tr)) { shown[tr].Free(); shown[tr] = Make(tr); }
 	}
 
 	Shown Make(Train tr)
 	{
-		var s = new Shown { T = tr };
+		var s = new Shown { T = tr, Loco = LocoKind.Of(tr) };
 		foreach (var v in tr.Veh) { var mi = WebModels.Place(v.Model, Transform3D.Identity, new Color(0, 0, 0.5f, 0), moves: true); if (mi != null) AddChild(mi); s.Cars.Add(mi); s.Mm.Add(mi?.Multimesh); }
 		s.X = new Transform3D[s.Cars.Count]; s.C = new Color[s.Cars.Count]; Array.Fill(s.C, new Color(-1, 0, 0, 0));
 		s.Smoke = new GpuParticles3D { Amount = 90, Lifetime = 4.5, ProcessMaterial = smokeProc, DrawPass1 = smokeQuad, LocalCoords = false, Emitting = true,
@@ -109,7 +109,7 @@ public partial class TrainView : Node3D
 				if (tr.Shake > 0) x.Origin += new Vector3(0, MathF.Sin((float)Time.GetTicksMsec() * 0.06f) * 0.05f * tr.Shake, 0);
 				var col = new Color(dist, lamps, tr.Veh[i].Kind == "coach" ? 0.55f : 0, 0); nv++;
 				if (i == 0) SteamStep(s, x, (float)delta);
-				if (s.X[i] != x) { s.X[i] = x; mi.Transform = x; if (i == 0) s.Smoke.Position = x * Chimney; }
+				if (s.X[i] != x) { s.X[i] = x; mi.Transform = x; if (i == 0) s.Smoke.Position = x * LocoKind.Of(tr).Chim; }
 				if (s.C[i] != col) { s.C[i] = col; s.Mm[i].SetInstanceCustomData(0, col); }
 			}
 			// steam: a wisp when standing, a plume when working hard

@@ -13,7 +13,7 @@ namespace Trein;
 // - the money pill under the top bar: cash; tapping it shows the loan, today's and yesterday's sums and the latest payments
 public partial class Ui
 {
-	int newCoaches = 3; string newKind = "coach";
+	int newCoaches = 3; string newKind = "coach", newLoco;   // (newLoco: null the black one)
 	double trainsT;
 	Train cardTrain; Control card; Label cardStatus, cardInfo; Button moneyPill;
 	Vector2 tapAt; ulong tapMs; bool tapDown;
@@ -23,7 +23,7 @@ public partial class Ui
 		var T = main.World?.Trains; if (T == null) return;
 		bool slim = guideCard != null; var page = Sheet("Trains", wide: slim ? 560 : 980); var (b, right) = slim ? (page, page) : Cols(page, 1.9f);   // (beside the card with the first steps)
 		if (T.List.Count > 0) right.AddChild(Text("A new train where you look", 15, true));
-		NewTrain(right, ShowTrains, (n, cars) => T.Add(main.Cam.Target, n, true, cars));
+		NewTrain(right, ShowTrains, (n, cars) => T.Add(main.Cam.Target, n, true, cars, newLoco));
 		if (T.List.Count == 0) { b.AddChild(Text("No trains yet. Look at a piece of track and tap \"New train here\": the steam train drives itself, calls at every station and turns back at the end of the line. Tap a train to see it, ride along or drive it yourself.", 14)); return; }
 		Al.Step(0); var so = Flow(b); so.AddChild(Text($"{Many(T.List.Count, "train")}, in order of", 13)); so.GetChild<Label>(0).AutowrapMode = TextServer.AutowrapMode.Off; so.GetChild<Label>(0).SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
 		foreach (bool m in new[] { false, true }) { bool mm = m; var o = Btn(m ? "Today's money" : "Name", () => { byMoney = mm; listAt["trains"] = 0; ShowTrains(); }, small: true, wrap: false); SlimButton(o, byMoney == m, null); so.AddChild(o); }
@@ -31,6 +31,20 @@ public partial class Ui
 		var worn = T.WornCost();
 		if (Trains.WearOn && worn > 0) { right.AddChild(new HSeparator()); right.AddChild(Btn($"Repair worn track (€ {Money.F(worn)})", () => { int n = T.RepairAll(); Toast($"{n} pieces of track repaired"); ShowTrains(); }, small: true)); }
 		LiveTick();
+	}
+
+	/// the two locomotives side by side; the green one leads to how you get it as long as it is not yours
+	void LocoChoice(Container to, string now, Action<string> set, Action back, Container row = null)
+	{
+		bool own = main.World.Store.Has(Store.Green.Id); if (!own && now == "green") newLoco = now = null; var f = row ?? Flow(to);
+		foreach (var k in LocoKind.All) { var id = k == LocoKind.Green ? "green" : null; bool there = id == null || own; var b = Btn(there ? k.Name : k.Name + " …", () => { if (there) set(id); else ShowGreen(back); }, small: true, wrap: false); b.ToggleMode = true; b.ButtonPressed = there && now == id; f.AddChild(b); }
+		if (own && row == null) to.AddChild(Text(LocoKind.Of(now).Text, 13));
+	}
+	/// the green engine: what it is and the two ways to get it
+	public void ShowGreen(Action back)
+	{
+		var W = main.World; var it = Store.Green; var b = Sheet(it.Name, onClose: back); b.AddChild(Text(it.Sub, 14, true)); b.AddChild(Preview(it.Model, 320, 180)); foreach (var s in it.Specs) b.AddChild(Text("• " + s, 13)); b.AddChild(Text(it.Desc, 13));
+		if (W.Shop?.There == true) b.AddChild(Text($"{W.Shop.Pieces} of 4 pieces are ashore.", 13, true)); bool can = W.Money.Has(it.Price); var x = Btn(can ? $"Buy for € {Money.F(it.Price)}" : $"€ {Money.F(it.Price - W.Money.Cash)} short", () => { if (W.Store.Buy(it.Id)) { newLoco = "green"; back(); } }, primary: can); if (!can) Off(x); b.AddChild(x);
 	}
 
 	HBoxContainer Grp(Container r) { var g = new HBoxContainer(); g.AddThemeConstantOverride("separation", (int)(4 * S)); r.AddChild(g); return g; }
@@ -196,7 +210,7 @@ public partial class Ui
 		float a = Math.Clamp(main.Clock.Alpha, 0, 1);
 		var x = tr.Prev.Length > 0 && tr.Prev[0].Basis.X.LengthSquared() > 0.5f ? tr.Prev[0].InterpolateWith(tr.Pose[0], a) : tr.Pose[0];
 		// the driver's place: in the cab at the back of the loco, on the right, looking out past the boiler; backing up: looking back
-		var eye = x * new Vector3(-5.9f, 3.62f, 0.9f);
+		var eye = x * LocoKind.Of(tr).Eye;
 		var b = tr.Rev < 0 ? new Basis(-x.Basis.X, x.Basis.Y, -x.Basis.Z) : x.Basis;
 		return new Transform3D(b, eye);
 	}
@@ -249,7 +263,10 @@ public partial class Ui
 		r.AddChild(Btn("+ Coach", () => Add(Veh.Coach(tr.Id)), small: true));
 		for (int i = 0; i < Veh.Cargos.Length; i++) { var c = Veh.Cargos[i]; if (c == "wood" || c == "grain") continue; r.AddChild(Btn($"+ {Veh.CargoNames[i]} wagon", () => Add(Veh.Wagon(c)), small: true)); }
 		r.AddChild(Btn("Take off the last", () => { var err = T.RemoveCar(tr); if (err != null) Toast(err); ShowVehicles(tr); }, small: true));
-		foreach (var v in tr.Veh.Skip(2)) b.AddChild(Text(v.Kind == "coach" ? "Coach" : $"{Veh.CargoNames[Array.IndexOf(Veh.Cargos, v.Cargo)]} wagon: {(v.Load > 0 ? $"{v.Load:0} t" : "empty")}", 14));
+		b.AddChild(Text("Locomotive", 15, true)); LocoChoice(b, LocoKind.Of(tr) == LocoKind.Green ? "green" : null, id => { var err = T.SetLoco(tr, id); if (err != null) Toast(err); else if (InCab) EnterCab(tr); ShowVehicles(tr); }, () => ShowVehicles(tr));
+		// what is behind it, on one line: neighbours of a kind together (a long train made this sheet scroll)
+		var cars = new List<(string t, int n)>(); foreach (var v in tr.Veh.Skip(2)) { var t = v.Kind == "coach" ? "coach" : $"{Veh.CargoNames[Array.IndexOf(Veh.Cargos, v.Cargo)].ToLowerInvariant()} wagon ({(v.Load > 0 ? $"{v.Load:0} t" : "empty")})"; if (cars.Count > 0 && cars[^1].t == t) cars[^1] = (t, cars[^1].n + 1); else cars.Add((t, 1)); }
+		if (cars.Count > 0) b.AddChild(Text("Behind it: " + string.Join(", ", cars.Select(c => c.n == 1 ? c.t : c.t == "coach" ? $"{c.n} coaches" : $"{c.n} × {c.t}")), 14));
 		b.AddChild(new HSeparator());
 		bool sure = false; Button sell = null;
 		sell = Btn($"Sell {tr.Name} (€ {Money.F(Money.TrainPrice(tr.Veh.Count) * 0.5)})", () =>

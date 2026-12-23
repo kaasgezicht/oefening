@@ -86,6 +86,8 @@ public partial class Ui
 				string act = own ? "Fitted ✔" : !have && !WS.Orders ? "Not found yet" : $"{(have ? "Fit" : "Order")} · € {Money.F(WS.Cost(f))}"; Row(col, f.Row, own ? f.Does : $"{part}: {char.ToLowerInvariant(f.Does[0]) + f.Does[1..]}", act, why == null && cash ? () => { if (WS.Do(id)) { var X = main.World.TrainsView.Sfx; X.PlayUi(id == "trainwhistle" ? X.Whistle3 : X.Hammer, -9); ShowRack("shop"); } } : null, have, own ? null : have ? D.AtQuay && !cash ? "in your store; not enough money yet" : null : WS.Where(f));
 			}
 		}
+		cols[0].AddChild(Text("Another locomotive", 15, true));
+		Row(cols[0], "Green engine", WS.Green ? "A second locomotive, to choose for a train" : $"In the hold of a lost ship: {WS.Pieces} of 4 pieces ashore", WS.Green ? "Restored ✔" : WS.Pieces < 4 ? $"{WS.Pieces} of 4" : $"Restore · € {Money.F(Workshop.Restoring)}", WS.GreenBlock == null && main.World.Money.Has(Workshop.Restoring) ? () => { if (WS.Restore()) { var X = main.World.TrainsView.Sfx; X.PlayUi(X.Hammer, -9); ShowRack("shop"); } } : null, true, null);
 		void Row(VBoxContainer col, string name, string text, string act, Action a, bool primary, string note)
 		{
 			var h = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; h.AddThemeConstantOverride("separation", (int)(8 * S)); var v = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; v.AddThemeConstantOverride("separation", 0); h.AddChild(v); v.AddChild(Text(name, 14, true)); v.AddChild(Text(text + (note != null ? $" ({note})" : ""), 12));
