@@ -34,7 +34,7 @@ public static class Jobs
 		{
 			Interlocked.Increment(ref busy);
 			try { a(); }
-			catch (Exception e) { Log.Error("job: " + e); }
+			catch (Exception e) { try { Log.Error("job: " + e); } catch (ObjectDisposedException) { } }   // (the game is closing: nowhere to write it)
 			finally { Interlocked.Decrement(ref busy); }
 		}
 	}

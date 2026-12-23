@@ -10,7 +10,7 @@ namespace Trein;
 // the next one. "Not again" puts a case away for good; Company → Messages lists them all and brings back what was put away.
 public partial class Ui
 {
-	static readonly Color DotRun = new(0.27f, 0.66f, 0.3f), DotWait = new(0.95f, 0.62f, 0.12f), DotBad = new(0.84f, 0.22f, 0.16f);
+	public static readonly Color DotRun = new(0.27f, 0.66f, 0.3f), DotWait = new(0.95f, 0.62f, 0.12f), DotBad = new(0.84f, 0.22f, 0.16f);
 	Button alertPill; Control alertNote; string alertKey; AudioStreamWav tick; public int AlertTicks; bool alertHooked;
 	public Control AlertNote => alertNote != null && IsInstanceValid(alertNote) && !alertNote.IsQueuedForDeletion() ? alertNote : null;
 	public Button AlertPill => alertPill; public string AlertAt => AlertNote != null ? alertKey : null;
@@ -47,11 +47,10 @@ public partial class Ui
 		CloseSheet(); var W = main.World;
 		if (!Steering)
 		{
-			void Look(float x, float z, float dist) { if (InCab) LeaveCab(); CloseCard(); main.Cam.Goal = null; main.Cam.Follow = null; main.Cam.Target = new Vector3(x, W.T.SampleH(x, z), z); main.Cam.Dist = dist; }
 			if (i.T != null) SelectTrain(i.T);
-			else if (i.St != null && W.Net.StationFrame(i.St) is { } f) Look(f.Origin.X, f.Origin.Z, 150);
-			else if (i.S != null) { var p = TrackGeo.Point(i.S, i.S.L / 2); Look(p.x, p.z, 160); }
-			else if (i.At is { } a) Look(a.X, a.Y, 180);
+			else if (i.St != null && W.Net.StationFrame(i.St) is { } f) LookAt(f.Origin.X, f.Origin.Z, 150);
+			else if (i.S != null) { var p = TrackGeo.Point(i.S, i.S.L / 2); LookAt(p.x, p.z, 160); }
+			else if (i.At is { } a) LookAt(a.X, a.Y, 180);
 		}
 		ShowNote(i);
 	}

@@ -1055,7 +1055,8 @@ public partial class Main
 			if (Want("speed")) await TestSpeed(Check);
 			if (Want("sheets")) await TestSheets(Check);
 			if (Want("station-sheet")) await TestStations(Check);
-			 if (Want("alerts")) await TestAlerts(Check);
+			if (Want("alerts")) await TestAlerts(Check);
+			if (Want("map")) await TestMap(Check);
 			if (Want("parallel")) {
 			// T5: a second track beside a stretch of line, at a chosen side and distance, with crossovers at the ends, clear of what stands there
 			{
@@ -1360,7 +1361,7 @@ public partial class Main
 				var win = GetWindow().Size; GetWindow().Size = new Vector2I(1280, 800); await Frames(3); ui.Visible = true; ui.ShowHud(true); ui.CloseSheet(); CloseBuild(); Pad.Active = false; var net = World.Net; var TR = World.Trains; var PL = World.Plane; var FI = World.Fishing; bool g0 = Guide, seen0 = Settings.D.GuideSeen, foll0 = Settings.D.EvenTrack; string hints0 = Settings.D.HintsSeen; int sp0 = Clock.Speed; var cam0 = (Cam.Target, Cam.Dist, Cam.Pitch, Cam.Yaw); double cash0 = World.Money.Cash; World.Money.Cash = 5e7; Settings.D.HintsSeen = "boat,plane,heli";
 				var keep = (net.Nodes.ToList(), net.Segs.ToList(), net.NextId, net.Stations.ToList(), net.Signals.ToList()); var had = TR.List.ToList(); TR.List.Clear(); var owned = World.Store.Owned.ToList(); if (!World.Store.Owned.Contains("sonar")) World.Store.Owned.Add("sonar");
 				var universe = Enumerable.Range((int)Key.A, 26).Concat(Enumerable.Range((int)Key.Key0, 10)).Select(i => (Key)i).Concat(new[] { Key.Enter, Key.F11, Key.KpEnter, Key.Backspace, Key.Escape, Key.Tab, Key.Space, Key.Bracketleft, Key.Bracketright, Key.Pageup, Key.Pagedown, Key.Comma, Key.Period, Key.Slash, Key.Semicolon, Key.Apostrophe, Key.Minus, Key.Equal, Key.Insert, Key.Delete, Key.Home, Key.End, Key.Left, Key.Right, Key.Up, Key.Down, Key.F1 }).ToList(); var buttons = Enumerable.Range(0, 15).Select(i => (JoyButton)i).Where(j => j != JoyButton.Guide).ToList();
-				bool Held(Keymap.Row r) => r.Id.StartsWith("cam.") || r.Id == "boat.helm" || r.Id.StartsWith("fly.") && r.Id != "fly.leave" || r.Id is "sheet.move" or "sheet.press";   // read every frame (checked below), or Godot's own
+				bool Held(Keymap.Row r) => r.Id.StartsWith("cam.") || r.Id == "boat.helm" || r.Id.StartsWith("fly.") && r.Id != "fly.leave" || r.Id is "sheet.move" or "sheet.press" or "chart.pan" or "chart.zoom";   // read every frame (checked below), or Godot's own
 				var bad = new List<string>(); int pressed = 0;
 				async System.Threading.Tasks.Task Both(string name, string[] sits, Func<System.Threading.Tasks.Task>[] states)
 				{
@@ -1404,8 +1405,9 @@ public partial class Main
 					await Both(name, new[] { name }, new Func<System.Threading.Tasks.Task>[] { async () => { ui.CloseSheet(); if (!PL.On) { ui.Fly(kind); await Frames(2); } } });
 				}
 				if (PL.On) ui.LeavePlane(); await Frames(2);
+				await Both("the map", new[] { "chart" }, new Func<System.Threading.Tasks.Task>[] { () => { ui.ShowMap(); return System.Threading.Tasks.Task.CompletedTask; } });
 				await Both("sheet", new[] { "sheet" }, new Func<System.Threading.Tasks.Task>[] { () => { ui.ShowHelp("map"); return System.Threading.Tasks.Task.CompletedTask; } });
-				Check(bad.Count == 0, $"help: {pressed} presses in 6 situations agree with the table of {Keymap.All.Length} rows{(bad.Count > 0 ? ": " + string.Join("; ", bad.Take(12)) : "")}");
+				Check(bad.Count == 0, $"help: {pressed} presses in 7 situations agree with the table of {Keymap.All.Length} rows{(bad.Count > 0 ? ": " + string.Join("; ", bad.Take(12)) : "")}");
 
 				// the keys that are held: each of them moves what its row says, and lets go
 				bad.Clear(); int held = 0; void Key1(Key k, bool d) => Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = d }); void Pad1(JoyButton j, bool d) => Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = j, Pressed = d, Device = 0 });

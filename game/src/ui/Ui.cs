@@ -26,7 +26,7 @@ public partial class Ui : CanvasLayer
 	/// builds everything again (after the text size changed)
 	public void Rebuild()
 	{
-		root?.QueueFree(); sheet = null; sheetBack = null; sheetTabs = null; tabGo = null; tabButton = null; helpTab = null; guideHost = null; speedBtns.Clear(); loading = null; buildBar = null; buildSig = null;
+		MapClosed(); root?.QueueFree(); sheet = null; sheetBack = null; sheetTabs = null; tabGo = null; tabButton = null; helpTab = null; guideHost = null; speedBtns.Clear(); loading = null; buildBar = null; buildSig = null;
 		tape = null; sonarScr = null; boatCard = null; planeCard = null; guideCard = null; guideSig = null; hoverTip = null; sheetStation = null; live.Clear();   // (they went with it, and come back by themselves)
 		float dens = OS.HasFeature("mobile") ? DisplayServer.ScreenGetDpi() / 160f : DisplayServer.ScreenGetScale();
 		var forced = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--uiscale="));   // screenshots: a phone's density
@@ -52,7 +52,7 @@ public partial class Ui : CanvasLayer
 		var bar = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; bar.AddThemeConstantOverride("separation", (int)(6 * S)); col.AddChild(bar);
 		bar.AddChild(Btn("Menu", () => ShowGameMenu(), wrap: false));
 		BuildButton = Btn("Build", () => { if (main.Builder.Active) main.CloseBuild(); else main.OpenBuild(); }, wrap: false); bar.AddChild(BuildButton);
-		bar.AddChild(Btn("Trains", ShowTrains, wrap: false)); var vehBtn = Btn("Vehicles", () => ShowVehicles(), wrap: false); bar.AddChild(vehBtn); bar.AddChild(new Control { CustomMinimumSize = new Vector2(8 * S, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
+		bar.AddChild(Btn("Trains", ShowTrains, wrap: false)); var vehBtn = Btn("Vehicles", () => ShowVehicles(), wrap: false); bar.AddChild(vehBtn); var mapBtn = Btn("Map", () => ShowMap(), wrap: false); bar.AddChild(mapBtn); bar.AddChild(new Control { CustomMinimumSize = new Vector2(8 * S, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
 		clock = Lbl("", 15); clock.AutowrapMode = TextServer.AutowrapMode.Off; clock.VerticalAlignment = VerticalAlignment.Center; clock.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
 		clock.AddThemeStyleboxOverride("normal", Box(new Color(0.08f, 0.1f, 0.09f, 0.5f), 14, 10, 6)); bar.AddChild(clock);   // a pill behind the clock: readable over sky and snow
 		foreach (int sp in GameClock.Speeds)
@@ -63,7 +63,7 @@ public partial class Ui : CanvasLayer
 		// narrow screens (portrait): one speed button instead of five; it steps through the speeds (pause → 1× → 2× → 4× → 8× → pause)
 		speedOne = Btn("", () => { int i = Array.IndexOf(GameClock.Speeds, main.Clock.Speed); main.Clock.Speed = GameClock.Speeds[(i + 1) % GameClock.Speeds.Length]; RefreshSpeed(); }, small: true);
 		speedOne.CustomMinimumSize = new Vector2(56 * S, speedOne.CustomMinimumSize.Y); bar.AddChild(speedOne);
-		void Fit() { bool narrow = GetViewport().GetVisibleRect().Size.X / S < 640; foreach (var b in speedBtns) b.Visible = !narrow; speedOne.Visible = narrow; vehBtn.Visible = !narrow; }
+		void Fit() { bool narrow = GetViewport().GetVisibleRect().Size.X / S < 640; foreach (var b in speedBtns) b.Visible = !narrow; speedOne.Visible = narrow; vehBtn.Visible = mapBtn.Visible = !narrow; }
 		Fit(); fitBar = Fit; if (!fitHooked) { fitHooked = true; GetViewport().SizeChanged += () => { if (IsInstanceValid(speedOne)) fitBar(); }; }   // (the bar of now: Rebuild makes a new one)
 		fps = Lbl("", 12); fps.AutowrapMode = TextServer.AutowrapMode.Off; fps.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; fps.HorizontalAlignment = HorizontalAlignment.Right; fps.ClipText = true; fps.CustomMinimumSize = new Vector2(1, 0); fps.VerticalAlignment = VerticalAlignment.Center; bar.AddChild(fps);
 		var pr = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; col.AddChild(pr);
@@ -240,7 +240,7 @@ public partial class Ui : CanvasLayer
 	}
 
 	public int SheetOverflow;   // sheets that came out wider than the screen (self-test, screenshots)
-	public void CloseSheet() { sheet?.QueueFree(); sheet = null; sheetStation = null; live.Clear(); sheetBack = null; helpTab = null; sheetTabs = null; sheetTab = null; tabGo = null; tabButton = null; if (guideCard != null && IsInstanceValid(guideCard) && guideHost != hud) { guideCard.Reparent(hud, false); } guideHost = hud; GetViewport()?.GuiReleaseFocus(); }
+	public void CloseSheet() { MapClosed(); sheet?.QueueFree(); sheet = null; sheetStation = null; live.Clear(); sheetBack = null; helpTab = null; sheetTabs = null; sheetTab = null; tabGo = null; tabButton = null; if (guideCard != null && IsInstanceValid(guideCard) && guideHost != hud) { guideCard.Reparent(hud, false); } guideHost = hud; GetViewport()?.GuiReleaseFocus(); }
 	Control guideHost;
 	Action sheetBack;
 

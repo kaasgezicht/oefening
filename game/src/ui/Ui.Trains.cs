@@ -71,7 +71,7 @@ public partial class Ui
 	void TrainsTick(double delta)
 	{
 		if ((trainsT -= delta) > 0) return; trainsT = 0.5;
-		if (sheet != null) LiveTick(); AlertsTick();
+		if (sheet != null) LiveTick(); AlertsTick(); MapTick(); if (main.InGame && (mapSoon += 0.5) > 6) MapView.Prepare(main.World?.T);   // (the map's land is ready before it is asked for)
 		if (moneyPill != null && main.World?.Money != null) { var m = main.World.Money; moneyPill.Text = $"€ {Money.F(m.Cash)}" + (m.Loan > 0 ? $"  (loan {Money.F(m.Loan)})" : "") + (m.Free ? "  · free building" : ""); }
 		if (card != null && cardTrain != null)
 		{

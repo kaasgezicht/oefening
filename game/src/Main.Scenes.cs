@@ -208,6 +208,7 @@ public partial class Main
 			for (int i = 0; i < 6; i++) await Frames(10);
 			Log.Info($"{kind} scenario: {CO.L.Count} lighthouses, {CO.H.Count} harbours ({CO.H.Sum(h => h.Boats.Count)} boats), {CO.Gulls.Count} gulls, {CO.Whales.Count} whales, {World.CoastView.Drawn} drawn"); return;
 		}
+		if (kind == "map") { await MapScene(); return; }
 		if (kind == "busy")
 		{
 			var (nt, km) = await BusyWorld(); Log.Info($"busy: {nt} trains, {km:0} km, {World.Net.Signals.Count} signals, {World.Net.Stations.Count} stations, {World.Villages.List.Count} villages with {World.Villages.Houses.Count(h => !h.Gone)} houses, {World.Villages.Building.Count} going up, {World.Coast?.H.Sum(h => h.Boats.Count)} boats"); return;

@@ -296,7 +296,7 @@ public partial class Main : Node3D
 	/// the automatic resolution, once a picture (not in the background and not in tests)
 	void StepAutoRes(double delta)
 	{
-		if (InTest || fpsBefore >= 0 || (Settings.D.AutoRes <= 0 && Settings.Auto.K == 1)) return; float hz = Settings.D.VSync ? DisplayServer.ScreenGetRefreshRate() : 0, cap = Settings.D.FpsCap; if (hz > 0) cap = cap > 0 ? Math.Min(cap, hz) : hz;
+		if (InTest || fpsBefore >= 0 || GetViewport().Disable3D || (Settings.D.AutoRes <= 0 && Settings.Auto.K == 1)) return; float hz = Settings.D.VSync ? DisplayServer.ScreenGetRefreshRate() : 0, cap = Settings.D.FpsCap; if (hz > 0) cap = cap > 0 ? Math.Min(cap, hz) : hz;
 		if (Settings.Auto.Step((float)delta, Settings.D.AutoRes, cap)) { Settings.Resize(GetViewport()); Log.Info($"automatic resolution: × {Settings.Auto.K:0.00}"); }
 	}
 

@@ -84,7 +84,7 @@ public partial class Ui
 		if (!on || sheet != null) { if (tape != null) tape.Visible = false; if (!on) { pinned = null; marks.Clear(); } return; }
 		if (tape == null || !IsInstanceValid(tape)) { tape = new CompassTape { Ui = this }; hud.AddChild(tape); }
 		Vector2 pos; float hd; if (b != null) { pos = new Vector2(b.X, b.Z); hd = Deg(MathF.Cos(b.Hd), MathF.Sin(b.Hd)); } else { var f = PL.Q * Vector3.Right; pos = new Vector2(PL.P.X, PL.P.Z); hd = Deg(f.X, f.Z); }
-		double now = Time.GetTicksMsec() / 1000.0; if (now - markT > 0.3 || marks.Count == 0) { markT = now; marks = CompassMarks(); if (pinned != null && (!marks.Any(m => Equals(m.Id, pinned)) || Goal is { } g && new Vector2(g.X, g.Z).DistanceTo(pos) < 40)) pinned = null; }
+		double now = Time.GetTicksMsec() / 1000.0; if (now - markT > 0.3 || marks.Count == 0) { markT = now; marks = CompassMarks(); if (!Equals(pinned, "map")) mapMark = null; if (mapMark != null) marks.Add(mapMark); if (pinned != null && (!marks.Any(m => Equals(m.Id, pinned)) || Goal is { } g && new Vector2(g.X, g.Z).DistanceTo(pos) < 40)) pinned = null; }
 		// under the top bar; on narrow screens under the money too. Messages come below it
 		var vp = GetViewport().GetVisibleRect().Size; var safe = SafeInsets(); float w = Math.Min(560 * S, vp.X - 16 * S), top = (vp.X - w) / 2 > 110 * S ? 64 * S : 112 * S;
 		tape.Position = new Vector2((vp.X - w) / 2, top + safe.Position.Y); tape.Size = new Vector2(w, 74 * S); tape.S = S; tape.Pos = pos; tape.Hd = hd; tape.Visible = true; tape.QueueRedraw();

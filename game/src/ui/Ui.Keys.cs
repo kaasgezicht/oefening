@@ -22,7 +22,7 @@ public partial class Ui
 		if (k.Keycode == Key.F1 || k.Unicode == '?') { ToggleHelp(); return true; }
 		if (k.Keycode == Key.F11) { main.FullScreen = !main.FullScreen; return true; }
 		if (sheet != null && k.Keycode is Key.Comma or Key.Period && GetViewport().GuiGetFocusOwner() is not LineEdit && SheetPage(k.Keycode == Key.Period ? 1 : -1)) return true;
-		if (!main.InGame) return false;
+		if (!main.InGame) return false; if (!k.MetaPressed && !k.CtrlPressed && MapKey(k.Keycode)) return true;
 		var b = main.Builder; bool building = b != null && b.Active, flying = main.World?.Plane?.On == true || main.World?.Fishing?.Drv != null;
 		bool cmd = k.MetaPressed || k.CtrlPressed;
 		if (sheet == null && !cmd && BoatKey(k.Keycode)) return true;
@@ -42,6 +42,8 @@ public partial class Ui
 			case Key.Pageup or Key.Pagedown when building && sheet == null:
 				if (!BuildLift(k.Keycode == Key.Pageup ? 1 : -1, k.ShiftPressed)) { if (k.Echo) return false; Toast("Point at a gold ring or a junction to raise or lower it"); } break;
 			case Key.B when !flying && sheet == null && !cmd: if (building) main.CloseBuild(); else main.OpenBuild(); break;
+			case Key.M when main.World?.Fishing?.Drv == null && sheet == null && !cmd: ShowMap(); break;
+			case Key.Tab when main.World?.Fishing?.Drv != null && sheet == null && !cmd: ShowMap(); break;
 			case Key.N when !building && !flying && sheet == null && !cmd: NeedNext(); break;
 			case Key.N when flying && sheet == null && !cmd: NextGoal(k.ShiftPressed ? -1 : 1); break;
 			case Key.Backspace when main.World?.Plane?.On == true && sheet == null: AskLeave(); break;

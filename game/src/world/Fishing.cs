@@ -25,7 +25,7 @@ public partial class Fishing
 	static readonly (float u, float v)[] Pts = { (5.4f, -0.9f), (5.4f, 0.9f), (3, -1.8f), (3, 1.8f), (0.5f, -2.1f), (0.5f, 2.1f), (-2.5f, -2.05f), (-2.5f, 2.05f), (-5.6f, -1.8f), (-5.6f, 1.8f) };
 	const float PD = 1.2f, WH = 6.2832f / 2.8f, ZH = 0.32f, WP = 6.2832f / 2.6f, ZP = 0.3f, WR = 6.2832f / 4.6f, ZR = 0.1f, NearPhys = 1300;
 
-	public readonly List<Ground> G = new();
+	public readonly List<Ground> G = new(); public readonly HashSet<Ground> Known = new();   // wrecks you have been near: on the map from then on
 	public readonly Dictionary<Coast.Boat, BoatState> S = new();
 	public Coast.Boat Drv; public Coast.Harbour DrvH;
 	public float InSteer, InThr;                  // the player's helm (−1..1, + to starboard) and throttle (−1..1)
@@ -63,7 +63,7 @@ public partial class Fishing
 	/// the fishing grounds: two or three spots 400–2000 m out in open, deep water, reachable in a line from each harbour's mouth
 	public void Init(Coast c, Terrain t, int seed)
 	{
-		C = c; T = t; G.Clear(); S.Clear(); berths.Clear(); Drv = null; if (!c.On) return; sea = t.Sea.Value; var rng = new Random(seed * 733 + 11); float Rn() => (float)rng.NextDouble();
+		C = c; T = t; G.Clear(); Known.Clear(); S.Clear(); berths.Clear(); Drv = null; if (!c.On) return; sea = t.Sea.Value; var rng = new Random(seed * 733 + 11); float Rn() => (float)rng.NextDouble();
 		string[] fish = { "herring", "mackerel", "cod", "plaice" }; float[] price = { 18, 22, 30, 26 };
 		foreach (var h in c.H)
 		{
@@ -182,7 +182,7 @@ public partial class Fishing
 		if (C == null || !C.On) return; dt = Math.Min(dt, 0.5f); double now = Coast.ShaderTime;
 		foreach (var g in G)
 		{
-			g.Stock = Math.Min(1, g.Stock + dt * 0.0015f);
+			g.Stock = Math.Min(1, g.Stock + dt * 0.0015f); if (Drv != null && IsWreck(g) && MathF.Abs(g.X - Drv.X) < 250 && MathF.Abs(g.Z - Drv.Z) < 250 && Known.Add(g)) Say("A wreck lies here on the sea floor: it is on your map now");
 			if (g.Gulls.Count > 0 && MathF.Abs(g.X - cam.X) < 1500 && MathF.Abs(g.Z - cam.Z) < 1500) { var q = Shoal(g); foreach (var gu in g.Gulls) { gu.Cx = q.X; gu.Cz = q.Z; } }   // the gulls stay over the shoal
 		}
 		Clk += dt; if (Drv != null) { foreach (var gu in mine) { gu.Cx = Drv.X; gu.Cz = Drv.Z; } Hints(); }

@@ -11,7 +11,7 @@ This file is the source of truth for the port. With every commit: update "Next u
 
 
 ## Next up (in order; update with every commit, one line each)
-Handover 22 Dec (loop run 3 is running: steps 1–8 done):
+Handover 22 Dec (loop run 3 is running: steps 1–9 done):
 - Done: loop runs 1 and 2, 8 of 8 each (details: `trein-godot-log.md` → "Loop runs 1 and 2"). CI green on tides (`a8e77fd`).
 - Open: nothing of both runs has been seen on a real GPU: measure and try the list in item 1. A lowered line leaves a village square's paving over it; a grown village's street shows gaps from 250 m away (`--build=busy --size=8192 --seed=7`, older than P1: the ribbon lies right on the ground data, so look at the coarser ground drawn at a distance); some harbours are silted up (see S4).
 - Next: loop run 3 (item 0; running since 22 Dec), or item 1 when the user is at the Mac or the Deck.
@@ -21,7 +21,7 @@ Handover 22 Dec (loop run 3 is running: steps 1–8 done):
    Part A, base:
    1 ✔ 22 Dec **X1** signals and passing trains put right (`rail/Dispatch.cs`, `--build=passing`, self-test `passing [--rnd=N]`, `checks/port-passing.png`) · 2 ✔ 22 Dec **P1** no work when nothing changes (`--build=busy [--measure]`, `tools/bench.sh --busy`, self-test `idle`, `checks/port-busy.png`) · 3 ✔ 22 Dec **P2** no stalls (`--stalls[=drag,…]`, `tools/bench.sh --stalls`, self-test `stalls`, `checks/port-stalls.png`) · 4 ✔ 22 Dec **P3** fewer triangles, same picture (`core/Detail.cs`, `--views=<dir>`, `tools/views.py`, self-test `tris`, `checks/port-views.png`) · 5 ✔ 23 Dec **P4** speed settings (Settings → Speed; `core/Speed.cs` is the one table, `tools/bench-options.sh`, self-test `speed`, `checks/port-speed-options.png`)
    Part B, interface (see "Interface"):
-   6 ✔ 23 Dec **I1** frame: top bar, short menu, Vehicles, Company, settings in tabs (`ui/Ui.Frame.cs`, `Ui.Settings.cs`, self-test `sheets`, `--sheets=`, `checks/port-frame.png`) · 7a ✔ 23 Dec **I2** stations answer a click (`ui/Ui.Station.cs`, `rail/Calls.cs`, `--build=station-sheet [--view=light|sheet|name]`, self-test `station-sheet`, `checks/port-station-sheet.png`) · 7b ✔ 23 Dec **I2** payments you can see and hear, the village sheet in the same look (`render/PayView.cs`, `--view=pay|village`) · 8 ✔ 23 Dec **I3** the train list and "what needs me" (`world/Alerts.cs`, `ui/Ui.Alerts.cs`, `--build=trains-list [--view=list|money|note|messages]`, self-test `alerts`, `checks/port-trains-list.png`) · 9 ☐ **I4** map · 10 ☐ **I5** goals, clock panel, new-game screen
+   6 ✔ 23 Dec **I1** frame: top bar, short menu, Vehicles, Company, settings in tabs (`ui/Ui.Frame.cs`, `Ui.Settings.cs`, self-test `sheets`, `--sheets=`, `checks/port-frame.png`) · 7a ✔ 23 Dec **I2** stations answer a click (`ui/Ui.Station.cs`, `rail/Calls.cs`, `--build=station-sheet [--view=light|sheet|name]`, self-test `station-sheet`, `checks/port-station-sheet.png`) · 7b ✔ 23 Dec **I2** payments you can see and hear, the village sheet in the same look (`render/PayView.cs`, `--view=pay|village`) · 8 ✔ 23 Dec **I3** the train list and "what needs me" (`world/Alerts.cs`, `ui/Ui.Alerts.cs`, `--build=trains-list [--view=list|money|note|messages]`, self-test `alerts`, `checks/port-trains-list.png`) · 9 ✔ 23 Dec **I4** the map (`ui/MapView.cs`, `ui/Ui.Map.cs`, `world/MapImage.cs`, `--build=map [--view=world|near|village|info]`, self-test `map`, `checks/port-map.png`) · 10 ☐ **I5** goals, clock panel, new-game screen
    Part C, under water (see "Submarine" and "Sea monsters while fishing"):
    11 ☐ **SUB1** deep sea and the look under water · 12 ☐ **SUB2** the submarine · 13 ☐ **SUB3** wrecks, claw and finds · 14 ☐ **SUB4** parts, workshop, museum, the lost locomotive (with R1) ·
    15 ☐ **SUB5** sea monsters · 16 ☐ **SUB6** charts, contracts, the last wreck, balance · 17 ☐ **SM1** sea monsters while fishing (setting)
@@ -44,6 +44,7 @@ Handover 22 Dec (loop run 3 is running: steps 1–8 done):
    (point size, colours, pulse speed). New (22 Dec): the build bar's size and keys (F3), 4 % / 150 m while playing (F2: too strict?
    6 % / 100 m is the milder choice), sounds and label (F1). Fix what is marked.
    Signals: trains obey them; two faults found on 22 Dec are step X1 of loop run 3.
+   The map (I4): does it pan and zoom smoothly in the biggest world (128 km), and is it readable on the Deck's screen?
 2. **Track & trains polish**: T1–T6, F1–F3, R2, R5 done 22 Dec; R1 comes with SUB4, R10 with I2; left: R3, R4, R6, R7, R8, R9 (when: see the advice table in "What the web version still has").
 3. **Token-saving tools**: `tools/check.sh`, `tools/shot.sh`, `tools/look.sh` ✔ 22 Dec (docs/dev.md); left: `tools/index.sh` → `docs/index.txt` (file, class, method, line) to grep before reading.
 4. **Lighting tuning**: measure each part with `bench.sh --opt`, then set `Settings.LightPreset` (High 26–34 fps, Ultra 15–18 on M1).
@@ -271,7 +272,7 @@ Pictures of how it was: `checks/ui-before-run3.png`. New keys and buttons go in 
   stay workable. **What needs me**: a small pill "⚠ 2" under the bar, only when there is something: train stands > 3 minutes and why ("waits for Train 5"), no way to its next stop, derailed, crowded platform, worn track, money below zero, full hold,
   order that ends soon. Click or D-pad ◀ goes there; "not again" per case. No sound but one soft tick.
   Accept: self-test `alerts` makes each case, sees it within 10 s, sees it go by itself when solved, and nothing in a healthy world for a game day; `checks/port-trains-list.png`.
-- **I4 map** (M, pad R3). A drawn 2D map from the coarse world map already in memory: relief, water, villages, track, stations, trains with their direction, boats, harbours, airstrips, missions, wrecks you know; layers on and off; names that never overlap. Wheel,
+- **I4 map** ✔ 23 Dec (M, pad R3). A drawn 2D map from the coarse world map already in memory: relief, water, villages, track, stations, trains with their direction, boats, harbours, airstrips, missions, wrecks you know; layers on and off; names that never overlap. Wheel,
   drag, sticks; click = what is it, again = go there. The world goes on. Later: the sea floor your sonar has seen (SUB3).
   Accept: self-test `map` (click hits what is drawn, going there puts the camera there, 128 km opens in < 0.5 s and moves smoothly, no 3D view drawn under a full map); `checks/port-map.png` at 8 and 128 km.
 - **I5 goals, clock, new game.** **Goals** (was U3; new games on, old saves off, switch in Company): three at a time from a ladder of ~24 in four groups (railway, villages, sea, air) that all measure what the game already counts, from "100 passengers" to "a town

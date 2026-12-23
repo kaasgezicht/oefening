@@ -18,7 +18,7 @@ public static class Keymap
 		public string Keys => KeyText ?? string.Join(" ", K.Select(Name)); public string[] KeyParts => KeyText?.Split("  ") ?? K.Select(Name).ToArray(); public string[] PadParts => PadText?.Split("  ") ?? P.Select(Name).ToArray();
 		public string Pads => PadText ?? string.Join(" ", P.Select(Name));
 	}
-	public static readonly (string id, string title)[] Situations = { ("map", "Map"), ("build", "Building"), ("train", "Trains"), ("boat", "Boat"), ("plane", "Aircraft"), ("heli", "Helicopter"), ("sheet", "Menus") };
+	public static readonly (string id, string title)[] Situations = { ("map", "World"), ("chart", "Map"), ("build", "Building"), ("train", "Trains"), ("boat", "Boat"), ("plane", "Aircraft"), ("heli", "Helicopter"), ("sheet", "Menus") };
 
 	static Key[] K(params Key[] k) => k; static JoyButton[] P(params JoyButton[] p) => p;
 	const string Dpad = "D-pad ";
@@ -31,6 +31,7 @@ public static class Keymap
 		new() { Id = "map.build", Sit = new[] { "map", "build" }, What = "Open or leave building", K = K(Key.B), P = P(JoyButton.Back) },
 		new() { Id = "map.trains", Sit = new[] { "map", "train" }, What = "The list of trains, and a new train", K = K(Key.T), P = P(JoyButton.Y) },
 		new() { Id = "map.need", Sit = new[] { "map", "train" }, What = "Go to what needs you (again: the next)", Mouse = "Click ⚠", K = K(Key.N), P = P(JoyButton.DpadLeft) },
+		new() { Id = "map.map", Sit = new[] { "map", "train" }, What = "The map", K = K(Key.M), P = P(JoyButton.RightStick) },
 		new() { Id = "map.vehicles", Sit = new[] { "map", "train" }, What = "Vehicles: boats and aircraft, yours and to buy", K = K(Key.V), P = P(JoyButton.DpadRight) },
 		new() { Id = "map.company", Sit = new[] { "map", "train" }, What = "The company: money, statistics, messages", Mouse = "Click the money", K = K(Key.C), P = P(JoyButton.DpadUp) },
 		new() { Id = "map.next", Sit = new[] { "map", "train" }, What = "Follow the next train (Shift: the one before)", K = K(Key.Tab) },
@@ -38,8 +39,8 @@ public static class Keymap
 		new() { Id = "map.speed", Sit = new[] { "map", "build", "train" }, What = "Time slower, faster", K = K(Key.Comma, Key.Period), P = P(JoyButton.LeftShoulder, JoyButton.RightShoulder) },
 		new() { Id = "map.guide", Sit = new[] { "map" }, What = "First steps: show me where", K = K(Key.H), P = P(JoyButton.LeftStick) },
 		new() { Id = "map.back", Sit = new[] { "map", "train" }, What = "One step back, at last the menu", K = K(Key.Escape), P = P(JoyButton.B) },
-		new() { Id = "full", Sit = new[] { "map", "build", "train", "boat", "plane", "heli", "sheet" }, What = "Full screen or window", K = K(Key.F11) },
-		new() { Id = "help", Sit = new[] { "map", "boat", "plane", "heli", "sheet" }, What = "This help", K = K(Key.F1), KeyText = "F1  ?", PadText = "Start, then Help" },
+		new() { Id = "full", Sit = new[] { "map", "build", "train", "boat", "plane", "heli", "sheet", "chart" }, What = "Full screen or window", K = K(Key.F11) },
+		new() { Id = "help", Sit = new[] { "map", "boat", "plane", "heli", "sheet", "chart" }, What = "This help", K = K(Key.F1), KeyText = "F1  ?", PadText = "Start, then Help" },
 
 		new() { Id = "build.tool", Sit = new[] { "build" }, What = "Choose a tool", K = K(Key.Key1, Key.Key2, Key.Key3, Key.Key4, Key.Key5, Key.Key6), KeyText = "1 to 6", P = P(JoyButton.LeftStick, JoyButton.RightStick), PadText = "L3 R3" },
 		new() { Id = "build.take", Sit = new[] { "build" }, What = "Take what is lit (hold: a route follows)", Mouse = "Click", P = P(JoyButton.A) },
@@ -74,6 +75,7 @@ public static class Keymap
 		new() { Id = "boat.depth", Sit = new[] { "boat" }, What = "How deep the net goes", K = K(Key.F), P = P(JoyButton.RightStick) },
 		new() { Id = "boat.market", Sit = new[] { "boat" }, What = "What the harbours pay", K = K(Key.M), P = P(JoyButton.LeftStick) },
 		new() { Id = "boat.goal", Sit = new[] { "boat", "plane", "heli" }, What = "Next place for the compass", K = K(Key.N), P = P(JoyButton.DpadLeft, JoyButton.DpadRight), Short = "next objective" },
+		new() { Id = "boat.map", Sit = new[] { "boat" }, What = "The map (pad: in the menu)", K = K(Key.Tab), PadText = "Start, then Map" },
 		new() { Id = "boat.lights", Sit = new[] { "boat" }, What = "Lights", K = K(Key.L), P = P(JoyButton.X) },
 		new() { Id = "boat.cam", Sit = new[] { "boat" }, What = "View: behind, bridge, free", K = K(Key.C), P = P(JoyButton.Y) },
 		new() { Id = "boat.sonar", Sit = new[] { "boat" }, What = "Sonar (once fitted)", K = K(Key.R), P = P(JoyButton.LeftShoulder) },
@@ -90,14 +92,24 @@ public static class Keymap
 		new() { Id = "fly.brake", Sit = new[] { "plane", "heli" }, What = "Brakes (hold)", K = K(Key.B), P = P(JoyButton.B), Short = "brakes" },
 		new() { Id = "fly.drop", Sit = new[] { "plane" }, What = "Drop water (CL-415)", K = K(Key.Space), P = P(JoyButton.X) },
 		new() { Id = "fly.cam", Sit = new[] { "plane", "heli" }, What = "View: behind, cockpit, free", K = K(Key.C), P = P(JoyButton.RightStick), Short = "view" },
+		new() { Id = "air.map", Sit = new[] { "plane", "heli" }, What = "The map (the aircraft waits)", K = K(Key.M), P = P(JoyButton.LeftStick) },
 		new() { Id = "fly.leave", Sit = new[] { "plane", "heli" }, What = "Land and leave (twice)", K = K(Key.Backspace), P = P(JoyButton.Back) },
+
+		new() { Id = "chart.pan", Sit = new[] { "chart" }, What = "Move the map (Shift: faster)", Mouse = "Drag", K = K(Key.A, Key.D, Key.W, Key.S), Alt = K(Key.Left, Key.Right, Key.Up, Key.Down), KeyText = "W A S D  Arrows", PadText = "Sticks" },
+		new() { Id = "chart.zoom", Sit = new[] { "chart" }, What = "Zoom in and out", Mouse = "Wheel", K = K(Key.R, Key.F), Alt = K(Key.Equal, Key.Minus), PadText = "RT LT" },
+		new() { Id = "chart.pick", Sit = new[] { "chart" }, What = "What is it? Again: go there", Mouse = "Click", K = K(Key.Enter), Alt = K(Key.KpEnter), P = P(JoyButton.A) },
+		new() { Id = "chart.go", Sit = new[] { "chart" }, What = "Go there (at the wheel: the compass leads there)", K = K(Key.G), P = P(JoyButton.X) },
+		new() { Id = "chart.layers", Sit = new[] { "chart" }, What = "A layer on or off", Mouse = "Its button", K = K(Key.Key1, Key.Key2, Key.Key3, Key.Key4, Key.Key5, Key.Key6), KeyText = "1 to 6", P = P(JoyButton.LeftShoulder, JoyButton.RightShoulder, JoyButton.Y), PadText = "LB RB  then Y" },
+		new() { Id = "chart.all", Sit = new[] { "chart" }, What = "The whole world", K = K(Key.H), P = P(JoyButton.DpadUp) },
+		new() { Id = "chart.here", Sit = new[] { "chart" }, What = "Where you are", K = K(Key.C), P = P(JoyButton.DpadDown) },
+		new() { Id = "chart.close", Sit = new[] { "chart" }, What = "Close the map", K = K(Key.M, Key.Escape), P = P(JoyButton.B, JoyButton.RightStick) },
 
 		new() { Id = "sheet.move", Sit = new[] { "sheet" }, What = "From button to button", K = K(Key.Tab), PadText = "D-pad, left stick" },
 		new() { Id = "sheet.press", Sit = new[] { "sheet" }, What = "Press it", Mouse = "Click", K = K(Key.Enter), P = P(JoyButton.A) },
 		new() { Id = "sheet.scroll", Sit = new[] { "sheet" }, What = "Scroll", Mouse = "Wheel", PadText = "Right stick" },
 		new() { Id = "sheet.tab", Sit = new[] { "sheet" }, What = "The tab beside this one", K = K(Key.Comma, Key.Period), P = P(JoyButton.LeftShoulder, JoyButton.RightShoulder) },
 		new() { Id = "sheet.back", Sit = new[] { "sheet" }, What = "Close", K = K(Key.Escape), P = P(JoyButton.B) },
-		new() { Id = "sheet.menu", Sit = new[] { "map", "sheet", "boat", "plane", "heli" }, What = "The menu: save, settings, help", K = K(Key.Escape), P = P(JoyButton.Start) },
+		new() { Id = "sheet.menu", Sit = new[] { "map", "sheet", "boat", "plane", "heli", "chart" }, What = "The menu: save, settings, help", K = K(Key.Escape), P = P(JoyButton.Start) },
 	};
 	static readonly Dictionary<string, Row> byId = All.ToDictionary(r => r.Id);
 	public static Row Of(string id) => byId[id];

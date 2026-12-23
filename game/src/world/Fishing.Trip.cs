@@ -146,17 +146,18 @@ public partial class Fishing
 	// ---- the save: the log, markets that were visited, fish left in holds (null in older saves: a fresh start)
 	public class SavedMarket { public float X, Z; public Market M; }
 	public class SavedHold { public float X, Z; public int B; public List<Lot> Lots; }
-	public class Saved { public CatchLog Log; public double Clk; public List<SavedMarket> Markets; public List<SavedHold> Holds; }
+	public class Saved { public CatchLog Log; public double Clk; public List<SavedMarket> Markets; public List<SavedHold> Holds; public List<float[]> Wrecks; }
 	public Saved Save()
 	{
-		if (C?.On != true) return null; var o = new Saved { Log = Log1, Clk = Clk, Markets = Markets.Select(q => new SavedMarket { X = q.Key.X, Z = q.Key.Z, M = q.Value }).ToList(), Holds = new() };
+		if (C?.On != true) return null; var o = new Saved { Log = Log1, Clk = Clk, Markets = Markets.Select(q => new SavedMarket { X = q.Key.X, Z = q.Key.Z, M = q.Value }).ToList(), Holds = new(), Wrecks = Known.Count > 0 ? Known.Select(g => new[] { g.X, g.Z }).ToList() : null };
 		foreach (var h in C.H) for (int i = 0; i < h.Boats.Count; i++) if (Of(h.Boats[i]) is { } s && s.Lots.Count > 0) o.Holds.Add(new SavedHold { X = h.X, Z = h.Z, B = i, Lots = s.Lots.ToList() });
 		return o;
 	}
 	public void Load(Saved o)
 	{
-		Markets.Clear(); Log1 = o?.Log ?? new(); Log1.Fish ??= new(); if (o == null || C?.On != true) return; Clk = o.Clk;
+		Known.Clear(); Markets.Clear(); Log1 = o?.Log ?? new(); Log1.Fish ??= new(); if (o == null || C?.On != true) return; Clk = o.Clk;
 		Coast.Harbour At(float x, float z) => NearestH(x, z) is { } q && q.d < 60 ? q.h : null;
+		foreach (var q in o.Wrecks ?? new()) if (q?.Length == 2 && G.Find(g => IsWreck(g) && MathF.Abs(g.X - q[0]) < 5 && MathF.Abs(g.Z - q[1]) < 5) is { } w) Known.Add(w);
 		foreach (var m in o.Markets ?? new()) if (At(m.X, m.Z) is { } h && m.M != null) { m.M.Dem ??= new(); Markets[h] = m.M; }
 		foreach (var q in o.Holds ?? new()) if (At(q.X, q.Z) is { } h && q.B < h.Boats.Count && q.Lots != null && Of(h.Boats[q.B]) is { } s) { s.Lots.Clear(); s.Lots.AddRange(q.Lots); }
 	}

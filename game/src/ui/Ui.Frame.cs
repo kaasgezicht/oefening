@@ -96,7 +96,7 @@ public partial class Ui
 		{
 			case "menu": ShowGameMenu(); break; case "more": ShowMore(ShowGameMenu); break; case "main": ShowMainMenu(); break; case "settings": ShowSettings(null, tab); break;
 			case "company": ShowCompany(tab); break; case "money": ShowMoney(); break; case "stats": ShowStats(); break; case "messages": ShowMessages(); break; case "catch": ShowCatchLog(); break;
-			case "vehicles": case "store": ShowVehicles(tab); break; case "trains": ShowTrains(); break; case "village": if (main.World?.Villages.List.FirstOrDefault() is { } fv) ShowVillage(tab == "harbour" ? main.World.Coast?.H.FirstOrDefault()?.V ?? fv : fv); break; case "station": if (main.World?.Net.Stations.FirstOrDefault() is { } fs) ShowStation(fs); break; case "load": ShowLoad(null); break; case "new": ShowNewGame(); break;
+			case "vehicles": case "store": ShowVehicles(tab); break; case "trains": ShowTrains(); break; case "map": ShowMap(); break; case "village": if (main.World?.Villages.List.FirstOrDefault() is { } fv) ShowVillage(tab == "harbour" ? main.World.Coast?.H.FirstOrDefault()?.V ?? fv : fv); break; case "station": if (main.World?.Net.Stations.FirstOrDefault() is { } fs) ShowStation(fs); break; case "load": ShowLoad(null); break; case "new": ShowNewGame(); break;
 			case "help": ShowHelp(tab); break; case "log": ShowLog(null); break; case "crash": ShowCrashNotice(() => { }); break;
 		}
 	}
@@ -125,6 +125,7 @@ public partial class Ui
 		b.AddChild(Btn("Load game", () => ShowLoad(ShowGameMenu)));
 		b.AddChild(Btn("Settings", () => ShowSettings(ShowGameMenu)));
 		b.AddChild(Btn("Help: keys and buttons", () => ShowHelp(null, ShowGameMenu)));
+		b.AddChild(Btn("Map", () => ShowMap()));
 		if (main.InGame && speedOne?.Visible == true) b.AddChild(Btn("Vehicles", () => ShowVehicles()));   // (a narrow screen's bar has no room for it)
 		b.AddChild(Btn("More", () => ShowMore(ShowGameMenu)));
 		b.AddChild(Btn("Main menu (saves first)", () => main.ToMenu()));

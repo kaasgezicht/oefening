@@ -12,7 +12,7 @@ public partial class Ui
 {
 	string helpTab; Action helpBack; public string HelpTab => helpTab; public bool HelpOpen => helpTab != null && sheet != null; ScrollContainer sheetScroll;
 
-	string HereNow() => main.World?.Plane?.On == true ? main.World.Plane.K == Plane.Heli ? "heli" : "plane" : main.World?.Fishing?.Drv != null ? "boat" : main.Builder?.Active == true ? "build" : cardTrain != null ? "train" : "map";
+	string HereNow() => MapNow != null ? "chart" : main.World?.Plane?.On == true ? main.World.Plane.K == Plane.Heli ? "heli" : "plane" : main.World?.Fishing?.Drv != null ? "boat" : main.Builder?.Active == true ? "build" : cardTrain != null ? "train" : "map";
 	public void ToggleHelp()
 	{
 		if (HelpOpen) { sheetBack?.Invoke(); return; }
