@@ -40,9 +40,10 @@ public partial class Ui
 	public void CloseSubCard() { if (subCard != null && IsInstanceValid(subCard)) subCard.QueueFree(); subCard = null; }
 	void SubButtons()
 	{
-		var s = TheSub; bool quay = s.AtQuay, hurt = s.Hull < 0.995f; var D = main.World.Dive; bool load = D.CanUnload; string claw = D.Carry == null && D.Item0 is { } it0 ? D.Room(it0.F) ? it0.F.Name : "full" : D.Hatch != null ? D.Cutter ? "cut" : "shut" : ""; int fit = main.World.Shop.Ready; string sig = $"{fit}|{claw}|{load}|{D.Worth}|{quay}|{(quay ? s.RepairCost : 0)}|{hurt}|{s.Lights}|{s.Under}|{s.Blow}|{s.PingReady}|{Pad.Active}|{subCam}"; if (sig == subSig) return; subSig = sig;
+		var s = TheSub; bool quay = s.AtQuay, hurt = s.Hull < 0.995f; var D = main.World.Dive; bool load = D.CanUnload; string claw = D.Carry == null && D.Item0 is { } it0 ? D.Room(it0.F) ? it0.F.Name : "full" : D.Hatch != null ? D.Cutter ? "cut" : "shut" : ""; int fit = main.World.Shop.Ready; bool zap = main.World.Monsters.CanShock; string sig = $"{zap}|{fit}|{claw}|{load}|{D.Worth}|{quay}|{(quay ? s.RepairCost : 0)}|{hurt}|{s.Lights}|{s.Under}|{s.Blow}|{s.PingReady}|{Pad.Active}|{subCam}"; if (sig == subSig) return; subSig = sig;
 		foreach (var c in subBtns.GetChildren()) { subBtns.RemoveChild(c); c.QueueFree(); }
 		Button B(string t, Action a, string id, bool primary = false, bool on = false, string tag = null) { var x = Btn(t, a, primary, small: true); x.ToggleMode = on; x.ButtonPressed = on; SlimButton(x, primary, tag ?? Keymap.Tag(id)); subBtns.AddChild(x); return x; }
+		if (zap) B("Shock coil!", () => main.World.Monsters.Shock(), "sub.act", primary: true);
 		if (load) B(D.Worth > 0 ? $"Unload: sell for € {Money.F(D.Worth)}" : "Unload to your store", () => D.Unload(), "sub.act", primary: true);
 		else if (quay && hurt) B($"Repair the hull · € {Money.F(s.RepairCost)}", () => s.Repair(), "sub.act", primary: true);
 		if (fit > 0 && !load) B($"Workshop: {(fit == 1 ? "a part" : $"{fit} parts")} to fit", () => ShowRack("shop"), "sub.rack", primary: true);
@@ -79,15 +80,14 @@ public partial class Ui
 		var two = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; two.AddThemeConstantOverride("separation", (int)(22 * S)); b.AddChild(two); var cols = new[] { new VBoxContainer(), new VBoxContainer() }; foreach (var c in cols) { c.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; c.CustomMinimumSize = new Vector2(10, 0); c.AddThemeConstantOverride("separation", (int)(5 * S)); two.AddChild(c); }
 		foreach (var g in WS.Rows().GroupBy(f => f.Group))
 		{
-			var col = cols[g.Key == "Submarine" ? 0 : 1]; col.AddChild(Text(g.Key, 15, true)); if (g.Key == "Submarine") Row(col, "Hatches", "Cutting torch: opens a shut hold", D.Cutter ? "Fitted ✔" : "Not found yet", null, false, D.Cutter ? null : "in a wreck in shallow water");
+			var col = cols[g.Key == "Submarine" ? 0 : 1]; col.AddChild(Text(g.Key, 15, true)); if (g.Key == "Submarine") Row(col, "Hatches", "Cutting torch: opens a shut hold", D.Cutter ? "Fitted ✔" : "Not found yet", null, false, D.Cutter ? null : "wreck, shallow water");
 			foreach (var f in g)
 			{
 				string why = WS.Block(f), part = Find.Of(f.Part).Name; bool own = why == "fitted", have = WS.Part(f), cash = main.World.Money.Has(WS.Cost(f)); string id = f.Id;
-				string act = own ? "Fitted ✔" : !have && !WS.Orders ? "Not found yet" : $"{(have ? "Fit" : "Order")} · € {Money.F(WS.Cost(f))}"; Row(col, f.Row, own ? f.Does : $"{part}: {char.ToLowerInvariant(f.Does[0]) + f.Does[1..]}", act, why == null && cash ? () => { if (WS.Do(id)) { var X = main.World.TrainsView.Sfx; X.PlayUi(id == "trainwhistle" ? X.Whistle3 : X.Hammer, -9); ShowRack("shop"); } } : null, have, own ? null : have ? D.AtQuay && !cash ? "in your store; not enough money yet" : null : WS.Where(f));
+				string act = own ? "Fitted ✔" : !have && !WS.Orders ? "Not found yet" : $"{(have ? "Fit" : "Order")} · € {Money.F(WS.Cost(f))}"; Row(col, f.Row, own || !have ? f.Does : $"{part}: {char.ToLowerInvariant(f.Does[0]) + f.Does[1..]}", act, why == null && cash ? () => { if (WS.Do(id)) { var X = main.World.TrainsView.Sfx; X.PlayUi(id == "trainwhistle" ? X.Whistle3 : X.Hammer, -9); ShowRack("shop"); } } : null, have, own ? null : have ? D.AtQuay && !cash ? "in your store; not enough money yet" : null : WS.Where(f));
 			}
+			if (g.Key == "Trains") Row(col, "Green engine", WS.Green ? "A second locomotive, to choose for a train" : $"In the hold of a lost ship: {WS.Pieces} of 4 pieces ashore", WS.Green ? "Restored ✔" : WS.Pieces < 4 ? $"{WS.Pieces} of 4" : $"Restore · € {Money.F(Workshop.Restoring)}", WS.GreenBlock == null && main.World.Money.Has(Workshop.Restoring) ? () => { if (WS.Restore()) { var X = main.World.TrainsView.Sfx; X.PlayUi(X.Hammer, -9); ShowRack("shop"); } } : null, true, null);
 		}
-		cols[0].AddChild(Text("Another locomotive", 15, true));
-		Row(cols[0], "Green engine", WS.Green ? "A second locomotive, to choose for a train" : $"In the hold of a lost ship: {WS.Pieces} of 4 pieces ashore", WS.Green ? "Restored ✔" : WS.Pieces < 4 ? $"{WS.Pieces} of 4" : $"Restore · € {Money.F(Workshop.Restoring)}", WS.GreenBlock == null && main.World.Money.Has(Workshop.Restoring) ? () => { if (WS.Restore()) { var X = main.World.TrainsView.Sfx; X.PlayUi(X.Hammer, -9); ShowRack("shop"); } } : null, true, null);
 		void Row(VBoxContainer col, string name, string text, string act, Action a, bool primary, string note)
 		{
 			var h = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; h.AddThemeConstantOverride("separation", (int)(8 * S)); var v = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; v.AddThemeConstantOverride("separation", 0); h.AddChild(v); v.AddChild(Text(name, 14, true)); v.AddChild(Text(text + (note != null ? $" ({note})" : ""), 12));
@@ -102,7 +102,7 @@ public partial class Ui
 		{
 			case Key.W or Key.Up: s.SetOrder(s.Order + 1); return true;
 			case Key.S or Key.Down: s.SetOrder(s.Order - 1); return true;
-			case Key.Space: if (main.World.Dive.CanUnload) main.World.Dive.Unload(); else if (main.World.Dive.Item0 == null && main.World.Dive.Hatch == null && s.AtQuay && s.Hull < 0.995f) s.Repair(); return true;   // (held: the claw, SubTick)
+			case Key.Space: if (main.World.Monsters.CanShock) main.World.Monsters.Shock(); else if (main.World.Dive.CanUnload) main.World.Dive.Unload(); else if (main.World.Dive.Item0 == null && main.World.Dive.Hatch == null && s.AtQuay && s.Hull < 0.995f) s.Repair(); return true;   // (held: the claw, SubTick)
 			case Key.G: ShowRack(); return true;
 			case Key.L: SubLamps(); return true;
 			case Key.R: SubPing(); return true;
@@ -132,7 +132,10 @@ public partial class Ui
 			float x = 458, w = 150, max = s.MaxDepth * 1.25f, d = s.Depth, g = Math.Max(0, s.C.Level - s.SeaBed - Sub.Keel); float Px(float v) => x + w * Math.Clamp(v / max, 0, 1); bool deep = d > s.MaxDepth;
 			Tx(s.Under ? $"{d:0} m deep" : "At the surface", x, 12.5f, 10, deep ? Bad : Cream, -1); Tx($"hull {s.MaxDepth:0} m", x + w, 12.5f, 10, deep ? Bad : Dim, 1); Rd(new Rect2(x, 17, w, 13), new Color(0.35f, 0.65f, 0.85f, 0.25f), 5);
 			if (g < max) Rd(new Rect2(Px(g), 17, x + w - Px(g), 13), new Color(0.62f, 0.48f, 0.3f, 0.75f), 3); if (d > 0.5f) Rd(new Rect2(x, 19, Math.Max(3, Px(d) - x), 9), deep ? Bad : new Color("5ad1ff"), 4); DrawLine(new Vector2(Px(s.MaxDepth), 15), new Vector2(Px(s.MaxDepth), 32), Bad, 2);
-			var D = Ui.main.World.Dive; var th = D.Carry ?? D.Item0; string echo = deep || s.Blow ? null : th != null ? D.Carry != null ? "Got it!" : D.Room(th.F) ? th.F.Name : "No room in the rack" : D.Hatch != null ? D.Cutting ? "Cutting..." : "A shut hatch" : D.HoldBelow ? "Down into the hold" : s.Heard();
+			var D = Ui.main.World.Dive; var th = D.Carry ?? D.Item0; var mo = Ui.main.World.Monsters; string echo = deep ? null : mo.Line is { } big ? big : s.Blow ? null : th != null ? D.Carry != null ? "Got it!" : D.Room(th.F) ? th.F.Name : "No room in the rack" : D.Hatch != null ? D.Cutting ? "Cutting..." : "A shut hatch" : D.HoldBelow ? "Down into the hold" : s.Heard();
+			// how loud it is down here: a small wave between the two numbers, still when nothing hears you
+			if (s.Under) { var pts = new Vector2[17]; float t0 = (float)Coast.ShaderTime * 5; for (int i = 0; i < 17; i++) pts[i] = new Vector2(x + 64 + i * 1.6f, 8.5f + 5 * mo.Loud * MathF.Sin(i * 0.95f + t0) * MathF.Sin(MathF.PI * i / 16)); DrawPolyline(pts, mo.Loud > 0.6f ? Bad : mo.Loud > 0.33f ? Amber : Good, 1.6f, true); }
+			if (mo.Shake > 0) Rd(new Rect2(x, 48, w * mo.Shake, 4), Amber, 2);
 			if (D.Arm > 0 || D.Hatch?.Cut > 0) Rd(new Rect2(x, 48, w * (D.Hatch?.Cut ?? D.Arm), 4), Amber, 2);
 			Tx(echo ?? (s.Blow ? "Coming up" : deep ? "Too deep: go up!" : s.Under && s.Below < 6 ? $"{Math.Max(0, s.Below):0} m above the ground" : $"{g + Sub.Keel:0} m of water here"), x, 45, 12, deep ? Bad : echo != null ? Amber : Cream, -1);
 			void Bar(string n, string t, float v, float y, Color c) { Tx(n, 624, y + 9, 10, Dim, -1); Rd(new Rect2(668, y, 80, 11), new Color(1, 1, 1, 0.12f), 4); if (v > 0.02f) Rd(new Rect2(668, y, 80 * v, 11), c, 4); Tx(t, 708, y + 9, 9, v > 0.45f ? new Color(0.1f, 0.1f, 0.08f) : Cream); }
@@ -167,7 +170,7 @@ public partial class Ui
 		float steer = off ? 0 : Keymap.Axis("sub.helm"), rise = off ? 0 : Keymap.Axis("sub.rise"); if (mouseHelming) steer = mouseHelm; if (!off && MathF.Abs(ax) > 0.15f) steer = ax; if (!off && MathF.Abs(rt - lt) > 0.12f) rise = rt - lt; if (!off && subMouse != 0) rise = subMouse;
 		if (steer != 0 || !HoldHelm) s.InSteer += Math.Clamp(steer - s.InSteer, -3.5f * dt, 3.5f * dt); if (rise != 0 || !HoldHelm) s.InRise = rise;
 		bool b = !off && s.Under && Keymap.Held("sub.blow"); subBlow = b ? subBlow + dt : 0; if (b && subBlow >= 0.5f && !s.Blow) { s.Blow = true; Toast("Blowing the ballast: up we go"); }
-		main.World.Dive.Use = !off && !main.World.Dive.CanUnload && (Keymap.Held("sub.act") || subClaw || HoldClaw);
+		main.World.Dive.Use = !off && !main.World.Monsters.About && !main.World.Dive.CanUnload && (Keymap.Held("sub.act") || subClaw || HoldClaw);
 		SubButtons(); subDial.QueueRedraw(); SubGuide(s, delta);
 		// the camera: behind it, at the window (at the surface: from the tower), or free round it; under water it stays under the waves
 		var C = main.Cam; C.Below = s.Under && s.Y < s.Sea - (C.Below ? 1.6f : 2.6f); main.World.SubView.Window = subCam == "window";

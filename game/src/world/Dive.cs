@@ -174,6 +174,8 @@ public class Dive
 		var l = new Site { X = S.X, Z = S.Z, Y = T.SampleH(S.X, S.Z), Open = true, Zone = ZoneAt(S.X, S.Z) }; int k = 0; foreach (var q in Hold.Where(q => !q.Safe).ToList()) { Hold.Remove(q); float a = k * 2.4f, r = k == 0 ? 0 : 3; k++; q.X = S.X + MathF.Cos(a) * r; q.Z = S.Z + MathF.Sin(a) * r; q.Y = Bed(q.X, q.Z); q.In = false; q.At = l; q.Heard = true; q.Key = -1; l.Items.Add(q); }
 		Sites.Add(l); Near.AddRange(l.Items); Say("The hull is leaking: you float up safely. Your haul stays down here, marked on the compass and the map");
 	}
+	/// something you get outside the claw: into the rack, or on the ground below when it is full
+	public bool Give(string id) { var i = new Item { F = Find.Of(id), Pay = Find.Of(id).Pay, Key = -1, Heard = true }; bool room = Room(i.F); Hold.Add(i); seenKinds.Add(id); if (!room) PutBack(i); return room; }
 	/// back on the ground, to make room
 	public void PutBack(Item i)
 	{

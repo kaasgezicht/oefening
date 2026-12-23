@@ -42,7 +42,7 @@ public partial class Main
 		if (view == "shop")
 		{
 			// tied up at the quay with some parts in store, a few fitted already
-			var D = World.Dive; S.Put(S.Berth(hb).Value.X, S.Berth(hb).Value.Y, sea, 0.6f); S.SetOrder(0); World.Money.Cash = 60000; D.Stock.AddRange(new[] { "hull3", "batt2", "screw", "whistle", "superheater", "cat", "cutter" }); foreach (var id in new[] { "subhull2", "trainroll" }) World.Store.Owned.Add(id);
+			var D = World.Dive; S.Put(S.Berth(hb).Value.X, S.Berth(hb).Value.Y, sea, 0.6f); S.SetOrder(0); World.Money.Cash = 60000; if (A("n") != "0") D.Stock.AddRange(new[] { "hull3", "batt2", "screw", "whistle", "superheater", "cat", "cutter" }); foreach (var id in new[] { "subhull2", "trainroll" }) World.Store.Owned.Add(id);
 			foreach (var q in D.Sites.Where(q => q.W != null).Take(int.Parse(A("n") ?? "4")).ToList()) D.Open(q); await Frames(3); ui.ShowRack("shop"); await Frames(20); return;
 		}
 		if (view is "lamps" or "lamps2")

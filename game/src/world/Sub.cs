@@ -92,7 +92,7 @@ public class Sub
 	/// the crew sails it home; only at the surface
 	public bool Leave() { if (!On) return false; if (under) { Say("Come up first: you can leave the submarine at the surface"); return false; } Stop(); Say("The crew brings the submarine to the harbour"); return true; }
 	/// another vehicle was chosen, or the world closes
-	public void Stop() { On = false; Order = 0; V = W = 0; Blow = under = false; }
+	public void Stop() { On = false; Order = 0; V = W = 0; Grip = 0; Blow = under = false; }
 
 	// ---- the hull and the quay
 	public double RepairCost => Math.Ceiling((1 - Hull) * RepairFull / 100) * 100;
@@ -107,6 +107,7 @@ public class Sub
 		if (Hull <= 0 && under && !Blow) { Blow = true; sayT = 8; Say("The hull is leaking: the ballast goes, you float up safely"); }
 	}
 
+	public float Grip;   // 1: a squid holds it (world/Monsters.cs): hardly any way, and slowly up
 	public Func<bool> Hold;   // down between the walls of a ship's hold: it creeps, stops at the walls, and does not climb out by itself
 	public Func<float, float, float> Solid;   // wrecks: gone over, not through
 	/// the claw is out: it holds its place
@@ -147,11 +148,11 @@ public class Sub
 	{
 		if (!On || dt <= 0) return; sayT -= dt; PingT += dt; knockT -= dt; float sea = Sea; bool dead = Batt <= 0;
 		// the engine and the helm; heavy: everything comes and goes slowly
-		bool hold = under && Hold?.Invoke() == true; float want = OrderV(Order); if (hold) want = Math.Clamp(want, -1, 1); if (under && dead) want = Math.Clamp(want, -0.6f, 0.6f); if (Hull < 0.3f) want *= 0.6f; V += Math.Clamp(want - V, -dt * (MathF.Abs(want) < MathF.Abs(V) ? 1.3f : 0.9f), dt * (MathF.Abs(want) < MathF.Abs(V) ? 1.3f : 0.9f));
-		turn += (InSteer * (under ? 0.42f : 0.36f) * Math.Clamp(0.45f + MathF.Abs(V) / 5, 0, 1) * (V < -0.3f ? -1 : 1) - turn) * Math.Min(1, dt * 2.2f);
+		bool hold = under && Hold?.Invoke() == true; float want = OrderV(Order); if (hold) want = Math.Clamp(want, -1, 1); if (under && dead) want = Math.Clamp(want, -0.6f, 0.6f); if (Hull < 0.3f) want *= 0.6f; if (Grip > 0) want = Math.Clamp(want, -0.5f, 0.5f); V += Math.Clamp(want - V, -dt * (MathF.Abs(want) < MathF.Abs(V) ? 1.3f : 0.9f), dt * (MathF.Abs(want) < MathF.Abs(V) ? 1.3f : 0.9f));
+		turn += (InSteer * (under ? 0.42f : 0.36f) * Math.Clamp(0.45f + MathF.Abs(V) / 5, 0, 1) * (V < -0.3f ? -1 : 1) * (1 - 0.6f * Grip) - turn) * Math.Min(1, dt * 2.2f);
 		float nh = Hd + turn * dt, nx = X + MathF.Cos(nh) * V * dt, nz = Z + MathF.Sin(nh) * V * dt;
 		// up and down: asked, blown, or kept off the ground that comes near
-		float rise = Blow ? 4 : InRise > 0 ? InRise * 2.5f : InRise * 1.8f; if (Wreck && !under) rise = Math.Max(rise, 0); if (Wreck && InRise < 0 && !under && sayT <= 0) { sayT = 6; Say("The hull leaks: have it repaired at a quay before you dive"); }
+		float rise = Blow ? 4 : InRise > 0 ? InRise * 2.5f : InRise * 1.8f; if (Grip > 0) rise = Math.Clamp(rise, -0.5f, Blow ? 2.4f : 1.3f); if (Wreck && !under) rise = Math.Max(rise, 0); if (Wreck && InRise < 0 && !under && sayT <= 0) { sayT = 6; Say("The hull leaks: have it repaired at a quay before you dive"); }
 		float floor = Floor(nx, nz, nh); bool blocked = floor > 1e8f || floor + Keel > High; if (blocked && Floor(X, Z, Hd) is var f0 && f0 + Keel > High && floor <= f0) blocked = false;   // aground (the tide went out): towards deeper water is always free
 		if (!blocked && under)
 		{

@@ -92,7 +92,7 @@ public static class Keymap
 		new() { Id = "sub.helm", Sit = new[] { "sub" }, What = "Helm left, right", Mouse = "Hold the helm", K = K(Key.A, Key.D), Alt = K(Key.Left, Key.Right), PadText = "Left stick" },
 		new() { Id = "sub.rise", Sit = new[] { "sub" }, What = "Down, up (hold)", Mouse = "Its buttons", K = K(Key.Ctrl, Key.Shift), PadText = "LT RT" },
 		new() { Id = "sub.blow", Sit = new[] { "sub" }, What = "Hold: to the surface at once", K = K(Key.B), P = P(JoyButton.B) },
-		new() { Id = "sub.act", Sit = new[] { "sub" }, What = "Hold: the claw. At a quay: unload, repair", K = K(Key.Space), P = P(JoyButton.A) },
+		new() { Id = "sub.act", Sit = new[] { "sub" }, What = "Hold: the claw. At a quay: unload, repair. A squid near: shock coil", K = K(Key.Space), P = P(JoyButton.A) },
 		new() { Id = "sub.ping", Sit = new[] { "sub" }, What = "One ping: what lies around you", K = K(Key.R), P = P(JoyButton.LeftShoulder) },
 		new() { Id = "sub.rack", Sit = new[] { "sub" }, What = "The rack, your store of finds, the workshop", Mouse = "Click the rack", K = K(Key.G), P = P(JoyButton.RightShoulder) },
 		new() { Id = "sub.lights", Sit = new[] { "sub" }, What = "Lamps", K = K(Key.L), P = P(JoyButton.X) },

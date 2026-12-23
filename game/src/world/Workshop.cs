@@ -16,7 +16,7 @@ public class Workshop
 		new("subhull2", "hull2", "Submarine", "Hull", "A stronger hull: safe to 95 m", 15000), new("subhull3", "hull3", "Submarine", "Hull", "Safe to 165 m, where it is always night", 35000), new("subhull4", "hull4", "Submarine", "Hull", "Safe to 245 m, the deepest trench", 70000),
 		new("subbatt2", "batt2", "Submarine", "Battery", "Half as long again under water", 12000), new("subbatt3", "batt3", "Submarine", "Battery", "More than twice as long as the first one", 30000),
 		new("sublamps2", "lamps2", "Submarine", "Lamps", "Brighter lamps that reach half as far again", 18000), new("subrack2", "rack2", "Submarine", "Rack", "Eight places for finds in place of six", 15000),
-		new("subquiet", "quiet", "Submarine", "Screw", "Silent at half speed, saves battery", 30000),
+		new("subquiet", "quiet", "Submarine", "Screw", "Silent at half speed, saves battery", 30000), new("subshock", "shock", "Submarine", "Shock coil", "Makes a giant squid let go at once", 25000),
 		new("boatscrew", "screw", "Fishing boat", "Propeller", "3 knots faster", 15000), new("boatlight", "searchlight", "Fishing boat", "Searchlight", "A long beam at night, with the lights on", 12000),
 		new("trainheat", "superheater", "Trains", "Superheater", "10 % more power for all locomotives", 25000), new("trainroll", "bearings", "Trains", "Bearings", "All your trains roll 20 % lighter", 25000),
 		new("trainwhistle", "whistle", "Trains", "Whistle", "Three brass tones for all your trains", 8000), new("stagengine", "engine", "Staggerwing", "Engine", "8 % more power", 30000),
@@ -53,6 +53,6 @@ public class Workshop
 	/// where a part you still lack lies
 	public string Where(Fit f)
 	{
-		int z = Math.Min(Find.Of(f.Part).Zone, D.Sites.Where(s => s.W != null).Select(s => s.Zone).DefaultIfEmpty(0).Max()); return z switch { 0 => "in a wreck in shallow water", 1 => "in a wreck 40 to 90 m deep", 2 => "in a wreck 90 to 160 m deep", _ => "in a wreck in a trench" };
+		int z = Math.Min(Find.Of(f.Part).Zone, D.Sites.Where(s => s.W != null).Select(s => s.Zone).DefaultIfEmpty(0).Max()); return z switch { 0 => "wreck, shallow water", 1 => "wreck, 40–90 m", 2 => "wreck, 90–160 m", _ => "in a wreck in a trench" };
 	}
 }

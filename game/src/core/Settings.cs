@@ -38,6 +38,8 @@ public class SettingsData
 	public float MusicVolume { get; set; } = 0.55f;
 	public float AmbVolume { get; set; } = 0.8f;       // the sound of the world (birds, wind, rain, water)
 	public bool Tides { get; set; } = false;             // the sea rises and falls twice a day
+	public int SeaMonsters { get; set; } = 1;             // 0: they only swim by, 1: under water they hunt
+	public int Fright { get; set; } = 1;                  // 0: gentle (more warning, half the harm)
 	public float BoatSway { get; set; } = 0.6f;          // how much the bridge view leans with the boat (0: steady)
 	public bool ShowFps { get; set; } = false;
 	public bool PayFloat { get; set; } = true;           // what a train earns floats up from the station

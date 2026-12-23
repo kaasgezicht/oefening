@@ -1062,6 +1062,7 @@ public partial class Main
 			if (Want("workshop")) await TestWorkshop(Check);
 			if (Want("loco")) await TestLoco(Check);
 			if (Want("museum")) await TestMuseum(Check);
+			if (Want("monsters")) await TestMonsters(Check);
 			if (Want("station-sheet")) await TestStations(Check);
 			if (Want("alerts")) await TestAlerts(Check);
 			if (Want("map")) await TestMap(Check);

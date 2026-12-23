@@ -55,6 +55,8 @@ public partial class Ui
 			{
 				a.AddChild(Text("Rules", 15, true));
 				a.AddChild(Check("Tides (the sea rises and falls twice a day)", D.Tides, v => { D.Tides = v; Changed(false); }));
+				a.AddChild(Choice("Sea monsters", new[] { "Only swim by", "Hunt under water" }, Math.Clamp(D.SeaMonsters, 0, 1), i => { D.SeaMonsters = i; Changed(false); }));
+				a.AddChild(Choice("Fright", new[] { "Gentle: more warning, half the harm", "Normal" }, Math.Clamp(D.Fright, 0, 1), i => { D.Fright = i; Changed(false); }));
 				a.AddChild(Check("Track wear (worn track slows trains until repaired)", D.TrackWear, v => { D.TrackWear = v; Trains.WearOn = v; Changed(false); }));
 				a.AddChild(Check("Derail when driven too fast through a curve (the driver never does)", D.Derail, v => { D.Derail = v; Changed(false); }));
 				a.AddChild(Slider("Curve speed tolerance", 1, 8, 0.1f, D.DerailAccel, v => $"{v:0.0} m/s² ({MathF.Sqrt(v * 150) * 3.6f:0} km/h at 150 m)", v => { D.DerailAccel = v; Changed(false); }));

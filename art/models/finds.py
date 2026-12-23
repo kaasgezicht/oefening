@@ -2,11 +2,12 @@
 Built by name: build('find_crate') (art/build.py). y up, the bottom at y = 0, about 1.2 m big so that they show from the submarine."""
 import math
 from models.station import B, rod, V, apply_loc
-from lib.kit import join, lathe, ring, sphere, tube, cyl, box, place, sheet
+from lib.kit import join, lathe, ring, sphere, tube, cyl, box, place, sheet, PAL
+PAL['suckpink'] = (0.90, 0.56, 0.52)
 
 LODS = (0.35,)
 BAKE_EDGE = 0.8
-NAMES = ('crate', 'barrel', 'jar', 'anchor', 'chest', 'bell', 'gear', 'bottle', 'cat', 'plates')
+NAMES = ('crate', 'barrel', 'jar', 'anchor', 'chest', 'bell', 'gear', 'bottle', 'cat', 'plates', 'sucker')
 
 def up(o, y=0.0, x=0.0, z=0.0, tilt=0):
     """a lathe or ring (about x) stood upright"""
@@ -35,6 +36,12 @@ def anchor():
     p = [rod((0, 0.25, 0), (0, 1.75, 0), 0.085, 'iron', verts=8), rod((-0.5, 1.5, 0), (0.5, 1.5, 0), 0.07, 'timber2', verts=8), place(ring(0, 0.17, 0.045, 'iron', 14, 6), V(0, 1.93, 0), (0, 0, 90))]
     p.append(tube([V(-0.78, 0.72, 0), V(-0.6, 0.38, 0), V(-0.3, 0.17, 0), V(0, 0.1, 0), V(0.3, 0.17, 0), V(0.6, 0.38, 0), V(0.78, 0.72, 0)], 0.1, 'iron', 8))
     for s in (-1, 1): q = box((0.34, 0.1, 0.34), V(s * 0.74, 0.7, 0), 'iron', 0.03); q.rotation_euler = (0, math.radians(45 + s * 18), 0); p.append(q)
+    return p
+
+def sucker():
+    """a squid's sucker, on its side against a stone: a soft cup with a toothed ring"""
+    p = [up(lathe([(0, 0.02), (0.02, 0.62), (0.16, 0.66), (0.24, 0.5)], 'stone', 18, 3)), up(lathe([(0.2, 0.3), (0.42, 0.24), (0.55, 0.44), (0.78, 0.66), (0.9, 0.66), (0.94, 0.58), (0.84, 0.5), (0.7, 0.3), (0.66, 0.02)], 'suckpink', 24, 3))]
+    for k in range(16): a = math.tau * k / 16; p.append(sphere(0.07, V(math.cos(a) * 0.56, 0.93, math.sin(a) * 0.56), 'cream', 8, 6))
     return p
 
 def chest():
