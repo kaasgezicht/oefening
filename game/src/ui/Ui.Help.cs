@@ -22,9 +22,7 @@ public partial class Ui
 	public void ShowHelp(string tab = null, Action back = null)
 	{
 		helpBack = back; tab ??= HereNow(); bool pad = Pad.Active;
-		var b = Sheet(pad ? "Help: buttons" : "Help: keys", onClose: () => { helpTab = null; back?.Invoke(); }, wide: 900); helpTab = tab; b.AddThemeConstantOverride("separation", (int)(3 * S));
-		var tabs = Flow(b); tabs.AddThemeConstantOverride("h_separation", (int)(4 * S)); tabs.AddThemeConstantOverride("v_separation", (int)(4 * S)); Button now = null;
-		foreach (var (id, title) in Keymap.Situations) { var q = id; var x = Btn(title, () => ShowHelp(q, helpBack), small: true); SlimButton(x, false, null); x.ToggleMode = true; x.ButtonPressed = id == tab; if (id == tab) now = x; tabs.AddChild(x); }
+		var b = Sheet(pad ? "Help: buttons" : "Help: keys", onClose: () => { helpTab = null; back?.Invoke(); }, wide: 960, tabs: Keymap.Situations, tab: tab, go: t => ShowHelp(t, helpBack)); helpTab = tab; b.AddThemeConstantOverride("separation", (int)(3 * S));
 		// two columns where they fit: first what belongs to this page, then what it shares, then the headings (each kept together)
 		var rows = Keymap.All.Where(r => r.Sit.Contains(tab) && (pad ? r.Pads != "" : r.Keys != "" || r.Mouse != null)).OrderBy(r => r.Head != null ? 2 : r.Sit[0] == tab ? 0 : 1).ToList();
 		bool two = GetViewport().GetVisibleRect().Size.X > 800 * S && rows.Count > 8; var cols = new HBoxContainer(); cols.AddThemeConstantOverride("separation", (int)(18 * S)); b.AddChild(cols); VBoxContainer c = null; int left = 0;
@@ -46,13 +44,6 @@ public partial class Ui
 		}
 		if (tab is "build" or "train") b.AddChild(Text($"The {(pad ? "buttons" : "keys")} of the map work here too.", 12));
 		if (main.InGame && tab == "map") b.AddChild(Btn(main.Guide ? "Put the first steps away" : "Show the first steps", () => { bool on = !main.Guide; CloseSheet(); helpTab = null; if (on) main.Guide = true; else GuideSkip(); }, small: true));
-		if (pad && now != null) Callable.From(() => { if (IsInstanceValid(now) && now.IsInsideTree()) now.GrabFocus(); }).CallDeferred();
-	}
-	/// LB, RB or , and . in the help: the page beside this one
-	public bool HelpPage(int d)
-	{
-		if (!HelpOpen) return false; int n = Keymap.Situations.Length, i = Array.FindIndex(Keymap.Situations, q => q.id == helpTab);
-		ShowHelp(Keymap.Situations[(i + d + n) % n].id, helpBack); return true;
 	}
 	/// a controller was picked up or put down: what is on the screen shows its buttons, or the keys
 	public void InputChanged()
@@ -106,7 +97,7 @@ public partial class Ui
 	/// the camera to the two villages, or to the line's stations and trains
 	public bool GuideShow()
 	{
-		if (!main.Guide || guideCard == null || main.World?.Villages == null) return false; var C = main.Cam; C.Follow = null; Vector2 m; float w = 300;
+		if (!main.Guide || guideCard == null || main.World?.Villages == null) return false; CloseSheet(); var C = main.Cam; C.Follow = null; Vector2 m; float w = 300;
 		if (GuideStep >= 2 && main.World.Trains.List.FirstOrDefault(t => t.Seats > 0 && t.Pose.Length > 0) is { } tr) { SelectTrain(tr); return true; }
 		if (guidePair is not { } p) return false; m = new Vector2(p.a.X + p.b.X, p.a.Z + p.b.Z) / 2; w = new Vector2(p.a.X - p.b.X, p.a.Z - p.b.Z).Length();
 		C.Goal = null; C.Target = new Vector3(m.X, main.World.T.Surface(m.X, m.Y), m.Y); C.Dist = Math.Clamp(w * 1.15f, 300, 9000); C.Pitch = 1.0f; C.Yaw = MathF.Atan2(p.b.Z - p.a.Z, p.b.X - p.a.X) * -1; return true;
@@ -134,7 +125,7 @@ public partial class Ui
 		};
 		string title = GuideStep >= 4 ? "Well done!" : $"First steps · {GuideStep + 1} of 4";
 		guideCard?.QueueFree(); float w = Math.Min(330 * S, GetViewport().GetVisibleRect().Size.X - 20 * S);
-		guideCard = new PanelContainer { CustomMinimumSize = new Vector2(w, 0), OffsetLeft = 10 * S + SafeInsets().Position.X, OffsetTop = 114 * S + SafeInsets().Position.Y }; guideCard.AddThemeStyleboxOverride("panel", Box(new Color(0.96f, 0.94f, 0.88f, 0.94f), 12, 10, 8)); hud.AddChild(guideCard);
+		guideCard = new PanelContainer { CustomMinimumSize = new Vector2(w, 0), OffsetLeft = 10 * S + SafeInsets().Position.X, OffsetTop = 114 * S + SafeInsets().Position.Y }; guideCard.AddThemeStyleboxOverride("panel", Box(new Color(0.96f, 0.94f, 0.88f, 0.94f), 12, 10, 8)); (guideHost ?? hud).AddChild(guideCard);
 		var v = new VBoxContainer(); v.AddThemeConstantOverride("separation", (int)(4 * S)); guideCard.AddChild(v); v.AddChild(Text(title, 14, true)); guideText = Text(text, 13); guideText.CustomMinimumSize = new Vector2(w - 20 * S, 0); v.AddChild(guideText);
 		var r = new HBoxContainer(); r.AddThemeConstantOverride("separation", (int)(4 * S)); v.AddChild(r);
 		if (GuideStep < 4) { var a = Btn("Show me", () => GuideShow(), small: true); SlimButton(a, true, Keymap.Tag("map.guide")); r.AddChild(a); }

@@ -523,7 +523,11 @@ public partial class Main : Node3D
 		var sv = args.FirstOrDefault(x => x.StartsWith("--save="));   // keep this game as a save (for --load checks)
 		if (sv != null) SaveGame(sv[7..]);
 		var sh = args.FirstOrDefault(x => x.StartsWith("--sheet="));   // a menu sheet in the picture
-		if (sh != null) { ui.Visible = true; switch (sh[8..]) { case "menu": ui.ShowGameMenu(); break; case "settings": ui.ShowSettings(null); break; case "speed": ui.ShowSettings(null); await Frames(5); ui.ScrollTo("Speed"); break; case "load": ui.ShowLoad(null); break; case "new": ui.ShowNewGame(); break; case "help": ui.ShowHelp(args.FirstOrDefault(x => x.StartsWith("--tab="))?[6..]); break; case "stats": ui.ShowStats(); break; case "store": ui.ShowStore(); break; case "messages": ui.ShowMessages(); break; case "main": ui.ShowMainMenu(); break; case "log": ui.ShowLog(null); break; case "crash": ui.ShowCrashNotice(() => { }); break; } }
+		if (sh != null) { ui.Visible = true; ui.Open(sh[8..] == "help" && args.FirstOrDefault(x => x.StartsWith("--tab=")) is { } ht ? "help:" + ht[6..] : sh[8..]); await Frames(6); }
+		if (args.FirstOrDefault(x => x.StartsWith("--sheets=")) is { } shs)   // --sheets=<folder>,menu,settings:speed,…: a picture of each (one run; --pad: as with a controller)
+		{
+			var sq = shs[9..].Split(','); ui.Visible = true; ui.ShowHud(true); foreach (var n in sq.Skip(1)) { Pad.Active = args.Contains("--pad"); ui.Open(n); await Frames(8); GetViewport().GetTexture().GetImage().SavePng($"{sq[0]}/{n.Replace(':', '-')}.png"); } Quit(0); return;
+		}
 		var pl = args.FirstOrDefault(x => x.StartsWith("--play="));   // --play=rail[,sheet.png]: a scripted play-through with checks (Main.Play.cs)
 		if (pl != null) { var pq = pl[7..].Split(','); if (pq[0] == "rail") await PlayRail(pq.Length > 1 ? pq[1] : null); Quit(playFails == 0 ? 0 : 1); return; }
 		var bn = args.FirstOrDefault(x => x == "--bench" || x.StartsWith("--bench="));   // --bench[=<csv>]: frame times while the camera zooms and flies (vsync off)

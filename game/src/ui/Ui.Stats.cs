@@ -8,7 +8,7 @@ namespace Trein;
 // Statistics, the store and the messages (the web's StatsUI and Store in fleet.js). Statistics: the company (cash, loan, income and
 // spending this game year, last year and in all, with a graph of the cash) and each train, aircraft and the fishing boat (its rows:
 // income, passengers, goods, km, flights, missions…); every number opens its graph (running totals for flows, the samples for
-// levels; touch the graph for the value at a point). The store: each item with a turning 3D preview, its specs and a buy button.
+// levels; touch the graph for the value at a point). The turning 3D preview of a vehicle. The pages themselves: Ui.Frame.cs.
 // Messages: what the game said lately (the toasts), with the time.
 public partial class Ui
 {
@@ -22,20 +22,6 @@ public partial class Ui
 		["boat"] = new[] { ("inc", "Income", "€"), ("fish", "Fish sold", "kg") },
 	};
 	static string Fmt(double v, string u) => u == "€" ? "€ " + Money.F(v) : u == "km" ? $"{v:0.0} km" : u == "" ? Money.F(v) : $"{Money.F(v)} {u}";
-
-	public void ShowStats()
-	{
-		var W = main.World; var L = W.Ledger; var M = W.Money; var b = Sheet("Statistics");
-		b.AddChild(Text($"Game year {L.Year + 1} · cash € {Money.F(M.Cash)} · loan € {Money.F(M.Loan)}", 15, true));
-		b.AddChild(Text($"Today: earned € {Money.F(M.IncToday)}, spent € {Money.F(M.ExpToday)} · yesterday: € {Money.F(M.IncYesterday)} / € {Money.F(M.ExpYesterday)}", 13));
-		var co = L.Of("company", "Company", "company"); BookTable(b, co);
-		var chart = new LineChart(S) { CustomMinimumSize = new Vector2(0, 170 * S) }; b.AddChild(chart); chart.Set(co, "cash", "now", "Cash", "€");
-		if (main.World.Coast?.On == true) b.AddChild(Btn("Catch log", ShowCatchLog, small: true));
-		b.AddChild(Text("Trains, aircraft and boats", 15, true));
-		var others = L.Books.Values.Where(q => q.Kind != "company").OrderBy(q => q.Kind).ThenBy(q => q.Name).ToList();
-		if (others.Count == 0) b.AddChild(Text("Nothing has earned yet: run a train, fly cargo or take a mission.", 13));
-		foreach (var bk in others) { var k = bk; b.AddChild(Btn($"{bk.Name} · € {Money.F(bk.Tot.GetValueOrDefault("inc"))} in all", () => ShowBook(k), small: true)); }
-	}
 
 	void ShowBook(Ledger.Book bk)
 	{
@@ -61,44 +47,21 @@ public partial class Ui
 		if (bk.Kind == "company") { g.AddChild(Val("Profit", 13)); foreach (var d in new[] { bk.Yr, bk.Ly, bk.Tot }) g.AddChild(Val(Fmt(d.GetValueOrDefault("inc") - d.GetValueOrDefault("exp"), "€"), 13)); }
 	}
 
-	// ---- the store
-	public void ShowStore()
-	{
-		var W = main.World; var st = W.Store; var b = Sheet("Store"); b.AddChild(Text($"Cash € {Money.F(W.Money.Cash)}", 14, true));
-		foreach (var it in Store.Items)
-		{
-			var card = new VBoxContainer(); b.AddChild(card);
-			card.AddChild(Text($"{it.Name} · {it.Sub}", 15, true));
-			card.AddChild(Preview(it.Model));
-			foreach (var sp in it.Specs) card.AddChild(Text("• " + sp, 13));
-			card.AddChild(Text(it.Desc, 13));
-			if (st.Has(it.Id)) card.AddChild(Text("Owned — in the menu", 13, true));
-			else card.AddChild(Btn($"Buy for € {Money.F(it.Price)}", () => { if (st.Buy(it.Id)) ShowStore(); }, primary: true));
-		}
-	}
-
 	/// a turning 3D preview of a model in its own little world
-	Control Preview(string model)
+	Control Preview(string model, float pw = 320, float ph = 180)
 	{
-		var box = new SubViewportContainer { Stretch = true, CustomMinimumSize = new Vector2(320 * S, 180 * S) };
-		var vp = new SubViewport { OwnWorld3D = true, TransparentBg = true, Size = new Vector2I((int)(320 * S), (int)(180 * S)), RenderTargetUpdateMode = SubViewport.UpdateMode.WhenVisible }; box.AddChild(vp);
+		var box = new SubViewportContainer { Stretch = true, CustomMinimumSize = new Vector2(pw * S, ph * S) };
+		var vp = new SubViewport { OwnWorld3D = true, TransparentBg = true, Size = new Vector2I((int)(pw * S), (int)(ph * S)), RenderTargetUpdateMode = SubViewport.UpdateMode.WhenVisible }; box.AddChild(vp);
 		var env = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0, 0, 0, 0), AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.55f, 0.58f, 0.62f), AmbientLightEnergy = 1 };
 		vp.AddChild(new WorldEnvironment { Environment = env });
 		vp.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-45, 35, 0), LightEnergy = 1.3f });
 		var spin = new Spinner(); vp.AddChild(spin);
 		var m = WebModels.Get(model); float r = 8;
-		if (m != null) { var mi = WebModels.Place(model, Transform3D.Identity, new Color(0, 0, 0.6f, 0)); var c = m.Box.GetCenter(); mi.Position = -c; spin.AddChild(mi); r = m.Box.Size.Length() * 0.8f; }
+		if (m != null) { var mi = WebModels.Place(model, Transform3D.Identity, new Color(0, 0, 0.6f, 0)); var c = m.Box.GetCenter(); mi.Position = -c; spin.AddChild(mi); r = m.Box.Size.Length() * 0.8f * Math.Max(1, 1.72f / (pw / ph)); }
 		var cam = new Camera3D { Fov = 40, Transform = new Transform3D(Basis.Identity, new Vector3(0, r * 0.35f, r)).LookingAt(Vector3.Zero, Vector3.Up) }; vp.AddChild(cam);   // (LookAt needs the tree; the sheet is not in it yet)
 		return box;
 	}
 	partial class Spinner : Node3D { public override void _Process(double d) => RotateY((float)d * 0.5f); }
-
-	// ---- messages
-	public void ShowMessages()
-	{
-		var b = Sheet("Messages"); if (Messages.Count == 0) b.AddChild(Text("Nothing yet.", 13));
-		foreach (var (when, what) in Enumerable.Reverse(Messages)) b.AddChild(Text($"{when} · {what}", 13));
-	}
 }
 
 /// a line graph of one row of a book: running totals for flows (this year, last year or in all), the samples for levels; touch for a value

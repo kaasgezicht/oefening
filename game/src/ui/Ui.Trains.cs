@@ -180,7 +180,7 @@ public partial class Ui
 			  else if (why == "") b.AddChild(Btn($"{label} (€ 1)", () => { var err = FA.Build(v, kind); Toast(err ?? (kind == "farm" ? $"{v.Name} farms now: build a station by the grain tower" : $"{v.Name} has a sawmill: build a station beside it")); ShowVillage(v); }, small: true));
 			  else b.AddChild(Text($"{label}: {why}", 13)); } }
 		{ var AI = main.World.Air; var mine = AI?.List.Find(q => q.V == v);
-		  if (mine != null) b.AddChild(Text($"Airstrip {mine.N}: fly cargo to the other strips (Menu → Fly)", 14));
+		  if (mine != null) b.AddChild(Text($"Airstrip {mine.N}: fly cargo to the other strips (Vehicles)", 14));
 		  else if (AI != null && v.Level >= 1) b.AddChild(Btn("Build an airstrip (€ 60.000)", () => { var err = AI.Build(v); Toast(err ?? $"Airstrip built at {v.Name}"); ShowVillage(v); }, small: true));
 		  else if (AI != null) b.AddChild(Text("An airstrip can be built once it is a village", 13)); }
 		if (HarbourOf(v) is Coast.Harbour hb) { var F = main.World.Fishing; int moored = hb.Boats.Count(q => F?.Of(q)?.St == "moor"); b.AddChild(Text($"Fishing harbour: {hb.Boats.Count} boats, {moored} in", 14)); if (Settings.D.Tides && main.World.Coast.On) b.AddChild(Text(Coast.TideText(main.Clock.TimeOfDay), 14)); if (F != null && WishText(F.MarketOf(hb)) is { } wt) b.AddChild(Text(wt, 13)); b.AddChild(Btn("Take a fishing boat out", () => TakeBoat(hb), small: true)); }
@@ -307,23 +307,5 @@ public partial class Ui
 			LeaveCab(); main.Cam.Follow = null; T.Sell(tr); CloseSheet(); CloseCard();
 		}, small: true);
 		b.AddChild(sell);
-	}
-
-	// ---- money
-	public void ShowMoney()
-	{
-		var m = main.World?.Money; if (m == null) return;
-		var b = Sheet("Money");
-		b.AddChild(Text($"Cash € {Money.F(m.Cash)}", 18, true));
-		b.AddChild(Text($"Loan € {Money.F(m.Loan)} of € {Money.F(Money.MaxLoan)} (5 % a year, paid daily)", 14));
-		b.AddChild(Text($"Today: earned € {Money.F(m.IncToday)}, spent € {Money.F(m.ExpToday)}", 14));
-		b.AddChild(Text($"Yesterday: earned € {Money.F(m.IncYesterday)}, spent € {Money.F(m.ExpYesterday)}", 14));
-		var r = Flow(b);
-		r.AddChild(Btn($"Borrow € {Money.F(Money.Step)}", () => { var e = m.Borrow(); if (e != null) Toast(e); ShowMoney(); }, small: true));
-		r.AddChild(Btn($"Repay € {Money.F(Money.Step)}", () => { var e = m.Repay(); if (e != null) Toast(e); ShowMoney(); }, small: true));
-		b.AddChild(Check("Free building: everything costs € 0 (track, stations, trains, the store)", m.Free, v => { m.Free = v; Toast(v ? "Everything is free now" : "Prices are back"); }));
-		if (m.Recent.Count > 0) { b.AddChild(new HSeparator()); b.AddChild(Text("Latest", 15, true)); }
-		for (int i = m.Recent.Count - 1; i >= 0; i--) { var (v, why) = m.Recent[i]; b.AddChild(Text(v == 0 ? why : $"{(v > 0 ? "+" : "−")} € {Money.F(Math.Abs(v))}  {why}", 14)); }
-		b.AddChild(Text("Track costs € 110 a metre (bridges and tunnels more), a station € 25.000, a train € 40.000 and € 15.000 a vehicle. Passengers pay by distance, less when the trip was slow; goods by the ton and kilometre.", 13));
 	}
 }

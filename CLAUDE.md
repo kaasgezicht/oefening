@@ -49,5 +49,5 @@ Network.cs (TrackNet add/split/remove/undo/carve), Stations.cs + StationsTown.cs
 TrackView (track, bridges), WebModels, StationView, SignalView, VillageView, PeopleView, WeatherView, GrassView, WildView, CoastView, PlaneView,
 AirView, RescueView, FireView, FarmView, TerrainView · `world/`: GameWorld, Grid, Villages, People, Weather, Wildlife, Coast, Fishing, Plane, Air,
 Rescue, Fires, Farms · `core/`: Money, Sfx, Audio (files in `game/audio`, SOURCES.md, `tools/audio/process.py`), Ledger, Store, Settings, Sky3D,
-CameraRig · `ui/`: Ui, Ui.Trains, Ui.Build + BuildTool, Ui.Boat, Ui.Plane, Ui.Stats, Ui.Keys, Pad, DevTools; core/MacGestures (trackpad).
+CameraRig · `ui/`: Ui, Ui.Frame (menus)/Settings/Trains/Build + BuildTool, Ui.Boat/Plane/Stats/Keys, Pad, DevTools; core/MacGestures.
 Station frame: x along the track, y up, z away from it (building side +z). Blender (x,y,z) → Godot (x,z,−y).

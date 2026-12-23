@@ -1053,6 +1053,7 @@ public partial class Main
 			if (Want("idle")) await TestIdle(Check);
 			if (Want("stalls")) await TestStalls(Check);
 			if (Want("speed")) await TestSpeed(Check);
+			if (Want("sheets")) await TestSheets(Check);
 			if (Want("parallel")) {
 			// T5: a second track beside a stretch of line, at a chosen side and distance, with crossovers at the ends, clear of what stands there
 			{
@@ -1323,7 +1324,7 @@ public partial class Main
 						if (MathF.Abs(pl.Ground(gx, gz) - MathF.Max(bed, TE.SampleWater(gx, gz).surface + lv * amp)) > 0.01f || MathF.Abs((pl.WaterY(gx, gz) ?? 0) - want) > 0.01f || MathF.Abs(FI.SeaDepth(gx, gz) - MathF.Max(1, want - bed)) > 0.01f) { same = false; Log.Info($"tides: {lv}: ground {pl.Ground(gx, gz)}, water {pl.WaterY(gx, gz)}, want {want}, depth {FI.SeaDepth(gx, gz)}, bed {bed}, map {TE.SampleWater(gx, gz)}"); } CO.Wind = wind0;
 					}
 					List<string> Texts() => ui.SheetNode.FindChildren("*", "Control", true, false).Select(q => q is Label l ? l.Text : q is Button bt ? bt.Text : "").Where(q => q.Length > 0).ToList();
-					Clock.TimeOfDay = 10.5f; ui.ShowVillage(hv.V); bool said = Texts().Any(q => q == "▲ Tide rising, high water 14:20"); Settings.D.Tides = false; ui.ShowVillage(hv.V); bool hush = !Texts().Any(q => q.Contains("Tide ")); ui.ShowSettings(null); bool box = Texts().Any(q => q.StartsWith("Tides (")); ui.CloseSheet(); Settings.D.Tides = true;
+					Clock.TimeOfDay = 10.5f; ui.ShowVillage(hv.V); bool said = Texts().Any(q => q == "▲ Tide rising, high water 14:20"); Settings.D.Tides = false; ui.ShowVillage(hv.V); bool hush = !Texts().Any(q => q.Contains("Tide ")); ui.ShowSettings(null, "play"); bool box = Texts().Any(q => q.StartsWith("Tides (")); ui.CloseSheet(); Settings.D.Tides = true;
 					int? gen = World.P.shoreGen; World.P.shoreGen = null; var c2 = new Coast(); c2.Init(TE, World.Villages, World.P, 1); World.P.shoreGen = gen;
 					Check(same && said && hush && box && c2.TideAmp == 0.15f, $"tides: plane, scooping and sonar use the same water ({same}); the harbour's sheet tells the tide ({said}, silent without: {hush}), a box in the settings ({box}); in a game from before the beaches {c2.TideAmp:0.00} m");
 				}

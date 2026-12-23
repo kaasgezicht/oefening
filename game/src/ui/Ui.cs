@@ -6,7 +6,7 @@ using System.Linq;
 namespace Trein;
 
 // The screen layer. In the game: a top bar (menu, clock, speed, frames per second), the performance line (setting), toasts.
-// Sheets (one at a time, over a dimmed screen): main menu, new game, load, settings, the in-game menu. Sizes follow the
+// Sheets (one at a time, over a dimmed screen): new game and load here, menus, company and vehicles in Ui.Frame, settings in Ui.Settings. Sizes follow the
 // screen's density (S) and the text size setting.
 public partial class Ui : CanvasLayer
 {
@@ -14,7 +14,7 @@ public partial class Ui : CanvasLayer
 	Control root, hud, sheet;
 	Label fps, clock, toast, perf, loading;
 	readonly List<Button> speedBtns = new();
-	Button speedOne; bool fitHooked;
+	Button speedOne; bool fitHooked; Action fitBar;
 	double toastT, perfT;
 	public Action UpdateButton;
 	public float S;
@@ -26,7 +26,8 @@ public partial class Ui : CanvasLayer
 	/// builds everything again (after the text size changed)
 	public void Rebuild()
 	{
-		root?.QueueFree(); sheet = null; speedBtns.Clear(); loading = null; buildBar = null; buildSig = null;
+		root?.QueueFree(); sheet = null; sheetBack = null; sheetTabs = null; tabGo = null; tabButton = null; helpTab = null; guideHost = null; speedBtns.Clear(); loading = null; buildBar = null; buildSig = null;
+		tape = null; sonarScr = null; boatCard = null; planeCard = null; guideCard = null; guideSig = null;   // (they went with it, and come back by themselves)
 		float dens = OS.HasFeature("mobile") ? DisplayServer.ScreenGetDpi() / 160f : DisplayServer.ScreenGetScale();
 		var forced = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--uiscale="));   // screenshots: a phone's density
 		if (forced != null) dens = float.Parse(forced[10..], System.Globalization.CultureInfo.InvariantCulture);
@@ -51,7 +52,7 @@ public partial class Ui : CanvasLayer
 		var bar = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; bar.AddThemeConstantOverride("separation", (int)(6 * S)); col.AddChild(bar);
 		bar.AddChild(Btn("Menu", () => ShowGameMenu(), wrap: false));
 		BuildButton = Btn("Build", () => { if (main.Builder.Active) main.CloseBuild(); else main.OpenBuild(); }, wrap: false); bar.AddChild(BuildButton);
-		bar.AddChild(Btn("Trains", ShowTrains, wrap: false));
+		bar.AddChild(Btn("Trains", ShowTrains, wrap: false)); var vehBtn = Btn("Vehicles", () => ShowVehicles(), wrap: false); bar.AddChild(vehBtn); bar.AddChild(new Control { CustomMinimumSize = new Vector2(8 * S, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
 		clock = Lbl("", 15); clock.AutowrapMode = TextServer.AutowrapMode.Off; clock.VerticalAlignment = VerticalAlignment.Center; clock.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
 		clock.AddThemeStyleboxOverride("normal", Box(new Color(0.08f, 0.1f, 0.09f, 0.5f), 14, 10, 6)); bar.AddChild(clock);   // a pill behind the clock: readable over sky and snow
 		foreach (int sp in GameClock.Speeds)
@@ -62,16 +63,16 @@ public partial class Ui : CanvasLayer
 		// narrow screens (portrait): one speed button instead of five; it steps through the speeds (pause → 1× → 2× → 4× → 8× → pause)
 		speedOne = Btn("", () => { int i = Array.IndexOf(GameClock.Speeds, main.Clock.Speed); main.Clock.Speed = GameClock.Speeds[(i + 1) % GameClock.Speeds.Length]; RefreshSpeed(); }, small: true);
 		speedOne.CustomMinimumSize = new Vector2(56 * S, speedOne.CustomMinimumSize.Y); bar.AddChild(speedOne);
-		void Fit() { bool narrow = GetViewport().GetVisibleRect().Size.X / S < 640; foreach (var b in speedBtns) b.Visible = !narrow; speedOne.Visible = narrow; }
-		Fit(); if (!fitHooked) { fitHooked = true; GetViewport().SizeChanged += () => { if (IsInstanceValid(speedOne)) Fit(); }; }
+		void Fit() { bool narrow = GetViewport().GetVisibleRect().Size.X / S < 640; foreach (var b in speedBtns) b.Visible = !narrow; speedOne.Visible = narrow; vehBtn.Visible = !narrow; }
+		Fit(); fitBar = Fit; if (!fitHooked) { fitHooked = true; GetViewport().SizeChanged += () => { if (IsInstanceValid(speedOne)) fitBar(); }; }   // (the bar of now: Rebuild makes a new one)
 		fps = Lbl("", 12); fps.AutowrapMode = TextServer.AutowrapMode.Off; fps.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; fps.HorizontalAlignment = HorizontalAlignment.Right; fps.ClipText = true; fps.CustomMinimumSize = new Vector2(1, 0); fps.VerticalAlignment = VerticalAlignment.Center; bar.AddChild(fps);
 		var pr = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; col.AddChild(pr);
 		perf = Lbl("", 11); perf.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; perf.AutowrapMode = TextServer.AutowrapMode.Off; perf.ClipText = true; perf.CustomMinimumSize = new Vector2(1, 0); pr.AddChild(perf);
 		var copy = Btn("Copy", () => { DisplayServer.ClipboardSet(main.PerfReport()); Toast("Measurements copied"); }, small: true); pr.AddChild(copy);
 		pr.Visible = Settings.D.ShowPerf; perf.SetMeta("row", pr);
-		// the money pill: cash (and the loan); tap for the money sheet
+		// the money pill: cash (and the loan); a click opens the company
 		var mr = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; col.AddChild(mr);
-		moneyPill = Btn("€", ShowMoney, small: true, wrap: false); moneyPill.AddThemeStyleboxOverride("normal", Box(new Color(0.98f, 0.96f, 0.9f, 0.85f), 20, 12)); mr.AddChild(moneyPill);
+		moneyPill = Btn("€", () => ShowCompany("overview"), small: true, wrap: false); moneyPill.AddThemeStyleboxOverride("normal", Box(new Color(0.98f, 0.96f, 0.9f, 0.85f), 20, 12)); mr.AddChild(moneyPill);
 		card = null; cardTrain = null;
 		RefreshSpeed();
 
@@ -98,11 +99,15 @@ public partial class Ui : CanvasLayer
 		var t = new Theme { DefaultFontSize = (int)(16 * S) };
 		var normal = Box(new Color(0.98f, 0.96f, 0.9f, 0.96f), 10); var hover = Box(new Color(1f, 0.98f, 0.93f, 1f), 10);
 		var pressed = Box(new Color(0.99f, 0.82f, 0.45f, 1f), 10);
+		// what the D-pad or Tab stands on (a mouse click leaves no focus behind: Pad._Input)
+		var ring = new StyleBoxFlat { DrawCenter = false, BorderColor = new Color(0.72f, 0.33f, 0.05f), BorderWidthBottom = (int)(3 * S), BorderWidthTop = (int)(3 * S), BorderWidthLeft = (int)(3 * S), BorderWidthRight = (int)(3 * S), CornerRadiusBottomLeft = (int)(10 * S), CornerRadiusBottomRight = (int)(10 * S), CornerRadiusTopLeft = (int)(10 * S), CornerRadiusTopRight = (int)(10 * S) };
+		t.SetStylebox("focus", "HSlider", ring); t.SetStylebox("focus", "LineEdit", ring);
 		foreach (var type in new[] { "Button", "OptionButton", "CheckButton" })
 		{
 			t.SetStylebox("normal", type, normal); t.SetStylebox("hover", type, hover); t.SetStylebox("pressed", type, pressed);
-			t.SetStylebox("hover_pressed", type, pressed); t.SetStylebox("focus", type, new StyleBoxEmpty()); t.SetStylebox("disabled", type, Box(new Color(0.8f, 0.8f, 0.78f, 0.8f), 10));
+			t.SetStylebox("hover_pressed", type, pressed); t.SetStylebox("focus", type, ring); t.SetStylebox("disabled", type, Box(new Color(0.8f, 0.8f, 0.78f, 0.8f), 10));
 			foreach (var c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }) t.SetColor(c, type, new Color(0.16f, 0.14f, 0.12f));
+			t.SetColor("font_disabled_color", type, new Color(0.38f, 0.36f, 0.33f));   // (still to be read: "€ 250.000 short")
 		}
 		t.SetStylebox("panel", "PanelContainer", Box(new Color(0.96f, 0.94f, 0.88f, 0.98f), 18, 18));
 		t.SetColor("font_color", "Label", new Color(0.16f, 0.14f, 0.12f));
@@ -180,42 +185,54 @@ public partial class Ui : CanvasLayer
 		c.Toggled += x => set(x); return c;
 	}
 
-	/// the open sheet from this heading on (pictures)
-	public void ScrollTo(string heading) { var l = sheet?.FindChildren("*", "Label", true, false).OfType<Label>().FirstOrDefault(q => q.Text == heading); for (Node n = l; n != null; n = n.GetParent()) if (n is ScrollContainer sc) { sc.ScrollVertical += (int)(l.GlobalPosition.Y - sc.GlobalPosition.Y); break; } }
-	Control Choice(string name, string[] labels, int index, Action<int> set)
+	Control Choice(string name, string[] labels, int index, Action<int> set, string about = null)
 	{
-		var h = new HBoxContainer(); var l = Text(name, 13); l.VerticalAlignment = VerticalAlignment.Center; l.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; h.AddChild(l);
+		var h = new HBoxContainer(); var l = Text(name, 13); l.VerticalAlignment = VerticalAlignment.Center; l.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+		if (about == null) h.AddChild(l); else { var v = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; v.AddThemeConstantOverride("separation", 0); h.AddChild(v); v.AddChild(l); v.AddChild(Text(about, 11)); }   // (what it costs, under the name)
 		var o = new OptionButton { CustomMinimumSize = new Vector2(150 * S, 44 * S), FocusMode = Control.FocusModeEnum.All };
 		foreach (var s in labels) o.AddItem(s);
 		o.Selected = index; o.ItemSelected += i => set((int)i); h.AddChild(o); return h;
 	}
 
 	/// opens a sheet: a dimmed screen with a panel in the middle (scrolls when long); fill adds its content
-	VBoxContainer Sheet(string title, bool closable = true, Action onClose = null, float wide = 560)
+	VBoxContainer Sheet(string title, bool closable = true, Action onClose = null, float wide = 560, (string id, string title)[] tabs = null, string tab = null, Action<string> go = null)
 	{
-		CloseSheet();
+		KeepFocus(title); CloseSheet(); sheetTitle = title; sheetTabs = tabs; sheetTab = tab; tabGo = go;
 		sheet = new Control(); sheet.SetAnchorsPreset(Control.LayoutPreset.FullRect); root.AddChild(sheet);
 		var dim = new ColorRect { Color = new Color(0, 0, 0, main.InGame ? 0.35f : 0.15f) }; dim.SetAnchorsPreset(Control.LayoutPreset.FullRect); sheet.AddChild(dim);
 		var vp = GetViewport().GetVisibleRect().Size;
 		float w = Math.Min(wide * S, vp.X - 24 * S), h = vp.Y - 40 * S;
 		var panel = new PanelContainer { CustomMinimumSize = new Vector2(w, 0) };
-		panel.SetAnchorsPreset(Control.LayoutPreset.Center); panel.GrowHorizontal = Control.GrowDirection.Both; panel.GrowVertical = Control.GrowDirection.Both;
+		panel.SetAnchorsPreset(tabs == null ? Control.LayoutPreset.Center : Control.LayoutPreset.CenterTop); panel.GrowHorizontal = Control.GrowDirection.Both; panel.GrowVertical = tabs == null ? Control.GrowDirection.Both : Control.GrowDirection.End;
+		if (tabs != null) panel.OffsetTop = 20 * S;   // (with tabs the head stays where it is, however tall the page)
+		// the first steps stay in sight: the sheet opens beside their card where both fit
+		if (guideCard != null && wide * S <= vp.X - 362 * S) { panel.OffsetLeft = panel.OffsetRight = 175 * S; guideCard.Reparent(root, false); guideHost = root; }
 		sheet.AddChild(panel);
 		var outer = new VBoxContainer(); panel.AddChild(outer);
 		var head = new HBoxContainer(); outer.AddChild(head);
-		var t = Text(title, 22, true); t.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; t.AutowrapMode = TextServer.AutowrapMode.Off; head.AddChild(t);
+		var t = Text(title, 22, true); t.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; t.AutowrapMode = TextServer.AutowrapMode.Off; head.AddChild(t); float chrome = 90 * S;
+		if (tabs != null)
+		{
+			bool one = vp.X > 700 * S; Container row = one ? new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill } : new HFlowContainer(); foreach (var k in new[] { "separation", "h_separation", "v_separation" }) row.AddThemeConstantOverride(k, (int)(4 * S));
+			if (one) { t.SizeFlagsHorizontal = Control.SizeFlags.Fill; row.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter; head.AddThemeConstantOverride("separation", (int)(18 * S)); head.AddChild(row); } else { outer.AddChild(row); chrome += 92 * S; }
+			AddTabs(row);
+		}
 		sheetBack = closable ? () => { CloseSheet(); onClose?.Invoke(); } : null;
-		if (closable) head.AddChild(Btn("Close", sheetBack, small: true));
-		var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, CustomMinimumSize = new Vector2(w - 36 * S, 0) };
+		if (closable)
+		{
+			var x = Btn("Close", sheetBack, small: true); head.AddChild(x);
+			if (tabs != null && tabButton?.GetParent()?.GetChildren().OfType<Button>().LastOrDefault() is { } lt) { lt.FocusNeighborRight = lt.GetPathTo(x); x.FocusNeighborLeft = x.GetPathTo(lt); }
+		}
+		var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true, CustomMinimumSize = new Vector2(w - 36 * S, 0) };
 		outer.AddChild(scroll); sheetScroll = scroll;
 		var body = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; scroll.AddChild(body);
 		// the scroll area is as tall as its content, up to the screen
-		body.Resized += () => { scroll.CustomMinimumSize = new Vector2(scroll.CustomMinimumSize.X, Math.Min(body.Size.Y, h - 90 * S)); };
+		body.Resized += () => { scroll.CustomMinimumSize = new Vector2(scroll.CustomMinimumSize.X, Math.Min(body.Size.Y, h - chrome)); };
 		// something in the sheet that cannot wrap makes it wider than the screen: say what, so screenshots and the log show it
 		void Fit()
 		{
 			if (!IsInstanceValid(panel)) return; var v = GetViewport().GetVisibleRect().Size; float w2 = Math.Min(wide * S, v.X - 24 * S); h = v.Y - 40 * S;
-			panel.CustomMinimumSize = new Vector2(w2, 0); panel.Size = new Vector2(w2, panel.Size.Y); scroll.CustomMinimumSize = new Vector2(w2 - 36 * S, Math.Min(body.Size.Y, h - 90 * S));
+			panel.CustomMinimumSize = new Vector2(w2, 0); panel.Size = new Vector2(w2, panel.Size.Y); scroll.CustomMinimumSize = new Vector2(w2 - 36 * S, Math.Min(body.Size.Y, h - chrome));
 		}
 		var vpn = GetViewport(); Action onSize = Fit; vpn.SizeChanged += onSize; panel.TreeExiting += () => vpn.SizeChanged -= onSize;
 		panel.Resized += () => { float vx = GetViewport().GetVisibleRect().Size.X; if (panel.Size.X > vx + 1) { SheetOverflow++; Log.Warn($"sheet \"{title}\" is {panel.Size.X:0} px wide on a {vx:0} px screen"); } };
@@ -223,7 +240,8 @@ public partial class Ui : CanvasLayer
 	}
 
 	public int SheetOverflow;   // sheets that came out wider than the screen (self-test, screenshots)
-	public void CloseSheet() { sheet?.QueueFree(); sheet = null; sheetBack = null; helpTab = null; GetViewport()?.GuiReleaseFocus(); }
+	public void CloseSheet() { sheet?.QueueFree(); sheet = null; sheetBack = null; helpTab = null; sheetTabs = null; sheetTab = null; tabGo = null; tabButton = null; if (guideCard != null && IsInstanceValid(guideCard) && guideHost != hud) { guideCard.Reparent(hud, false); } guideHost = hud; GetViewport()?.GuiReleaseFocus(); }
+	Control guideHost;
 	Action sheetBack;
 
 	/// Android's back gesture: close the open sheet, else leave building, else open the game menu. False: nothing to go back from.
@@ -237,43 +255,9 @@ public partial class Ui : CanvasLayer
 		return false;
 	}
 	public bool SheetOpen => sheet != null;
-	public Control SheetNode => sheet;
+	public Control SheetNode => sheet; public Control SheetBody => sheet != null && IsInstanceValid(sheetScroll) ? sheetScroll : null;
 
 	// ---- sheets
-
-	public void ShowMainMenu()
-	{
-		var b = Sheet("Trein", closable: false);
-		b.AddChild(Text("A toy train world. Build railways across mountain islands.", 14));
-		var last = Saves.List().FirstOrDefault();
-		if (last.d != null) b.AddChild(Btn($"Continue — {SaveLine(last.d)}", () => main.LoadGame(last.slot), primary: true));
-		b.AddChild(Btn("New game", ShowNewGame, primary: last.d == null));
-		b.AddChild(Btn("Load game", () => ShowLoad(ShowMainMenu)));
-		b.AddChild(Btn("Settings", () => ShowSettings(ShowMainMenu)));
-		b.AddChild(Btn("Help: keys and buttons", () => ShowHelp("map", ShowMainMenu)));
-		b.AddChild(Btn("Check for update", () => UpdateButton?.Invoke()));
-		b.AddChild(Btn("Debug log", () => ShowLog(ShowMainMenu)));
-		b.AddChild(Text($"Build {Build.Number}", 11));
-	}
-
-	public void ShowGameMenu()
-	{
-		var b = Sheet("Menu");
-		b.AddChild(Btn("Resume", CloseSheet, primary: true));
-		b.AddChild(Btn("Help: keys and buttons", () => ShowHelp(null, ShowGameMenu)));
-		if (main.InGame) { b.AddChild(Btn("Statistics", ShowStats)); b.AddChild(Btn("Store", ShowStore)); b.AddChild(Btn("Messages", ShowMessages)); }
-		if (main.InGame) b.AddChild(Btn("Fly the Staggerwing", Fly));
-		if (main.InGame && main.World.Store.Has("beaver")) b.AddChild(Btn("Fly the Beaver (seaplane)", () => Fly(Plane.Beaver)));
-		if (main.InGame && main.World.Store.Has("heli")) b.AddChild(Btn("Fly the rescue helicopter", () => Fly(Plane.Heli)));
-		if (main.InGame && main.World.Store.Has("cl415")) b.AddChild(Btn("Fly the CL-415 against a forest fire", () => { Fly(Plane.CL415); var W = main.World; if (W.Fires.Nearest(W.Plane.P.X, W.Plane.P.Z) == null) W.Fires.Start(new Vector2(W.Plane.P.X, W.Plane.P.Z)); }));
-		b.AddChild(Btn("Save game", () => { if (main.SaveGame(null)) Toast("Game saved"); CloseSheet(); }));
-		b.AddChild(Btn("Load game", () => ShowLoad(ShowGameMenu)));
-		b.AddChild(Btn("Settings", () => ShowSettings(ShowGameMenu)));
-		b.AddChild(Btn("Report a problem", () => { CloseSheet(); main.Report(); }));
-		b.AddChild(Btn("Debug log", () => ShowLog(ShowGameMenu)));
-		b.AddChild(Btn("Check for update", () => UpdateButton?.Invoke()));
-		b.AddChild(Btn("Main menu (saves first)", () => main.ToMenu()));
-	}
 
 	/// the log of this run (newest at the bottom) with buttons to copy it, or the previous run's, or keep it in Downloads
 	public void ShowLog(Action back)
@@ -320,9 +304,9 @@ public partial class Ui : CanvasLayer
 		var b = Sheet("Load game", onClose: back);
 		var list = Saves.List();
 		if (list.Count == 0) b.AddChild(Text("No saved games yet.", 14));
-		foreach (var (slot, d) in list)
+		Paged(b, "saves", list, 7, q =>
 		{
-			var row = new HBoxContainer(); b.AddChild(row);
+			var (slot, d) = q; var row = new HBoxContainer(); b.AddChild(row);
 			var info = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; row.AddChild(info);
 			info.AddChild(Text(SaveLine(d), 14, true));
 			info.AddChild(Text($"{d.World.worldSize / 1024:0} km world, seed {d.World.seed}, {d.Segs.Sum(s => s.L) / 1000:0.0} km of track", 12));
@@ -334,7 +318,7 @@ public partial class Ui : CanvasLayer
 				Saves.Delete(slot); ShowLoad(back);
 			}, small: true);
 			row.AddChild(del);
-		}
+		}, () => ShowLoad(back), "Newer", "Older");
 	}
 
 	// the new-game screen: presets, seed, size, island size, a picture of the land, and every world setting in folding sections
@@ -403,101 +387,9 @@ public partial class Ui : CanvasLayer
 		});
 	}
 
-	static readonly float[] GradeSteps = { 0.02f, 0.03f, 0.04f, 0.06f, 0.1f, 0.2f, 0.5f, 1f }, RadiusSteps = { 20, 50, 80, 100, 150, 200, 300, 400 };
-	public void ShowSettings(Action back)
-	{
-		var b = Sheet("Settings", onClose: back);
-		var D = Settings.D;
-		void Changed(bool drawing) { if (drawing) D.Quality = "custom"; Settings.Save(); main.ApplySettings(); }
-		b.AddChild(Text("Quality", 15, true));
-		// the quality buttons flow onto a second line when the sheet is narrow (portrait)
-		var qrow = new HFlowContainer(); qrow.AddThemeConstantOverride("h_separation", (int)(8 * S)); qrow.AddThemeConstantOverride("v_separation", (int)(8 * S)); b.AddChild(qrow);
-		foreach (var q in Settings.Qualities.Append(Settings.Deck))
-		{
-			var qb = Btn(Settings.NameOf(q), () => { Settings.Preset(q); Settings.Save(); main.ApplySettings(); ShowSettings(back); }, primary: D.Quality == q);
-			qb.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; qb.CustomMinimumSize = new Vector2(96 * S, qb.CustomMinimumSize.Y); qrow.AddChild(qb);
-		}
-		if (D.Quality == "custom") b.AddChild(Text("Custom (changed by hand)", 12));
-		b.AddChild(Text("Lighting", 15, true));
-		var lrow = new HFlowContainer(); lrow.AddThemeConstantOverride("h_separation", (int)(8 * S)); lrow.AddThemeConstantOverride("v_separation", (int)(8 * S)); b.AddChild(lrow);
-		for (int li = 0; li < Settings.LightNames.Length; li++)
-		{
-			int l = li; var lb = Btn(Settings.LightNames[l], () => { Settings.LightPreset(l); D.Quality = "custom"; Settings.Save(); main.ApplySettings(); ShowSettings(back); }, primary: D.Lighting == l);
-			lb.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; lb.CustomMinimumSize = new Vector2(96 * S, lb.CustomMinimumSize.Y); lrow.AddChild(lb);
-		}
-		b.AddChild(Text(D.Lighting switch { 0 => "Low: plain shadows, the fastest.", 1 => "Medium: sharper shadows.", 2 => "High: soft shadows and shade in corners (ambient occlusion).", 3 => "Ultra: also bounced light, sun rays, reflections and smooth edges.", _ => "Custom (changed by hand)" }, 12));
-		void Light(Action set) { set(); D.Lighting = -1; D.Quality = "custom"; Settings.SyncRenderer(); Settings.Save(); main.ApplySettings(); ShowSettings(back); }
-		b.AddChild(Choice("Shadow quality", new[] { "Low", "Medium", "High", "Ultra" }, Math.Clamp(D.ShadowQuality, 0, 3), i => Light(() => D.ShadowQuality = i)));
-		b.AddChild(Check("Ambient occlusion (shade in corners and under things)", D.Ssao, v => Light(() => D.Ssao = v)));
-		b.AddChild(Check("Bounced light, screen space (SSIL)", D.Ssil, v => Light(() => D.Ssil = v)));
-		b.AddChild(Check("Bounced light, whole world (SDFGI: heavy)", D.Sdfgi, v => Light(() => D.Sdfgi = v)));
-		b.AddChild(Check("Sun rays in the haze (volumetric fog)", D.VolFog, v => Light(() => D.VolFog = v)));
-		b.AddChild(Check("Reflections (water, wet ground)", D.Ssr, v => Light(() => D.Ssr = v)));
-		if (Settings.NeedsRestart)
-		{
-			b.AddChild(Text(D.BestLight ? "These lighting parts need a different renderer: they start after a restart."
-				: "The faster renderer comes back after a restart.", 13));
-			b.AddChild(Btn("Restart now", () => { main.Autosave(); Settings.Restart(GetTree()); }, primary: true));
-		}
-		b.AddChild(Slider("Rendering resolution", 0.4f, 1f, 0.01f, D.RenderScale, v => $"{v * 100:0} % of the screen", v => { D.RenderScale = v; Changed(true); }));
-		b.AddChild(Check("Shadows", D.Shadows, v => { D.Shadows = v; Changed(true); }));
-		b.AddChild(Slider("Shadow distance", 80, 1000, 10, D.ShadowDistance, v => $"{v:0} m", v => { D.ShadowDistance = v; Changed(true); }));
-		b.AddChild(Slider("Trees and rocks drawn up to", 600, 8000, 50, D.TreeDistance, v => $"{v / 1000:0.0} km", v => { D.TreeDistance = v; Changed(true); }));
-		b.AddChild(Slider("Model detail", 0.4f, 2f, 0.05f, D.Detail, v => $"{v:0.00}×", v => { D.Detail = v; Changed(true); }));
-		b.AddChild(Choice("Tall grass", new[] { "Off", "Low", "Medium", "High" }, D.TallGrass, i => { D.TallGrass = i; Changed(true); if (main.World?.Grass != null) { main.World.Grass.Level = i; main.World.Grass.Reset(); } }));
-		b.AddChild(Check("Tides (the sea rises and falls twice a day)", D.Tides, v => { D.Tides = v; Changed(false); }));
-		b.AddChild(Slider("Boat's bridge sways with the waves", 0, 1, 0.1f, D.BoatSway, v => v < 0.05f ? "steady" : $"{v * 100:0} %", v => { D.BoatSway = v; Changed(true); }));
-		b.AddChild(Text("Speed", 15, true));
-		b.AddChild(Text("The first choice of each looks best, the last one is the fastest. If the game runs smoothly, leave them.", 12));
-		b.AddChild(Check("Full screen (F11)", main.FullScreen, v => main.FullScreen = v));
-		foreach (var c in Speed.All)
-		{
-			b.AddChild(Choice(c.Name, c.Labels, c.Get(), i => { c.Set(i); Changed(!c.Play); if (c.Restart) ShowSettings(back); }));
-			b.AddChild(Text(c.Loses, 12));
-		}
-		b.AddChild(Text("Town badges", 15, true));
-		b.AddChild(Check("Town names", D.TownNames, v => { D.TownNames = v; Settings.Save(); }));
-		b.AddChild(Slider("Badge size", 0.2f, 1.5f, 0.05f, D.TownLabelSize, v => $"{v * 100:0} %", v => { D.TownLabelSize = v; Settings.Save(); }));
-		b.AddChild(Slider("Badges shown up to", 300, 8000, 100, D.TownLabelRange, v => $"{v / 1000:0.0} km", v => { D.TownLabelRange = v; Settings.Save(); }));
-		b.AddChild(Check("Size (hamlet, village, town)", D.TownShowLevel, v => { D.TownShowLevel = v; Settings.Save(); }));
-		b.AddChild(Check("Number of houses", D.TownShowHouses, v => { D.TownShowHouses = v; Settings.Save(); }));
-		b.AddChild(Check("Growth points (toward the next size)", D.TownShowGrowth, v => { D.TownShowGrowth = v; Settings.Save(); }));
-		b.AddChild(Check("People carried by train", D.TownShowRiders, v => { D.TownShowRiders = v; Settings.Save(); }));
-		b.AddChild(Text("Sound", 15, true));
-		b.AddChild(Slider("Volume", 0, 1, 0.01f, D.Volume, v => $"{v * 100:0} %", v => { D.Volume = v; Settings.Save(); }));
-		b.AddChild(Check("Music (Chopin)", D.MusicOn, v => { D.MusicOn = v; Settings.Save(); }));
-		b.AddChild(Slider("Music volume", 0, 1, 0.01f, D.MusicVolume, v => $"{v * 100:0} %", v => { D.MusicVolume = v; Settings.Save(); }));
-		b.AddChild(Slider("Sounds of the world (birds, wind, rain, water)", 0, 1, 0.01f, D.AmbVolume, v => $"{v * 100:0} %", v => { D.AmbVolume = v; Settings.Save(); }));
-		b.AddChild(Text("Screen", 15, true));
-		b.AddChild(Slider("Text size", 0.7f, 1.8f, 0.05f, D.TextSize, v => $"{v * 100:0} %", v => { D.TextSize = v; Settings.Save(); }));
-		b.AddChild(Btn("Apply text size", () => { Rebuild(); ShowSettings(back); }, small: true));
-		b.AddChild(Check("Frames per second in the bar", D.ShowFps, v => { D.ShowFps = v; Changed(false); }));
-		b.AddChild(Check("Performance measurements (with a copy button)", D.ShowPerf, v => { D.ShowPerf = v; Changed(false); ((Control)perf.GetMeta("row")).Visible = v; }));
-		if (main.InGame)
-		{
-			b.AddChild(Text("Trains", 15, true));
-			b.AddChild(Check("Train sounds", D.SoundFx, v => { D.SoundFx = v; Changed(false); }));
-			b.AddChild(Check("Track wear (worn track slows trains until repaired)", D.TrackWear, v => { D.TrackWear = v; Trains.WearOn = v; Changed(false); }));
-			b.AddChild(Check("Derail when driven too fast through a curve (the driver never does)", D.Derail, v => { D.Derail = v; Changed(false); }));
-			b.AddChild(Slider("Curve speed tolerance", 1, 8, 0.1f, D.DerailAccel, v => $"{v:0.0} m/s² ({MathF.Sqrt(v * 150) * 3.6f:0} km/h at 150 m)", v => { D.DerailAccel = v; Changed(false); }));
-			b.AddChild(Text("New track (this game)", 15, true));
-			int Near(float[] a, float v) => Enumerable.Range(0, a.Length).MinBy(i => Math.Abs(a[i] - v));
-			void Limits(float r, float g) { RailSettings.SetLimits(r, g); if (main.Builder?.Active == true) main.Builder.Refresh(); }
-			b.AddChild(Choice("Steepest grade", GradeSteps.Select(g => $"{g * 100:0.#} %").ToArray(), Near(GradeSteps, RailSettings.MaxGrade), i => Limits(RailSettings.MinRadius, GradeSteps[i])));
-			b.AddChild(Choice("Tightest curve", RadiusSteps.Select(r => $"{r:0} m radius").ToArray(), Near(RadiusSteps, RailSettings.MinRadius), i => Limits(RadiusSteps[i], RailSettings.MaxGrade)));
-			b.AddChild(Text("Time", 15, true));
-			b.AddChild(Slider("Day clock speed", 0, 600, 1, main.Clock.TimeSpeed, v => v == 0 ? "stopped" : $"{v:0}× (a day in {24 * 60 / Math.Max(v, 1):0} min)", v => main.Clock.TimeSpeed = v));
-			b.AddChild(Slider("Time of day", 0, 23.9f, 0.1f, main.Clock.TimeOfDay, v => $"{(int)v:00}:{(int)(v % 1 * 60):00}", v => main.Clock.TimeOfDay = v));
-			b.AddChild(Choice("Season", new[] { "Spring", "Summer", "Autumn", "Winter" }, Math.Max(0, Array.IndexOf(GameClock.SeasonNames, main.Clock.Season)), i => main.Clock.Season = GameClock.SeasonNames[i]));
-			var WX = main.World?.Weather;
-			if (WX != null) b.AddChild(Choice("Weather", Weather.Names.Select(n => n == "auto" ? "Changing (auto)" : char.ToUpper(n[0]) + n[1..]).ToArray(), Math.Max(0, Array.IndexOf(Weather.Names, WX.Mode)),
-				i => { WX.Mode = Weather.Names[i]; if (WX.Mode != "auto") WX.Name = WX.Mode; }));
-		}
-	}
-
 	// ---- in-game bits
 
-	public void ShowHud(bool on) { hud.Visible = on; }
+	public void ShowHud(bool on) { hud.Visible = on; if (guideCard != null && IsInstanceValid(guideCard)) guideCard.Visible = on; }
 
 	public void RefreshSpeed()
 	{

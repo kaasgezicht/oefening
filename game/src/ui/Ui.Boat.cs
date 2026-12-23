@@ -77,10 +77,10 @@ public partial class Ui
 		}
 	}
 	string WishText(Fishing.Market m) => m.O is { } o ? $"Order: {o.Kg:0} kg of {o.Fish} within {Math.Max(1, (o.Until - m.Day) * 24):0} hours, +{Fishing.OrderBonus * 100:0} %" : null;
-	/// the catch log: records and totals (Statistics)
-	void ShowCatchLog()
+	/// the catch log: records and totals (a tab of Company)
+	void CatchPage(VBoxContainer b)
 	{
-		var L = main.World.Fishing.Log1; var b = Sheet("Catch log", true, ShowStats);
+		var L = main.World.Fishing.Log1;
 		b.AddChild(Text($"{L.Trips} catches sold · best trip € {Money.F(L.BestTrip)} · orders filled {L.Orders} · nets torn {L.Torn}", 14, true));
 		var g = new GridContainer { Columns = 4 }; g.AddThemeConstantOverride("h_separation", (int)(16 * S)); b.AddChild(g);
 		foreach (var h in new[] { "", "Sold", "Best haul", "Best price" }) g.AddChild(Val(h, 13));

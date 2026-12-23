@@ -6,7 +6,7 @@ namespace Trein;
 // The keyboard (Mac, Deck with a keyboard): Esc goes back one step (cancels the ghost or route being made, then a remove/branch
 // mode, then leaves building; closes sheets, the cab and the train card; else the menu). While building: 1–6 the tools, Enter
 // builds, ⌘Z/Ctrl+Z or Backspace undoes, J junction, X remove, V bridge style; pieces: [ and ] curve left/right, G slope, K/L shorter/
-// longer, N new line; outside building Enter puts a derailed train back; station: O other side, G grand, K/L platform (all shown in the build bar's buttons). Anywhere on the map: B build, T trains, Tab the next train (followed), Space pause, , and . slower and
+// longer, N new line; outside building Enter puts a derailed train back; station: O other side, G grand, K/L platform (all shown in the build bar's buttons). Anywhere on the map: B build, T trains, V vehicles, C company, Tab the next train (followed), Space pause, , and . slower and
 // faster. The camera's own keys (WASD/arrows, Q/E, R/F) are in CameraRig, the plane's in Ui.Plane.
 public partial class Ui
 {
@@ -21,7 +21,7 @@ public partial class Ui
 		if (k.Echo && k.Keycode is not (Key.Pageup or Key.Pagedown)) return false;
 		if (k.Keycode == Key.F1 || k.Unicode == '?') { ToggleHelp(); return true; }
 		if (k.Keycode == Key.F11) { main.FullScreen = !main.FullScreen; return true; }
-		if (HelpOpen && k.Keycode is Key.Comma or Key.Period && HelpPage(k.Keycode == Key.Period ? 1 : -1)) return true;
+		if (sheet != null && k.Keycode is Key.Comma or Key.Period && GetViewport().GuiGetFocusOwner() is not LineEdit && SheetPage(k.Keycode == Key.Period ? 1 : -1)) return true;
 		if (!main.InGame) return false;
 		var b = main.Builder; bool building = b != null && b.Active, flying = main.World?.Plane?.On == true || main.World?.Fishing?.Drv != null;
 		bool cmd = k.MetaPressed || k.CtrlPressed;
@@ -46,6 +46,8 @@ public partial class Ui
 			case Key.Backspace when main.World?.Plane?.On == true && sheet == null: AskLeave(); break;
 			case Key.H when !flying && sheet == null && !cmd: if (!GuideShow()) return false; break;
 			case Key.T when !flying && sheet == null && !cmd: ShowTrains(); break;
+			case Key.V when !building && !flying && sheet == null && !cmd: ShowVehicles(); break;
+			case Key.C when !flying && sheet == null && !cmd: ShowCompany("overview"); break;
 			case Key.Tab when !flying && sheet == null: NextTrain(k.ShiftPressed ? -1 : 1); break;
 			case Key.Space or Key.P when !flying && sheet == null: main.Clock.Speed = main.Clock.Speed == 0 ? 1 : 0; RefreshSpeed(); break;
 			case Key.Comma or Key.Period when !flying && sheet == null:
