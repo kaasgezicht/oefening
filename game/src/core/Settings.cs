@@ -152,7 +152,7 @@ public static class Settings
 	/// restarts the game (desktop: by itself; the phone may need the app opened again)
 	public static void Restart(SceneTree tree)
 	{
-		Save(); OS.SetRestartOnExit(true, OS.GetCmdlineArgs()); tree.Quit();
+		Save(); OS.SetRestartOnExit(true, OS.GetCmdlineArgs()); WebModels.Leave(); Jobs.Leave(); tree.Quit();
 	}
 
 	/// how edges are smoothed and how many of the screen's pixels a coarser level may be off. FSR 2 smooths the edges itself, so no MSAA with it

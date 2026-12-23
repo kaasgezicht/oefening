@@ -16,7 +16,7 @@ public partial class MapView : Control
 
 	public Main Main; public float S = 1; public HashSet<string> Off; public Action<Item, Vector2> Picked; public Action<Item, Vector2> Go; public Func<List<Rect2>> Covered;
 	public Vector2 C; public float K = 0.05f, KTo; Vector2? hold; Vector2 holdW; public Item Sel; public Vector2 SelAt; public bool HasSel;
-	Land land; Rails rails; List<Item> items = new(); public List<Placed> Shown = new(); double itemT; bool down, moved; Vector2 downAt; public double DrawMs, GatherMs, LayMs;
+	Land land; Rails rails; readonly SeaChart sea = new(); List<Item> items = new(); public List<Placed> Shown = new(); double itemT; bool down, moved; Vector2 downAt; public double DrawMs, GatherMs, LayMs;
 	GameWorld W => Main.World;
 
 	static Terrain madeFor, making; static ImageTexture tex;
@@ -121,7 +121,7 @@ public partial class MapView : Control
 		{
 			foreach (var h in CO.H) Add("harbour", $"Harbour {h.V?.Name}".Trim(), V(h.X, h.Z), h, 10, new Color("bfe3ee"), 0, K > 0.02f * S);
 			if (F != null) foreach (var g in F.Known) Add("wreck", W.Dive?.Sites.Find(q => q.W != null && q.Open && q.X == g.X && q.Z == g.Z) is { } st ? st.Items.Count > 0 ? $"{st.Name}: {Ui.Many(st.Items.Count, "find")} left" : $"{st.Name}, empty" : $"Wreck: {g.Fish}", V(g.X, g.Z), g, 11, new Color("d9a441"), 0, K > 0.02f * S);
-			if (W.Dive != null) foreach (var q in W.Dive.Sites) if (q.W == null) Add("wreck", "Your lost haul", V(q.X, q.Z), q, 4, new Color("ff9ad0"));
+			if (W.Dive != null) foreach (var q in W.Dive.Sites) if (q.W == null) Add("wreck", q.Name, V(q.X, q.Z), q, 4, new Color("ff9ad0")); else if (q.Own && q.Found) Add("wreck", !q.Open ? q.Name : q.Items.Count > 0 ? $"{q.Name}: {Ui.Many(q.Items.Count, "find")} left" : $"{q.Name}, empty", V(q.X, q.Z), q, 5, new Color("d9a441"));
 			if (K > 0.03f * S) foreach (var h in CO.H) foreach (var b in h.Boats) if (b != F?.Drv && !(F?.Of(b)?.St == "moor")) Add("boat", "Fishing boat", V(b.X, b.Z), b, 12, new Color("e8f4f7"), b.Hd, false);
 			foreach (var l in CO.L) Add("light", "Lighthouse", V(l.X, l.Z), l, 13, new Color("fff3b0"), 0, false);
 		}
@@ -240,7 +240,7 @@ public partial class MapView : Control
 		{
 			DrawRect(new Rect2(Vector2.Zero, V.Size), MapImage.Deep.Darkened(0.07f)); if (!Have(V.W.T)) return; float w = V.W.T.W, c = V.W.T.cs * 4;
 			var a = (V.ToWorld(Vector2.Zero) - Vector2.One * c).Clamp(Vector2.Zero, new Vector2(w, w)); var b = (V.ToWorld(V.Size) + Vector2.One * c).Clamp(Vector2.Zero, new Vector2(w, w)); if (b.X <= a.X || b.Y <= a.Y) return;
-			float k = tex.GetWidth() / w; DrawTextureRectRegion(tex, new Rect2(V.ToScreen(a), (b - a) * V.K), new Rect2(a * k, (b - a) * k));
+			float k = tex.GetWidth() / w; DrawTextureRectRegion(tex, new Rect2(V.ToScreen(a), (b - a) * V.K), new Rect2(a * k, (b - a) * k)); if (V.On("sea")) V.sea.Draw(this, V, V.W, a, b);
 		}
 	}
 

@@ -103,6 +103,7 @@ public class Sub
 		if (Hull <= 0 && under && !Blow) { Blow = true; sayT = 8; Say("The hull is leaking: the ballast goes, you float up safely"); }
 	}
 
+	public Func<bool> Hold;   // down between the walls of a ship's hold: it creeps, stops at the walls, and does not climb out by itself
 	public Func<float, float, float> Solid;   // wrecks: gone over, not through
 	/// the claw is out: it holds its place
 	public void Steady(float dt) { V *= MathF.Exp(-dt * 2.5f); turn *= MathF.Exp(-dt * 3); }
@@ -119,6 +120,17 @@ public class Sub
 		return m;
 	}
 	/// touching ground or quay with the engine on: it works itself loose, slowly, to where the water is deeper (else a swung stern could lock it in on all sides)
+	float touchT; bool touched; Vector2 from; Vector2? free;
+	/// a pocket between sandbanks, where every way out scrapes: after some seconds of touching it slides over the sand to the nearest good water (not over land)
+	Vector2? WayOut()
+	{
+		for (float r = 3; r <= 75; r += 3) for (int k = 0; k < 24; k++)
+			{
+				float a = k * MathF.Tau / 24, c = MathF.Cos(a), s = MathF.Sin(a); if (Floor(X + c * r, Z + s * r, Hd) + Keel > High - 1.2f || Floor(X + c * r, Z + s * r, Hd + 1.57f) + Keel > High - 0.6f) continue;
+				bool ok = true; for (float q = 1; q < r && ok; q += 1.5f) ok = Floor(X + c * q, Z + s * q, Hd) + Keel < High + 0.8f; if (ok) return new Vector2(X + c * r, Z + s * r);
+			}
+		return null;
+	}
 	void PushOff(float dt)
 	{
 		var h = C.H.OrderBy(q => (q.X - X) * (q.X - X) + (q.Z - Z) * (q.Z - Z)).FirstOrDefault(); float Score(float x, float z) => Floor(x, z, Hd) - (h == null ? 0 : 0.03f * Math.Min(60, new Vector2(x - h.X, z - h.Z).Length()));
@@ -131,7 +143,7 @@ public class Sub
 	{
 		if (!On || dt <= 0) return; sayT -= dt; PingT += dt; knockT -= dt; float sea = Sea; bool dead = Batt <= 0;
 		// the engine and the helm; heavy: everything comes and goes slowly
-		float want = OrderV(Order); if (under && dead) want = Math.Clamp(want, -0.6f, 0.6f); if (Hull < 0.3f) want *= 0.6f; V += Math.Clamp(want - V, -dt * (MathF.Abs(want) < MathF.Abs(V) ? 1.3f : 0.9f), dt * (MathF.Abs(want) < MathF.Abs(V) ? 1.3f : 0.9f));
+		bool hold = under && Hold?.Invoke() == true; float want = OrderV(Order); if (hold) want = Math.Clamp(want, -1, 1); if (under && dead) want = Math.Clamp(want, -0.6f, 0.6f); if (Hull < 0.3f) want *= 0.6f; V += Math.Clamp(want - V, -dt * (MathF.Abs(want) < MathF.Abs(V) ? 1.3f : 0.9f), dt * (MathF.Abs(want) < MathF.Abs(V) ? 1.3f : 0.9f));
 		turn += (InSteer * (under ? 0.42f : 0.36f) * Math.Clamp(0.45f + MathF.Abs(V) / 5, 0, 1) * (V < -0.3f ? -1 : 1) - turn) * Math.Min(1, dt * 2.2f);
 		float nh = Hd + turn * dt, nx = X + MathF.Cos(nh) * V * dt, nz = Z + MathF.Sin(nh) * V * dt;
 		// up and down: asked, blown, or kept off the ground that comes near
@@ -140,10 +152,14 @@ public class Sub
 		if (!blocked && under)
 		{
 			// a look ahead along the course: climb in time
-			float a = Math.Max(MathF.Abs(V) * 2.5f, 3) * MathF.Sign(V == 0 ? 1 : V), f2 = floor; for (int k = 1; k <= 3; k++) { float f = Floor(nx + MathF.Cos(nh) * a * k / 3, nz + MathF.Sin(nh) * a * k / 3, nh); if (f < 1e8f) f2 = Math.Max(f2, f); }
+			float a = Math.Max(MathF.Abs(V) * 2.5f, 3) * MathF.Sign(V == 0 ? 1 : V), f2 = floor; if (!hold) for (int k = 1; k <= 3; k++) { float f = Floor(nx + MathF.Cos(nh) * a * k / 3, nz + MathF.Sin(nh) * a * k / 3, nh); if (f < 1e8f) f2 = Math.Max(f2, f); }
+			if (hold && floor > Y - Keel + 0.5f) f2 = Floor(X, Z, Hd);   // (a wall ahead is no ground to climb)
 			float gap = Y - Keel - Clear - f2; if (gap < 2.5f) rise = Math.Max(rise, gap < 0 ? Math.Min(3, -gap * 1.5f) : -gap * 0.7f);
 			if (Y - Keel < floor && floor + Keel - Y > 0.25f + 3 * dt) blocked = true;   // too steep: it touches
 		}
+		// engine on, touching, and hardly a boat's width further in five seconds: slide free. As long as the engine runs; under water it can always go up
+		touched |= blocked; if (Order == 0 || under) { touchT = 0; touched = false; from = new(X, Z); } else if ((touchT += dt) > 5) { bool slow = touched && from.DistanceTo(new Vector2(X, Z)) < 4; touchT = 0; touched = false; from = new(X, Z); if (slow && free == null) free = WayOut(); if (free != null && sayT <= 0) { sayT = 5; Say("A sandbank: it slides free, slowly"); } }
+		if (free is { } to) { var d = to - new Vector2(X, Z); if (Order == 0 || under || d.Length() < 0.8f) free = null; else { d = d.Normalized() * 1.3f * dt; X += d.X; Z += d.Y; V = 0; nx = X; nz = Z; nh = Hd; turn = 0; floor = Math.Min(Floor(X, Z, Hd), High - Keel); if (rise < 0) rise = 0; blocked = false; } }
 		if (blocked)
 		{
 			float hit = MathF.Abs(V); if (hit > 1.2f && knockT <= 0) { knockT = 1.5f; Hurt(0.012f * (hit - 1), under ? "Bump! Rock ahead: go astern, or up" : "Too shallow here: go astern"); }
@@ -183,7 +199,7 @@ public class Sub
 	public Vector3 Pos => new(X, Y, Z);
 
 	/// at once somewhere else (pictures, tests)
-	public void Put(float x, float z, float y, float hd) { On = true; X = x; Z = z; Hd = hd; under = y < C.Level - Draft - 0.5f; Y = under ? Math.Max(y, Floor(x, z, hd) + Keel) : C.Level - Draft; V = W = Pitch = Roll = turn = InSteer = InRise = 0; Order = 0; Blow = warnB = warnD = false; deepest = 0; PingT = 99; Found.Clear(); }
+	public void Put(float x, float z, float y, float hd) { On = true; X = x; Z = z; Hd = hd; under = y < C.Level - Draft - 0.5f; Y = under ? Math.Max(y, Floor(x, z, hd) + Keel) : C.Level - Draft; V = W = Pitch = Roll = turn = InSteer = InRise = 0; Order = 0; free = null; touchT = 0; Blow = warnB = warnD = false; deepest = 0; PingT = 99; Found.Clear(); }
 	/// metres between the skids and the highest ground under them
 	public float Free => Y - Keel - Math.Min(Floor(X, Z, Hd), 1e6f);
 

@@ -6,7 +6,7 @@ import bpy
 from mathutils import Vector
 from lib import kit
 
-MODELS = ['cottage', 'tree_oak', 'tree_spruce', 'tree_pine', 'tree_birch', 'bush', 'rock', 'cloud', 'station', 'plat0', 'plat1', 'plat2', 'plat3', 'platEa', 'platEb', 'stationT', 'plat4', 'plat5', 'shelter', 'footbr', 'footbrB', 'signal', 'submarine', 'subprop'] + ['find_' + n for n in ('crate', 'barrel', 'jar', 'anchor', 'chest', 'bell', 'gear', 'bottle', 'cat', 'plates')]
+MODELS = ['cottage', 'tree_oak', 'tree_spruce', 'tree_pine', 'tree_birch', 'bush', 'rock', 'cloud', 'station', 'plat0', 'plat1', 'plat2', 'plat3', 'platEa', 'platEb', 'stationT', 'plat4', 'plat5', 'shelter', 'footbr', 'footbrB', 'signal', 'submarine', 'subprop'] + ['find_' + n for n in ('crate', 'barrel', 'jar', 'anchor', 'chest', 'bell', 'gear', 'bottle', 'cat', 'plates')] + ['freighter', 'freighter_hatch']
 OUT = os.path.join(HERE, '..', 'game', 'models'); PREV = os.path.join(HERE, 'out')
 
 def preview(o, path, samples):
@@ -37,7 +37,7 @@ def main():
     os.makedirs(OUT, exist_ok=True); os.makedirs(PREV, exist_ok=True)
     for name in args or MODELS:
         t0 = time.time(); kit.reset()
-        find = name.startswith('find_'); mod = importlib.import_module('models.finds' if find else 'models.' + name)
+        find = name.startswith(('find_', 'freighter')); mod = importlib.import_module(('models.finds' if name[:2] == 'fi' else 'models.freighter') if find else 'models.' + name)
         o = mod.build(name) if find else mod.build()
         if '--count' in sys.argv:   # quick budget check: triangles per palette colour, no bake, no export
             per = {}

@@ -7,7 +7,7 @@ namespace Trein;
 // near and below what the hull stands, a ping with its echoes, and air from the tanks when it dives, comes up or blows its ballast.
 public partial class SubFx : Node3D
 {
-	const int Max = 140; Sub S; Main main; AudioStreamPlayer motor, one, air; AudioStreamWav ping, echo, creak, hiss, grab, whirr, coin; AudioStreamPlayer arm; int grabs, sales; bool armOn; MultiMesh mm; MultiMeshInstance3D mi; readonly Random rnd = new(5); float R() => (float)rnd.NextDouble();
+	const int Max = 140; Sub S; Main main; AudioStreamPlayer motor, one, air; AudioStreamWav ping, echo, creak, hiss, grab, whirr, coin; AudioStreamPlayer arm; int grabs, sales, opened; bool armOn; MultiMesh mm; MultiMeshInstance3D mi; readonly Random rnd = new(5); float R() => (float)rnd.NextDouble();
 	struct B { public Vector3 P; public float S, V, Life, Ph; } readonly B[] b = new B[Max]; int next, alive, pings; float acc, creakT = 3, hum; bool under; float puff;
 	public float Hum => hum; public int Alive => alive; public int Echoes, Creaks;   // for the self-test
 	public void Init(Main m, Sub s) { main = m; S = s; }
@@ -37,7 +37,7 @@ public partial class SubFx : Node3D
 		// the motor: loud with the speed asked for; silent when slow under water
 		float v = MathF.Abs(S.V), want = !run ? 0 : S.Under ? Math.Clamp((v - 1.9f) / 3.1f, 0, 1) * 0.9f + (S.Order != 0 ? 0.06f : 0) : Math.Clamp(v / 8, 0, 1) * 0.6f + (S.Batt < 1 ? 0.12f : 0); hum += (want - hum) * Math.Min(1, (float)delta * 2.5f);
 		bool play = hum > 0.02f && Settings.D.SoundFx; if (play != motor.Playing) { if (play) motor.Play(); else motor.Stop(); } if (play) { motor.VolumeDb = Mathf.LinearToDb(hum) - 13; motor.PitchScale = 0.75f + 0.55f * Math.Clamp(v / 5, 0, 1.2f); }
-		var D = main.World.Dive; bool ar = run && D.Arm > 0 && Settings.D.SoundFx; if (ar != arm.Playing) { if (ar) arm.Play(); else arm.Stop(); } if (D.Grabs != grabs) { if (D.Grabs > grabs) Say(one, grab, -8); grabs = D.Grabs; } if (D.Unloads != sales) { if (D.Unloads > sales) Say(one, coin, -8); sales = D.Unloads; }
+		var D = main.World.Dive; bool ar = run && (D.Arm > 0 || D.Cutting) && Settings.D.SoundFx; if (ar != arm.Playing) { if (ar) arm.Play(); else arm.Stop(); } if (D.Grabs != grabs) { if (D.Grabs > grabs) Say(one, grab, -8); grabs = D.Grabs; } if (D.Opened != opened) { if (D.Opened > opened) Say(one, creak, -10); opened = D.Opened; } if (D.Unloads != sales) { if (D.Unloads > sales) Say(one, coin, -8); sales = D.Unloads; }
 		if (S.Pings != pings) { if (S.PingT < 1) { Say(one, ping, -9); Echoes = 0; } pings = S.Pings; }
 		// the echoes come back one by one, nearest first, softer from further away
 		if (Echoes < S.Found.Count && S.PingT < Sub.PingLast && S.PingT > S.Found[Echoes].D * 2 / Sub.PingV) { var e = S.Found[Echoes++]; if (Echoes <= 3) Say(one, echo, -13 - e.D / 20, e.Kind == 1 ? 1 : 1.3f); }

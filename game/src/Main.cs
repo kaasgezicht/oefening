@@ -186,7 +186,7 @@ public partial class Main : Node3D
 		Clock.Tick += dt => { using (Prof.S("TrainsStep")) World.Trains?.Step(dt); };
 		Clock.Tick += dt => { using (Prof.S("VillagesStep")) World.Villages?.Step(dt); };
 		Clock.Tick += dt => { using (Prof.S("PeopleStep")) World.People?.Step((float)dt); };
-		Clock.Tick += dt => { using (Prof.S("WeatherStep")) World.Weather?.Step((float)dt); };
+		Clock.Tick += dt => { using (Prof.S("WeatherStep")) World.Weather?.Step((float)dt); World.Dive?.Tick((float)dt); };
 		Clock.Tick += dt => { using (Prof.S("Ledger")) LedgerTick(dt); };
 		Clock.Tick += dt => { using (Prof.S("Alerts")) World.Alerts.Step((float)dt); if (!Guide) World.Goals.Step((float)dt); };
 		Clock.Tick += dt => { using (Prof.S("FarmsStep")) World.Farms?.Step((float)dt); };
@@ -278,7 +278,7 @@ public partial class Main : Node3D
 		{
 			// Android sends both "paused" and "focus out": note it once
 			if (Time.GetTicksMsec() - lastAway > 1000) Log.Info(what == NotificationWMCloseRequest ? "closing" : "to the background");
-			lastAway = Time.GetTicksMsec(); Autosave(); Log.Running(false); if (what == NotificationWMCloseRequest) WebModels.Leave(); if (what == NotificationApplicationFocusOut) Away(true);
+			lastAway = Time.GetTicksMsec(); Autosave(); Log.Running(false); if (what == NotificationWMCloseRequest) { WebModels.Leave(); Jobs.Leave(); } if (what == NotificationApplicationFocusOut) Away(true);
 		}
 		else if (what == NotificationApplicationResumed || what == NotificationApplicationFocusIn) { Log.Running(true); Away(false); }
 		else if (what == NotificationWMGoBackRequest) { if (ui == null || !ui.Back()) { Log.Info("back: leaving the game"); Autosave(); Quit(0); } }
@@ -318,7 +318,7 @@ public partial class Main : Node3D
 	}
 	public override void _ExitTree() { Origin.Moved -= OnOriginMoved; }
 
-	void Quit(int code) { Log.Running(false); WebModels.Leave(); GetTree().Quit(code); }
+	void Quit(int code) { Log.Running(false); WebModels.Leave(); if (!Jobs.Leave()) Log.Info("a job was still busy when the game closed"); SeaChart.Forget(); GetTree().Quit(code); }
 
 	string MemLine() => $"static {OS.GetStaticMemoryUsage() >> 20} MB, video {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) >> 20} MB, " +
 		$"textures {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TextureMemUsed) >> 20} MB, buffers {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.BufferMemUsed) >> 20} MB, C# {GC.GetTotalMemory(false) >> 20} MB";

@@ -21,7 +21,7 @@ public partial class DiveView : Node3D
 
 	public override void _Process(double delta)
 	{
-		if (D?.S == null) return; if (!D.S.On) { if (shown.Count > 0) Clear(); if (claw != null) claw.Visible = false; return; }
+		if (D?.S == null) return; Wrecks(delta); if (!D.S.On) { if (shown.Count > 0) Clear(); if (claw != null) claw.Visible = false; return; }
 		using var __prof = Prof.S("Sub"); if (claw == null) Build(); var cam = GetViewport()?.GetCamera3D(); if (cam == null) return; var c = cam.GlobalPosition + Origin.Shift;
 		// the finds near the eye
 		foreach (var i in D.Near) if (!shown.ContainsKey(i) && i.Pos.DistanceSquaredTo(c) < 90 * 90)
@@ -32,10 +32,42 @@ public partial class DiveView : Node3D
 		bool below = main.World.UnderView?.On == true; gone.Clear(); foreach (var (i, q) in shown) { if (i == D.Carry) { q.g.Visible = false; continue; } float d = i.Pos.DistanceTo(c); if (d > 100 || !D.Near.Contains(i)) { gone.Add(i); continue; } var lods = Models.Get("find_" + i.F.Model).Lods; var w = lods[d < 22 ? 0 : Math.Min(1, lods.Length - 1)]; if (q.m.Mesh != w) q.m.Mesh = w; q.g.Visible = below; }
 		foreach (var i in gone) { shown[i].m.QueueFree(); shown[i].g.QueueFree(); shown.Remove(i); }
 		// the claw: from under the nose with an elbow to the thing, and back with it
+		if (D.Cutting) { Cut(delta); return; } if (sparks != null) { sparks.Visible = false; torch.Visible = false; }
 		var it = D.Carry ?? D.Item0; bool on = D.Arm > 0.001f; claw.Visible = on; if (!on) { t = 0; return; } t += delta; var root = D.Root; float k = Mathf.SmoothStep(0, 1, D.Arm);
 		var rest = root + D.S.Frame * new Vector3(0.7f, -0.35f, 0); var goal = it != null ? it.Pos + Vector3.Up * 1.15f : rest; var tip = rest.Lerp(goal, k); var mid = (root + tip) / 2 + D.S.Frame * new Vector3(0.5f, 0.9f, 0) * (1 - 0.6f * k); Span(upper, root, mid); Span(lower, mid, tip); wrist.Position = tip; float open = D.Carry != null ? 0.34f : 0.75f;
 		for (int i = 0; i < 3; i++) { float a = i * MathF.Tau / 3 + 0.5f; var o = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)); Span(fingers[i], tip, tip + o * open * 0.8f + Vector3.Down * 0.65f); }
 		if (D.Carry != null && shown.TryGetValue(D.Carry, out var held)) held.m.Position = tip + Vector3.Down * 1.35f;
+	}
+	// ---- the wrecks only the submarine finds (Dive.Sites with Own): drawn near the eye while it is close to the water
+	readonly Dictionary<Dive.Site, Node3D> wrecks = new(); double wreckT; public int Wrecked => wrecks.Count;
+	void Wrecks(double delta)
+	{
+				if ((wreckT -= delta) > 0) return; wreckT = 0.3; var cam = GetViewport()?.GetCamera3D(); if (cam == null) return; var c = cam.GlobalPosition + Origin.Shift; bool low = c.Y < D.C.Level + 60;
+		foreach (var s in D.Sites)
+		{
+			if (!s.Own) continue; float d = new Vector2(s.X - c.X, s.Z - c.Z).Length(); bool has = wrecks.TryGetValue(s, out var n);
+			if (has && (d > 340 || !low)) { n.QueueFree(); wrecks.Remove(s); continue; } if (!has && low && d < 300) { AddChild(n = Wreck(s)); wrecks[s] = n; has = true; }
+			if (has && s.Ship) { if (n.GetNodeOrNull<Node3D>("hatch") is { } h) { bool open = !s.Shut; h.Transform = open ? h.Transform.InterpolateWith(Aside, 0.12f) : Transform3D.Identity; if (open) wreckT = Math.Min(wreckT, h.Transform.IsEqualApprox(Aside) ? 0.3 : 0.02); } if (n.GetNodeOrNull<Node3D>("loco") is { } l) l.Visible = !s.Open || s.HasLoco && s.Items.Exists(q => Array.IndexOf(Dive.Loco, q.F.Id) >= 0); }
+		}
+		if (wrecks.Count > 0) { goneW.Clear(); foreach (var s in wrecks.Keys) if (!D.Sites.Contains(s)) goneW.Add(s); foreach (var s in goneW) { wrecks[s].QueueFree(); wrecks.Remove(s); } }
+	}
+	readonly List<Dive.Site> goneW = new();
+	// the opened hatch leans against the ship's side, on the sea floor
+	static readonly Transform3D Aside = new(new Basis(Vector3.Right, 0.95f), new Vector3(0, -1.25f, 4.8f));
+	Node3D Wreck(Dive.Site s)
+	{
+		var w = s.W; float r = w.Rot; var bas = new Basis(new Vector3(MathF.Cos(r), 0, MathF.Sin(r)), Vector3.Up, new Vector3(-MathF.Sin(r), 0, MathF.Cos(r))) * new Basis(Vector3.Back, w.Pitch) * new Basis(Vector3.Right, w.Roll); var at = new Transform3D(bas, new Vector3(w.X, w.Y, w.Z)); if (!s.Ship) return WebModels.Building(w.Kind, at, w.Hash);
+		var root = new Node3D { Name = "freighter", Transform = at }; if (mat == null) { _ = Models.Get("submarine"); mat = (ShaderMaterial)Models.Material.Duplicate(); mat.SetShaderParameter("snow_k", 0f); }
+		Node3D Part(string name, string id, params float[] till) { var h = new Node3D { Name = id }; root.AddChild(h); var m = Models.Get(name); if (m == null) return h; float from = 0; for (int l = 0; l < m.Lods.Length && l < till.Length; l++) { h.AddChild(new MeshInstance3D { Mesh = m.Lods[l], MaterialOverride = mat, VisibilityRangeBegin = from, VisibilityRangeEnd = till[l], CastShadow = l == 0 ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off }); from = till[l]; } return h; }
+		Part("freighter", "hull", 60, 120, 340); Part("freighter_hatch", "hatch", 50, 110, 340); if (WebModels.Get("loco") is { } lm) { var l = WebModels.Place("loco", new Transform3D(new Basis(Vector3.Right, -0.06f), new Vector3(-6, Dive.HoldFloor - lm.Box.Position.Y - 0.1f, -3.1f))); l.Name = "loco"; root.AddChild(l); } return root;
+	}
+	/// the cutting torch: the arm reaches for the hatch's rim and goes along it, with a small light and sparks
+	Node3D sparks; OmniLight3D torch; readonly MeshInstance3D[] bits = new MeshInstance3D[14];
+	void Cut(double delta)
+	{
+		if (D.Hatch == null) return; if (sparks == null) { sparks = new Node3D(); AddChild(sparks); var m = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1, 0.86f, 0.5f), EmissionEnabled = true, Emission = new Color(1, 0.7f, 0.3f) }; for (int i = 0; i < bits.Length; i++) { bits[i] = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.05f, Height = 0.1f, RadialSegments = 6, Rings = 3 }, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; sparks.AddChild(bits[i]); } torch = new OmniLight3D { LightColor = new Color(1, 0.72f, 0.4f), OmniRange = 9, LightEnergy = 2 }; AddChild(torch); }
+		t += delta; var root = D.Root; float a = D.Hatch.Cut * MathF.Tau; var tip = D.HatchAt + new Vector3(MathF.Cos(a) * 1.3f, 0.15f, MathF.Sin(a) * 1.3f); var mid = (root + tip) / 2 + D.S.Frame * new Vector3(0.6f, 0.7f, 0); claw.Visible = sparks.Visible = torch.Visible = true; Span(upper, root, mid); Span(lower, mid, tip); wrist.Position = tip + Vector3.Up * 0.2f; for (int i = 0; i < 3; i++) Span(fingers[i], tip + Vector3.Up * 0.2f, tip);
+		torch.Position = tip + Vector3.Up * 0.5f; torch.LightEnergy = 1.7f + 0.5f * MathF.Sin((float)t * 23) * MathF.Sin((float)t * 7); for (int i = 0; i < bits.Length; i++) { float q = (float)(t * 1.3 + i * 0.37) % 1, b = i * 2.4f + (int)(t * 1.3 + i * 0.37) * 1.7f; bits[i].Position = tip + new Vector3(MathF.Cos(b) * q * 1.3f, 1.5f * q - 1.9f * q * q, MathF.Sin(b) * q * 1.3f); bits[i].Scale = Vector3.One * (1.2f - q); }
 	}
 	void Clear() { foreach (var q in shown.Values) { q.m.QueueFree(); q.g.QueueFree(); } shown.Clear(); }
 }

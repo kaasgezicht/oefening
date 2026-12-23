@@ -159,7 +159,7 @@ public partial class GameWorld : Node3D
 			main.Cam.Sea = (x, z) => Coast?.On != true || x < 20 || z < 20 || x > T.W - 20 || z > T.W - 20 || T.SampleWater(x, z) is var w && !(w.presence > 0 && MathF.Abs(w.surface - T.Sea.Value) < 0.6f) ? null : Coast.Height(x, z, Coast.ShaderTime);
 			UnderView = new UnderView(); AddChild(UnderView); UnderView.Init(main, this);
 			Sub = new Sub { T = T, C = Coast, Money = Money, Gear = Store, Say = main.Toast }; SubView = new SubView(); AddChild(SubView); SubView.Init(main, Sub); PingView = new PingView(); AddChild(PingView); PingView.Init(main, Sub); SubFx = new SubFx(); AddChild(SubFx); SubFx.Init(main, Sub);
-			Dive = new Dive { T = T, C = Coast, S = Sub, Money = Money, Say = main.Toast, Seed = P.seed, Seen = w => { if (Fishing?.G.Find(g => Fishing.IsWreck(g) && g.X == w.X && g.Z == w.Z) is { } g) Fishing.Known.Add(g); } }; Dive.Init(); Sub.Solid = Dive.Solid; DiveView = new DiveView(); AddChild(DiveView); DiveView.Init(main, Dive);
+			Dive = new Dive { T = T, C = Coast, S = Sub, Money = Money, Say = main.Toast, Seed = P.seed, Seen = w => { if (Fishing?.G.Find(g => Fishing.IsWreck(g) && g.X == w.X && g.Z == w.Z) is { } g) Fishing.Known.Add(g); } }; Dive.StormNow = () => Weather?.Cur.Storm ?? 0; Dive.Init(); Sub.Solid = Dive.Solid; Sub.Hold = Dive.InHold; DiveView = new DiveView(); AddChild(DiveView); DiveView.Init(main, Dive);
 			Sub.Around = Echoes;
 			main.Cam.Ground = (x, z) => T.Surface(x, z); main.Cam.Waves = (x, z) => Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : -1e9f;
 			Loaded?.Invoke(); Log.Info("world loaded");

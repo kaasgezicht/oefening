@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace Trein;
 
-// Plan step SUB2, the salvage submarine: the scenario --build=sub --view=quay|sail|dive|window|free|cross|up|ping|pingtop|wreck|claw|rack|map|vehicles [--t=seconds after the ping] [--depth=14 --hour= --wx=storm --nolamps] (--size=8192 --seed=7 for all
+// Plan step SUB2, the salvage submarine: the scenario --build=sub --view=quay|sail|dive|window|free|cross|up|ping|pingtop|wreck|claw|rack|ship|hold|cut|loco|deepwreck|storm|chart|map|vehicles [--t=seconds after the ping] [--depth=14 --hour= --wx=storm --nolamps] (--size=8192 --seed=7 for all
 // depths) and the self-test "sub".
 public partial class Main
 {
@@ -30,6 +30,14 @@ public partial class Main
 			float hd = MathF.Atan2(st.Z - it.Z, st.X - it.X) + 0.9f; S.Put(it.X - MathF.Cos(hd) * 4.5f, it.Z - MathF.Sin(hd) * 4.5f, it.Y + Sub.Keel + 1.6f, hd); S.Lights = true; D.Look(); await Frames(3); ui.LookSub("free"); Cam.Dist = view == "wreck" ? 24 : 15; Cam.Yaw = MathF.Atan2(-MathF.Cos(hd), -MathF.Sin(hd)) + 1.9f; Cam.Pitch = 0.25f; await Frames(30); S.Ping();
 			if (view == "claw") { ui.HoldClaw = true; if (args.Any(q => q.StartsWith("--frames"))) return; while (D.Carry == null && D.Item0 != null) await Frames(1); while (D.Carry != null && D.Arm > float.Parse(A("t") ?? "0.75")) await Frames(1); if (!args.Any(q => q.StartsWith("--frames"))) Clock.Speed = 0; }
 			if (view == "rack") { foreach (var i in st.Items.Take(4).ToList()) { if (!D.Room(i.F)) continue; st.Items.Remove(i); D.Hold.Add(i); } D.Stock.AddRange(new[] { "cat", "letter", "hull2", "purse", "clock", "amphora", "bower", "cask", "superheater", "chart1", "chart2", "lucky", "dowry", "batt2" }); await Frames(3); ui.ShowRack(A("tab")); } await Frames(8); Log.Info($"salvage scene: {st.Name} {World.Coast.Level - st.Y:0} m deep, {it.F.Name}, {string.Join(", ", st.Items.Select(i => i.F.Name))}"); return;
+		}
+		if (view is "ship" or "hold" or "cut" or "loco" or "deepwreck" or "storm" or "chart")
+		{
+			// the freighter: whole, down in its open hold, cutting the hatch, the locomotive; another deep wreck; what a storm uncovered; the chart of a long trip
+			var D = World.Dive; float seaL = World.Coast.Level; if (view == "chart") { var h0 = World.Coast.H.OrderBy(h => new Vector2(h.X - S.X, h.Z - S.Z).Length()).First(); float ax = h0.X, az = h0.Z; foreach (var q in D.Sites.OrderBy(q => new Vector2(q.X - h0.X, q.Z - h0.Z).Length()).Take(9).ToList()) { for (float k = 0; k <= 1; k += 0.02f) { float px = ax + (q.X - ax) * k, pz = az + (q.Z - az) * k; if (World.T.SampleH(px, pz) < seaL - 5) D.Chart(px, pz, (int)(k * 50) % 6 == 0 ? 160 : 45); } ax = q.X; az = q.Z; q.Found = true; } S.Put(ax, az, seaL - 5, 0); D.Uncover(); await Frames(5); ui.ShowMap(); await Frames(4); ui.MapNow.Show(new Vector2(ax + h0.X, az + h0.Z) / 2, float.Parse(A("zoom") ?? "0.12")); await Frames(40); Log.Info($"chart: {D.Seen1.Count} squares, {SeaChart.Made} blocks made"); return; }
+			var st = view == "storm" ? D.Uncover() : D.Sites.Where(q => q.Own && q.Ship == (view != "deepwreck")).OrderBy(q => new Vector2(q.X - S.X, q.Z - S.Z).Length()).First(); World.Store.Owned.Add("subhull2"); World.Store.Owned.Add("subhull3"); D.Open(st); float hd = st.W?.Rot ?? 0, cc = MathF.Cos(hd), n = MathF.Sin(hd); void PutAt(float u, float v, float up) => S.Put(st.X + cc * u - n * v, st.Z + n * u + cc * v, st.Y + up, hd); S.Lights = true; D.Stock.Add("cutter");
+			if (view == "loco") { st.Shut = false; } PutAt(view switch { "hold" => 10.5f, "cut" => -9, "loco" => -8, "ship" => 6, _ => -9 }, view switch { "loco" => 1.6f, "ship" => 13, _ => 0 }, view switch { "hold" or "loco" => Dive.HoldFloor + Sub.Keel + 0.7f, "cut" => Dive.Deck + Sub.Keel + 2.6f, "ship" => 9, _ => 8 }); D.Look(); await Frames(3); ui.LookSub("free"); Cam.Dist = float.Parse(A("dist") ?? (view is "ship" ? "38" : view is "hold" or "loco" ? "17" : "18")); Cam.Yaw = MathF.Atan2(-cc, -n) + float.Parse(A("yaw") ?? (view == "ship" ? "2.1" : "1.9")); Cam.Pitch = float.Parse(A("pitch") ?? (view is "hold" or "loco" ? "0.85" : "0.35")); await Frames(30); if (view == "cut") { ui.HoldClaw = true; if (!args.Any(q => q.StartsWith("--frames"))) { while (D.Hatch != null && D.Hatch.Cut < 0.35f) await Frames(1); Clock.Speed = 0; } } await Frames(12);
+			Log.Info($"{view}: {st.Name} {seaL - st.Y:0} m deep, sub {S.Depth:0} m, {D.Sites.Count(q => q.Own)} deep wrecks ({string.Join(",", D.Sites.Where(q => q.Own).GroupBy(q => q.Zone).Select(g => $"{g.Key}:{g.Count()}"))}), shelf {D.Sites.Count(q => !q.Own && q.Zone == 0)}; {string.Join(", ", st.Items.Select(i => i.F.Name))}"); return;
 		}
 		if (view == "map") { ui.ShowMap(); await Frames(30); return; }
 		if (view is "window" or "free") ui.LookSub(view); if (view == "free") { Cam.Dist = 19; Cam.Pitch = 0.12f; } if (view != "free") { Cam.Dist = 17; Cam.Yaw = MathF.Atan2(-MathF.Cos(S.Hd), -MathF.Sin(S.Hd)) + (view == "quay" ? 1.0f : 0.5f); }
@@ -73,6 +81,8 @@ public partial class Main
 		}
 		// 500 seconds of wild driving from eight places, a quay and shallows among them: never in the ground, through a quay or out of the sea, and never stuck
 		{
+			// a real pocket between sandbanks (found by this test once in ten runs): whatever you do with the engine on, it comes out
+			int outs = 0; foreach (var (o, st) in new[] { (3, 0f), (-1, 0f), (3, 1f), (3, -1f) }) { S.Put(2485.8f, 2587.9f, sea, -0.23f); S.Batt = S.Hull = 1; S.SetOrder(o); S.InSteer = st; S.InRise = 0.6f; float far = 0; Run(45, () => { far = Math.Max(far, new Vector2(S.X - 2485.8f, S.Z - 2587.9f).Length()); }); if (far > 15) outs++; } Check(outs == 4, $"sub: out of a pocket between sandbanks in {outs} of 4 ways of steering");
 			var rnd = new Random(7); int inG = 0, dry = 0, stuck = 0; float km = 0, worst = 9; string where = ""; var starts = new List<(float x, float z, float y)>(); foreach (float d in new[] { 5f, 8f, 14f, 22f, 30f, 38f }) { var q = SeaSpot(d); starts.Add((q.X, q.Y, d > 7 ? T.SampleH(q.X, q.Y) + 4 : sea)); } foreach (var hb in World.Coast.H.Where(h => S.Berth(h) != null).Take(2)) { var b = S.Berth(hb).Value; starts.Add((b.X, b.Y, sea)); }
 			foreach (var (x, z, y) in starts)
 			{

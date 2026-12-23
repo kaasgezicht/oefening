@@ -33,7 +33,7 @@ public static class Jobs
 		foreach (var a in queue.GetConsumingEnumerable())
 		{
 			Interlocked.Increment(ref busy);
-			try { a(); }
+			try { if (!Leaving) a(); }
 			catch (Exception e) { try { Log.Error("job: " + e); } catch (ObjectDisposedException) { } }   // (the game is closing: nowhere to write it)
 			finally { Interlocked.Decrement(ref busy); }
 		}
@@ -45,6 +45,9 @@ public static class Jobs
 	/// without a screen (self-test, CI) Godot has a stand-in renderer that breaks when two threads make a mesh at the same moment: once in twenty
 	/// runs a model stayed empty. Meshes are then made on the main thread only, a few a frame (the real renderers take them from any thread)
 	public static readonly bool Alone = Godot.DisplayServer.GetName() == "headless";
+	/// the game closes: nothing new starts, and what a worker is in the middle of may end (a picture half made while Godot takes itself down: a crash)
+	public static volatile bool Leaving;
+	public static bool Leave(int ms = 3000) { Leaving = true; Epoch++; while (queue.TryTake(out _)) { } var t = Stopwatch.StartNew(); while (Volatile.Read(ref busy) > 0 && t.ElapsedMilliseconds < ms) Thread.Sleep(2); return Volatile.Read(ref busy) == 0; }
 	/// something for the main thread to do when it has time (Pump)
 	public static void Later(Action a) => finished.Enqueue(a);
 
