@@ -32,7 +32,7 @@ public partial class GameWorld : Node3D
 
 	/// the models the first village, train and farm need, read while the world is made (WebModels.Ahead), in the order they are likely to be seen
 	public static IEnumerable<string> HouseModels() => WebModels.Levels(Villages.Defs.Select(d => d.Kit).Distinct().ToArray()).Concat(new[] { "lamp", "site0", "site1", "site2" });
-	static IEnumerable<string> LaterModels() => WebModels.Levels("fishBoatA", "fishBoatB", "fishBoatC", "wreckSail", "wreckSteam").Append("lighthouse").Concat(new[] { "loco", "tender", "loco01", "tender01", "coachRed", "coachGreen", "hopper", "wagon1", "wagon2", "wagon3" })
+	static IEnumerable<string> LaterModels() => WebModels.Levels("fishBoatA", "fishBoatB", "fishBoatC", "wreckSail", "wreckSteam").Append("lighthouse").Concat(new[] { "loco", "tender", "loco01", "tender01", "coachRed", "coachGreen", "coachRoyal", "hopper", "wagon1", "wagon2", "wagon3" })
 		.Concat(WebModels.Levels("farmHouse", "farmBarn", "farmShed", "farmYard", "grainTower", "grainArm", "sawmillA", "sawmillB")).Concat(new[] { "logRow0", "logRow1", "logRow2" })
 		.Concat(WebModels.Names.Where(n => n.StartsWith("pp_") || n.StartsWith("wild_") || n.StartsWith("plane_") || n.StartsWith("heli_") || n.StartsWith("cl415_") || n.StartsWith("beaver_")));
 
@@ -162,7 +162,7 @@ public partial class GameWorld : Node3D
 			Dive = new Dive { T = T, C = Coast, S = Sub, Money = Money, Say = main.Toast, Seed = P.seed, Seen = w => { if (Fishing?.G.Find(g => Fishing.IsWreck(g) && g.X == w.X && g.Z == w.Z) is { } g) Fishing.Known.Add(g); } }; Dive.StormNow = () => Weather?.Cur.Storm ?? 0; Dive.Init(); Sub.Solid = Dive.Solid; Sub.Hold = Dive.InHold; DiveView = new DiveView(); AddChild(DiveView); DiveView.Init(main, Dive);
 			Dive.Charts = Charts = new Charts { T = T, C = Coast, S = Sub, D = Dive, Vil = Villages, Say = main.Toast, Seed = P.seed }; Charts.Start();
 			Dive.Shop = Shop = new Workshop { Gear = Store, D = Dive, Money = Money, Say = main.Toast }; Sub.Around = Echoes;
-			Monsters = new Monsters { T = T, C = Coast, S = Sub, D = Dive, Gear = Store, Say = main.Toast, Seed = P.seed, Day = () => main.Sky.DayF }; Monsters.Init(); MonsterView = new MonsterView(); AddChild(MonsterView); MonsterView.Init(main, Monsters);
+			Monsters = new Monsters { T = T, C = Coast, S = Sub, D = Dive, Gear = Store, Say = main.Toast, Seed = P.seed, Day = () => main.Sky.DayF }; Monsters.Init(); Dive.Keep = () => Monsters.Lairs.Select(l => l.At); Dive.PlaceFerry(); MonsterView = new MonsterView(); AddChild(MonsterView); MonsterView.Init(main, Monsters);
 			Dive.Museum = Museum = new Museum { D = Dive, F = Farms, C = Coast, Money = Money, Gear = Store, Trains = Trains, Say = main.Toast }; MuseumView = new MuseumView(); AddChild(MuseumView); MuseumView.Init(main, Museum);
 			Trains.ForMuseum = st => Museum.Site is { } ms && VillageOf(st) == ms.V; Trains.MuseumDay = () => Museum.PerDay; Trains.AtMuseum = (n, id) => Museum.Came(n, id); Villages.OnTrack = (x, z) => Museum.At(x, z, 3); Planner.Blocked = (x, z) => Museum.At(x, z, 3) ? "The sea museum is in the way" : null;
 			main.Cam.Ground = (x, z) => T.Surface(x, z); main.Cam.Waves = (x, z) => Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : -1e9f;

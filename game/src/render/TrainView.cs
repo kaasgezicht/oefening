@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Trein;
 
@@ -12,7 +13,7 @@ public partial class TrainView : Node3D
 {
 	Trains trains; Main main; SignalView signals;
 	/// what a train's nodes show now: asked or set only when it changes (every call into the engine costs, and most trains stand still or only roll)
-	sealed class Shown { public List<MultiMesh> Mm = new(); public Transform3D[] X = Array.Empty<Transform3D>(); public Color[] C = Array.Empty<Color>(); public float Ratio = -1, Run = -1; public bool Spark, Drain, Blow; public Train T; public LocoKind Loco; public List<MultiMeshInstance3D> Cars = new(); public GpuParticles3D Smoke, Sparks, DrainL, DrainR, Whistle; public float WhistleT;
+	sealed class Shown { public List<MultiMesh> Mm = new(); public Transform3D[] X = Array.Empty<Transform3D>(); public Color[] C = Array.Empty<Color>(); public float Ratio = -1, Run = -1; public bool Spark, Drain, Blow; public Train T; public LocoKind Loco; public int Royal; public readonly List<string> Names = new(); public List<MultiMeshInstance3D> Cars = new(); public GpuParticles3D Smoke, Sparks, DrainL, DrainR, Whistle; public float WhistleT;
 		public void Free() { foreach (var c in Cars) c?.QueueFree(); foreach (var p in new[] { Smoke, Sparks, DrainL, DrainR, Whistle }) p?.QueueFree(); } }
 	readonly Dictionary<Train, Shown> shown = new();
 	double aspectT;
@@ -22,7 +23,7 @@ public partial class TrainView : Node3D
 	Train lit; Material litMat;
 	/// the train under the pointer shines a little (null: none)
 	public void Light(Train tr) { lit = tr; litMat ??= StationView.Shine(); foreach (var s in shown.Values) foreach (var c in s.Cars) if (c != null) c.MaterialOverlay = s.T == lit ? litMat : null; }
-	public Vector3 ChimneyAt(Train tr) => shown.TryGetValue(tr, out var s) ? s.Smoke.Position : Vector3.Zero; public string ModelOf(Train tr) => shown.TryGetValue(tr, out var s) ? s.Loco.Model : null;
+	public Vector3 ChimneyAt(Train tr) => shown.TryGetValue(tr, out var s) ? s.Smoke.Position : Vector3.Zero; public string ModelOf(Train tr) => shown.TryGetValue(tr, out var s) ? s.Loco.Model : null; public string ModelOf(Train tr, int car) => shown.TryGetValue(tr, out var s) && car < s.Names.Count ? s.Names[car] : null;
 	public bool IsLit(Train tr) => shown.TryGetValue(tr, out var s) && s.Cars.Exists(c => c?.MaterialOverlay != null);
 	public Vector3 CarAt(Train tr, int i) => shown.TryGetValue(tr, out var s) && s.Cars[i] is { } c ? c.Position : new Vector3(1e6f, 0, 0);   // where its node stands
 
@@ -68,13 +69,13 @@ public partial class TrainView : Node3D
 		var gone = new List<Train>(); foreach (var k in shown.Keys) if (!trains.List.Contains(k)) gone.Add(k);
 		foreach (var k in gone) { shown[k].Free(); shown.Remove(k); }
 		// the consist changed (coaches added or taken off)
-		foreach (var tr in trains.List) if (shown[tr].Cars.Count != tr.Veh.Count || shown[tr].Loco != LocoKind.Of(tr)) { shown[tr].Free(); shown[tr] = Make(tr); }
+		foreach (var tr in trains.List) if (shown[tr].Cars.Count != tr.Veh.Count || shown[tr].Loco != LocoKind.Of(tr) || shown[tr].Royal != tr.Veh.Count(v => v.Royal)) { shown[tr].Free(); shown[tr] = Make(tr); }
 	}
 
 	Shown Make(Train tr)
 	{
-		var s = new Shown { T = tr, Loco = LocoKind.Of(tr) };
-		foreach (var v in tr.Veh) { var mi = WebModels.Place(v.Model, Transform3D.Identity, new Color(0, 0, 0.5f, 0), moves: true); if (mi != null) AddChild(mi); s.Cars.Add(mi); s.Mm.Add(mi?.Multimesh); }
+		var s = new Shown { T = tr, Loco = LocoKind.Of(tr), Royal = tr.Veh.Count(v => v.Royal) };
+		foreach (var v in tr.Veh) { var mi = WebModels.Place(v.Model, Transform3D.Identity, new Color(0, 0, 0.5f, 0), moves: true); if (mi != null) AddChild(mi); s.Names.Add(v.Model); s.Cars.Add(mi); s.Mm.Add(mi?.Multimesh); }
 		s.X = new Transform3D[s.Cars.Count]; s.C = new Color[s.Cars.Count]; Array.Fill(s.C, new Color(-1, 0, 0, 0));
 		s.Smoke = new GpuParticles3D { Amount = 90, Lifetime = 4.5, ProcessMaterial = smokeProc, DrawPass1 = smokeQuad, LocalCoords = false, Emitting = true,
 			VisibilityAabb = new Aabb(new Vector3(-40, -10, -40), new Vector3(80, 60, 80)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };

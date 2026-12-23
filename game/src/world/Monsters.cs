@@ -47,7 +47,7 @@ public partial class Monsters
 		if (!S.On) { if (Near != null) { Near.St = "den"; Near.P = Near.Den; Near = null; } if (Friend != null) Quit(); if (Serpent.St != "away" || Box > 0 || Hush > 0) QuitBig(); Loud = 0; Grip = S.Grip = Shake = 0; pings = S.Pings; return; }
 		// how loud it is down here
 		if (S.Pings != pings) { if (S.Pings > pings && S.Under) { Pinged(); pinged = true; } pings = S.Pings; }
-		float dark = 1 - MathF.Exp(-S.Depth / 36) * Day(), want = !S.Under ? 0 : Math.Min(1, S.Noise * 0.9f + (D?.Cutting == true ? 0.5f : 0) + (S.Lights ? 0.22f * dark : 0)); Loud += Math.Clamp(want - Loud, -dt / 9, dt / 5);
+		float dark = 1 - MathF.Exp(-S.Depth / 36) * Day(), want = !S.Under ? 0 : Math.Min(1, S.Noise * 0.9f + (D?.Cutting == true ? 0.5f : D?.Filling == true ? 0.3f : 0) + (S.Lights ? 0.22f * dark : 0)); Loud += Math.Clamp(want - Loud, -dt / 9, dt / 5);
 		if (D != null) { Gently(dt); Greatly(dt); }
 		// the nearest one counts; the others stay at home
 		if (!About && Near?.St is not ("home" or "lured")) { Squid b = null; float bd = 420; foreach (var q in All) { float d = new Vector2(q.Den.X - S.X, q.Den.Z - S.Z).Length(); if (d < bd) { bd = d; b = q; } } if (b != Near) { if (Near != null) { Near.P = Near.Den; Near.St = "den"; } Near = b; heard = 0; } }

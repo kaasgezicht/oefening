@@ -138,12 +138,12 @@ public partial class Ui
 	/// (tight: length and locomotive on one row, the station sheet is full) kind, length and the button to buy a train; add puts it on the line (null: it said why not)
 	void NewTrain(VBoxContainer to, Action again, Func<int, IList<Veh>, Train> add, bool tight = false)
 	{
-		var k = Flow(to); foreach (var (code, name) in new[] { ("coach", "Passengers"), ("produce", "Produce"), ("mail", "Mail") })
+		var k = Flow(to); if (newKind == "royal" && main.World.Shop?.Royal != true) newKind = "coach"; foreach (var (code, name) in new[] { ("coach", "Passengers"), ("royal", "Royal"), ("produce", "Produce"), ("mail", "Mail") }.Where(q => q.Item1 != "royal" || main.World.Shop?.Royal == true))
 		{ var c = code; var bt = Btn(name, () => { newKind = c; again(); }, small: true, wrap: false); bt.ToggleMode = true; bt.ButtonPressed = newKind == c; k.AddChild(bt); }
-		void Loco(Container row) => LocoChoice(to, newLoco, id => { newLoco = id; again(); }, again, row); if (!tight) Loco(null); var line = Flow(to); var g = Grp(line); g.AddChild(Btn("−", () => { newCoaches = Math.Max(0, newCoaches - 1); again(); }, small: true)); g.AddChild(Val(Many(newCoaches, newKind == "coach" ? "coach" : "wagon").Replace("coachs", "coaches"))); g.AddChild(Btn("+", () => { newCoaches = Math.Min(8, newCoaches + 1); again(); }, small: true)); if (tight) Loco(line);
+		void Loco(Container row) => LocoChoice(to, newLoco, id => { newLoco = id; again(); }, again, row); if (!tight) Loco(null); var line = Flow(to); var g = Grp(line); g.AddChild(Btn("−", () => { newCoaches = Math.Max(0, newCoaches - 1); again(); }, small: true)); g.AddChild(Val(Many(newCoaches, newKind is "coach" or "royal" ? "coach" : "wagon").Replace("coachs", "coaches"))); g.AddChild(Btn("+", () => { newCoaches = Math.Min(8, newCoaches + 1); again(); }, small: true)); if (tight) Loco(line);
 		to.AddChild(Btn($"+ New train here (€ {Money.F(Money.TrainPrice(newCoaches + 2))})", () =>
 		{
-			var tr = add(newCoaches, newKind == "coach" ? null : Enumerable.Range(0, newCoaches).Select(_ => Veh.Wagon(newKind)).ToList()); if (tr == null) return;
+			var tr = add(newCoaches, newKind == "coach" ? null : Enumerable.Range(0, newCoaches).Select(_ => newKind == "royal" ? Veh.RoyalCoach() : Veh.Wagon(newKind)).ToList()); if (tr == null) return;
 			main.World.Money.Check(main.World.Net, main.World.Trains); CloseSheet(); SelectTrain(tr);
 		}, primary: true, small: true));
 	}

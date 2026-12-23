@@ -19,7 +19,9 @@ public partial class Ui
 			string words = q == null ? "The ink has run: nothing to be made of it in this sea." : string.Join("\n", Enumerable.Range(0, 3).Select(j => CH.Has(k, j) ? q.Lines[j] : j == 0 ? "(the first line is missing)" : j == 1 ? "(the second line is missing)" : "(how deep, is missing)")); var t = Text(words, 14); t.CustomMinimumSize = new Vector2(10, 66 * S); col.AddChild(t); var c = CH.Circle(i);
 			if (q == null || done) continue; col.AddChild(Text(!whole ? CH.Have(i) == 2 ? "Two pieces, and a sharp eye, can be enough." : "" : c.r > 0 ? c.r > Charts.Small ? "The crew has drawn a circle on the map." : "The crew has made the circle small." : $"Look on the map for these names. The crew thinks along: a circle after {Math.Max(1, MathF.Ceiling((Charts.Help1 - CH.Time[i]) / 60)):0} more min on board.", 12));
 			if (whole) col.AddChild(Btn(c.r > 0 ? "Show the circle" : "Open the map", () => { CloseSheet(); ShowMap(); if (c.r > 0) MapNow?.LookAt(c.at, c.r); else MapNow?.LookAt(new Vector2(((q.B ?? q.A).X + q.A.X) / 2, ((q.B ?? q.A).Z + q.A.Z) / 2), 2600); }, primary: true, small: true));
-		}
+		}		// what the finds tell about the royal train: a line for each, the last one by the train itself
+		var D = main.World.Dive; int told = Enumerable.Range(0, Dive.Story.Length).Count(D.Tells); b.AddChild(Text($"What became of the royal train? {told} of {Dive.Story.Length}", 15, true)); b.AddChild(Text(told == 0 ? "Bottles, letters and jewels from the sea may tell." : string.Join(" ", Enumerable.Range(0, Dive.Story.Length).Select(i => D.Tells(i) ? Dive.Story[i].text : "…")), 13));
+
 	}
 }
 

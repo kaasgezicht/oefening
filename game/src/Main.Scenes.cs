@@ -212,7 +212,7 @@ public partial class Main
 		if (kind == "map") { await MapScene(); return; }
 		if (kind == "under") { await UnderScene(); return; }
 		if (kind == "sub") { await SubScene(); return; }
-		if (kind == "monster") { await MonsterScene(); return; } if (kind == "chart") { await ChartScene(); return; }
+		if (kind == "monster") { await MonsterScene(); return; } if (kind == "chart") { await ChartScene(); return; } if (kind == "ferry") { await FerryScene(); return; }
 		if (kind == "busy")
 		{
 			var (nt, km) = await BusyWorld(); Log.Info($"busy: {nt} trains, {km:0} km, {World.Net.Signals.Count} signals, {World.Net.Stations.Count} stations, {World.Villages.List.Count} villages with {World.Villages.Houses.Count(h => !h.Gone)} houses, {World.Villages.Building.Count} going up, {World.Coast?.H.Sum(h => h.Boats.Count)} boats"); return;

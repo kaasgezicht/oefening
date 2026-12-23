@@ -18,9 +18,9 @@ public class Workshop
 		new("sublamps2", "lamps2", "Submarine", "Lamps", "Brighter lamps that reach half as far again", 18000), new("subrack2", "rack2", "Submarine", "Rack", "Eight places for finds in place of six", 15000),
 		new("subquiet", "quiet", "Submarine", "Screw", "Silent at half speed, saves battery", 30000), new("subshock", "shock", "Submarine", "Shock coil", "Makes a giant squid let go at once", 25000),
 		new("subdecoy", "decoy", "Submarine", "Music boxes", "Three to drop: what hunts you listens", 20000),
-		new("boatscrew", "screw", "Fishing boat", "Propeller", "3 knots faster", 15000), new("boatlight", "searchlight", "Fishing boat", "Searchlight", "A long beam at night, with the lights on", 12000),
-		new("trainheat", "superheater", "Trains", "Superheater", "10 % more power for all locomotives", 25000), new("trainroll", "bearings", "Trains", "Bearings", "All your trains roll 20 % lighter", 25000),
-		new("trainwhistle", "whistle", "Trains", "Whistle", "Three brass tones for all your trains", 8000), new("stagengine", "engine", "Staggerwing", "Engine", "8 % more power", 30000),
+		new("boatscrew", "screw", "Boat and aeroplane", "Propeller", "The fishing boat is 3 knots faster", 15000), new("boatlight", "searchlight", "Boat and aeroplane", "Searchlight", "A long beam at night, with the lights on", 12000),
+		new("trainheat", "superheater", "Trains", "Superheater", "10 % more power for all engines", 25000), new("trainroll", "bearings", "Trains", "Bearings", "All your trains roll 20 % lighter", 25000),
+		new("trainwhistle", "whistle", "Trains", "Whistle", "Three brass tones for all your trains", 8000), new("stagengine", "engine", "Boat and aeroplane", "Aircraft engine", "8 % more power for the Staggerwing", 30000),
 	};
 	public Store Gear; public Dive D; public Money Money; public Action<string> Say = _ => { }; public int Jobs;   // (Jobs: how often something was fitted, for the sound)
 	public bool There => Gear?.Has("sub") == true && D != null; public bool Has(string id) => Gear?.Has(id) == true;
@@ -34,7 +34,7 @@ public class Workshop
 	public double Cost(Fit f) => Part(f) ? f.Price : Dear(f);
 	public string Block(Fit f) => !There ? "you have no submarine" : Has(f.Id) ? "fitted" : !Turn(f) ? "the one before it comes first" : !D.AtQuay ? "at a harbour quay" : !Part(f) && !Orders ? "needs its part" : null;
 	/// parts that can be fitted at once: here, and there is money for it
-	public int Ready => There && D.AtQuay ? (GreenBlock == null && Money?.Has(Restoring) != false ? 1 : 0) + Rows().Count(f => Part(f) && Block(f) == null && Money?.Has(f.Price) != false) : 0;
+	public int Ready => There && D.AtQuay ? (GreenBlock == null && Money?.Has(Restoring) != false ? 1 : 0) + (RoyalBlock == null && Money?.Has(RoyalPrice) != false ? 1 : 0) + Rows().Count(f => Part(f) && Block(f) == null && Money?.Has(f.Price) != false) : 0;
 	public bool Do(string id)
 	{
 		var f = Array.Find(All, q => q.Id == id); if (f == null) return false; var why = Block(f); if (why != null) { Say($"{f.Row}: {why}"); return false; }
@@ -48,6 +48,14 @@ public class Workshop
 	{
 		if (GreenBlock is { } why) { Say($"Green engine: {why}"); return false; } if (Money != null && !Money.Has(Restoring)) { Say($"Not enough money: this costs € {Trein.Money.F(Restoring)}"); return false; }
 		foreach (var l in Dive.Loco) D.Stock.Remove(l); Money?.Spend(Restoring, "restoring the green engine"); Gear.Owned.Add(Store.Green.Id); Jobs++; Log.Info("workshop: the green engine"); Say("The green engine runs again! Choose it for a new train, or under Vehicles of a train you have"); return true;
+	}
+	// ---- the royal coaches: both raised from the ferry, and some money; from then on the works builds them for any train
+	public const double RoyalPrice = 40000; public int Coaches => Dive.Royal.Count(D.Stock.Contains); public bool Royal => Has("royal");
+	public string RoyalBlock => !There ? "you have no submarine" : Royal ? "restored" : Coaches < 2 ? "not both coaches yet" : !D.AtQuay ? "at a harbour quay" : null;
+	public bool RestoreRoyal()
+	{
+		if (RoyalBlock is { } why) { Say($"Royal coaches: {why}"); return false; } if (Money != null && !Money.Has(RoyalPrice)) { Say($"Not enough money: this costs € {Trein.Money.F(RoyalPrice)}"); return false; }
+		foreach (var l in Dive.Royal) D.Stock.Remove(l); Money?.Spend(RoyalPrice, "restoring the royal coaches"); Gear.Owned.Add("royal"); Jobs++; Log.Info("workshop: the royal coaches"); Say("The royal coaches shine again! Choose them for a new train, or under Vehicles of a train you have: tickets bring 25 % more"); return true;
 	}
 	/// what a harbour gives for a part you have no more use for: one that you had ordered before you found it (0: keep it)
 	public double Spare(Find p) => p != null && Dive.Loco.Contains(p.Id) && Green ? 8000 : p?.What == "part" && Array.Find(All, f => f.Part == p.Id) is { } f && Has(f.Id) ? 4000 * p.Size : 0;

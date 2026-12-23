@@ -1064,6 +1064,7 @@ public partial class Main
 			if (Want("museum")) await TestMuseum(Check);
 			if (Want("monsters")) await TestMonsters(Check);
 			if (Want("charts")) await TestCharts(Check);
+			if (Want("ferry")) await TestFerry(Check);
 			if (Want("riddles")) await TestRiddles(Check);
 			if (Want("station-sheet")) await TestStations(Check);
 			if (Want("alerts")) await TestAlerts(Check);
@@ -1225,7 +1226,7 @@ public partial class Main
 				Vector2 at = default; float flat = 1e9f; var W0 = World.T;
 				for (float x = 500; x < W0.W - 500; x += 150) for (float z = 500; z < W0.W - 500; z += 150)
 					{ float lo = 1e9f, hi = -1e9f; for (int i = 0; i < 24; i++) { float r = 60 + i % 3 * 90, a = i * Mathf.Tau / 8; float g = TrackGeo.Ground0(x + MathF.Cos(a) * r, z + MathF.Sin(a) * r); if (g < (W0.Sea ?? -1e9f) + 2) hi = 1e9f; lo = Math.Min(lo, g); hi = Math.Max(hi, g); } if (hi - lo < flat && World.Net.NearestOnTrack(x, z, 300) == null) { flat = hi - lo; at = new Vector2(x, z); } }
-				Cam.Target = new Vector3(at.X, TrackGeo.Ground0(at.X, at.Y), at.Y); Cam.Goal = null; Cam.Dist = 420; Cam.Pitch = 1.1f; await Frames(30);
+				Cam.Target = new Vector3(at.X, TrackGeo.Ground0(at.X, at.Y), at.Y); Cam.Goal = null; Cam.Dist = 420; Cam.Pitch = 1.1f; float yaw0 = Cam.Yaw; Cam.Yaw = 0.6f; await Rest(Cam.Target);   // (settled, and looking the same way whatever came before: the places found are the same on every machine)
 				b.SetTool(BuildTool.Mode.Route); await Frames(2); await Click(vs * new Vector2(0.5f, 0.55f)); bool started = b.RtA != null && b.RtB == null;
 				// two places in view that a route reaches (the ground decides which)
 				var ok2 = new List<Vector2>(); foreach (var f in new[] { new Vector2(0.72f, 0.4f), new Vector2(0.3f, 0.4f), new Vector2(0.8f, 0.6f), new Vector2(0.2f, 0.6f), new Vector2(0.5f, 0.25f), new Vector2(0.88f, 0.3f), new Vector2(0.12f, 0.3f) })
@@ -1247,7 +1248,7 @@ public partial class Main
 				var cB = await Rest(wB); var cA = await Rest(wA); await Rest(new Vector3(sA.X, TrackGeo.Ground0(sA.X, sA.Z), sA.Z)); await PadA(true);   // (the start the mouse part used)
 				 await PadA(false); bool st = b.RtA != null; Cam.Target = cA; await Until(() => b.Hunting || b.Peek, 900); bool quiet = !b.Hunting && !b.Peek;
 				await PadA(true); await Until(() => b.Holding, 2000); await Until(() => b.Peek && !b.Hunting && aims(b.Plan, vs / 2), 20000); var p3 = b.Plan; string why = $"end {p3?.End} at {b.Pick(vs / 2)} wanted {wA} start {b.RtA?.X:0},{b.RtA?.Z:0} holding {b.Holding} hunting {b.Hunting} failed {b.PeekFailed}"; bool held = b.Holding && b.Peek && aims(p3, vs / 2);
-				Cam.Target = cB; await Until(() => b.Peek && b.Plan != p3 && !b.Hunting && aims(b.Plan, vs / 2), 20000); var p4 = b.Plan; held &= p4 != p3 && aims(p4, vs / 2); await PadA(false); bool let = b.RtB != null && !b.Peek && b.Plan == p4;
+				Cam.Target = cB; await Until(() => b.Peek && b.Plan != p3 && !b.Hunting && aims(b.Plan, vs / 2), 20000); var p4 = b.Plan; held &= p4 != p3 && aims(p4, vs / 2); why += $"; then end {p4?.End} at {b.Pick(vs / 2)} wanted {wB}, new {p4 != p3}, looking {b.Hunting}, failed {b.PeekFailed}, {b.Info}"; Cam.Yaw = yaw0; await PadA(false); bool let = b.RtB != null && !b.Peek && b.Plan == p4;
 				Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.B, Pressed = true, Device = 0 }); Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.B, Pressed = false, Device = 0 }); await Frames(3); bool off = b.Active && b.RtA == null && b.Plan == null;
 				Check(st && quiet && held && let && off, $"route on the pad: A starts {st}, nothing without holding {quiet}, holding A follows the crosshair {held}, letting go keeps it {let}, B cancels {off}; {why}");
 				// through a mountain by tunnel: over € 1 million or a kilometre of tunnel, said in amber, with the price of the cheaper way once that is found

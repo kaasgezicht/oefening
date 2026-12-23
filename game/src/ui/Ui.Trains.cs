@@ -262,12 +262,13 @@ public partial class Ui
 		var r = Flow(b);
 		void Add(Veh v) { var err = T.AddCar(tr, v); if (err != null) Toast(err); ShowVehicles(tr); }
 		r.AddChild(Btn("+ Coach", () => Add(Veh.Coach(tr.Id)), small: true));
+		if (main.World.Shop?.Royal == true) { r.AddChild(Btn("+ Royal coach", () => Add(Veh.RoyalCoach()), small: true)); int plain = tr.Veh.Count(v => v.Kind == "coach" && !v.Royal); if (plain > 0) r.AddChild(Btn($"Make {(plain == 1 ? "its coach" : $"all {plain} coaches")} royal · € {Money.F(plain * Money.CarCost / 2)}", () => { var err = T.MakeRoyal(tr); if (err != null) Toast(err); ShowVehicles(tr); }, small: true)); }
 		for (int i = 0; i < Veh.Cargos.Length; i++) { var c = Veh.Cargos[i]; if (c == "wood" || c == "grain") continue; r.AddChild(Btn($"+ {Veh.CargoNames[i]} wagon", () => Add(Veh.Wagon(c)), small: true)); }
 		r.AddChild(Btn("Take off the last", () => { var err = T.RemoveCar(tr); if (err != null) Toast(err); ShowVehicles(tr); }, small: true));
 		b.AddChild(Text("Locomotive", 15, true)); LocoChoice(b, LocoKind.Of(tr) == LocoKind.Green ? "green" : null, id => { var err = T.SetLoco(tr, id); if (err != null) Toast(err); else if (InCab) EnterCab(tr); ShowVehicles(tr); }, () => ShowVehicles(tr));
 		// what is behind it, on one line: neighbours of a kind together (a long train made this sheet scroll)
-		var cars = new List<(string t, int n)>(); foreach (var v in tr.Veh.Skip(2)) { var t = v.Kind == "coach" ? "coach" : $"{Veh.CargoNames[Array.IndexOf(Veh.Cargos, v.Cargo)].ToLowerInvariant()} wagon ({(v.Load > 0 ? $"{v.Load:0} t" : "empty")})"; if (cars.Count > 0 && cars[^1].t == t) cars[^1] = (t, cars[^1].n + 1); else cars.Add((t, 1)); }
-		if (cars.Count > 0) b.AddChild(Text("Behind it: " + string.Join(", ", cars.Select(c => c.n == 1 ? c.t : c.t == "coach" ? $"{c.n} coaches" : $"{c.n} × {c.t}")), 14));
+		var cars = new List<(string t, int n)>(); foreach (var v in tr.Veh.Skip(2)) { var t = v.Kind == "coach" ? v.Royal ? "royal coach" : "coach" : $"{Veh.CargoNames[Array.IndexOf(Veh.Cargos, v.Cargo)].ToLowerInvariant()} wagon ({(v.Load > 0 ? $"{v.Load:0} t" : "empty")})"; if (cars.Count > 0 && cars[^1].t == t) cars[^1] = (t, cars[^1].n + 1); else cars.Add((t, 1)); }
+		if (cars.Count > 0) b.AddChild(Text("Behind it: " + string.Join(", ", cars.Select(c => c.n == 1 ? c.t : c.t.EndsWith("coach") ? $"{c.n} {c.t}es" : $"{c.n} × {c.t}")), 14));
 		b.AddChild(new HSeparator());
 		bool sure = false; Button sell = null;
 		sell = Btn($"Sell {tr.Name} (€ {Money.F(Money.TrainPrice(tr.Veh.Count) * 0.5)})", () =>

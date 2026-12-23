@@ -15,6 +15,7 @@ public partial class UnderView : Node3D
 	public bool On { get; private set; }
 	public float Depth { get; private set; }   // of the camera, m
 	public float Sees { get; private set; }    // how far
+	public float Lit;   // (how far you see where the water itself is lit: near the ferry with its lamps, render/DiveView.Ferry.cs)
 	public float Far; public Color HazeColor;    // (Far: the eye reaches at least this far while something great is about, render/MonsterView.Big.cs)
 	public int Plants { get; private set; }
 	public bool AtOnce;   // no waiting for lamp and plants (pictures, tests)
@@ -74,7 +75,7 @@ public partial class UnderView : Node3D
 		float level = W.Coast.Level; float d = c.Y > level + 15 ? -1 : (main.Cam.Sea?.Invoke(c.X, c.Z) ?? -1e9f) - c.Y; Depth = d;
 		bool on = d > (On ? 0 : 0.1f); if (on != On) Switch(on); if (!on) return;
 		var sky = main.Sky; var env = sky.Env.Environment; float storm = Math.Clamp(sky.Overcast * 0.35f + sky.Storm * 0.5f, 0, 0.8f), day = sky.DayF * (1 - 0.5f * storm), l = Light(d); d = Math.Max(0, d);
-		Sees = See(d) * (1 - 0.3f * storm); var haze = Haze(d, day); env.BackgroundColor = haze; env.FogLightColor = haze; env.FogDepthBegin = 0; env.FogDepthEnd = Sees; env.FogDepthCurve = 0.75f; cam.Far = Math.Max(Sees * 1.2f + 6, Far); HazeColor = haze.SrgbToLinear();
+		Sees = Math.Max(See(d) * (1 - 0.3f * storm), Lit); var haze = Haze(d, day); env.BackgroundColor = haze; env.FogLightColor = haze; env.FogDepthBegin = 0; env.FogDepthEnd = Sees; env.FogDepthCurve = 0.75f; cam.Far = Math.Max(Sees * 1.2f + 6, Far); HazeColor = haze.SrgbToLinear();
 		env.AmbientLightColor = new Color(0.45f, 0.80f, 0.90f); env.AmbientLightEnergy = 0.10f + 0.85f * l * (0.08f + 0.92f * day); env.AdjustmentBrightness = 1;
 		sky.Sun.LightEnergy = sky.KeyEnergy * l * 1.1f;
 		dome.GlobalTransform = new Transform3D(Basis.FromScale(Vector3.One * Math.Max(Sees * 1.12f, Far * 0.96f)), cam.GlobalPosition); domeMat.SetShaderParameter("haze", haze);

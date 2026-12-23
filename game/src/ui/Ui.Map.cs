@@ -94,7 +94,7 @@ public partial class Ui
 			case Coast.Harbour h: { var o = W.Fishing?.MarketOf(h).O; return (i.Name, $"{Many(h.Boats.Count, "boat")}{(o != null ? $" · wants {o.Kg:0} kg of {o.Fish}" : "")}"); }
 			case Coast.Boat b: return (b == W.Fishing?.Drv ? "Your boat" : "Fishing boat", b == W.Fishing?.Drv ? "You are at the wheel" : "Out for fish");
 			case Fishing.Ground: return (i.Name, "Fish gather here; mind your net");
-			case Dive.Site ds: return (i.Name, $"{(ds.Open ? Many(ds.Items.Count, "find") + ", " : "")}{main.World.Coast.Level - ds.Y:0} m deep: {(ds.Lost ? "fetch it with the submarine" : "go and see with the submarine")}");
+			case Dive.Site ds: return (i.Name, $"{(ds.Open ? Many(ds.Items.Count, "find") + ", " : "")}{main.World.Coast.Level - ds.Y:0} m deep: {(ds.Ferry && ds.Raised != 3 ? $"{(ds.Raised == 0 ? "two royal coaches stand" : "a royal coach stands")} on its deck. Hold still above a roof and fill the air bags" + (main.World.Coast.Level - ds.Y > (TheSub?.MaxDepth ?? 0) + 4 ? "; needs a stronger hull" : "") : ds.Lost ? "fetch it with the submarine" : "go and see with the submarine")}");
 			case Air.Strip a: return (i.Name, $"By {a.V?.Name}, {a.X / 1000:0.0} km east, {a.Z / 1000:0.0} km south");
 			case Museum mu: return ("Sea museum", $"{mu.Shown.Count} of {Museum.All.Length} finds on show · {VisitLine()}");
 			case Coast.Lighthouse: return ("Lighthouse", "It shows the boats the way home");

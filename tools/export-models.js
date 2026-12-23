@@ -80,7 +80,7 @@ function pack(kind, stride, v, idx) {
         }
       };
       const out = [], V = (k, M) => out.push([k, 1, 14, new Float32Array(M.v), new Uint32Array(M.i)]);
-      const T = [['loco', soft(locoMesh, M => egg(M, 1.85, 3.46, 0, 0.37, 0.3, COL.brass, 1))], ['tender', soft(tenderMesh)], ['coachRed', () => coachMesh([0.72, 0.20, 0.17], [0.96, 0.88, 0.70])], ['coachGreen', () => coachMesh([0.20, 0.48, 0.34], [0.96, 0.90, 0.74])],
+      const T = [['loco', soft(locoMesh, M => egg(M, 1.85, 3.46, 0, 0.37, 0.3, COL.brass, 1))], ['tender', soft(tenderMesh)], ['coachRed', () => coachMesh([0.72, 0.20, 0.17], [0.96, 0.88, 0.70])], ['coachGreen', () => coachMesh([0.20, 0.48, 0.34], [0.96, 0.90, 0.74])], ['coachRoyal', () => coachMesh([0.14, 0.20, 0.50], [0.97, 0.80, 0.42])],
         ['signal', signalMesh], ['stationOld', stationMesh], ['hopper', hopperMesh], ['wagon1', () => wagonMesh(1)], ['wagon2', () => wagonMesh(2)], ['wagon3', () => wagonMesh(3)],
         ['loadStage', loadStageMesh], ['gantry', gantryMesh], ['trolley', trolleyMesh], ['cable', cableMesh], ['hook', hookMesh],
         ['logRow0', () => logRowMesh(0)], ['logRow1', () => logRowMesh(1)], ['logRow2', () => logRowMesh(2)], ['logRowC0', () => logRowMesh(0, true)], ['logRowC1', () => logRowMesh(1, true)], ['logRowC2', () => logRowMesh(2, true)],

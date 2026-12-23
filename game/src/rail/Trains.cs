@@ -26,6 +26,8 @@ public class Veh
 	public string Id => Kind == "loco" && Model == LocoKind.Green.Model ? "green" : null;
 	public static Veh Loco01() => new() { Kind = "loco", Model = "loco01", Len = 15.2f, Pf = 4.95f, Pr = -4.3f, M = 108000, Drive = true };
 	public static Veh Tender01() => new() { Kind = "tender", Model = "tender01", Len = 8.0f, Pf = 2.45f, Pr = -2.45f, M = 70000 };
+	/// restored from the last wreck (world/Dive.Ferry.cs): as long and as heavy as another coach, and a ticket in it brings 25 % more
+	public static Veh RoyalCoach() { var v = Coach(0); v.Model = "coachRoyal"; return v; } public bool Royal => Model == "coachRoyal"; public const float RoyalFare = 0.25f;
 	public static Veh Coach(int livery) => new() { Kind = "coach", Model = livery % 2 == 0 ? "coachRed" : "coachGreen", Len = 15, Pf = 4.9f, Pr = -4.9f, M = 27000 };
 	// js/train.js wagonMesh(t): the goods wagons by what they carry (grain: the hopper)
 	public static readonly string[] Cargos = { "produce", "mail", "grain", "wood" };
@@ -33,11 +35,11 @@ public class Veh
 	public static Veh Wagon(string cargo) => new() { Kind = "wagon", Cargo = cargo, Model = cargo switch { "grain" => "hopper", "produce" => "wagon1", "mail" => "wagon2", _ => "wagon3" }, Len = 9.4f, Pf = 2.8f, Pr = -2.8f, M = 16000 };
 	public static Veh Of(string code) => code switch
 	{
-		"coach0" => Coach(0), "coach1" => Coach(1),
+		"coach0" => Coach(0), "coach1" => Coach(1), "coach2" => RoyalCoach(),
 		_ when code.StartsWith("wagon:") => Wagon(code[6..]),
 		_ => Coach(0),
 	};
-	public string Code => Kind == "coach" ? (Model == "coachGreen" ? "coach1" : "coach0") : "wagon:" + Cargo;
+	public string Code => Kind == "coach" ? (Royal ? "coach2" : Model == "coachGreen" ? "coach1" : "coach0") : "wagon:" + Cargo;
 }
 
 /// The locomotives (js/train.js LOCOS): the black Pacific every train starts with, and the green engine that lies in the hold of the sunken freighter (or is bought).
@@ -242,6 +244,12 @@ public partial class Trains
 		Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length); Money?.Earn(Money.CarCost * 0.5, $"a {(v.Kind == "coach" ? "coach" : "wagon")} sold"); return null;
 	}
 
+	/// the plain coaches of a train changed for royal ones, for half the price of a coach each; says why it can't
+	public string MakeRoyal(Train tr)
+	{
+		var L = tr.Veh.Where(v => v.Kind == "coach" && !v.Royal).ToList(); if (L.Count == 0) return $"{tr.Name} has no plain coaches"; if (MathF.Abs(tr.V) > 0.3f) return "Stop the train first"; if (Money != null && !Money.Has(L.Count * Money.CarCost / 2)) return "Not enough money";
+		foreach (var v in L) v.Model = "coachRoyal"; tr.Pose = Array.Empty<Transform3D>(); Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length); Money?.Spend(L.Count * Money.CarCost / 2, $"royal coaches for {tr.Name}"); return null;
+	}
 	/// another engine in front (js/train.js setLoco): the coaches stay; says why it can't
 	public string SetLoco(Train tr, string id)
 	{
@@ -385,14 +393,14 @@ public partial class Trains
 	/// pulled up at a station: passengers off (they pay), on; goods paid and loaded
 	void Arrive(Train tr, Station st)
 	{
-		var here = Where(st); double pay = 0; int off = 0; bool green = LocoKind.Of(tr) == LocoKind.Green;
+		var here = Where(st); double pay = 0; int off = 0; bool green = LocoKind.Of(tr) == LocoKind.Green; int seats = tr.Veh.Count(v => v.Kind == "coach"); double royal = 1 + (seats > 0 ? Veh.RoyalFare * tr.Veh.Count(v => v.Royal) / (double)seats : 0);
 		foreach (var p in tr.Pax)
 		{
 			if (p.Dest != st.Id && net.Stations.Any(s => s.Id == p.Dest)) continue;
 			off += p.N; if (p.Dest != st.Id) continue; if (p.Visit) AtMuseum?.Invoke(p.N, st.Id);
 			// the web's fare: €350 a km (as the crow flies, in blocks), full pay up to an expected trip time, less when slow
 			float d = MathF.Abs(here.X - p.X) + MathF.Abs(here.Z - p.Z); double T = Now - p.T0, exp = d / 15 + 75, f = Math.Clamp(1.6 - 0.6 * T / exp, 0.25, 1.3);
-			pay += p.N * 350 * (d / 1000) * f * (green ? LocoKind.Fare : 1);
+			pay += p.N * 350 * (d / 1000) * f * (green ? LocoKind.Fare : 1) * royal;
 		}
 		tr.Pax.RemoveAll(p => p.Dest == st.Id || !net.Stations.Any(s => s.Id == p.Dest));
 		int on = Board(tr, st); if (off + on > 0) Moved?.Invoke(st, off + on); Stopped?.Invoke(tr, st, off, on);

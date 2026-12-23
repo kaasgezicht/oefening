@@ -98,7 +98,8 @@ public class Charts
 	}
 	/// a ping rings on the iron of the chest
 	public void Heard(float x, float z, float r) { if (C?.On != true) return; for (int i = 0; i < 3; i++) if (!Done[i] && Have(i) >= 2 && All[i] is { } q && new Vector2(q.X - x, q.Z - z).Length() < Math.Min(r, Hears)) Found(i); }
-	void Found(int i) { var q = All[i]; var p = Spot(q.X, q.Z) ?? new Vector2(q.X, q.Z); Done[i] = true; for (int k = 1; k <= 3; k++) D.Stock.Remove($"chart{i * 3 + k}"); D.Chest(p.X, p.Y, $"hoard{i + 1}"); Say($"The place on chart {Names[i]}! An iron chest stands here, just as it was drawn"); }
+	void Found(int i) { var q = All[i]; var p = Spot(q.X, q.Z) ?? new Vector2(q.X, q.Z); Done[i] = true; for (int k = 1; k <= 3; k++) D.Stock.Remove($"chart{i * 3 + k}"); D.Chest(p.X, p.Y, $"hoard{i + 1}"); if (i == 2 && D.Last is { } f) f.Found = true;
+		Say($"The place on chart {Names[i]}! An iron chest stands here, just as it was drawn{(i == 2 && D.Last is { } l ? $". Inside its lid somebody wrote where the ferry with the royal train went down, {C.Level - l.Y:0} m deep: it is on your map now" : "")}"); }
 
 	/// pieces came ashore: said once when a chart is whole
 	public string News() { for (int i = 0; i < 3; i++) if (!told[i] && !Done[i] && Whole(i)) { told[i] = true; return $". Three pieces fit together: chart {Names[i]} is whole! Read it in the Rack, under Charts"; } return ""; }
