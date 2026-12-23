@@ -181,7 +181,12 @@ public partial class Trains
 		}
 		if (head == null) { Say?.Invoke($"Not enough track here: this train needs {L:0} m"); return null; }
 		if (Overlaps(head, L, null)) { Say?.Invoke("Another train stands there"); return null; }
-		var tr = new Train { Id = NextId++, Head = head, Veh = veh, Auto = auto, Name = $"Train {List.Count + 1}" };
+		return Put(head, veh, auto);
+	}
+	/// a new train with its front there
+	Train Put(TPos head, List<Veh> veh, bool auto)
+	{
+		float L = veh.Sum(v => v.Len + Couple); var tr = new Train { Id = NextId++, Head = head, Veh = veh, Auto = auto, Name = $"Train {List.Count + 1}" };
 		while (List.Any(o => o.Name == tr.Name)) tr.Name = $"Train {tr.Id}";
 		List.Add(tr); Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length);
 		Log.Info($"{tr.Name} added: {veh.Count} vehicles, {L:0} m"); Say?.Invoke($"{tr.Name} is on the line");
@@ -239,6 +244,7 @@ public partial class Trains
 		if (List.Count < before) Say?.Invoke("A train lost its track and was taken off");
 		foreach (var t in List) Place(t);
 		foreach (var k in Waiting.Keys.ToList()) if (!net.Stations.Any(s => s.Id == k)) Waiting.Remove(k);
+		foreach (var k in Takings.Keys.ToList()) if (!net.Stations.Any(s => s.Id == k)) Takings.Remove(k);
 	}
 
 	// ---- blocks and signals
@@ -373,7 +379,7 @@ public partial class Trains
 		}
 		LoadGoods(tr, st);
 		double total = Math.Round(pay + gpay);
-		if (total > 0) { tr.Earned += total; Money?.Earn(total, $"{tr.Name} at {st.Name}"); Paid?.Invoke(tr, total, st.Name); }
+		if (total > 0) { tr.Earned += total; Take(st, total); Money?.Earn(total, $"{tr.Name} at {st.Name}"); Paid?.Invoke(tr, total, st.Name); }
 		var lb = Ledger.Current; lb?.Add("train:" + tr.Id, tr.Name, "train", "inc", total); lb?.Add("train:" + tr.Id, tr.Name, "train", "pax", off); lb?.Add("train:" + tr.Id, tr.Name, "train", "cargo", tons);
 		Log.Info($"{tr.Name} at {st.Name}: {off} off, {on} on" + (tons > 0 ? $", {tons:0} t of goods delivered" : "") + (total > 0 ? $", € {Money.F(total)}" : ""));
 	}
@@ -520,6 +526,7 @@ public partial class Trains
 			{
 				var st = (Station)e.O; if (tr.LastStation == st.Id) continue;
 				if (tr.Orders.Count > 0 && dest != null && st.Id != dest.Id) continue;   // with orders: only the ordered stations
+				if (tr.StopRem != null && tr.StopId != st.Id && tr.LastStation != tr.StopId && net.Stations.Find(q => q.Id == tr.StopId) is { } now && tr.StopRem < MathF.Min(now.Len / 2 - 3, L / 2) + 2) break;   // the head is past the marker of the platform it is stopping at: that stop first
 				// the head stops a little short of the platform's far end (the train stands along it)
 				float sd = e.D + MathF.Min(st.Len / 2 - 3, L / 2);
 				if (sd < stop) { stop = sd; why = "station"; tr.NextStation = st; tr.StopId = st.Id; tr.StopRem = sd; }
@@ -644,7 +651,8 @@ public partial class Trains
 			List.Add(tr); Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length);
 		}
 	}
-	public class SavedStop { public int Id { get; set; } public float Waiting { get; set; } public float Produce { get; set; } public float Mail { get; set; } }
-	public List<SavedStop> SaveStops() => net.Stations.Select(s => new SavedStop { Id = s.Id, Waiting = Waiting.GetValueOrDefault(s.Id), Produce = Stock.GetValueOrDefault(s.Id)?.GetValueOrDefault("produce") ?? 0, Mail = Stock.GetValueOrDefault(s.Id)?.GetValueOrDefault("mail") ?? 0 }).ToList();
-	public void LoadStops(List<SavedStop> d) { Waiting.Clear(); Stock.Clear(); if (d == null) return; foreach (var s in d) { Waiting[s.Id] = s.Waiting; Stock[s.Id] = new() { ["produce"] = s.Produce, ["mail"] = s.Mail }; } }
+	public class SavedStop { public int Id { get; set; } public float Waiting { get; set; } public float Produce { get; set; } public float Mail { get; set; } public float Grain { get; set; } public float Wood { get; set; } public double Today { get; set; } public double Yesterday { get; set; } }
+	public List<SavedStop> SaveStops() => net.Stations.Select(s => new SavedStop { Id = s.Id, Waiting = Waiting.GetValueOrDefault(s.Id), Produce = Stock.GetValueOrDefault(s.Id)?.GetValueOrDefault("produce") ?? 0, Mail = Stock.GetValueOrDefault(s.Id)?.GetValueOrDefault("mail") ?? 0,
+		Grain = Stock.GetValueOrDefault(s.Id)?.GetValueOrDefault("grain") ?? 0, Wood = Stock.GetValueOrDefault(s.Id)?.GetValueOrDefault("wood") ?? 0, Today = Takings.GetValueOrDefault(s.Id)?[0] ?? 0, Yesterday = Takings.GetValueOrDefault(s.Id)?[1] ?? 0 }).ToList();
+	public void LoadStops(List<SavedStop> d) { Waiting.Clear(); Stock.Clear(); Takings.Clear(); if (d == null) return; foreach (var s in d) { Waiting[s.Id] = s.Waiting; Stock[s.Id] = new() { ["produce"] = s.Produce, ["mail"] = s.Mail, ["grain"] = s.Grain, ["wood"] = s.Wood }; if (s.Today + s.Yesterday > 0) Takings[s.Id] = new[] { s.Today, s.Yesterday }; } }
 }

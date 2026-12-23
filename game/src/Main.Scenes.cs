@@ -329,7 +329,7 @@ public partial class Main
 				await Frames(12); Log.Info($"aim: {tool}: {b.AimNow?.Kind} {b.AimNow?.Bad}, lit {b.AimLit}");
 			}
 		}
-		else if (kind == "parallel" || kind == "passing")
+		else if (kind == "parallel" || kind == "passing" || kind == "station-sheet")
 		{
 			// a second track along a line past a village (T5): the plan; --built: laid
 			var opt = OS.GetCmdlineUserArgs(); var at = SidingSpots().flat; World.Money.Cash = 3e5; var n = World.Net;
@@ -341,7 +341,9 @@ public partial class Main
 				var bs = new BuildStart { X = X, Z = Z, H = h, Y = TrackGeo.Ground0(X, Z) + TrackGeo.FormationDrop }; var p0 = new Piece { X0 = X, Z0 = Z, H0 = h, L = 110 }; var e0 = TrackGeo.Point(p0, 110); var p1 = new Piece { X0 = e0.x, Z0 = e0.z, H0 = e0.h, K = 1 / 320f, L = 90 }; var e1 = TrackGeo.Point(p1, 90); var p2 = new Piece { X0 = e1.x, Z0 = e1.z, H0 = e1.h, L = 90 };
 				var q = Planner.Make(bs, new List<Piece> { p0, p1, p2 }, null, ProfileMode.Follow); if (q.Ok && (pl == null || Cost(q) < Cost(pl))) pl = q;
 			}
-			int k = n.Segs.Count; n.AddPieces(null, pl.Pieces); await Frames(10); b.SetTool(BuildTool.Mode.Parallel); var pm = TrackGeo.Point(pl.Pieces[1], 45); Cam.Goal = null; Cam.Target = new Vector3(pm.x, TrackGeo.Ground0(pm.x, pm.z), pm.z); Cam.Dist = 210; Cam.Pitch = 0.62f; await Frames(20);
+			int k = n.Segs.Count; n.AddPieces(null, pl.Pieces); await Frames(10);
+			if (kind == "station-sheet") { await StationScene(n.Segs[k], n.Segs[k + 2]); return; }
+			b.SetTool(BuildTool.Mode.Parallel); var pm = TrackGeo.Point(pl.Pieces[1], 45); Cam.Goal = null; Cam.Target = new Vector3(pm.x, TrackGeo.Ground0(pm.x, pm.z), pm.z); Cam.Dist = 210; Cam.Pitch = 0.62f; await Frames(20);
 			b.ParA = (n.Segs[k], 10); b.ParB = (n.Segs[k + 2], 80); b.ParSet = true; b.ParSide = 1; b.ParMake(); if (b.Plan?.Ok != true) b.ParFlip(); Log.Info($"parallel: {pl.Msg}; {b.Info}"); if (opt.Contains("--built") || kind == "passing") { b.Confirm(); await Frames(30); }
 			if (kind == "passing")
 			{

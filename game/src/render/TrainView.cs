@@ -20,6 +20,10 @@ public partial class TrainView : Node3D
 	ParticleProcessMaterial smokeProc, sparkProc; QuadMesh smokeQuad, sparkQuad;
 	public Sfx Sfx;
 	public int Vehicles { get; private set; }
+	Train lit; Material litMat;
+	/// the train under the pointer shines a little (null: none)
+	public void Light(Train tr) { lit = tr; litMat ??= StationView.Shine(); foreach (var s in shown.Values) foreach (var c in s.Cars) if (c != null) c.MaterialOverlay = s.T == lit ? litMat : null; }
+	public bool IsLit(Train tr) => shown.TryGetValue(tr, out var s) && s.Cars.Exists(c => c?.MaterialOverlay != null);
 	public Vector3 CarAt(Train tr, int i) => shown.TryGetValue(tr, out var s) && s.Cars[i] is { } c ? c.Position : new Vector3(1e6f, 0, 0);   // where its node stands
 
 	public void Init(Main m, Trains t, SignalView sv)

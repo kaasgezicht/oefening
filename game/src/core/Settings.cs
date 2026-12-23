@@ -49,6 +49,7 @@ public class SettingsData
 	public bool TrackWear { get; set; } = false;         // trains wear the track (repair costs money)
 	// town badges (render/VillageView.Badge)
 	public bool TownNames { get; set; } = true;
+	public bool? StationNames { get; set; }                // names over the stations (null: a file from before it: off, as it looked)
 	public float TownLabelSize { get; set; } = 0.55f;     // × the old size (it was too big)
 	public float TownLabelRange { get; set; } = 2500f;    // shown up to (m)
 	public bool TownShowLevel { get; set; } = true;       // hamlet, village, town
@@ -115,7 +116,7 @@ public static class Settings
 		catch (Exception e) { Log.Error("settings: " + e.Message); D = Parse("{}"); }
 	}
 	/// a settings file, also one from before Settings → Speed: the fineness of its clouds was a part of the quality
-	public static SettingsData Parse(string json) { var d = JsonSerializer.Deserialize<SettingsData>(json) ?? new SettingsData(); if (d.CloudSteps <= 0) d.CloudSteps = StepsOf(d.Quality); return d; }
+	public static SettingsData Parse(string json) { var d = JsonSerializer.Deserialize<SettingsData>(json) ?? new SettingsData(); if (d.CloudSteps <= 0) d.CloudSteps = StepsOf(d.Quality); d.StationNames ??= json == "{}"; return d; }
 
 	public static void Save()
 	{

@@ -13,7 +13,7 @@ namespace Trein;
 public partial class TrackNet
 {
 	public const float PlatY = 1.0f, PlatPiece = 4.1f;
-	static readonly string[] HaltNames = { "Halte Heide", "Halte Bos", "Halte Meer", "Kruispunt", "Halte Berg", "Halte Veld", "Halte Duin", "Halte Beek" };
+	public static readonly string[] HaltNames = { "Halte Heide", "Halte Bos", "Halte Meer", "Kruispunt", "Halte Berg", "Halte Veld", "Halte Duin", "Halte Beek" };
 
 	public Seg Siding;   // the planned piece under a ghost station away from the line (BuildTool.Siding.cs); not track yet
 	List<Seg> LinkedAt(int nid, Seg except) => Segs.Where(o => o != except && !o.Pend && (o.A == nid || o.B == nid)).ToList();

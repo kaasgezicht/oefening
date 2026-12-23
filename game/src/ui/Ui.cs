@@ -27,7 +27,7 @@ public partial class Ui : CanvasLayer
 	public void Rebuild()
 	{
 		root?.QueueFree(); sheet = null; sheetBack = null; sheetTabs = null; tabGo = null; tabButton = null; helpTab = null; guideHost = null; speedBtns.Clear(); loading = null; buildBar = null; buildSig = null;
-		tape = null; sonarScr = null; boatCard = null; planeCard = null; guideCard = null; guideSig = null;   // (they went with it, and come back by themselves)
+		tape = null; sonarScr = null; boatCard = null; planeCard = null; guideCard = null; guideSig = null; hoverTip = null; sheetStation = null; live.Clear();   // (they went with it, and come back by themselves)
 		float dens = OS.HasFeature("mobile") ? DisplayServer.ScreenGetDpi() / 160f : DisplayServer.ScreenGetScale();
 		var forced = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--uiscale="));   // screenshots: a phone's density
 		if (forced != null) dens = float.Parse(forced[10..], System.Globalization.CultureInfo.InvariantCulture);
@@ -240,7 +240,7 @@ public partial class Ui : CanvasLayer
 	}
 
 	public int SheetOverflow;   // sheets that came out wider than the screen (self-test, screenshots)
-	public void CloseSheet() { sheet?.QueueFree(); sheet = null; sheetBack = null; helpTab = null; sheetTabs = null; sheetTab = null; tabGo = null; tabButton = null; if (guideCard != null && IsInstanceValid(guideCard) && guideHost != hud) { guideCard.Reparent(hud, false); } guideHost = hud; GetViewport()?.GuiReleaseFocus(); }
+	public void CloseSheet() { sheet?.QueueFree(); sheet = null; sheetStation = null; live.Clear(); sheetBack = null; helpTab = null; sheetTabs = null; sheetTab = null; tabGo = null; tabButton = null; if (guideCard != null && IsInstanceValid(guideCard) && guideHost != hud) { guideCard.Reparent(hud, false); } guideHost = hud; GetViewport()?.GuiReleaseFocus(); }
 	Control guideHost;
 	Action sheetBack;
 
@@ -418,7 +418,7 @@ public partial class Ui : CanvasLayer
 		if (!hud.Visible) return;
 		clock.Text = speedOne.Visible ? main.Clock.Text[(main.Clock.Text.IndexOf('·') + 2)..] : main.Clock.Text;   // narrow: the time only
 		fps.Text = Settings.D.ShowFps ? $"{Engine.GetFramesPerSecond():0} fps" : "";
-		TrainsTick(delta);
+		TrainsTick(delta); HoverTick(delta);
 		BoatTick(delta);
 		PlaneTick(delta); GuideTick(delta); CompassTick(); ToastPlace();
 		if (Settings.D.ShowPerf && (perfT -= delta) < 0) { perfT = 0.5; perf.Text = main.PerfLine(); }

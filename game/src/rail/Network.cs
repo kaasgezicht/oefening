@@ -49,7 +49,7 @@ public partial class TrackNet
 
 	public void PushUndo() => undo.Push((Nodes.Select(n => new TNode { Id = n.Id, X = n.X, Z = n.Z, Y = n.Y, H = n.H, G = n.G, Sw = n.Sw }).ToList(), Segs.ToList(), NextId,
 		Stations.Select(q => q.Clone()).ToList(), Signals.Select(q => q.Clone()).ToList()));
-	public bool Undo() { if (undo.Count == 0) return false; (Nodes, Segs, NextId, Stations, Signals) = undo.Pop(); RaiseChanged(); return true; }
+	public bool Undo() { if (undo.Count == 0) return false; var named = Stations.ToDictionary(s => s.Id, s => s.Name); (Nodes, Segs, NextId, Stations, Signals) = undo.Pop(); foreach (var s in Stations) if (named.TryGetValue(s.Id, out var n)) s.Name = n; RaiseChanged(); return true; }
 
 	/// adds the planned pieces from a start (an existing node, or a free point) to an end (snap: an existing node to join, or null)
 	public TNode AddPieces(TNode start, List<Piece> pieces, TNode snap = null, bool pend = false, bool pushUndo = true)

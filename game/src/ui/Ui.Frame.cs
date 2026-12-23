@@ -96,7 +96,7 @@ public partial class Ui
 		{
 			case "menu": ShowGameMenu(); break; case "more": ShowMore(ShowGameMenu); break; case "main": ShowMainMenu(); break; case "settings": ShowSettings(null, tab); break;
 			case "company": ShowCompany(tab); break; case "money": ShowMoney(); break; case "stats": ShowStats(); break; case "messages": ShowMessages(); break; case "catch": ShowCatchLog(); break;
-			case "vehicles": case "store": ShowVehicles(tab); break; case "trains": ShowTrains(); break; case "load": ShowLoad(null); break; case "new": ShowNewGame(); break;
+			case "vehicles": case "store": ShowVehicles(tab); break; case "trains": ShowTrains(); break; case "station": if (main.World?.Net.Stations.FirstOrDefault() is { } fs) ShowStation(fs); break; case "load": ShowLoad(null); break; case "new": ShowNewGame(); break;
 			case "help": ShowHelp(tab); break; case "log": ShowLog(null); break; case "crash": ShowCrashNotice(() => { }); break;
 		}
 	}

@@ -21,26 +21,12 @@ public partial class Ui
 	public void ShowTrains()
 	{
 		var T = main.World?.Trains; if (T == null) return;
-		var b = Sheet("Trains"); b.Name = "TrainsBody";
-		var row = Flow(b);
-		var cars = newKind == "coach" ? null : Enumerable.Range(0, newCoaches).Select(_ => Veh.Wagon(newKind)).ToList();
-		row.AddChild(Btn($"+ New train here (€ {Money.F(Money.TrainPrice(newCoaches + 2))})", () =>
-		{
-			var tr = T.Add(main.Cam.Target, newCoaches, true, cars); if (tr == null) return;
-			main.World.Money.Check(main.World.Net, T); CloseSheet(); main.Cam.Follow = () => Lead(tr); ShowCard(tr);
-		}, primary: true, small: true));
-		var g = Grp(row);
-		g.AddChild(Btn("−", () => { newCoaches = Math.Max(0, newCoaches - 1); ShowTrains(); }, small: true));
-		g.AddChild(Val($"{newCoaches} {(newKind == "coach" ? "coaches" : "wagons")}"));
-		g.AddChild(Btn("+", () => { newCoaches = Math.Min(8, newCoaches + 1); ShowTrains(); }, small: true));
-		var k = Grp(row);
-		foreach (var (code, name) in new[] { ("coach", "Passengers"), ("produce", "Produce"), ("mail", "Mail") })
-		{ var c = code; var bt = Btn(name, () => { newKind = c; ShowTrains(); }, small: true); bt.ToggleMode = true; bt.ButtonPressed = newKind == c; k.AddChild(bt); }
+		bool slim = guideCard != null; var page = Sheet("Trains", wide: slim ? 560 : 900); page.Name = "TrainsBody"; var (b, right) = slim ? (page, page) : Cols(page);   // (beside the card with the first steps)
+		if (T.List.Count > 0) right.AddChild(Text("A new train where you look", 15, true));
+		NewTrain(right, ShowTrains, (n, cars) => T.Add(main.Cam.Target, n, true, cars));
 		if (T.List.Count == 0) { b.AddChild(Text("No trains yet. Look at a piece of track and tap \"New train here\": the steam train drives itself, calls at every station and turns back at the end of the line. Tap a train to see it, ride along or drive it yourself.", 14)); return; }
-		foreach (var tr in T.List)
+		Paged(b, "trains", T.List, 4, t =>
 		{
-			var t = tr;
-			b.AddChild(new HSeparator());
 			b.AddChild(Text($"{t.Name}: {Consist(t)}, {t.Length:0} m", 16, true));
 			var st = Text("", 14); b.AddChild(st); st.SetMeta("train", t.Id);
 			var r = Flow(b);
@@ -50,10 +36,10 @@ public partial class Ui
 			sg.AddChild(Btn("−", () => { t.AutoKmh = Math.Max(15, t.AutoKmh - 5); ShowTrains(); }, small: true));
 			sg.AddChild(Val($"{t.AutoKmh:0} km/h"));
 			sg.AddChild(Btn("+", () => { t.AutoKmh = Math.Min(120, t.AutoKmh + 5); ShowTrains(); }, small: true));
-		}
+		}, ShowTrains);
 		var worn = T.WornCost();
-		if (Trains.WearOn && worn > 0) { b.AddChild(new HSeparator()); b.AddChild(Btn($"Repair worn track (€ {Money.F(worn)})", () => { int n = T.RepairAll(); Toast($"{n} pieces of track repaired"); ShowTrains(); }, small: true)); }
-		RefreshTrains(b);
+		if (Trains.WearOn && worn > 0) { right.AddChild(new HSeparator()); right.AddChild(Btn($"Repair worn track (€ {Money.F(worn)})", () => { int n = T.RepairAll(); Toast($"{n} pieces of track repaired"); ShowTrains(); }, small: true)); }
+		RefreshTrains(page);
 	}
 
 	HBoxContainer Grp(Container r) { var g = new HBoxContainer(); g.AddThemeConstantOverride("separation", (int)(4 * S)); r.AddChild(g); return g; }
@@ -93,15 +79,15 @@ public partial class Ui
 	void RefreshTrains(Node b)
 	{
 		var T = main.World?.Trains; if (T == null || b == null) return;
-		foreach (var n in b.GetChildren())
-			if (n is Label l && l.HasMeta("train")) { int id = (int)l.GetMeta("train"); var t = T.List.FirstOrDefault(q => q.Id == id); if (t != null) l.Text = Line(t); }
+		foreach (var l in b.FindChildren("*", "Label", true, false).OfType<Label>())
+			if (l.HasMeta("train")) { int id = (int)l.GetMeta("train"); var t = T.List.FirstOrDefault(q => q.Id == id); if (t != null) l.Text = Line(t); }
 	}
 
 	/// called every frame: keeps the trains sheet, the card and the money pill current
 	void TrainsTick(double delta)
 	{
 		if ((trainsT -= delta) > 0) return; trainsT = 0.5;
-		if (sheet != null) { var body = sheet.FindChild("TrainsBody", true, false); if (body != null) RefreshTrains(body); }
+		if (sheet != null) { var body = sheet.FindChild("TrainsBody", true, false); if (body != null) RefreshTrains(body); LiveTick(); }
 		if (moneyPill != null && main.World?.Money != null) { var m = main.World.Money; moneyPill.Text = $"€ {Money.F(m.Cash)}" + (m.Loan > 0 ? $"  (loan {Money.F(m.Loan)})" : "") + (m.Free ? "  · free building" : ""); }
 		if (card != null && cardTrain != null)
 		{
@@ -127,18 +113,21 @@ public partial class Ui
 			tapDown = false;
 			if (Time.GetTicksMsec() - tapMs < 350 && up.Value.DistanceTo(tapAt) < 14 * S && (main.Builder == null || !main.Builder.Active))
 			{
-				var tr = PickTrain(up.Value); if (tr != null) { SelectTrain(tr); GetViewport().SetInputAsHandled(); }
+				var hit = PickRail(up.Value);
+				if (hit is Train tr) { SelectTrain(tr); GetViewport().SetInputAsHandled(); }
+				else if (hit is Station st) { ShowStation(st); GetViewport().SetInputAsHandled(); }
 				else if (PickBoat(up.Value)) GetViewport().SetInputAsHandled();
+				else if (PickStation(up.Value) is { } near) { ShowStation(near); GetViewport().SetInputAsHandled(); }
 				else { var v = PickVillage(up.Value); if (v != null) { ShowVillage(v); GetViewport().SetInputAsHandled(); } }
 			}
 		}
 	}
 
 	/// the train with a vehicle nearest the screen point (within a finger's width)
-	public Train PickTrain(Vector2 at)
+	public Train PickTrain(Vector2 at, float reach = 50)
 	{
 		var T = main.World?.Trains; var cam = GetViewport().GetCamera3D(); if (T == null || cam == null) return null;
-		Train best = null; float bd = 50 * S;
+		Train best = null; float bd = reach * S;
 		foreach (var tr in T.List)
 			foreach (var p in tr.Pose)
 				foreach (var o in new[] { p.Origin + p.Basis.Y * 2, p.Origin + p.Basis.Y * 2 + p.Basis.X * 4, p.Origin + p.Basis.Y * 2 - p.Basis.X * 4 })
@@ -209,6 +198,7 @@ public partial class Ui
 		r.AddChild(Btn(tr.Auto ? "Driver: on" : "Driver: off", () => { tr.Auto = !tr.Auto; if (!tr.Auto) { tr.Throttle = 0; tr.Brake = MathF.Abs(tr.V) < 0.5f ? 1 : 0; } ShowCard(tr); }, small: true));
 		r.AddChild(Btn("Orders", () => ShowOrders(tr), small: true));
 		r.AddChild(Btn("Vehicles", () => ShowVehicles(tr), small: true));
+		r.AddChild(Btn("Name", () => ShowName("Name of this train", tr.Name, s => main.World.Trains.Rename(tr, s), now => main.World.Trains.Idea(tr, now), () => ShowCard(tr)), small: true));
 		if (!tr.Auto)
 		{
 			// driving: throttle and brake sliders, direction, whistle
@@ -267,24 +257,24 @@ public partial class Ui
 	public Train Selected => cardTrain; public Control CardNode => card;
 
 	// ---- orders: which stations it calls at, and a timetable
-	void ShowOrders(Train tr)
+	void ShowOrders(Train tr, Action back = null)
 	{
-		var net = main.World.Net;
-		var b = Sheet($"{tr.Name}: orders", true, () => ShowCard(tr));
+		var net = main.World.Net; void Again() => ShowOrders(tr, back);
+		var b = Sheet($"{tr.Name}: orders", true, back ?? (() => ShowCard(tr)));
 		b.AddChild(Text(tr.Orders.Count == 0 ? "No orders: it calls at every station in turn. Tick stations to call only there, in this order." : "It calls only at the ticked stations, in this order, and goes round again.", 14));
 		if (net.Stations.Count == 0) b.AddChild(Text("There are no stations yet.", 14));
 		foreach (var st in net.Stations)
 		{
 			var s = st; int i = tr.Orders.IndexOf(s.Id);
 			var row = new HBoxContainer(); b.AddChild(row);
-			var c = Check((i >= 0 ? $"{i + 1}. " : "") + s.Name, i >= 0, v => { if (v) tr.Orders.Add(s.Id); else tr.Orders.Remove(s.Id); tr.OrderIdx = 0; ShowOrders(tr); });
+			var c = Check((i >= 0 ? $"{i + 1}. " : "") + s.Name, i >= 0, v => { if (v) tr.Orders.Add(s.Id); else tr.Orders.Remove(s.Id); tr.OrderIdx = 0; Again(); });
 			c.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; row.AddChild(c);
 			float w = main.World.Trains.Waiting.GetValueOrDefault(s.Id); row.AddChild(Val($"{w:0} waiting", 14));
 		}
 		b.AddChild(new HSeparator());
 		b.AddChild(Slider("Timetable: leave stations", 0, 120, 15, tr.Interval, v => v == 0 ? "when loaded (after the stop)" : $"on the clock, every {v:0} minutes", v => tr.Interval = (int)v));
 		b.AddChild(Slider("Line speed", 15, 120, 5, tr.AutoKmh, v => $"{v:0} km/h", v => tr.AutoKmh = v));
-		b.AddChild(Btn("Clear orders", () => { tr.Orders.Clear(); ShowOrders(tr); }, small: true));
+		b.AddChild(Btn("Clear orders", () => { tr.Orders.Clear(); Again(); }, small: true));
 	}
 
 	// ---- vehicles: add and take off coaches and wagons; sell the train

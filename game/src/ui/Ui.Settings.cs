@@ -91,6 +91,7 @@ public partial class Ui
 				a.AddChild(Check("Performance measurements (with a copy button)", D.ShowPerf, v => { D.ShowPerf = v; Changed(false); ((Control)perf.GetMeta("row")).Visible = v; }));
 				b.AddChild(Text("Town badges", 15, true));
 				b.AddChild(Check("Town names", D.TownNames, v => { D.TownNames = v; Settings.Save(); }));
+				b.AddChild(Check("Station names", D.StationNames == true, v => { D.StationNames = v; Settings.Save(); main.World?.StationsView?.Names(); }));
 				b.AddChild(Slider("Badge size", 0.2f, 1.5f, 0.05f, D.TownLabelSize, v => $"{v * 100:0} %", v => { D.TownLabelSize = v; Settings.Save(); }));
 				b.AddChild(Slider("Badges shown up to", 300, 8000, 100, D.TownLabelRange, v => $"{v / 1000:0.0} km", v => { D.TownLabelRange = v; Settings.Save(); }));
 				b.AddChild(Check("Size (hamlet, village, town)", D.TownShowLevel, v => { D.TownShowLevel = v; Settings.Save(); }));

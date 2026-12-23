@@ -11,7 +11,7 @@ This file is the source of truth for the port. With every commit: update "Next u
 
 
 ## Next up (in order; update with every commit, one line each)
-Handover 22 Dec (loop run 3 is running: steps 1–6 done):
+Handover 22 Dec (loop run 3 is running: steps 1–6 and 7a done):
 - Done: loop runs 1 and 2, 8 of 8 each (details: `trein-godot-log.md` → "Loop runs 1 and 2"). CI green on tides (`a8e77fd`).
 - Open: nothing of both runs has been seen on a real GPU: measure and try the list in item 1. A lowered line leaves a village square's paving over it; a grown village's street shows gaps from 250 m away (`--build=busy --size=8192 --seed=7`, older than P1: the ribbon lies right on the ground data, so look at the coarser ground drawn at a distance); some harbours are silted up (see S4).
 - Next: loop run 3 (item 0; running since 22 Dec), or item 1 when the user is at the Mac or the Deck.
@@ -21,7 +21,7 @@ Handover 22 Dec (loop run 3 is running: steps 1–6 done):
    Part A, base:
    1 ✔ 22 Dec **X1** signals and passing trains put right (`rail/Dispatch.cs`, `--build=passing`, self-test `passing [--rnd=N]`, `checks/port-passing.png`) · 2 ✔ 22 Dec **P1** no work when nothing changes (`--build=busy [--measure]`, `tools/bench.sh --busy`, self-test `idle`, `checks/port-busy.png`) · 3 ✔ 22 Dec **P2** no stalls (`--stalls[=drag,…]`, `tools/bench.sh --stalls`, self-test `stalls`, `checks/port-stalls.png`) · 4 ✔ 22 Dec **P3** fewer triangles, same picture (`core/Detail.cs`, `--views=<dir>`, `tools/views.py`, self-test `tris`, `checks/port-views.png`) · 5 ✔ 23 Dec **P4** speed settings (Settings → Speed; `core/Speed.cs` is the one table, `tools/bench-options.sh`, self-test `speed`, `checks/port-speed-options.png`)
    Part B, interface (see "Interface"):
-   6 ✔ 23 Dec **I1** frame: top bar, short menu, Vehicles, Company, settings in tabs (`ui/Ui.Frame.cs`, `Ui.Settings.cs`, self-test `sheets`, `--sheets=`, `checks/port-frame.png`) · 7 ☐ **I2** stations answer a click, money you can see · 8 ☐ **I3** train list and "what needs me" · 9 ☐ **I4** map · 10 ☐ **I5** goals, clock panel, new-game screen
+   6 ✔ 23 Dec **I1** frame: top bar, short menu, Vehicles, Company, settings in tabs (`ui/Ui.Frame.cs`, `Ui.Settings.cs`, self-test `sheets`, `--sheets=`, `checks/port-frame.png`) · 7a ✔ 23 Dec **I2** stations answer a click (`ui/Ui.Station.cs`, `rail/Calls.cs`, `--build=station-sheet [--view=light|sheet|name]`, self-test `station-sheet`, `checks/port-station-sheet.png`) · 7b ☐ **I2** payments you can see and hear, the village sheet in the same look · 8 ☐ **I3** train list and "what needs me" · 9 ☐ **I4** map · 10 ☐ **I5** goals, clock panel, new-game screen
    Part C, under water (see "Submarine" and "Sea monsters while fishing"):
    11 ☐ **SUB1** deep sea and the look under water · 12 ☐ **SUB2** the submarine · 13 ☐ **SUB3** wrecks, claw and finds · 14 ☐ **SUB4** parts, workshop, museum, the lost locomotive (with R1) ·
    15 ☐ **SUB5** sea monsters · 16 ☐ **SUB6** charts, contracts, the last wreck, balance · 17 ☐ **SM1** sea monsters while fishing (setting)

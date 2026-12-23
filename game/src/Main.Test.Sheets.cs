@@ -20,6 +20,9 @@ public partial class Main
 		M.Recent.Clear(); for (int i = 0; i < 12; i++) M.Recent.Add((i % 2 == 0 ? 1234 * i : -5000 * i, "Passengers, Station Zonnedal"));
 		M.Cash = 500000; World.Store.Owned.Clear(); World.Store.Owned.Add("heli");
 
+		// a station with six trains, all goods and a long name; the first of the list
+		var undoLine = LineForTest(); var trains0 = World.Trains.List.ToList(); var st0 = World.Net.Stations.ToList(); var ln = World.Net.Segs.OrderByDescending(q => q.L).First(); World.Net.Stations.Clear(); var busy = World.Net.PlaceStation(new Station { Seg = ln.Id, T = ln.L / 2, Len = 44, Name = "" }); World.Trains.Rename(busy, "Zonnedal aan Zee Centraal");
+		for (int i = 0; i < 6; i++) World.Trains.List.Add(new Train { Id = 9000 + i, Name = $"De Vliegende Hollander {i}", Head = new TPos { Sid = ln.Id, T = 30 }, Veh = new() { Veh.Loco01(), Veh.Tender01(), Veh.Coach(0), Veh.Wagon("mail") } }); World.Trains.Stock[busy.Id] = new() { ["produce"] = 20, ["mail"] = 30, ["grain"] = 60, ["wood"] = 9 };
 		IEnumerable<Control> In<T>() => ui.SheetNode.FindChildren("*", "Control", true, false).OfType<Control>().Where(c => c is T && c.IsVisibleInTree());
 		string Said(Control c) => c switch { Button b => b.Text, Label l => l.Text, _ => "" };
 		List<Control> Stops() => In<Control>().Where(c => c.FocusMode == Control.FocusModeEnum.All && c is BaseButton or Godot.Range or LineEdit).ToList();
@@ -30,12 +33,12 @@ public partial class Main
 			while (todo.Count > 0) { var c = todo.Dequeue(); foreach (var side in new[] { Side.Left, Side.Top, Side.Right, Side.Bottom }) { if (c is Godot.Range && (side is Side.Left or Side.Right)) continue; if (c.FindValidFocusNeighbor(side) is { } n && ui.SheetNode.IsAncestorOf(n) && seen.Add(n)) todo.Enqueue(n); } }
 			var miss = L.Where(c => !seen.Contains(c)).ToList(); which = string.Join(", ", miss.Take(4).Select(c => c.GetType().Name + " " + Said(c))); return miss.Count;
 		}
-		var sheets = new[] { "menu", "more", "main", "load", "trains", "vehicles", "vehicles:Staggerwing", "vehicles:DHC-2 Beaver", "settings:picture", "settings:light", "settings:speed", "settings:play", "settings:sound", "settings:screen", "company:overview", "company:money", "company:stats", "company:messages" }
+		var sheets = new[] { "menu", "more", "main", "load", "trains", "station", "vehicles", "vehicles:Staggerwing", "vehicles:DHC-2 Beaver", "settings:picture", "settings:light", "settings:speed", "settings:play", "settings:sound", "settings:screen", "company:overview", "company:money", "company:stats", "company:messages" }
 			.Concat(World.Coast?.On == true ? new[] { "company:catch" } : Array.Empty<string>()).Concat(Keymap.Situations.Select(q => "help:" + q.id)).ToArray();
 		var bad = new List<string>(); var words = new HashSet<string>(); float full = 0; string fullest = ""; int stops = 0, over0 = ui.SheetOverflow;
 		foreach (var name in sheets)
 		{
-			ui.Open(name); await Frames(5); if (!ui.SheetOpen) { bad.Add(name + " does not open"); continue; }
+			ui.CloseSheet(); ui.Open(name); await Frames(5); if (!ui.SheetOpen) { bad.Add(name + " does not open"); continue; }
 			foreach (var c in In<Control>()) if (Said(c) != "") words.Add(Said(c)); foreach (var o in In<OptionButton>().Cast<OptionButton>()) for (int i = 0; i < o.ItemCount; i++) words.Add(o.GetItemText(i));
 			var sc = (ScrollContainer)In<ScrollContainer>().First(); var bar = sc.GetVScrollBar(); var panel = ui.SheetNode.GetChildren().OfType<PanelContainer>().First(); var pr = panel.GetGlobalRect();
 			if (bar.MaxValue > bar.Page + 1) bad.Add($"{name} scrolls ({bar.MaxValue:0} in {bar.Page:0})");
@@ -98,6 +101,7 @@ public partial class Main
 			bool beside = there && card != null && !card.GetGlobalRect().Intersects(pn) && pn.End.X <= 1280 && card.GetParent() == ui.SheetNode.GetParent() && card.GetIndex() > ui.SheetNode.GetIndex(); ui.CloseSheet(); await Frames(2); bool home = ui.GuideCard != null && ui.GuideCard.GetParent() != ui.GetChild(0); Guide = false; await Frames(3);
 			Check(beside && home, $"sheets: the first steps beside the open sheet {beside}, and back in their place {home}");
 		}
+		World.Trains.List.Clear(); World.Trains.List.AddRange(trains0); World.Net.Stations.Clear(); World.Net.Stations.AddRange(st0); undoLine(); World.Net.RaiseChanged();
 		ui.CloseSheet(); foreach (var k in World.Ledger.Books.Keys.Where(k => !books0.ContainsKey(k)).ToList()) World.Ledger.Books.Remove(k);
 		M.Cash = cash; M.Recent.Clear(); M.Recent.AddRange(recent0); World.Store.Owned.Clear(); foreach (var o in own0) World.Store.Owned.Add(o); ui.Messages.Clear(); ui.Messages.AddRange(msg0); Settings.D = Settings.Parse(set0); Clock.Speed = speed0; Guide = guide0; Pad.Active = pad0;
 		win.Size = size0; await Frames(3); ui.Rebuild(); ui.Visible = vis0; await Frames(2);

@@ -26,8 +26,43 @@ public partial class StationView : Node3D
 
 	public void Sync()
 	{
-		foreach (var c in built.GetChildren()) c.QueueFree();
-		foreach (var st in net.Stations) { var n = Make(st, null); if (n != null) built.AddChild(n); }
+		foreach (var c in built.GetChildren()) { built.RemoveChild(c); c.QueueFree(); } roots.Clear(); names.Clear();
+		foreach (var st in net.Stations) { var n = Make(st, null); if (n == null) continue; built.AddChild(n); roots[st] = n; if (st.TwinOf == 0) Board(st, n); }
+		Names(); Light(lit);
+	}
+
+	// ---- the station under the pointer shines a little (both tracks of a grand one); a name over the building (setting "Station names")
+	readonly Dictionary<Station, Node3D> roots = new(); readonly Dictionary<Station, Label3D> names = new(); Station lit; Material litMat;
+	/// a warm light added over a model's own colours
+	public static Material Shine() => new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add, AlbedoColor = new Color(1f, 0.82f, 0.45f, 0.14f), DisableFog = true };
+	public void Light(Station st)
+	{
+		lit = st; litMat ??= Shine();
+		foreach (var (s, n) in roots) { var m = lit != null && (s.Id == lit.Id || s.TwinOf == lit.Id) ? litMat : null; foreach (var c in n.GetChildren()) if (c is MeshInstance3D g) g.MaterialOverlay = m; }
+	}
+	public bool IsLit(Station st) => roots.TryGetValue(st, out var n) && n.GetChildCount() > 0 && n.GetChild(0) is MeshInstance3D { MaterialOverlay: not null };
+	void Board(Station st, Node3D n)
+	{
+		if (net.StationFrame(st) is not { } fr) return;
+		var lb = new Label3D { Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FixedSize = true, FontSize = 32, OutlineSize = 10, Modulate = new Color(1, 0.97f, 0.86f), OutlineModulate = new Color(0.1f, 0.12f, 0.1f, 0.85f), PixelSize = 0.00055f,
+			VisibilityRangeBegin = 60, VisibilityRangeEnd = 1500, VisibilityRangeEndMargin = 250, VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self, Position = fr * new Vector3(-2, st.Town ? 20 : 15, 9) };
+		n.AddChild(lb); names[st] = lb;
+	}
+	/// the boards say what the stations are called now
+	public void Names() { foreach (var (st, lb) in names) { lb.Visible = Settings.D.StationNames == true; if (lb.Text != st.Name) lb.Text = st.Name; } }
+	double nameT;
+	public override void _Process(double delta) { if ((nameT -= delta) > 0) return; nameT = 0.5; if (net != null) Names(); }
+	public string BoardOf(Station st) => names.TryGetValue(st, out var lb) && lb.Visible ? lb.Text : null;
+	public Vector3 BoardAt(Station st) => names[st].Position;
+	/// the station whose name board lies under the screen point
+	public Station NameAt(Vector2 at, Camera3D cam, float s)
+	{
+		foreach (var (st, lb) in names)
+		{
+			if (!lb.Visible) continue; var w = lb.Position - Origin.Shift; if (cam.IsPositionBehind(w)) continue; float d = cam.GlobalPosition.DistanceTo(w); if (d < lb.VisibilityRangeBegin || d > lb.VisibilityRangeEnd) continue;
+			var p = cam.UnprojectPosition(w) - at; if (MathF.Abs(p.Y) < 15 * s && MathF.Abs(p.X) < (6 + 5.5f * lb.Text.Length) * s) return st;
+		}
+		return null;
 	}
 
 	public void ShowGhost(Station g, bool ok)

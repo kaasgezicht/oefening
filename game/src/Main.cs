@@ -190,7 +190,7 @@ public partial class Main : Node3D
 		Clock.Tick += dt => { using (Prof.S("FarmsStep")) World.Farms?.Step((float)dt); };
 		Clock.Tick += dt => { using (Prof.S("WildStep")) World.Wild?.Step((float)dt, Cam.World); };
 		Clock.Tick += _ => { if ((moneyT += 1) % 10 == 0) World.Money.Check(World.Net, World.Trains); };
-		Clock.NewDay += () => World.Money.NewDay(4);
+		Clock.NewDay += () => { World.Money.NewDay(4); World.Trains.NewDay(); };
 		World.Trains.MinuteOfDay = () => Clock.TimeOfDay * 60; World.Trains.TimeSpeed = () => Clock.TimeSpeed;
 		if (save == null) World.Money.Baseline(World.Net, World.Trains);
 		ApplySettings(); ui.ShowHud(true);
