@@ -8,7 +8,7 @@ namespace Trein;
 /// chart (a third of a riddle). Zone: 0 shelf, 1 slope, 2 basin, 3 trench. Size: places in the rack of six.
 public record Find(string Id, string What, string Name, int Size, double Pay, string Model, int Zone, string Text)
 {
-	public bool Special => What is not ("goods" or "royal");
+	public bool Special => What is not ("goods" or "royal" or "contract");
 	static Find G(string id, string name, int size, double pay, string model, int zone, string text) => new(id, "goods", name, size, pay, model, zone, text);
 	static Find T(string id, string name, int size, double pay, string model, int zone, string text) => new(id, "treasure", name, size, pay, model, zone, text);
 	static Find P(string id, string name, int size, string model, int zone, string text) => new(id, "part", name, size, 0, model, zone, text);
@@ -37,6 +37,7 @@ public record Find(string Id, string What, string Name, int Size, double Pay, st
 		P("hull4", "Titanium shell", 2, "plates", 2, "For the submarine: a hull for 245 m."), P("quiet", "Quiet screw", 2, "gear", 2, "For the submarine: nobody hears you."), P("decoy", "Music box", 1, "bell", 1, "For the submarine: the deep loves a tune."), P("shock", "Shock coil", 1, "gear", 2, "For the submarine: big arms let go."), P("engine", "Aircraft engine", 2, "crate", 2, "For the Staggerwing: more power."), P("whistle", "Three-tone whistle", 1, "bell", 2, "For your locomotives. You will want to hear it."),
 		P("loco1", "Locomotive boiler", 2, "barrel", 1, "A piece of the green locomotive."), P("loco2", "Locomotive wheels", 2, "gear", 1, "A piece of the green locomotive."), P("loco3", "Locomotive cab", 2, "plates", 1, "A piece of the green locomotive."), P("loco4", "Locomotive tender", 2, "crate", 1, "A piece of the green locomotive."),
 		new("royal1", "royal", "Royal saloon coach", 2, 0, "plates", 9, "Velvet chairs, all still in their places. For the workshop."), new("royal2", "royal", "Royal dining coach", 2, 0, "plates", 9, "Ninety plates, and not one of them broken. For the workshop."),   // (raised from the ferry; world/Dive.Ferry.cs)
+		new("cargo", "contract", "Sealed crate", 2, 0, "crate", 9, "Somebody is waiting for this. For the contract."),   // (world/Contracts.cs)
 		C(1, 0), C(2, 0), C(3, 0), C(4, 1), C(5, 1), C(6, 1), C(7, 2), C(8, 2), C(9, 2),
 	};
 	static readonly Dictionary<string, Find> byId = All.ToDictionary(q => q.Id); public static Find Of(string id) => id != null && byId.TryGetValue(id, out var f) ? f : null;

@@ -46,6 +46,7 @@ public class SaveData
 	public Sub.Saved Sub { get; set; }             // the submarine (null: not bought, and in older saves)
 	public Dive.Saved Dive { get; set; }           // what was found and what still lies there (null: never dived, and in older saves)
 	public Charts.Saved Charts { get; set; }       // the sea charts: which are solved, how long the crew has looked (null: none, and in older saves)
+	public Contracts.Saved Contracts { get; set; } // the contract you have, and how many you did (null: none, and in older saves)
 	public Monsters.Saved Monsters { get; set; }   // which squids left something (null: none, and in older saves)
 	public Museum.Saved Museum { get; set; }       // what is on show and who is inside (null: nothing, and in older saves)
 	public Fishing.Saved Fishing { get; set; }     // catch log, markets, fish in holds (null in older saves)

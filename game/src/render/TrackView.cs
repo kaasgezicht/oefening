@@ -424,6 +424,13 @@ public partial class TrackView : Node3D
 		if (h > 3) Box(B, new Vector3(q.x, gy + 0.3f, q.z), q, hl * kb + 0.35f, hw * kb + 0.35f, 0.5f, col);
 	}
 
+	/// where the piers of a bridge stand, along the piece (kept in step with Bridge below; world/Contracts.cs sends an inspector there)
+	public static IEnumerable<float> PiersOf(Seg s, Span sp)
+	{
+		float len = sp.T1 - sp.T0; var mid = At(s, (sp.T0 + sp.T1) / 2); float h = mid.y - Ground(mid.x, mid.z), end = sp.Style switch { <= 1 => 1.1f, 5 => 0.6f, _ => 0 }; float want = Math.Clamp(sp.Style, 0, 5) switch { 0 => Math.Clamp(h * 0.9f, 9, 22), 1 => Math.Clamp(h * 0.65f, 7, 15), 2 => Math.Clamp(len, 24, 48), 3 => Math.Clamp(h * 1.1f, 14, 26), 4 => Math.Clamp(len, 20, 40), _ => 4.5f };
+		int n = Math.Max(1, (int)MathF.Round(len / want)); for (int k = 0; k <= n; k++) yield return Math.Clamp(sp.T0 + k * len / n, sp.T0 + end, sp.T1 - end);
+	}
+
 	/// far: seen from more than StFar metres: longer steps, and without parts of a few centimetres (a tenth of a pixel there)
 	public const float StFar = 600;
 	static void Bridge(Buf B, Seg s, Span sp, Seg[] all, bool far)

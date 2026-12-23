@@ -13,7 +13,7 @@ public partial class Dive
 	public Terrain T; public Coast C; public Sub S; public Money Money; public Action<string> Say = _ => { }; public Action<Coast.Wreck> Seen; public int Seed;
 	public int Rack => S.Rack; public const float Reach = 6.5f, ReachDown = 7.5f, ClawOut = 1.3f, ClawIn = 1.1f, Cell = 350;
 	public class Item { public Find F; public float X, Y, Z, Rot; public double Pay; public bool Heard, Safe, In, Held; public int Key; public Site At; public Vector3 Pos => new(X, Y, Z); }
-	public class Site { public float X, Y, Z; public Coast.Wreck W; public int Zone; public bool Open, Own, Found, Storm, Shut; public float Cut; public string Off; public bool HasLoco; public bool Ship => W?.Kind == "freighter"; public bool Ferry => W?.Kind == "ferry"; public int Raised; public bool Left => !Open || Items.Count > 0 || Ferry && Raised != 3; public string Den; public bool Lost => W == null && !Storm && Den == null; public List<Item> Items = new(); public string Name => W == null ? Den != null ? Den == "garden" ? "A little garden" : Den == "light" ? "Below the warm light" : Den == "kraken" ? "The Kraken's hoard" : Den == "chart" ? "The chest on the chart" : "The whale's place" : Storm ? "Uncovered by the storm" : "Your lost haul" : W.Kind switch { "freighter" => "Freighter", "ferry" => "The ferry with the royal train", "wreckSail" => "Sailing ship", "wreckSteam" => "Steamer", "wreckTrawl" => "Trawler", _ => "Wreck" }; }
+	public class Site { public float X, Y, Z; public Coast.Wreck W; public int Zone; public bool Open, Own, Found, Storm, Shut; public float Cut; public string Off; public bool HasLoco; public bool Ship => W?.Kind == "freighter"; public bool Ferry => W?.Kind == "ferry"; public int Raised; public bool Left => !Open || Items.Count > 0 || Ferry && Raised != 3; public string Den; public bool Lost => W == null && !Storm && Den == null; public List<Item> Items = new(); public string Name => W == null ? Den != null ? Den == "garden" ? "A little garden" : Den == "light" ? "Below the warm light" : Den == "kraken" ? "The Kraken's hoard" : Den == "chart" ? "The chest on the chart" : Den == "contract" ? "The lost cargo" : "The whale's place" : Storm ? "Uncovered by the storm" : "Your lost haul" : W.Kind switch { "freighter" => "Freighter", "ferry" => "The ferry with the royal train", "wreckSail" => "Sailing ship", "wreckSteam" => "Steamer", "wreckTrawl" => "Trawler", _ => "Wreck" }; }
 	public readonly List<Site> Sites = new(); public readonly List<Item> Hold = new(), Near = new(); public readonly List<string> Stock = new(), Dealt = new(); readonly HashSet<int> taken = new(); readonly List<Item> loose = new(); readonly HashSet<string> seenKinds = new();
 	public double Sold; public int Grabs, Unloads, Opened;   // counts, also for the sounds
 	List<string>[] decks = { new(), new(), new(), new() }; readonly List<Site> solid = new(); double lookT; bool wasUnder; float fullT;
@@ -114,7 +114,7 @@ public partial class Dive
 	static (float l, float b, float top) Dims(Coast.Wreck w) { if (w == null || w.Kind == "test") return (0, 0, 0); var m = WebModels.Get(w.Kind + "@0"); return m == null ? (24, 7, 2) : (Math.Min(m.Box.Size.X, 40), Math.Min(m.Box.Size.Z, 9), w.Kind == "wreckTrawl" ? 3 : 2.2f); }
 	static bool Inside(Coast.Wreck w, float l, float b, float x, float z) { if (w == null || l <= 0) return false; float dx = x - w.X, dz = z - w.Z, c = MathF.Cos(w.Rot), s = MathF.Sin(w.Rot), u = (dx * c + dz * s) / (l / 2), v = (-dx * s + dz * c) / (b / 2); return u * u + v * v < 1; }
 	/// the top of a wreck there: the submarine goes over it, not through it
-	public float Solid(float x, float z) { float m = -1e9f; foreach (var q in solid) { if (q.Ship || q.Ferry) { m = Math.Max(m, ShipTop(q, x, z)); continue; } var (l, b, top) = Dims(q.W); if (Inside(q.W, l, b, x, z)) m = Math.Max(m, q.W.Y + top); } return m; }
+	public float Solid(float x, float z) { float m = -1e9f; foreach (var q in solid) { if (q.Ship || q.Ferry) { m = Math.Max(m, ShipTop(q, x, z)); continue; } var (l, b, top) = Dims(q.W); if (Inside(q.W, l, b, x, z)) m = Math.Max(m, q.W.Y + top); } return Jobs != null ? Math.Max(m, Jobs.Solid(x, z)) : m; }
 	/// where a thing comes to rest there: on the ground, or on the freighter's deck or in its hold
 	float Bed(float x, float z) { float h = T.SampleH(x, z); foreach (var q in Sites) if ((q.Ship || q.Ferry) && MathF.Abs(q.X - x) < 30 && MathF.Abs(q.Z - z) < 30) h = Math.Max(h, ShipTop(q, x, z)); return h; }
 
@@ -141,7 +141,7 @@ public partial class Dive
 	{
 		if (!S.On || C?.On != true || dt <= 0) { if (!S.On) { Lifts.Clear(); Roof = -1; Filling = false; Item0 = Carry = null; Hatch = null; Cutting = false; Arm = 0; Use = false; wasUnder = false; } return; } fullT -= dt;
 		if ((lookT -= dt) <= 0) { lookT = 0.4; Look(); }
-		Lifting(dt); if (Filling) { Hatch = null; Cutting = false; return; }
+		Lifting(dt); if (Filling || Jobs?.Step(dt) == true) { Hatch = null; Cutting = false; return; }
 		if (Carry == null) { var r = Root; var b = Near.Where(InReach).OrderBy(i => new Vector2(i.X - r.X, i.Z - r.Z).LengthSquared()).FirstOrDefault(); if (Arm <= 0 || Item0 == null || !Near.Contains(Item0) || !InReach(Item0)) Item0 = b; }
 		Hatch = Carry == null && Arm <= 0 && S.Under ? solid.FirstOrDefault(OverHatch) : null; Cutting = false;
 		if (Hatch != null && Use)
@@ -221,19 +221,19 @@ public partial class Dive
 
 	// ---- the quay
 	/// at a quay: with the boat there, or with the boat tied up
-	public bool AtQuay => !S.On || S.AtQuay; public bool CanUnload => AtQuay && Hold.Count > 0; public Workshop Shop;
+	public bool AtQuay => !S.On || S.AtQuay; public bool CanUnload => AtQuay && Hold.Count > 0; public Workshop Shop; public Contracts Jobs;
 	/// goods are sold; treasure, parts and chart pieces go to your store: those you decide about yourself
 	public double Unload()
 	{
-		if (!CanUnload) return 0; double c = Worth; int kept = 0; Find part = null; bool piece = Hold.Any(q => Loco.Contains(q.F.Id)); foreach (var q in Hold) if (q.F.Special) { Stock.Add(q.F.Id); kept++; if (Shop != null && Workshop.All.Any(w => w.Part == q.F.Id && !Shop.Has(w.Id))) part = q.F; } Hold.Clear(); if (c > 0) { Money?.Earn(c, "finds from the sea"); Sold += c; } Unloads++;
-		Say($"{(c > 0 ? $"Sold for € {Money.F(c)}" : "Brought ashore")}{(kept > 0 ? $"; {(kept == 1 ? "1 special find" : $"{kept} special finds")} in your store (Rack)" : "")}{Charts?.News()}{(Museum?.Ready.Any() == true ? ". The museum has a place for what you found" : "")}{(part != null ? $". The workshop can fit the {part.Name.ToLowerInvariant()}" : "")}{(piece && Shop?.Green != true ? Shop?.Pieces == 4 ? ". That is the whole locomotive: the workshop can restore it!" : $". {Shop?.Pieces} of 4 pieces of the locomotive" : "")}"); return c;
+		if (!CanUnload) return 0; double c = Worth, job = Jobs?.Deliver() ?? 0; int kept = 0; Find part = null; bool piece = Hold.Any(q => Loco.Contains(q.F.Id)); foreach (var q in Hold) if (q.F.Special) { Stock.Add(q.F.Id); kept++; if (Shop != null && Workshop.All.Any(w => w.Part == q.F.Id && !Shop.Has(w.Id))) part = q.F; } Hold.Clear(); if (c > 0) { Money?.Earn(c, "finds from the sea"); Sold += c; } Unloads++;
+		Say($"{(c > 0 ? $"Sold for € {Money.F(c)}" : "Brought ashore")}{(job > 0 ? $". Contract done: € {Money.F(job)}" : "")}{(kept > 0 ? $"; {(kept == 1 ? "1 special find" : $"{kept} special finds")} in your store (Rack)" : "")}{Charts?.News()}{(Museum?.Ready.Any() == true ? ". The museum has a place for what you found" : "")}{(part != null ? $". The workshop can fit the {part.Name.ToLowerInvariant()}" : "")}{(piece && Shop?.Green != true ? Shop?.Pieces == 4 ? ". That is the whole locomotive: the workshop can restore it!" : $". {Shop?.Pieces} of 4 pieces of the locomotive" : "")}"); return c;
 	}
 	/// what a quay pays for something in your store (0: not for sale)
 	public double Value(Find f) => f?.What == "treasure" ? f.Pay : Shop?.Spare(f) ?? 0;
 	public bool SellTreasure(string id) { var f = Find.Of(id); double c = Value(f); if (c <= 0 || !AtQuay || !Stock.Remove(id)) return false; Money?.Earn(c, f.Name.ToLowerInvariant()); Sold += c; Say($"{f.Name} sold for € {Money.F(c)}"); return true; }
 
 	/// what a ping hears of it
-	public IEnumerable<Sub.Echo> Echoes(float x, float z, float r) { Charts?.Heard(x, z, r); Look(); Chart(x, z, r); foreach (var s in Sites) if (s.Own && MathF.Abs(s.X - x) < r && MathF.Abs(s.Z - z) < r) { s.Found = true; yield return new Sub.Echo { At = new Vector3(s.X, s.Y, s.Z), R = s.Ship ? 24 : 13, Kind = 1, Name = "Wreck" }; } foreach (var i in Near) { float d = new Vector2(i.X - x, i.Z - z).Length(); if (d > r) continue; i.Heard = true; yield return new Sub.Echo { At = new Vector3(i.X, i.Y + 0.6f, i.Z), R = 3.6f, Kind = 3, Name = "Find" }; } }
+	public IEnumerable<Sub.Echo> Echoes(float x, float z, float r) { Charts?.Heard(x, z, r); Look(); Chart(x, z, r); foreach (var s in Sites) if (s.Own && MathF.Abs(s.X - x) < r && MathF.Abs(s.Z - z) < r) { s.Found = true; yield return new Sub.Echo { At = new Vector3(s.X, s.Y, s.Z), R = s.Ship ? 24 : 13, Kind = 1, Name = "Wreck" }; } if (Jobs != null) foreach (var e in Jobs.Echoes(x, z, r)) yield return e; foreach (var i in Near) { float d = new Vector2(i.X - x, i.Z - z).Length(); if (d > r) continue; i.Heard = true; yield return new Sub.Echo { At = new Vector3(i.X, i.Y + 0.6f, i.Z), R = 3.6f, Kind = 3, Name = "Find" }; } }
 
 	public class SavedItem { public string Id; public float X, Z, Rot; public bool In; public double Pay; public bool Safe, Heard; } public class SavedSite { public float X, Z, Cut; public int Raised; public bool Lost, Storm, Shut, HasLoco, Known; public string Off, Den; public List<SavedItem> Items; }
 	public class Saved { public List<SavedSite> Sites = new(); public List<SavedItem> Hold = new(); public List<string> Stock = new(), Dealt = new(), Seen = new(); public List<int> Taken = new(), Chart = new(); public double Sold; public int Storms; }

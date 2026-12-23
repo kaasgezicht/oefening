@@ -99,6 +99,7 @@ public partial class Ui
 			case Museum mu: return ("Sea museum", $"{mu.Shown.Count} of {Museum.All.Length} finds on show · {VisitLine()}");
 			case Coast.Lighthouse: return ("Lighthouse", "It shows the boats the way home");
 			case Rescue.Mission m: return (i.Name, Rescue.What(m));
+			case Contracts.Job j: return (i.Name, $"{main.World.Coast.Level - (main.World.Contracts.Goal?.Y ?? j.Y):0} m deep. {Contracts.What(j)}");
 			case Fires.Fire: return (i.Name, "The woods are burning: the Canadair can put it out");
 			case Sub sb: return sb.On ? ("You", $"{(sb.Under ? $"{sb.Depth:0} m deep" : "At the surface")}; the submarine waits while you look") : ("Your submarine", "It waits in the harbour");
 			case Plane: return ("You", "The aircraft waits while you look");

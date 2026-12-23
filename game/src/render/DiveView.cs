@@ -21,7 +21,7 @@ public partial class DiveView : Node3D
 
 	public override void _Process(double delta)
 	{
-		if (D?.S == null) return; Wrecks(delta); if (cars.Count > 0 || rising.Count > 0 || D.Lifts.Count > 0) Bags((float)delta); else if (main.World.UnderView is { Lit: > 0 } uv) uv.Lit = 0; if (!D.S.On) { if (shown.Count > 0) Clear(); if (claw != null) claw.Visible = false; return; }
+		if (D?.S == null) return; Wrecks(delta); Contract(main.Clock.Speed > 0 ? (float)Math.Min(delta, 0.05) : 0); if (cars.Count > 0 || rising.Count > 0 || D.Lifts.Count > 0) Bags((float)delta); else if (main.World.UnderView is { Lit: > 0 } uv) uv.Lit = 0; if (!D.S.On) { if (shown.Count > 0) Clear(); if (claw != null) claw.Visible = false; return; }
 		using var __prof = Prof.S("Sub"); if (claw == null) Build(); var cam = GetViewport()?.GetCamera3D(); if (cam == null) return; var c = cam.GlobalPosition + Origin.Shift;
 		// the finds near the eye
 		foreach (var i in D.Near) if (!shown.ContainsKey(i) && i.Pos.DistanceSquaredTo(c) < 90 * 90)
@@ -32,7 +32,7 @@ public partial class DiveView : Node3D
 		bool below = main.World.UnderView?.On == true; gone.Clear(); foreach (var (i, q) in shown) { if (i == D.Carry) { q.g.Visible = false; continue; } float d = i.Pos.DistanceTo(c); if (d > 100 || !D.Near.Contains(i)) { gone.Add(i); continue; } var lods = Models.Get("find_" + i.F.Model).Lods; var w = lods[d < 22 ? 0 : Math.Min(1, lods.Length - 1)]; if (q.m.Mesh != w) q.m.Mesh = w; q.g.Visible = below; }
 		foreach (var i in gone) { shown[i].m.QueueFree(); shown[i].g.QueueFree(); shown.Remove(i); }
 		// the claw: from under the nose with an elbow to the thing, and back with it
-		if (D.Cutting) { Cut(delta); return; } if (D.Filling && D.RoofAt != null) { Hose(delta); return; } if (sparks != null) { sparks.Visible = false; torch.Visible = false; }
+		if (D.Cutting) { Cut(delta); return; } if (D.Filling && D.RoofAt != null) { Hose(delta); return; } if (D.Jobs?.Working == true) { JobArm(delta); return; } if (sparks != null) { sparks.Visible = false; torch.Visible = false; }
 		var it = D.Carry ?? D.Item0; bool on = D.Arm > 0.001f; claw.Visible = on; if (!on) { t = 0; return; } t += delta; var root = D.Root; float k = Mathf.SmoothStep(0, 1, D.Arm);
 		var rest = root + D.S.Frame * new Vector3(0.7f, -0.35f, 0); var goal = it != null ? it.Pos + Vector3.Up * 1.15f : rest; var tip = rest.Lerp(goal, k); var mid = (root + tip) / 2 + D.S.Frame * new Vector3(0.5f, 0.9f, 0) * (1 - 0.6f * k); Span(upper, root, mid); Span(lower, mid, tip); wrist.Position = tip; float open = D.Carry != null ? 0.34f : 0.75f;
 		for (int i = 0; i < 3; i++) { float a = i * MathF.Tau / 3 + 0.5f; var o = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)); Span(fingers[i], tip, tip + o * open * 0.8f + Vector3.Down * 0.65f); }
@@ -73,7 +73,11 @@ public partial class DiveView : Node3D
 	/// the arm with the air hose, from bag to bag
 	void Hose(double delta)
 	{
-		t += delta; if (sparks != null) { sparks.Visible = false; torch.Visible = false; } var root = D.Root; var c = D.CoachAt(D.RoofAt, D.Roof); var b = Turn(D.RoofAt); int i = Math.Min(3, (int)(D.Fill[D.Roof] * 4)); var tip = c + b * new Vector3(i < 2 ? -3.4f : 3.4f, 4.3f, i % 2 == 0 ? -0.8f : 0.8f); if (tip.DistanceTo(root) > 7) tip = root + (tip - root).Normalized() * 7; if (hose == default) hose = root; hose = hose.Lerp(tip, 1 - MathF.Exp(-(float)delta * 5)); if (hose.DistanceTo(root) > 9) hose = root;
+		t += delta; if (sparks != null) { sparks.Visible = false; torch.Visible = false; } var root = D.Root; var c = D.CoachAt(D.RoofAt, D.Roof); var b = Turn(D.RoofAt); int i = Math.Min(3, (int)(D.Fill[D.Roof] * 4)); var tip = c + b * new Vector3(i < 2 ? -3.4f : 3.4f, 4.3f, i % 2 == 0 ? -0.8f : 0.8f); Reach(delta, tip);
+	}
+	void Reach(double delta, Vector3 tip)
+	{
+		if (sparks != null) { sparks.Visible = false; torch.Visible = false; } var root = D.Root; if (tip.DistanceTo(root) > 7) tip = root + (tip - root).Normalized() * 7; if (hose == default) hose = root; hose = hose.Lerp(tip, 1 - MathF.Exp(-(float)delta * 5)); if (hose.DistanceTo(root) > 9) hose = root;
 		var mid = (root + hose) / 2 + D.S.Frame * new Vector3(0.5f, 0.6f, 0); claw.Visible = true; Span(upper, root, mid); Span(lower, mid, hose); wrist.Position = hose; for (int k = 0; k < 3; k++) { float a = k * MathF.Tau / 3; Span(fingers[k], hose, hose + new Vector3(MathF.Cos(a) * 0.25f, -0.45f, MathF.Sin(a) * 0.25f)); }
 	}
 	Vector3 hose;

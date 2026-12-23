@@ -187,6 +187,7 @@ public partial class Ui
 		if (HarbourOf(v) is Coast.Harbour hb)
 		{
 			var F = W.Fishing; var r = Row($"Fishing harbour: {Many(hb.Boats.Count, "boat")}, {hb.Boats.Count(q => F?.Of(q)?.St == "moor")} in"); B(r, "Show", () => Look(hb.X, hb.Z, 160)); B(r, "Take a boat out", () => TakeBoat(hb));
+			if (W.Store.Has("sub")) { var J = W.Contracts; B(Row("Contracts for your submarine", J.M != null ? $"You have one: {Contracts.Title(J.M)}" : $"{J.Offers(hb).Count} on offer here"), "Contracts", () => ShowJobs(hb)); }
 			if (Settings.D.Tides && W.Coast.On) b.AddChild(Text(Coast.TideText(main.Clock.TimeOfDay), 14)); if (F != null && WishText(F.MarketOf(hb)) is { } wt) b.AddChild(Text(wt, 13));
 		}
 		if (W.Air is { } AI)
