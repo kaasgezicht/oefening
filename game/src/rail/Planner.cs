@@ -33,6 +33,8 @@ public enum ProfileMode { Follow, EvenToGround, Fixed }
 // stroke, joining ends with an S-curve, and the heights, bridges and tunnels of a plan.
 public static class Planner
 {
+	/// what stands where no track may go (null: nothing), set by the world
+	public static System.Func<float, float, string> Blocked;
 	public const float Turn = Mathf.Pi / 8;   // curve pieces turn 22.5°, so loops and parallel lines line up
 	static float Rmin => Math.Max(RailSettings.MinRadius, 20);
 	static float Clamp(float v, float a, float b) => v < a ? a : v > b ? b : v;
@@ -68,6 +70,7 @@ public static class Planner
 		}
 		else { float gs = Clamp(grade, -gmax, gmax); TrackGeo.ProfileGrade(pieces, y0, y0 + gs * Lt, gIn != null ? Clamp(gIn.Value, -gmax, gmax) : null, gs); }
 		if (bad != "") TrackGeo.ProfileGrade(pieces, y0, y0, null, null); else TrackGeo.LimitGrade(pieces, y0, snap?.Y, gmax);
+		if (Blocked != null && bad == "") foreach (var p in pieces) for (float t = 0; t <= p.L && bad == ""; t += 4) { var q = TrackGeo.Point(p, t); if (Blocked(q.x, q.z) is { } why && Math.Abs(TrackGeo.Y(p, t) - TrackGeo.Ground0(q.x, q.z)) < 10) bad = why; }
 		var stt = TrackGeo.Classify(pieces);
 		float steep = 0, minR = 1e9f;
 		foreach (var p in pieces)

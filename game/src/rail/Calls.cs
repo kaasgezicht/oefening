@@ -28,7 +28,7 @@ public partial class Trains
 		float n = 0, cap = 0; var g = new Dictionary<string, float>();
 		foreach (var s in Platforms(st))
 		{
-			n += MathF.Floor(Waiting.GetValueOrDefault(s.Id)); cap += Supply(s).cap * (s.Town ? 2 : 1);
+			n += MathF.Floor(Waiting.GetValueOrDefault(s.Id)) + MathF.Floor(Visitors.GetValueOrDefault(s.Id)); cap += Supply(s).cap * (s.Town ? 2 : 1);
 			var made = GoodsSupply(s); var have = Stock.GetValueOrDefault(s.Id);
 			foreach (var c in Veh.Cargos) { float t = have?.GetValueOrDefault(c) ?? 0; if (t >= 1 || made != null && made.ContainsKey(c)) g[c] = g.GetValueOrDefault(c) + t; }
 		}

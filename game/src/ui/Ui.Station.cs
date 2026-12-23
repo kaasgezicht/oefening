@@ -183,6 +183,7 @@ public partial class Ui
 				else if (v.Trans < need && !(kind == "farm" && v.Level < 1)) { var (c, set) = Bar(BarPeople); b.AddChild(c); live.Add(() => set(v.Trans, need, $"{name}: {v.Trans} of {need} people carried")); }
 				else b.AddChild(Text($"{name}: {why}", 13));
 			}
+		MuseumRow(v, Row, Again);
 		if (HarbourOf(v) is Coast.Harbour hb)
 		{
 			var F = W.Fishing; var r = Row($"Fishing harbour: {Many(hb.Boats.Count, "boat")}, {hb.Boats.Count(q => F?.Of(q)?.St == "moor")} in"); B(r, "Show", () => Look(hb.X, hb.Z, 160)); B(r, "Take a boat out", () => TakeBoat(hb));

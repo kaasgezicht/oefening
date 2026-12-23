@@ -117,6 +117,7 @@ public partial class MapView : Control
 		if (On("rail")) foreach (var s in W.Net.Stations) if (s.TwinOf == 0 && W.Net.StationFrame(s) is { } fr) Add("station", s.Name, V(fr.Origin.X, fr.Origin.Z), s, far ? 9 : 5, new Color("fff6e0"), 0, !far);
 		if (On("villages")) foreach (var v in W.Villages.List) Add("village", v.Name, V(v.X, v.Z), v, (far ? 5 : 8) - Math.Min(2, v.Level) * 0.3f, new Color("fff1d0"), v.Level);
 		if (On("air") && W.Air != null) foreach (var a in W.Air.List) Add("strip", $"Airstrip {a.N}", V(a.X, a.Z), a, 9, Air.Colour(a.N), a.H, K > 0.02f * S, a.N.ToString());
+		if (On("villages") && W.Museum?.Site is { } mu) Add("museum", "Sea museum", V(mu.X, mu.Z), W.Museum, 5, new Color("ffe2a0"), 0, K > 0.02f * S);
 		if (On("sea") && CO?.On == true)
 		{
 			foreach (var h in CO.H) Add("harbour", $"Harbour {h.V?.Name}".Trim(), V(h.X, h.Z), h, 10, new Color("bfe3ee"), 0, K > 0.02f * S);
@@ -225,6 +226,7 @@ public partial class MapView : Control
 			case "village": { float r = 5 + i.Turn * 1.2f; Disc(r); G(new Color(0.72f, 0.36f, 0.26f), -4, 0.5f, 0, -3.6f, 4, 0.5f); DrawRect(new Rect2(c + new Vector2(-2.8f, 0.5f) * s, new Vector2(5.6f, 3) * s), new Color(0.72f, 0.36f, 0.26f)); break; }
 			case "harbour": Disc(7); DrawLine(c + new Vector2(0, -4) * s, c + new Vector2(0, 4) * s, ink, 1.6f * s, true); DrawLine(c + new Vector2(-2.5f, -2) * s, c + new Vector2(2.5f, -2) * s, ink, 1.4f * s, true); DrawArc(c, 4 * s, 0.3f, MathF.PI - 0.3f, 12, ink, 1.6f * s, true); break;
 			case "wreck": Disc(7); G(ink, -5, 0, 5, -2, 3.5f, 2.4f, -3, 3.4f); DrawLine(c + new Vector2(-1, 0) * s, c + new Vector2(-2.6f, -4.6f) * s, ink, 1.3f * s, true); break;
+			case "museum": Disc(6); G(new Color(0.25f, 0.42f, 0.5f), -4.5f, -1.2f, 0, -4.4f, 4.5f, -1.2f); foreach (float cx in new[] { -3f, 0f, 3f }) G(new Color(0.25f, 0.42f, 0.5f), cx - 0.8f, -0.4f, cx + 0.8f, -0.4f, cx + 0.8f, 3.6f, cx - 0.8f, 3.6f); break;
 			case "light": Disc(5); G(new Color(0.8f, 0.25f, 0.2f), -1.6f, 4, -1, -3.5f, 1, -3.5f, 1.6f, 4); break;
 			case "strip": Disc(7); { float w = Measure(i.Glyph).X * 0.8f; DrawString(font, c + new Vector2(-w / 2, 4 * s), i.Glyph, HorizontalAlignment.Left, -1, (int)(fs * 0.8f), Colors.White); } break;
 			case "fire": Disc(8); G(ink, 0, -6, 3, -1, 3.6f, 2, 2, 5, -2, 5, -3.6f, 2, -2, -1); break;

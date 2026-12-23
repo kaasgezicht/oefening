@@ -34,7 +34,9 @@ public partial class Main
 			var miss = L.Where(c => !seen.Contains(c)).ToList(); which = string.Join(", ", miss.Take(4).Select(c => c.GetType().Name + " " + Said(c))); return miss.Count;
 		}
 		var sheets = new[] { "menu", "more", "main", "load", "trains", "loco", "clock", "new", "details:Land", "details:Erosion", "details:Water", "details:Trees", "station", "village", "village:harbour", "vehicles", "vehicles:Staggerwing", "vehicles:DHC-2 Beaver", "settings:picture", "settings:light", "settings:speed", "settings:play", "settings:sound", "settings:screen", "company:overview", "company:goals", "company:money", "company:stats", "company:messages" }
-			.Concat(World.Coast?.On == true ? new[] { "company:catch" } : Array.Empty<string>()).Concat(Keymap.Situations.Select(q => "help:" + q.id)).ToArray();
+			.Concat(World.Coast?.On == true ? new[] { "company:catch", "museum" } : Array.Empty<string>()).Concat(Keymap.Situations.Select(q => "help:" + q.id)).ToArray();
+		// a museum with a button in every place, in the harbour village whose sheet is opened too
+		var stock0 = World.Dive?.Stock.ToList(); Farms.Site mu = null; if (World.Coast?.On == true && World.Coast.H.FirstOrDefault(h => h.V != null)?.V is { } mv) { World.Farms.Sites.Add(mu = new Farms.Site { Kind = "museum", V = mv, X = mv.X, Z = mv.Z, Y = World.T.SampleH(mv.X, mv.Z) }); World.Dive.Stock.AddRange(Museum.All.Select(f => f.Id)); }
 		var bad = new List<string>(); var words = new HashSet<string>(); float full = 0; string fullest = ""; int stops = 0, over0 = ui.SheetOverflow;
 		foreach (var name in sheets)
 		{
@@ -51,6 +53,7 @@ public partial class Main
 			}
 			stops += Stops().Count; int n = Unreached(out var which); if (n > 0) bad.Add($"{name}: the D-pad misses {n} ({which})");
 		}
+		if (mu != null) { ui.CloseSheet(); World.Farms.Sites.Remove(mu); World.Dive.Stock.Clear(); World.Dive.Stock.AddRange(stock0); }
 		Check(bad.Count == 0 && ui.SheetOverflow == over0, $"sheets: {sheets.Length} sheets and tabs at 1280 × 800 (text × {ui.S:0.00}) fit without scrolling, the tallest {full:0} px ({fullest}); no text cut; the D-pad reaches all {stops} controls{(bad.Count > 0 ? ": BAD " + string.Join("; ", bad.Take(12)) : "")}");
 
 		// what the old menus had (22 Dec 2026), word for word

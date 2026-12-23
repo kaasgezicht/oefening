@@ -67,7 +67,7 @@ public partial class Ui
 			else if (D.Hold.Count > 0) b.AddChild(Text("Goods are sold at any harbour quay. Treasure, parts and chart pieces go to your store.", 13)); return;
 		}
 		if (tab == "shop") { ShopPage(b); return; }
-		b.AddChild(Text($"Treasures found: {D.Kinds("treasure")} of {Find.Treasures}. {(quay ? "Sell a treasure here, or keep it." : "Treasure can be sold at a harbour quay.")}", 13));
+		{ var mus = main.World.Museum; var top = new HBoxContainer(); b.AddChild(top); var say = Text($"Treasures found: {D.Kinds("treasure")} of {Find.Treasures}. {(quay ? "Sell a treasure here, or keep it" : "Treasure can be sold at a harbour quay")}{(mus.Open ? ", or give it to the museum: visitors come for it." : ". A sea museum in a harbour village would show it, and visitors come for that.")}", 13); say.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; top.AddChild(say); top.AddChild(Btn(!mus.Open ? "About a museum" : mus.Ready.Count() is > 0 and var rn ? $"Museum: {rn} to show" : "Museum", () => ShowMuseum(() => ShowRack("store")), small: true, wrap: false)); }
 		var g = new GridContainer { Columns = 2, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; g.AddThemeConstantOverride("h_separation", (int)(20 * S)); g.AddThemeConstantOverride("v_separation", (int)(6 * S)); b.AddChild(g);
 		foreach (var f in D.Stock.Select(Find.Of).OrderBy(f => f.What == "treasure" ? 0 : f.What == "part" ? 1 : 2).ThenBy(f => f.Name)) g.AddChild(Row(f.Name, f.Text, D.Value(f) > 0 ? $" · € {Money.F(D.Value(f))}" : "", D.Value(f) > 0 && quay ? "Sell" : null, () => D.SellTreasure(f.Id)));
 	}

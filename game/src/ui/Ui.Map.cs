@@ -96,6 +96,7 @@ public partial class Ui
 			case Fishing.Ground: return (i.Name, "Fish gather here; mind your net");
 			case Dive.Site ds: return (i.Name, $"{(ds.Open ? Many(ds.Items.Count, "find") + ", " : "")}{main.World.Coast.Level - ds.Y:0} m deep: {(ds.Lost ? "fetch it with the submarine" : "go and see with the submarine")}");
 			case Air.Strip a: return (i.Name, $"By {a.V?.Name}, {a.X / 1000:0.0} km east, {a.Z / 1000:0.0} km south");
+			case Museum mu: return ("Sea museum", $"{mu.Shown.Count} of {Museum.All.Length} finds on show · {VisitLine()}");
 			case Coast.Lighthouse: return ("Lighthouse", "It shows the boats the way home");
 			case Rescue.Mission m: return (i.Name, Rescue.What(m));
 			case Fires.Fire: return (i.Name, "The woods are burning: the Canadair can put it out");
@@ -127,7 +128,7 @@ public partial class Ui
 			mapMark = new Mark { X = at.X, Z = at.Y, Kind = "text", Label = "◎", Name = i != null ? i.Name : MapWords(null, at).title, Col = new Color("ffd27a"), Id = "map" }; CloseSheet(); marks = CompassMarks(); marks.Add(mapMark); SetGoal(mapMark); return;
 		}
 		CloseSheet(); if (i?.Ref is Train t && main.World.Trains.List.Contains(t)) { SelectTrain(t); return; }
-		LookAt(at.X, at.Y, i?.Kind switch { "village" => 320, "station" => 150, "boat" => 110, "harbour" => 220, "strip" => 420, "light" => 180, "wreck" => 200, "sos" or "fire" => 260, _ => 380 });
+		LookAt(at.X, at.Y, i?.Kind switch { "village" => 320, "station" => 150, "boat" => 110, "harbour" => 220, "strip" => 420, "light" => 180, "museum" => 90, "wreck" => 200, "sos" or "fire" => 260, _ => 380 });
 	}
 	/// the camera looks at a place on the ground, free of whatever it followed
 	void LookAt(float x, float z, float dist) { if (InCab) LeaveCab(); CloseCard(); main.Cam.Goal = null; main.Cam.Follow = null; main.Cam.Target = new Vector3(x, main.World.T.SampleH(x, z), z); main.Cam.Dist = dist; }

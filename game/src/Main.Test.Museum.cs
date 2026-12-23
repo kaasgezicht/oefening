@@ -1,0 +1,71 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Trein;
+
+// Plan step SUB4: the sea museum (self-test "museum"; pictures: --build=museum --view=far|mid|close|hall|sheet|village|night): visitors by train over a game day on a
+// line of its own; then as a player in the test world: no museum without a submarine, built from the village's sheet, finds given, bought back, the full set, saved.
+public partial class Main
+{
+	async System.Threading.Tasks.Task TestMuseum(Action<bool, string> Check)
+	{
+		// a day on a line of its own: 1.6 km, a station at the museum's end and one far away, one train; the same day without a museum
+		{
+			const float y = 300; (int came, int home, double earned, float waits, int on, Trains tr, Station a, Station b, Museum m) Day(float perDay, bool link, Action<Trains, Museum> half = null)
+			{
+				var N = new TrackNet(); var R = new Trains(N) { Money = new Money(), Supply = _ => (0, 0) }; R.GoodsSupply = _ => new(); N.AddPieces(null, new List<Piece> { new() { L = 1600, Y0 = y, Y1 = y } });
+				var a = N.PlaceStation(new Station { Seg = N.Segs[0].Id, T = 200, Len = 60, Name = "Museum" }); var b = N.PlaceStation(new Station { Seg = N.Segs[0].Id, T = 1350, Len = 60, Name = "Ver" }); var M = new Museum { Trains = R };
+				int came = 0, home = 0; if (perDay >= 0) { R.ForMuseum = s => s == a; R.MuseumDay = () => perDay; R.AtMuseum = (n, id) => { came += n; M.Came(n, id); }; } var t = R.AddAt(a, 2, null, out _); if (t == null) return default; if (!link) t.Orders.Add(a.Id); R.Stopped += (tr, st, off, on) => { if (st == b) home += off; };
+				for (int i = 0; i < 28800 * 2; i++) { R.Step(0.1); M.Step(0.1, 30); if (i == 28800) half?.Invoke(R, M); } return (came, home, t.Earned, R.Visitors.Values.Sum() + R.Waiting.Values.Sum(), t.OnBoard, R, a, b, M);
+			}
+			var full = Day(60, true); var none = Day(-1, true); var empty = Day(0, true); var cut = Day(60, false); Check(full.came is >= 54 and <= 61 && full.home >= full.came - 14 && full.earned > 5000 && full.home <= full.came, $"museum: 60 passengers a day, two days: {full.came} people came by train, {full.home} went home again, {full.m.Inside} still inside; the train earned € {Money.F(full.earned)}");
+			Check(none.came == 0 && none.earned == 0 && empty.came == 0 && empty.earned == 0 && cut.came == 0 && cut.waits == 0 && cut.tr.VisitFrom.Count == 0, $"museum: nobody without a museum ({none.came}), with an empty one ({empty.came}) or without a train between two villages ({cut.came}, {cut.waits:0} waiting)");
+			// visitors get on before the others, and a save in the middle of it all keeps everybody
+			{
+				var N = full.tr; var A = full.a; var B2 = full.b; N.List[0].Pax.Clear(); int seats = N.List[0].Seats; N.Visitors[B2.Id] = 6; N.Waiting[B2.Id] = seats + 5; var tr = N.List[0]; int visit = 0, other = 0; for (int i = 0; i < 6000 && visit == 0; i++) { N.Step(0.1); visit = tr.Pax.Where(p => p.Visit).Sum(p => p.N); other = tr.Pax.Where(p => !p.Visit).Sum(p => p.N); }
+				var js = System.Text.Json.JsonSerializer.Serialize(N.Save(), Saves.Opt); N.Visitors[B2.Id] = 7.5f; var stops = System.Text.Json.JsonSerializer.Serialize(N.SaveStops(), Saves.Opt); full.m.In.Clear(); full.m.Came(5, A.Id); var mus = System.Text.Json.JsonSerializer.Serialize(full.m.Save(), Saves.Opt);
+				N.Load(System.Text.Json.JsonSerializer.Deserialize<List<Trains.Saved>>(js, Saves.Opt)); N.LoadStops(System.Text.Json.JsonSerializer.Deserialize<List<Trains.SavedStop>>(stops, Saves.Opt)); var m2 = new Museum(); m2.Load(System.Text.Json.JsonSerializer.Deserialize<Museum.Saved>(mus, Saves.Opt)); int v2 = N.List[0].Pax.Where(p => p.Visit).Sum(p => p.N);
+				N.LoadStops(System.Text.Json.JsonSerializer.Deserialize<List<Trains.SavedStop>>(stops.Replace("\"Visitors\"", "\"Was\""), Saves.Opt)); bool old = N.Visitors.Count == 0; m2.Load(null);
+				Check(visit >= 6 && visit <= 7 && visit + other <= seats && other > 0 && v2 == visit && old && m2.Inside == 0 && m2.Visits == 0, $"museum: {visit} visitors got on first, then {other} others ({seats} seats); saved on board ({v2}); an older save has none ({old})");
+			}
+		}
+		// as a player
+		var D = World.Dive; var MU = World.Museum; var FA = World.Farms; var O = World.Store.Owned; var M1 = World.Money; var T = World.T; if (World.Sub == null || World.Coast?.On != true) { Check(false, "museum: no sea in the test world"); return; }
+		bool vis0 = ui.Visible, guide0 = Guide, pad0 = Pad.Active; var win = GetWindow(); var size0 = win.Size; var cam0 = (Cam.Target, Cam.Dist, Cam.Yaw, Cam.Pitch); int sp0 = Clock.Speed; string books = System.Text.Json.JsonSerializer.Serialize(M1.Save(), Saves.Opt), dive0 = System.Text.Json.JsonSerializer.Serialize(D.Save(), Saves.Opt), hints0 = Settings.D.HintsSeen; var own0 = O.ToList(); var sites0 = FA.Sites.ToList(); var said = new List<string>(); var say0 = (D.Say, MU.Say); D.Say = MU.Say = t => said.Add(t);
+		var undoLine = LineForTest(); var trains0 = World.Trains.List.ToList(); win.Size = new Vector2I(1280, 800); Guide = false; Pad.Active = false; ui.Visible = true; ui.Rebuild(); ui.ShowHud(true); CloseBuild(); ui.CloseSheet(); Clock.Speed = 0; M1.Free = false; M1.Loan = 0; M1.Check(World.Net, World.Trains); var ground = new List<(int i, int j, float h0, float h)>();
+		List<Button> Btns() => ui.SheetNode?.FindChildren("*", "Button", true, false).OfType<Button>().ToList() ?? new(); bool Press(string start) { if (Btns().FirstOrDefault(q => q.Text.StartsWith(start) && !q.Disabled) is not { } b) return false; b.EmitSignal(BaseButton.SignalName.Pressed); return true; } bool Says(string t) => ui.SheetNode?.FindChildren("*", "Label", true, false).OfType<Label>().Any(l => l.Text.Contains(t)) == true;
+		bool Fits() { var sc = ui.SheetNode.FindChildren("*", "ScrollContainer", true, false).OfType<ScrollContainer>().All(q => q.GetVScrollBar() is not { } v || v.MaxValue <= v.Page + 1); var pr = ui.SheetNode.GetChildren().OfType<PanelContainer>().First().GetGlobalRect(); return sc && pr.Position.X >= 0 && pr.Position.Y >= 0 && pr.End.X <= 1281 && pr.End.Y <= 801; }
+		{
+			var v = MU.Offers.OrderByDescending(q => q.Houses.Count).First(); O.Clear(); FA.Sites.Clear(); D.Load(null); MU.Load(null); M1.Cash = 59000;
+			// without a submarine there is no word of it; with one the village's sheet offers it, not on credit
+			ui.ShowVillage(v); await Frames(3); bool none = !Says("Sea museum") && MU.Build(v) != null; ui.ShowMuseum(); none &= !Says("Sea museum"); O.Add("sub"); ui.ShowVillage(v); await Frames(3); bool offer = Says("Sea museum"), poor = Btns().Any(q => q.Text == "Build for € 60.000" && q.Disabled) && MU.Build(v)?.StartsWith("Not enough") == true; bool inland = World.Villages.List.FirstOrDefault(q => !MU.Offers.Contains(q)) is not { } iv || MU.Build(iv) == "It belongs in a harbour village";
+			foreach (var q in MU.Offers.OrderByDescending(q => q == v ? 99 : q.Houses.Count)) { var g0 = Heights(q); M1.Cash = 100000; ui.ShowVillage(q); await Frames(3); if (Press("Build for € 60.000") && MU.Open) { ground = g0; v = q; break; } ground.Clear(); } await Frames(4);
+			List<(int, int, float, float)> Heights(Village q) { var L = new List<(int, int, float, float)>(); float r = q.R + 260; for (int j = (int)((q.Z - r) / T.G.cs); j < (q.Z + r) / T.G.cs; j++) for (int i = (int)((q.X - r) / T.G.cs); i < (q.X + r) / T.G.cs; i++) if (i >= 0 && j >= 0 && i < T.G.N && j < T.G.N) L.Add((i, j, T.G.H0(i, j), T.G.H(i, j))); return L; }
+			var s = MU.Site; bool open = s != null && M1.Cash == 40000 && Says("0 of 24 on show") && MU.PerDay == 0 && MU.Build(v) != null && M1.Cash == 40000; Check(none && offer && poor && inland && open, $"museum: no word of it without a submarine ({none}); then on a harbour village's sheet ({offer}), not without the money ({poor}), nowhere inland ({inland}); built once for € 60.000 ({open})");
+			if (s != null)
+			{
+				Vector3 At(float u, float w) => new(s.X + MathF.Cos(s.Rot) * u - MathF.Sin(s.Rot) * w, 0, s.Z + MathF.Sin(s.Rot) * u + MathF.Cos(s.Rot) * w); float lo = 1e9f, hi = -1e9f; int trees = 0; bool house = false, wet = false; for (float u = -15; u <= 15; u += 3) for (float w = -16; w <= 15; w += 3) { var q = At(u, w); float h = T.SampleH(q.X, q.Z); lo = MathF.Min(lo, h); hi = MathF.Max(hi, h); house |= World.Villages.Blocks(q.X, q.Z); wet |= h < World.Coast.Level + 1.5f; } trees = Props.CountNear(s.X, s.Z, 15);
+				var p0 = At(-60, 0); var st = new BuildStart { X = p0.X, Z = p0.Z, Y = s.Y, H = MathF.Atan2(s.Z - p0.Z, s.X - p0.X) }; var plan = Planner.Pieces(World.Net, st, 0, 120, ProfileMode.Follow, 0); var far = Planner.Pieces(World.Net, new BuildStart { X = p0.X, Z = p0.Z, Y = s.Y, H = st.H + MathF.PI }, 0, 30, ProfileMode.Follow, 0); bool track = !plan.Ok && plan.Msg == "The sea museum is in the way" && far.Msg != plan.Msg;
+				Check(hi - lo < 0.4f && trees == 0 && !house && !wet && track && World.MuseumView.Standing, $"museum: on level ground ({hi - lo:0.00} m), {trees} trees, no house or street under it ({!house}), dry ({!wet}); no track goes through it ({track})");
+				// a new player's way: brought ashore, told of the museum, shown from the sheet; the sheet fits however full it is
+				said.Clear(); World.Sub.Near(v.X, v.Z); ui.TakeSub(World.Sub.H ?? World.Coast.H[0]); await Frames(3); D.Hold.Add(new Dive.Item { F = Museum.All[0], Key = -1 }); D.Unload(); bool told = said.Any(t => t.Contains("The museum has a place")); ui.ShowRack("store"); await Frames(3); bool way = Press("Museum: 1 to show"); await Frames(4); bool one = Press("Show"); await Frames(4); bool shows = MU.Shown.Count == 1 && !D.Stock.Contains(Museum.All[0].Id) && MU.PerDay == 2.5f && Says("Nobody can come") | Says("They come by train") && said.Any(t => t.Contains("is on show")) && World.MuseumView.Bells == 1; ui.CloseSheet(); await Frames(2);
+				Check(told && way && one && shows, $"museum: unloading tells of it ({told}), the store leads there ({way}), one press puts it on show ({one}), under its glass and with its first visitors ({shows}: {MU.Shown.Count}, {MU.PerDay:0.0} a day, {World.MuseumView.Bells} bell, {string.Join(" | ", said)}, {ui.VisitLine()})");
+				// sold by mistake: a collector sells it back; the rest at once: a full set counts double
+				var f1 = Museum.All[1]; D.Hold.Add(new Dive.Item { F = f1, Key = -1 }); D.Load(System.Text.Json.JsonSerializer.Deserialize<Dive.Saved>(System.Text.Json.JsonSerializer.Serialize(D.Save(), Saves.Opt).Replace("\"Seen\":[", $"\"Seen\":[\"{f1.Id}\"" + (D.Save().Seen?.Count > 0 ? "," : "")), Saves.Opt)); bool aboard = !MU.Sold(f1); D.Hold.Clear(); double c0 = M1.Cash; ui.ShowMuseum(); await Frames(4); bool back = MU.Sold(f1) && !MU.Sold(Museum.All[2]) && Press("€ " + Money.F(Museum.Back(f1))) && M1.Cash == c0 - Museum.Back(f1) && MU.Shown.Contains(f1.Id) && !MU.BuyBack(f1.Id); await Frames(3);
+				foreach (var f in Museum.All.Skip(2)) D.Stock.Add(f.Id); ui.ShowMuseum(); await Frames(5); bool fit1 = Fits(); float day23 = 2 * 2.5f; bool all = MU.PerDay == day23 && Press("Put all 22 on show"); await Frames(5); bool full = MU.Full && MU.PerDay == 120 && !D.Stock.Any(i => Find.Of(i).What == "treasure") && said.Any(t => t.Contains("All 24")) && Says("the set is full") && World.MuseumView.Bells == 24; bool fit2 = Fits(); Check(aboard && back && all && full && fit1 && fit2, $"museum: what was sold comes back for € {Money.F(Museum.Back(f1))} ({aboard}, {back}); all at once ({all}): 24 finds bring 120 passengers a day ({full}); the sheet fits, full of buttons ({fit1}) and full ({fit2})");
+				// people walk there while visitors are inside, never through a plinth; the windows light up at night; on the map; saved
+				ui.CloseSheet(); MU.Came(9, 0); Cam.Follow = null; Cam.Target = new Vector3(s.X, s.Y, s.Z); Cam.Dist = 50; Clock.Speed = 4; float near = 9; int seen = 0; ulong t0 = Time.GetTicksMsec(); for (int i = 0; Time.GetTicksMsec() - t0 < 6000; i++) { await Frames(1); seen = Math.Max(seen, World.MuseumView.Guests); near = MathF.Min(near, World.MuseumView.Nearest()); } Clock.Speed = 0; bool map = false; ui.ShowMap(); await Frames(3); map = ui.MapNow.Gather().Any(i => i.Kind == "museum"); ui.CloseSheet();
+				Check(seen >= 4 && near > 0.6f && map, $"museum: {seen} people in the garden, never closer than {near:0.00} m to the middle of a plinth; on the map ({map})");
+				var sv = Saves.FromJson(Saves.ToJson(Capture())); int vis = MU.Visits; MU.Load(null); FA.Load(sv.Farms); MU.Load(sv.Museum); bool kept = MU.Open && MU.Full && MU.Visits == vis && MU.Inside > 0 && MathF.Abs(MU.Site.X - s.X) < 0.01f && MU.Site.V == v; MU.Load(Saves.FromJson(Saves.ToJson(Capture()).Replace("\"Museum\":", "\"Was\":")).Museum); bool none2 = MU.Shown.Count == 0; Check(kept && none2, $"museum: saved with what is on show and who is inside ({kept}); an older save has nothing ({none2})");
+				var goods = FA.Supply(new Vector2(s.X, s.Z)); FA.Sites.Clear(); var goods0 = FA.Supply(new Vector2(s.X, s.Z)); Check(goods.Count == goods0.Count && !goods.ContainsKey("wood") | goods0.ContainsKey("wood"), "museum: it makes no timber");
+			}
+			await Frames(2); bool gone = !World.MuseumView.Standing; Check(gone, $"museum: gone with its place ({gone})");
+		}
+		// everything as it was, the ground too
+		D.Say = say0.Item1; MU.Say = say0.Item2; ui.CloseSheet(); ui.LeaveSub(true); await Frames(2); World.Sub.Load(null); World.Sub.H = null; foreach (var (i, j, h0, h) in ground) if (T.G.H0(i, j) != h0 || T.G.H(i, j) != h) { T.G.SetH0(i, j, h0); T.G.SetH(i, j, h); } if (ground.Count > 0) World.Ground.Refresh(new Rect2I(ground[0].i, ground[0].j, ground[^1].i - ground[0].i + 1, ground[^1].j - ground[0].j + 1));
+		MU.Load(null); FA.Sites.Clear(); FA.Sites.AddRange(sites0); D.Load(System.Text.Json.JsonSerializer.Deserialize<Dive.Saved>(dive0, Saves.Opt)); World.Trains.List.Clear(); World.Trains.List.AddRange(trains0); World.Trains.Visitors.Clear(); undoLine(); O.Clear(); foreach (var i in own0) O.Add(i); M1.Load(System.Text.Json.JsonSerializer.Deserialize<Money.Saved>(books, Saves.Opt)); Settings.D.HintsSeen = hints0;
+		win.Size = size0; Guide = guide0; Pad.Active = pad0; ui.Visible = vis0; ui.CloseCard(); ui.CloseSheet(); ui.Rebuild(); (Cam.Target, Cam.Dist, Cam.Yaw, Cam.Pitch) = cam0; Clock.Speed = sp0; await Frames(3);
+	}
+}

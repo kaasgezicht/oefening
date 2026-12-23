@@ -117,7 +117,7 @@ public partial class TrackNet
 		foreach (float a in new[] { -hl, -hl / 2, 0, hl / 2, hl })
 			foreach (float b in new[] { 0f, 4, 10, 15 })
 			{
-				var w = F * new Vector3(a, 0, b);
+				var w = F * new Vector3(a, 0, b); if (Planner.Blocked?.Invoke(w.X, w.Z) is { } inWay) return (false, inWay);
 				if (w.X < 30 || w.Z < 30 || w.X > T.W - 30 || w.Z > T.W - 30) return (false, "Too close to the edge of the world");
 				float gy = TrackGeo.Ground0(w.X, w.Z); var (ws, wp) = TrackGeo.Water0(w.X, w.Z);
 				if (wp > 0 && ws > gy - 0.2f) return (false, "The water is in the way");
@@ -145,7 +145,7 @@ public partial class TrackNet
 		// other track where the building and its platform stand
 		for (float a = -22; a <= (st.Town ? 26 : 18); a += 3) foreach (float b in st.Town ? new[] { -3.6f, 3, 6, 9, 12, 15 } : new[] { 3f, 6, 9, 12, 15 })
 			{
-				var w = F * new Vector3(a, 0, b); var n = NearestOnTrack(w.X, w.Z, 3.5f);
+				var w = F * new Vector3(a, 0, b); var n = NearestOnTrack(w.X, w.Z, 3.5f); if (Planner.Blocked?.Invoke(w.X, w.Z) is { } inWay) return (false, inWay);
 				if (n != null && n.Value.seg.Id != st.Seg && Math.Abs(TrackGeo.Y(n.Value.seg, n.Value.t) - F.Origin.Y) < 9) return (false, "Other track is in the way");
 			}
 		if (WhyNotLevel(st) is { } steep) return (false, steep);

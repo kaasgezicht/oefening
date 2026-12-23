@@ -25,7 +25,7 @@ public partial class GameWorld : Node3D
 	readonly Main main;
 	public bool Ready => T != null;
 	public bool UseCache = true, WithVillages = true;
-	public Workshop Shop; public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView; public Sub Sub; public SubView SubView; public Dive Dive; public DiveView DiveView; public PingView PingView; public SubFx SubFx; public bool AtHelm => Plane?.On == true || Fishing?.Drv != null || Sub?.On == true; public Rescue Rescue; public RescueView RescueView; public Fires Fires; public FireView FireView; public Ledger Ledger = new(); public Store Store = new(); public SonarView SonarView; public Farms Farms; public FarmView FarmView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
+	public Workshop Shop; public Museum Museum; public MuseumView MuseumView; public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView; public Sub Sub; public SubView SubView; public Dive Dive; public DiveView DiveView; public PingView PingView; public SubFx SubFx; public bool AtHelm => Plane?.On == true || Fishing?.Drv != null || Sub?.On == true; public Rescue Rescue; public RescueView RescueView; public Fires Fires; public FireView FireView; public Ledger Ledger = new(); public Store Store = new(); public SonarView SonarView; public Farms Farms; public FarmView FarmView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
 	public event Action Loaded;
 
 	public GameWorld(Main m) { main = m; }
@@ -83,7 +83,7 @@ public partial class GameWorld : Node3D
 			Trains.Supply = st => { var v = VillageOf(st); float pp = P.people; return v == null ? (0.01f, 16) : (0.05f * pp * (1 + v.Level * 0.9f), 16 + v.Level * 12); };
 			Trains.Moved += (st, n) => { var v = VillageOf(st); if (v == null) return; v.Trans += n; Villages.AddGrowth(v, n * 0.5f); };
 			// people: strollers in the streets, passengers walking to the station, waiting on the platform, boarding, getting off
-			People = new People(Villages) { Ground = (x, z) => T.SampleH(x, z), Night = () => main.Sky.Night, Waiting = id => Trains.Waiting.TryGetValue(id, out var w) ? w : 0, PeopleF = P.people };
+			People = new People(Villages) { Ground = (x, z) => T.SampleH(x, z), Night = () => main.Sky.Night, Waiting = id => (Trains.Waiting.TryGetValue(id, out var w) ? w : 0) + (Trains.Visitors.TryGetValue(id, out var vi) ? vi : 0), PeopleF = P.people };
 			void Spots()
 			{
 				People.Stations = Net.Stations.Select(st => { var f = Net.StationFrame(st); return f == null ? null : new StationSpot { Id = st.Id, F = f.Value, Half = TrackNet.PlatformHalf(st), V = VillageOf(st), Building = st.TwinOf == 0 }; }).Where(q => q != null).ToList();
@@ -116,11 +116,11 @@ public partial class GameWorld : Node3D
 				if (!(w.presence > 0 && w.surface > T.SampleH(cx, cz) + 0.05f) && !(outside && T.Sea != null)) return null;
 				return T.Sea is float sl && (outside || MathF.Abs(T.SampleWater(cx, cz).surface - sl) < 0.6f) && Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : w.surface; };
 			// airstrips: a village upgrade; cargo flights between them
-			Air = new Air { T = T, Vil = Villages, Money = Money, Say = main.Toast, OnTrack = (x, z) => T.G.MaskAt(x, z) > 0 };
+			Air = new Air { T = T, Vil = Villages, Money = Money, Say = main.Toast, OnTrack = (x, z) => T.G.MaskAt(x, z) > 0 || Museum?.At(x, z, 3) == true };
 			Air.Levelled += r => { Ground.Refresh(r); main.Props.RemoveWhere(new Rect2(r.Position.X * T.G.cs, r.Position.Y * T.G.cs, r.Size.X * T.G.cs, r.Size.Y * T.G.cs), q => Air.At(q.X, q.Z) != null || Air.List.Exists(s => new Vector2(q.X - s.X, q.Z - s.Z).Length() < 340 && MathF.Abs(-(q.X - s.X) * MathF.Sin(s.H) + (q.Z - s.Z) * MathF.Cos(s.H)) < 60)); Grass?.Reset(); };
 			AirView = new AirView(); AddChild(AirView); AirView.Init(Air);
 			Plane.Strip = c => Air.SpawnSpot(c) is { } q ? (q.x, q.z, q.h) : null;
-			Grass.Blocked = (x, z) => Air.At(x, z) != null;
+			Grass.Blocked = (x, z) => Air.At(x, z) != null || Museum?.At(x, z) == true;
 			Rescue = new Rescue { PL = Plane, T = T, Coast = Coast, Vil = Villages, Money = Money, Say = main.Toast }; RescueView = new RescueView(); AddChild(RescueView); RescueView.Init(Rescue);
 			Plane.Pad = c => { if (Air.List.Count == 0) return null; var st = Air.List.OrderBy(q => new Vector2(q.X - c.X, q.Z - c.Z).Length()).First(); float cc = MathF.Cos(st.H), sn = MathF.Sin(st.H); return (st.X + cc * -200 - sn * -40, st.Z + sn * -200 + cc * -40, st.H); };   // on the apron side
 			Rescue.Pad = Plane.Pad;
@@ -161,6 +161,8 @@ public partial class GameWorld : Node3D
 			Sub = new Sub { T = T, C = Coast, Money = Money, Gear = Store, Say = main.Toast }; SubView = new SubView(); AddChild(SubView); SubView.Init(main, Sub); PingView = new PingView(); AddChild(PingView); PingView.Init(main, Sub); SubFx = new SubFx(); AddChild(SubFx); SubFx.Init(main, Sub);
 			Dive = new Dive { T = T, C = Coast, S = Sub, Money = Money, Say = main.Toast, Seed = P.seed, Seen = w => { if (Fishing?.G.Find(g => Fishing.IsWreck(g) && g.X == w.X && g.Z == w.Z) is { } g) Fishing.Known.Add(g); } }; Dive.StormNow = () => Weather?.Cur.Storm ?? 0; Dive.Init(); Sub.Solid = Dive.Solid; Sub.Hold = Dive.InHold; DiveView = new DiveView(); AddChild(DiveView); DiveView.Init(main, Dive);
 			Dive.Shop = Shop = new Workshop { Gear = Store, D = Dive, Money = Money, Say = main.Toast }; Sub.Around = Echoes;
+			Dive.Museum = Museum = new Museum { D = Dive, F = Farms, C = Coast, Money = Money, Gear = Store, Trains = Trains, Say = main.Toast }; MuseumView = new MuseumView(); AddChild(MuseumView); MuseumView.Init(main, Museum);
+			Trains.ForMuseum = st => Museum.Site is { } ms && VillageOf(st) == ms.V; Trains.MuseumDay = () => Museum.PerDay; Trains.AtMuseum = (n, id) => Museum.Came(n, id); Villages.OnTrack = (x, z) => Museum.At(x, z, 3); Planner.Blocked = (x, z) => Museum.At(x, z, 3) ? "The sea museum is in the way" : null;
 			main.Cam.Ground = (x, z) => T.Surface(x, z); main.Cam.Waves = (x, z) => Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : -1e9f;
 			Loaded?.Invoke(); Log.Info("world loaded");
 		});
@@ -209,7 +211,7 @@ public partial class GameWorld : Node3D
 		if (Villages.List.Count > 0 && Villages.Blocks(x, z)) return false;
 		// (plain loops: a lambda here made an object for every plant asked about)
 		if (Air != null) { if (Air.At(x, z) != null) return false; foreach (var s in Air.List) if (new Vector2(x - s.X, z - s.Z).Length() < 340 && MathF.Abs(-(x - s.X) * MathF.Sin(s.H) + (z - s.Z) * MathF.Cos(s.H)) < 60) return false; }
-		if (Farms != null) { if (Farms.FieldAt(x, z) != null) return false; foreach (var s in Farms.Sites) { float r = (s.Kind == "farm" ? 24 : 18) + 4; if (MathF.Abs(s.X - x) < r && MathF.Abs(s.Z - z) < r) return false; } }
+		if (Farms != null) { if (Farms.FieldAt(x, z) != null) return false; foreach (var s in Farms.Sites) { float r = Farms.HalfOf(s.Kind) + 4; if (MathF.Abs(s.X - x) < r && MathF.Abs(s.Z - z) < r) return false; } }
 		if (Fires != null && Fires.BurntAt(x, z)) return false;
 		if (Coast != null) { foreach (var h in Coast.H) if (MathF.Abs(h.X - x) < 20 && MathF.Abs(h.Z - z) < 20) return false; foreach (var l in Coast.L) if (MathF.Abs(l.X - x) < 12 && MathF.Abs(l.Z - z) < 12) return false; }
 		return true;

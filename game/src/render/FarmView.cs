@@ -125,7 +125,7 @@ void fragment() {
 			{
 				foreach (var (k, u, w) in new[] { ("farmHouse", 11f, 10.5f), ("farmBarn", -7.5f, 12f), ("farmShed", 13f, -9f), ("farmYard", 0f, 0f), ("grainTower", -20f, -14f), ("grainArm", -20f, -14f) }) soon.Enqueue(() => Kit(k, s.X, s.Z, s.Rot, u, w));
 			}
-			else
+			else if (s.Kind == "sawmill")
 			{
 				soon.Enqueue(() => Kit(((int)(s.X + s.Z) & 1) == 0 ? "sawmillA" : "sawmillB", s.X, s.Z, s.Rot, 0, 0));   // two variants of the mill
 				float c = MathF.Cos(s.Rot), sn = MathF.Sin(s.Rot);

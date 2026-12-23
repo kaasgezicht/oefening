@@ -16,7 +16,7 @@ public partial class Ui
 	int newCoaches = 3; string newKind = "coach", newLoco;   // (newLoco: null the black one)
 	double trainsT;
 	Train cardTrain; Control card; Label cardStatus, cardInfo; Button moneyPill;
-	Vector2 tapAt; ulong tapMs; bool tapDown;
+	Vector2 tapAt; ulong tapFrame; ulong tapMs; bool tapDown;
 
 	public void ShowTrains()
 	{
@@ -105,15 +105,16 @@ public partial class Ui
 		Vector2? down = null, up = null;
 		if (e is InputEventScreenTouch t && t.Index == 0) { if (t.Pressed) down = t.Position; else up = t.Position; }
 		else if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left && !DisplayServer.IsTouchscreenAvailable()) { if (mb.Pressed) down = mb.Position; else up = mb.Position; }
-		if (down != null) { tapAt = down.Value; tapMs = Time.GetTicksMsec(); tapDown = true; }
+		if (down != null) { tapAt = down.Value; tapMs = Time.GetTicksMsec(); tapFrame = Engine.GetProcessFrames(); tapDown = true; }
 		if (up != null && tapDown)
 		{
 			tapDown = false;
-			if (!main.Cam.Under && Time.GetTicksMsec() - tapMs < 350 && up.Value.DistanceTo(tapAt) < 14 * S && (main.Builder == null || !main.Builder.Active))
+			if (!main.Cam.Under && (Time.GetTicksMsec() - tapMs < 350 || Engine.GetProcessFrames() - tapFrame <= 4) && up.Value.DistanceTo(tapAt) < 14 * S && (main.Builder == null || !main.Builder.Active))
 			{
 				var hit = PickRail(up.Value);
 				if (hit is Train tr) { SelectTrain(tr); GetViewport().SetInputAsHandled(); }
 				else if (hit is Station st) { ShowStation(st); GetViewport().SetInputAsHandled(); }
+				else if (PickMuseum(up.Value)) GetViewport().SetInputAsHandled();
 				else if (PickBoat(up.Value)) GetViewport().SetInputAsHandled();
 				else if (PickStation(up.Value) is { } near) { ShowStation(near); GetViewport().SetInputAsHandled(); }
 				else { var v = PickVillage(up.Value); if (v != null) { ShowVillage(v); GetViewport().SetInputAsHandled(); } }

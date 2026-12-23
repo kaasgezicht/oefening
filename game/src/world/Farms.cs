@@ -153,6 +153,20 @@ public class Farms
 		Log.Info($"spot for {kind}: {ok} fit; refused wet {no[1]}, sand {no[2]}, track {no[3]}, field {no[4]}, village {no[5]}, steep {no[6]}");
 		return best == null ? null : (best.Value.x, best.Value.z, best.Value.rot);
 	}
+	/// the sea museum (world/Museum.cs): a level place in or beside the village, its gate toward the square; not on the beach's lowest metres
+	public string PlaceMuseum(Village v)
+	{
+		(float x, float z, float rot, float s)? best = null; var rn = new Random(v.Id * 7919 + 5); float sea = T.Sea ?? -999;
+		for (int k = 0; k < 3000; k++)
+		{
+			float a = (float)rn.NextDouble() * 6.283f, d = 30 + (float)rn.NextDouble() * (v.R + 170), x = v.X + MathF.Cos(a) * d, z = v.Z + MathF.Sin(a) * d, rot = MathF.Atan2((v.X - x) / d, -(v.Z - z) / d), mn = 1e9f, mx = -1e9f; if (x < 60 || z < 60 || x > T.W - 60 || z > T.W - 60) continue; bool bad = false; float m = HalfOf("museum") + 4;
+			for (int i = 0; i <= 12 && !bad; i++) for (int j = 0; j <= 12; j++) { float px = x - m + i * m / 6, pz = z - m + j * m / 6, h = T.SampleH(px, pz); mn = Math.Min(mn, h); mx = Math.Max(mx, h); if (h < sea + 2.2f || Wet(px, pz) || OnTrack(px, pz) || FieldAt(px, pz) != null || Vil.Blocks(px, pz)) { bad = true; break; } }
+			if (bad || mx - mn > 9 || Sites.Any(q => new Vector2(q.X - x, q.Z - z).Length() < 60)) continue; float score = (mx - mn) * 6 + d * 0.25f; if (best == null || score < best.Value.s) best = (x, z, rot, score);
+		}
+		if (best is not { } b) return $"No level place for it in {v.Name}"; var t = new Site { Kind = "museum", V = v, X = b.x, Z = b.z, Rot = b.rot }; Level(b.x, b.z, HalfOf("museum")); t.Y = T.SampleH(b.x, b.z); Sites.Add(t); return null;
+	}
+	/// half the plot's side (the museum stands turned in its square)
+	public static float HalfOf(string kind) => kind == "farm" ? 24 : kind == "museum" ? 23 : 18;
 	void Level(float x, float z, float r)
 	{
 		int N = T.G.N; float cs = T.G.cs, y = T.SampleH(x, z), M = 12; int i0 = Math.Max(0, (int)((x - r - M) / cs)), i1 = Math.Min(N - 1, (int)((x + r + M) / cs)), j0 = Math.Max(0, (int)((z - r - M) / cs)), j1 = Math.Min(N - 1, (int)((z + r + M) / cs));
@@ -182,7 +196,7 @@ public class Farms
 		{
 			float d = new Vector2(s.X - st.X, s.Z - st.Y).Length();
 			if (s.Kind == "farm") { if (d < 650) r["produce"] = r.GetValueOrDefault("produce") + 0.035f; if (d < 150) r["grain"] = r.GetValueOrDefault("grain") + 0.22f; }
-			else { if (d < 150) r["wood"] = r.GetValueOrDefault("wood") + 0.18f; else if (d < 650) r["wood"] = r.GetValueOrDefault("wood") + 0.06f; }
+			else if (s.Kind == "sawmill") { if (d < 150) r["wood"] = r.GetValueOrDefault("wood") + 0.18f; else if (d < 650) r["wood"] = r.GetValueOrDefault("wood") + 0.06f; }
 		}
 		return r;
 	}
@@ -198,6 +212,6 @@ public class Farms
 	public void Load(List<Saved> d)
 	{
 		Sites.Clear(); if (d == null) return;
-		foreach (var q in d) { var v = q.V >= 0 && q.V < Vil.List.Count ? Vil.List[q.V] : Vil.Nearest(q.X, q.Z, 5000); var s = new Site { Kind = q.Kind, V = v, X = q.X, Z = q.Z, Rot = q.Rot }; Level(s.X, s.Z, q.Kind == "farm" ? 24 : 18); s.Y = T.SampleH(s.X, s.Z); Sites.Add(s); }
+		foreach (var q in d) { var v = q.V >= 0 && q.V < Vil.List.Count ? Vil.List[q.V] : Vil.Nearest(q.X, q.Z, 5000); var s = new Site { Kind = q.Kind, V = v, X = q.X, Z = q.Z, Rot = q.Rot }; Level(s.X, s.Z, HalfOf(q.Kind)); s.Y = T.SampleH(s.X, s.Z); Sites.Add(s); }
 	}
 }

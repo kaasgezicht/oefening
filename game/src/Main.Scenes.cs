@@ -289,6 +289,17 @@ public partial class Main
 			if (OS.GetCmdlineUserArgs().Contains("--taken")) { b.TakeLast(); b.TakeLast(); await Frames(3); }
 			Log.Info($"last piece: {b.LastHint}");
 		}
+		else if (kind == "museum")
+		{
+			// SUB4: the sea museum in a harbour village: --view=far|close|hall|sheet|village|night, --finds=n (24), --all: the rest in your store, --before: the place without it
+			b.Close(); var opt = OS.GetCmdlineUserArgs(); string view = opt.FirstOrDefault(q => q.StartsWith("--view="))?[7..] ?? "far"; int n = int.Parse(opt.FirstOrDefault(q => q.StartsWith("--finds="))?[8..] ?? "24"); World.Store.Owned.Add("sub"); World.Money.Free = false; World.Money.Check(World.Net, World.Trains); World.Money.Loan = 0; World.Money.Cash = 400000; var MU = World.Museum; string err = "no harbour village"; Village v = null;
+			foreach (var q in MU.Offers.OrderByDescending(q => q.Houses.Count)) { err = MU.Build(q); if (err == null) { v = q; break; } } if (v == null) { Log.Warn("museum scenario: " + err); return; }
+			foreach (var f in Museum.All) World.Dive.Stock.Add(f.Id); foreach (var f in Museum.All.Take(n)) MU.Give(f.Id); foreach (var f in Museum.All.Skip(n + (opt.Contains("--all") ? 24 : 3))) World.Dive.Stock.Remove(f.Id); MU.Came(11, 0); var s = MU.Site; Log.Info($"museum scenario: {v.Name}, {new Vector2(s.X - v.X, s.Z - v.Z).Length():0} m from the square, {MU.Shown.Count} on show"); if (opt.Contains("--before")) World.Farms.Sites.Remove(s);
+			if (view == "night") Clock.TimeOfDay = 22; float cy = -s.Rot + MathF.PI; Vector3 At(float u, float up, float w) => new(s.X + MathF.Cos(s.Rot) * u - MathF.Sin(s.Rot) * w, s.Y + up, s.Z + MathF.Sin(s.Rot) * u + MathF.Cos(s.Rot) * w); Cam.Goal = null; Cam.Follow = null;
+			(Cam.Target, Cam.Dist, Cam.Pitch, Cam.Yaw) = view switch { "close" => (At(-6, 1.2f, -5), 11, 0.42f, cy + 0.5f), "hall" => (At(0, 4, 2), 34, 0.2f, cy + 0.35f), "far" => (At(0, 0, 0), 150, 0.55f, cy + 0.6f), _ => (At(0, 1, -2), 52, 0.6f, cy + 0.45f) };
+			if (view is "sheet" or "village") { ui.Visible = true; ui.Rebuild(); if (view == "sheet") ui.ShowMuseum(); else ui.ShowVillage(v); }
+			if (view is not ("sheet" or "village")) { Clock.Speed = 1; await Frames(20); }
+		}
 		else if (kind is "steam" or "derail" or "loco-green")
 		{
 			// steam: starting off with the drain cocks open and the whistle blowing (R5; --before: without); derail: a train that took a curve too fast (R2)

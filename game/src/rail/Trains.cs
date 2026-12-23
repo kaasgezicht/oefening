@@ -55,7 +55,7 @@ public record LocoKind(string Id, string Name, string Text, string Model, string
 }
 
 /// a group of passengers on board: where they got on, when, where they go
-public class Pax { public int From { get; set; } public int Dest { get; set; } public float X { get; set; } public float Z { get; set; } public double T0 { get; set; } public int N { get; set; } }
+public class Pax { public bool Visit { get; set; } public int From { get; set; } public int Dest { get; set; } public float X { get; set; } public float Z { get; set; } public double T0 { get; set; } public int N { get; set; } }
 
 public class Train
 {
@@ -389,7 +389,7 @@ public partial class Trains
 		foreach (var p in tr.Pax)
 		{
 			if (p.Dest != st.Id && net.Stations.Any(s => s.Id == p.Dest)) continue;
-			off += p.N; if (p.Dest != st.Id) continue;
+			off += p.N; if (p.Dest != st.Id) continue; if (p.Visit) AtMuseum?.Invoke(p.N, st.Id);
 			// the web's fare: €350 a km (as the crow flies, in blocks), full pay up to an expected trip time, less when slow
 			float d = MathF.Abs(here.X - p.X) + MathF.Abs(here.Z - p.Z); double T = Now - p.T0, exp = d / 15 + 75, f = Math.Clamp(1.6 - 0.6 * T / exp, 0.25, 1.3);
 			pay += p.N * 350 * (d / 1000) * f * (green ? LocoKind.Fare : 1);
@@ -411,16 +411,16 @@ public partial class Trains
 
 	int Board(Train tr, Station st)
 	{
-		int free = tr.Seats - tr.OnBoard; float w = Waiting.GetValueOrDefault(st.Id); int n = Math.Min(free, (int)w); if (n <= 0) return 0;
-		var dests = Calls(tr).Where(s => s.Id != st.Id).ToList(); if (dests.Count == 0) return 0;
+		int free = tr.Seats - tr.OnBoard; float w = Waiting.GetValueOrDefault(st.Id); if (free <= 0) return 0;
+		var dests = Calls(tr).Where(s => s.Id != st.Id).ToList(); if (dests.Count == 0) return 0; int v = BoardVisitors(tr, st, dests), n = Math.Min(free - v, (int)w); if (n <= 0) return v;
 		var here = Where(st); int left = n;
 		for (int i = 0; i < dests.Count && left > 0; i++)
 		{
 			int k = i == dests.Count - 1 ? left : Math.Max(1, n / dests.Count); k = Math.Min(k, left); left -= k;
-			var g = tr.Pax.Find(p => p.From == st.Id && p.Dest == dests[i].Id && Math.Abs(p.T0 - Now) < 120);
+			var g = tr.Pax.Find(p => !p.Visit && p.From == st.Id && p.Dest == dests[i].Id && Math.Abs(p.T0 - Now) < 120);
 			if (g != null) g.N += k; else tr.Pax.Add(new Pax { From = st.Id, Dest = dests[i].Id, X = here.X, Z = here.Z, T0 = Now, N = k });
 		}
-		Waiting[st.Id] = w - n; return n;
+		Waiting[st.Id] = w - n; return n + v;
 	}
 
 	void LoadGoods(Train tr, Station st)
@@ -453,7 +453,7 @@ public partial class Trains
 			if (sup == null) foreach (var c in new[] { "produce", "mail" }) sk[c] = MathF.Min(GoodsMax, sk.GetValueOrDefault(c) + GoodsRate * (c == "mail" ? 0.6f : 1) * m * dt);
 			else foreach (var (c, r) in sup) sk[c] = MathF.Min(GoodsMax, sk.GetValueOrDefault(c) + r * dt);
 		}
-		UpdateOcc();
+		VisitorsStep(dt); UpdateOcc();
 		foreach (var tr in List) StepOne(tr, dt);
 		Collisions(); Untangle();
 	}
@@ -677,8 +677,8 @@ public partial class Trains
 			List.Add(tr); Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length);
 		}
 	}
-	public class SavedStop { public int Id { get; set; } public float Waiting { get; set; } public float Produce { get; set; } public float Mail { get; set; } public float Grain { get; set; } public float Wood { get; set; } public double Today { get; set; } public double Yesterday { get; set; } }
-	public List<SavedStop> SaveStops() => net.Stations.Select(s => new SavedStop { Id = s.Id, Waiting = Waiting.GetValueOrDefault(s.Id), Produce = Stock.GetValueOrDefault(s.Id)?.GetValueOrDefault("produce") ?? 0, Mail = Stock.GetValueOrDefault(s.Id)?.GetValueOrDefault("mail") ?? 0,
+	public class SavedStop { public float Visitors { get; set; } public int Id { get; set; } public float Waiting { get; set; } public float Produce { get; set; } public float Mail { get; set; } public float Grain { get; set; } public float Wood { get; set; } public double Today { get; set; } public double Yesterday { get; set; } }
+	public List<SavedStop> SaveStops() => net.Stations.Select(s => new SavedStop { Visitors = Visitors.GetValueOrDefault(s.Id), Id = s.Id, Waiting = Waiting.GetValueOrDefault(s.Id), Produce = Stock.GetValueOrDefault(s.Id)?.GetValueOrDefault("produce") ?? 0, Mail = Stock.GetValueOrDefault(s.Id)?.GetValueOrDefault("mail") ?? 0,
 		Grain = Stock.GetValueOrDefault(s.Id)?.GetValueOrDefault("grain") ?? 0, Wood = Stock.GetValueOrDefault(s.Id)?.GetValueOrDefault("wood") ?? 0, Today = Takings.GetValueOrDefault(s.Id)?[0] ?? 0, Yesterday = Takings.GetValueOrDefault(s.Id)?[1] ?? 0 }).ToList();
-	public void LoadStops(List<SavedStop> d) { Waiting.Clear(); Stock.Clear(); Takings.Clear(); if (d == null) return; foreach (var s in d) { Waiting[s.Id] = s.Waiting; Stock[s.Id] = new() { ["produce"] = s.Produce, ["mail"] = s.Mail, ["grain"] = s.Grain, ["wood"] = s.Wood }; if (s.Today + s.Yesterday > 0) Takings[s.Id] = new[] { s.Today, s.Yesterday }; } }
+	public void LoadStops(List<SavedStop> d) { Visitors.Clear(); fromT = 0; Waiting.Clear(); Stock.Clear(); Takings.Clear(); if (d == null) return; foreach (var s in d) { Waiting[s.Id] = s.Waiting; if (s.Visitors > 0) Visitors[s.Id] = s.Visitors; Stock[s.Id] = new() { ["produce"] = s.Produce, ["mail"] = s.Mail, ["grain"] = s.Grain, ["wood"] = s.Wood }; if (s.Today + s.Yesterday > 0) Takings[s.Id] = new[] { s.Today, s.Yesterday }; } }
 }
