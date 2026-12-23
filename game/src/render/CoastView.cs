@@ -150,6 +150,7 @@ public partial class CoastView : Node3D
 		{
 			var FI = main.World.Fishing; var PL = main.World.Plane; WakeMap.Mover? pm = null;
 			if (PL?.On == true && PL.OnWater) { var f = PL.Q * Vector3.Right; pm = new WakeMap.Mover { Id = PL, X = PL.P.X, Z = PL.P.Z, Hd = MathF.Atan2(f.Z, f.X), V = PL.Speed, Bow = 2.5f, Stern = 3, Beam = 2.6f }; }
+			if (main.World.Sub is { On: true, Under: false } sm) pm = new WakeMap.Mover { Id = sm, X = sm.X, Z = sm.Z, Hd = sm.Hd, V = sm.V, Bow = 4.4f, Stern = 5, Beam = 3.3f };
 			main.World.Water?.SetBoats(cp, boats.Keys.Select(b => (b, FI?.Of(b)?.V ?? 0)), FI?.Drv, pm);
 		}
 		// nets: a curve of floats astern of every boat that has them out; the last haul lies on deck for a while, then goes into the hold

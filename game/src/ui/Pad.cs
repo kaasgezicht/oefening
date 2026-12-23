@@ -34,7 +34,7 @@ public partial class Pad : CanvasLayer
 		}
 	}
 
-	bool Flying => main.World?.Plane?.On == true || main.World?.Fishing?.Drv != null;
+	bool Flying => main.World?.AtHelm == true;
 	bool Sheet => main.UiNode.SheetOpen;
 
 	public override void _Input(InputEvent e)
@@ -55,7 +55,7 @@ public partial class Pad : CanvasLayer
 		if (j == JoyButton.Start) { if (!Sheet) ui.ShowGameMenu(); else ui.Back(); return true; }
 		if (ui.MapPad(j)) return true;
 		if (Sheet) { if (j == JoyButton.B) { ui.Back(); return true; } return j is JoyButton.LeftShoulder or JoyButton.RightShoulder && ui.SheetPage(right ? 1 : -1); }
-		if (ui.BoatPad(j)) return true;
+		if (ui.BoatPad(j) || ui.SubPad(j)) return true;
 		if (Flying) { if (j is JoyButton.DpadLeft or JoyButton.DpadRight) { ui.NextGoal(right ? 1 : -1); return true; } if (j == JoyButton.Back) { ui.AskLeave(); return true; } return j == JoyButton.LeftStick && ui.ShowMap(); }
 		switch (j)
 		{
@@ -91,9 +91,10 @@ public partial class Pad : CanvasLayer
 		// sheets: the first control takes the focus, so the D-pad and A work at once
 		if (Active && Sheet && GetViewport().GuiGetFocusOwner() == null) { FocusFirst(main.UiNode.SheetBody); if (GetViewport().GuiGetFocusOwner() == null) FocusFirst(main.UiNode.SheetNode); }   // (what it is about, before Close)
 		if (Active && Sheet) { float sy = Input.GetJoyAxis(0, JoyAxis.RightY); if (MathF.Abs(sy) > Dead) main.UiNode.ScrollSheet(sy * dt * 900); }
-		if (!map) return;
+		bool sub = Active && main.InGame && !Sheet && main.World?.Sub?.On == true; if (!map && !sub) return;
 		float S(JoyAxis a) { float v = Input.GetJoyAxis(0, a); return MathF.Abs(v) < Dead ? 0 : (v - MathF.Sign(v) * Dead) / (1 - Dead); }
 		var cam = main.Cam; float lx = S(JoyAxis.LeftX), ly = S(JoyAxis.LeftY), rx = S(JoyAxis.RightX), ry = S(JoyAxis.RightY), lt = S(JoyAxis.TriggerLeft), rt = S(JoyAxis.TriggerRight);
+		if (sub) { if (rx != 0 || ry != 0) cam.TurnBy(new Vector2(rx, -ry) * dt * 260); return; }   // (the submarine: only looking round; the rest is Ui.Sub)
 		if (lx != 0 || ly != 0) cam.PanBy(new Vector2(lx, ly) * dt * 380);   // screen-pixel equivalents a second (scaled by the distance in PanBy)
 		if (rx != 0 || ry != 0) cam.TurnBy(new Vector2(rx, -ry) * dt * 260);
 		if (lt != 0 || rt != 0) cam.Dist *= MathF.Exp((lt - rt) * dt * 1.6f);

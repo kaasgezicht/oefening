@@ -23,9 +23,9 @@ public partial class Ui
 		if (k.Keycode == Key.F11) { main.FullScreen = !main.FullScreen; return true; }
 		if (sheet != null && k.Keycode is Key.Comma or Key.Period && GetViewport().GuiGetFocusOwner() is not LineEdit && SheetPage(k.Keycode == Key.Period ? 1 : -1)) return true;
 		if (!main.InGame) return false; if (!k.MetaPressed && !k.CtrlPressed && MapKey(k.Keycode)) return true;
-		var b = main.Builder; bool building = b != null && b.Active, flying = main.World?.Plane?.On == true || main.World?.Fishing?.Drv != null;
+		var b = main.Builder; bool building = b != null && b.Active, flying = Steering;
 		bool cmd = k.MetaPressed || k.CtrlPressed;
-		if (sheet == null && !cmd && BoatKey(k.Keycode)) return true;
+		if (sheet == null && !cmd && (BoatKey(k.Keycode) || SubKey(k.Keycode))) return true;
 		switch (k.Keycode)
 		{
 			case Key.Escape:

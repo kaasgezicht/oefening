@@ -305,6 +305,7 @@ void fragment() {
 void light() {
 	// the body: lit mostly as a flat surface, a little by the waves' own slopes so that they have a light and a dark side
 	DIFFUSE_LIGHT += max(dot(normalize(mix(flatN, NORMAL, 0.4)), LIGHT), 0.0) * ATTENUATION * LIGHT_COLOR / PI * 0.55;
+	float gl = under > 0.5 && !LIGHT_IS_DIRECTIONAL ? 0.0 : 1.0;   // seen from below: no glint of the submarine's own lights
 	// sun glint (Beckmann lobe)
 	float m2 = 2.0 * min(glintVar, 0.3) + 0.0003;
 	vec3 H = normalize(LIGHT + VIEW);
@@ -312,6 +313,6 @@ void light() {
 	float D = exp(-(1.0 - c2) / (c2 * m2)) / (3.14159 * m2 * c2 * c2);
 	float Fh = 0.02 + 0.98 * pow(1.0 - max(dot(VIEW, H), 0.0), 5.0);
 	// light through the wave crests when looking toward the sun (the web's lakes)
-	SPECULAR_LIGHT += vec3(0.0036, 0.11, 0.08) * LIGHT_COLOR * crestK * pow(clamp(dot(-VIEW, LIGHT), 0.0, 1.0), 3.0) * ATTENUATION;
-	SPECULAR_LIGHT += LIGHT_COLOR / PI * min(Fh * D / (4.0 * max(dot(NORMAL, VIEW), 0.05)), 60.0) * step(0.0, dot(NORMAL, LIGHT)) * ATTENUATION;
+	SPECULAR_LIGHT += vec3(0.0036, 0.11, 0.08) * LIGHT_COLOR * crestK * pow(clamp(dot(-VIEW, LIGHT), 0.0, 1.0), 3.0) * ATTENUATION * gl;
+	SPECULAR_LIGHT += LIGHT_COLOR / PI * min(Fh * D / (4.0 * max(dot(NORMAL, VIEW), 0.05)), 60.0) * step(0.0, dot(NORMAL, LIGHT)) * ATTENUATION * gl;
 }

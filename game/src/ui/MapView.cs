@@ -103,6 +103,7 @@ public partial class MapView : Control
 		var L = new List<Item>(); var TR = W.Trains; var F = W.Fishing; var CO = W.Coast; var PL = W.Plane; Vector2 V(float x, float z) => new(x, z); bool far = K < 0.1f * S;   // from far away you find your way by the villages, near by by the stations
 		void Add(string kind, string name, Vector2 at, object r, float pri, Color col, float turn = 0, bool say = true, string glyph = null) => L.Add(new Item { Kind = kind, Name = name, At = at, Ref = r, Pri = pri, Col = col, Turn = turn, Say = say, Glyph = glyph });
 		if (PL?.On == true) { var f = PL.Q * Vector3.Right; Add("plane", "You", V(PL.P.X, PL.P.Z), PL, 0, new Color("ffd27a"), MathF.Atan2(f.Z, f.X)); }
+		if (W.Sub is { On: true } sm) Add("boat", "You", V(sm.X, sm.Z), sm, 0, new Color("ffd27a"), sm.Hd); else if (W.SubView?.Parked is { } pk) Add("boat", "Your submarine", V(pk.X, pk.Z), W.Sub, 5, new Color("f5c542"), W.SubView.ParkedHd);
 		if (F?.Drv is { } mine) Add("boat", "You", V(mine.X, mine.Z), mine, 0, new Color("ffd27a"), mine.Hd);
 		if (On("needs"))
 		{
@@ -158,7 +159,7 @@ public partial class MapView : Control
 		if (K > 0.12f * S) Near();
 		items = Gather(); GatherMs = (Time.GetTicksUsec() - t0) / 1000.0; Shown = Lay(items, ToScreen, Size, Covered?.Invoke() ?? new(), Measure, S, HasSel ? Sel?.Ref : null, Math.Clamp(26 - K / S * 500, 13, 26)); LayMs = (Time.GetTicksUsec() - t0) / 1000.0;   // (from far away fewer signs, with more room for their names)
 		// what you were looking at before the map opened
-		if (W.Plane?.On != true && W.Fishing?.Drv == null)
+		if (!W.AtHelm)
 		{
 			var cam = Main.Cam; var p = ToScreen(new Vector2(cam.Target.X, cam.Target.Z)); var a = new Vector2(-MathF.Sin(cam.Yaw), -MathF.Cos(cam.Yaw)); float r = Math.Clamp(cam.Dist * K, 26 * S, 220 * S);
 			DrawColoredPolygon(new[] { p - a * r * 0.5f, p + a.Rotated(0.42f) * r, p + a.Rotated(-0.42f) * r }, new Color(1, 0.93f, 0.5f, 0.55f)); DrawArc(p, 4 * S, 0, MathF.Tau, 16, new Color(0.45f, 0.3f, 0.05f), 2 * S, true);

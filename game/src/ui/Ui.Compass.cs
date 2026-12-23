@@ -37,6 +37,13 @@ public partial class Ui
 			foreach (var g in ws) L.Add(new Mark { X = F.Shoal(g).X, Z = F.Shoal(g).Z, Kind = "wreck", Name = $"Wreck: {g.Fish}", Col = new Color("d9a441"), Id = g });
 			return L;
 		}
+		if (W.Sub is { On: true } sm)
+		{
+			float D(float x, float z) => new Vector2(x - sm.X, z - sm.Z).Length(); var hs = Near(W.Coast.H, h => D(h.X, h.Z), 3); var ws = Near(W.Coast.Wrecks.Where(q => W.Coast.Level - q.Y < sm.MaxDepth + 6), q => D(q.X, q.Z), 3); bool home = sm.Hull < 0.4f || ws.Count == 0;
+			foreach (var h in hs) L.Add(new Mark { X = h.X, Z = h.Z, Kind = "anchor", Name = $"Harbour {h.V?.Name}".Trim(), Col = new Color("f1e7d0"), Id = h, Auto = home && h == hs[0] });
+			foreach (var q in ws) L.Add(new Mark { X = q.X, Z = q.Z, Kind = "wreck", Name = $"Wreck, {W.Coast.Level - q.Y:0} m deep", Col = new Color("d9a441"), Id = q, Auto = !home && q == ws[0] });
+			return L;
+		}
 		if (PL?.On != true) return L;
 		{
 			float D(float x, float z) => new Vector2(x - PL.P.X, z - PL.P.Z).Length(); bool heli = PL.K == Plane.Heli, bomber = PL.K == Plane.CL415;
@@ -80,10 +87,10 @@ public partial class Ui
 
 	void CompassTick()
 	{
-		var W = main.World; var b = W?.Fishing?.Drv; var PL = W?.Plane; bool on = b != null || PL?.On == true;
+		var W = main.World; var b = W?.Fishing?.Drv; var PL = W?.Plane; var sm = W?.Sub; bool on = W?.AtHelm == true;
 		if (!on || sheet != null) { if (tape != null) tape.Visible = false; if (!on) { pinned = null; marks.Clear(); } return; }
 		if (tape == null || !IsInstanceValid(tape)) { tape = new CompassTape { Ui = this }; hud.AddChild(tape); }
-		Vector2 pos; float hd; if (b != null) { pos = new Vector2(b.X, b.Z); hd = Deg(MathF.Cos(b.Hd), MathF.Sin(b.Hd)); } else { var f = PL.Q * Vector3.Right; pos = new Vector2(PL.P.X, PL.P.Z); hd = Deg(f.X, f.Z); }
+		Vector2 pos; float hd; if (b != null) { pos = new Vector2(b.X, b.Z); hd = Deg(MathF.Cos(b.Hd), MathF.Sin(b.Hd)); } else if (sm?.On == true) { pos = new Vector2(sm.X, sm.Z); hd = Deg(MathF.Cos(sm.Hd), MathF.Sin(sm.Hd)); } else { var f = PL.Q * Vector3.Right; pos = new Vector2(PL.P.X, PL.P.Z); hd = Deg(f.X, f.Z); }
 		double now = Time.GetTicksMsec() / 1000.0; if (now - markT > 0.3 || marks.Count == 0) { markT = now; marks = CompassMarks(); if (!Equals(pinned, "map")) mapMark = null; if (mapMark != null) marks.Add(mapMark); if (pinned != null && (!marks.Any(m => Equals(m.Id, pinned)) || Goal is { } g && new Vector2(g.X, g.Z).DistanceTo(pos) < 40)) pinned = null; }
 		// under the top bar; on narrow screens under the money too. Messages come below it
 		var vp = GetViewport().GetVisibleRect().Size; var safe = SafeInsets(); float w = Math.Min(560 * S, vp.X - 16 * S), top = (vp.X - w) / 2 > 110 * S ? 64 * S : 112 * S;

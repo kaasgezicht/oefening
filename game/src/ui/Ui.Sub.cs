@@ -1,0 +1,109 @@
+using Godot;
+using System;
+using System.Linq;
+
+namespace Trein;
+
+// At the wheel of the salvage submarine (world/Sub.cs; plan step SUB2). The boat's controls where they do the same: an engine telegraph, a helm, lamps,
+// a view; new are up and down and coming up at once. The strip at the bottom: engine, speed, helm, how deep (against what the hull stands and the
+// ground), battery, hull. From Vehicles, or a click on it in the harbour.
+public partial class Ui
+{
+	PanelContainer subCard; SubPanel subDial; HFlowContainer subBtns; string subSig, subCam = "chase"; float subBlow, subYaw, subPitch, subLook; Sub TheSub => main.World?.Sub;
+	public string SubCam => subCam; public float SubBlowHold => subBlow; public bool SubCardShown => subCard != null && IsInstanceValid(subCard);
+
+	public void TakeSub(Coast.Harbour h = null)
+	{
+		var W = main.World; var s = W?.Sub; if (s == null || !W.Store.Has("sub")) return; var c = main.Cam.Target; h ??= s.Near(c.X, c.Z); if (s.On) return;
+		if (W.Plane?.On == true) LeavePlane(); if (W.Fishing?.Drv != null) LeaveBoat(); if (!s.Take(h)) return;
+		CloseSheet(); CloseCard(); LeaveCab(); main.Cam.ComeUp(); if (main.Builder?.Active == true) main.CloseBuild(); LookSub("chase"); main.Cam.Dist = 22; Toast($"The submarine at {h.V?.Name ?? "the harbour"}: sail out to deeper water, then dive with {(Pad.Active ? "LT" : "Ctrl")}");
+	}
+	/// off = at once, whatever it does (another vehicle was chosen)
+	public bool LeaveSub(bool off = false)
+	{
+		var s = TheSub; if (s?.On != true) return false; if (off) s.Stop(); else { var h = s.Near(s.X, s.Z); if (!s.Leave()) return false; s.H = h ?? s.H; }
+		CloseSubCard(); main.Cam.Cab = null; main.Cam.Follow = null; main.Cam.Below = false; main.World.SubView.Window = false; main.Cam.Dist = Math.Max(main.Cam.Dist, 60); main.Cam.Pitch = Math.Max(main.Cam.Pitch, 0.35f); return true;
+	}
+	public void LookSub(string v) { subCam = v; main.Cam.Cab = null; main.Cam.LookYaw = main.Cam.LookPitch = 0; if (v == "free") main.Cam.Dist = 30; subLook = 0; subYaw = main.Cam.Yaw; subPitch = main.Cam.Pitch; }
+	void NextSubCam() => LookSub(subCam == "chase" ? "window" : subCam == "window" ? "free" : "chase");
+	void SubLamps() { var s = TheSub; if (s.Batt <= 0 && s.Under) { Toast("The battery is empty"); return; } s.Lights = !s.Lights; }
+
+	void ShowSubCard()
+	{
+		CloseSubCard(); var vp = GetViewport().GetVisibleRect().Size; var safe = SafeInsets(); var panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Pass }; subCard = panel; panel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom); float w = Math.Min(StripPanel.W * S, vp.X - 16 * S);
+		panel.AddThemeStyleboxOverride("panel", new StyleBoxEmpty()); panel.CustomMinimumSize = new Vector2(w, 0); panel.OffsetLeft = -w / 2; panel.OffsetRight = w / 2; panel.OffsetBottom = -6 * S - safe.Size.Y; panel.GrowVertical = Control.GrowDirection.Begin; hud.AddChild(panel);
+		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", (int)(4 * S)); panel.AddChild(col); subDial = new SubPanel { Ui = this, CustomMinimumSize = new Vector2(w, 58 * w / StripPanel.W) }; col.AddChild(subDial);
+		subBtns = new HFlowContainer { Alignment = FlowContainer.AlignmentMode.Center }; subBtns.AddThemeConstantOverride("h_separation", (int)(4 * S)); subBtns.AddThemeConstantOverride("v_separation", (int)(4 * S)); col.AddChild(subBtns); subSig = null; SubButtons();
+	}
+	public void CloseSubCard() { if (subCard != null && IsInstanceValid(subCard)) subCard.QueueFree(); subCard = null; }
+	void SubButtons()
+	{
+		var s = TheSub; bool quay = s.AtQuay, hurt = s.Hull < 0.995f; string sig = $"{quay}|{(quay ? s.RepairCost : 0)}|{hurt}|{s.Lights}|{s.Under}|{s.Blow}|{Pad.Active}|{subCam}"; if (sig == subSig) return; subSig = sig;
+		foreach (var c in subBtns.GetChildren()) { subBtns.RemoveChild(c); c.QueueFree(); }
+		Button B(string t, Action a, string id, bool primary = false, bool on = false, string tag = null) { var x = Btn(t, a, primary, small: true); x.ToggleMode = on; x.ButtonPressed = on; SlimButton(x, primary, tag ?? Keymap.Tag(id)); subBtns.AddChild(x); return x; }
+		if (quay && hurt) B($"Repair the hull · € {Money.F(s.RepairCost)}", () => s.Repair(), "sub.act", primary: true);
+		// held: up and down with the mouse too
+		Button Hold(string t, float d, string key) { var x = B(t, () => { }, "sub.rise", tag: key); x.ButtonDown += () => subMouse = d; x.ButtonUp += () => subMouse = 0; return x; }
+		Hold("Down", -1, Pad.Active ? "LT" : "Ctrl"); if (s.Under) { Hold("Up", 1, Pad.Active ? "RT" : "Shift"); B(s.Blow ? "Coming up…" : "Surface now", () => s.Blow = !s.Blow, "sub.blow", on: s.Blow, tag: Pad.Active ? "hold B" : "hold B"); }
+		B("Lamps", SubLamps, "sub.lights", on: s.Lights); B(subCam == "chase" ? "View: behind" : subCam == "window" ? "View: window" : "View: free", NextSubCam, "sub.cam"); if (!s.Under) B("Leave the submarine", () => LeaveSub(), "sub.leave");
+	}
+	float subMouse;
+
+	bool SubKey(Key k)
+	{
+		var s = TheSub; if (s?.On != true) return false;
+		switch (k)
+		{
+			case Key.W or Key.Up: s.SetOrder(s.Order + 1); return true;
+			case Key.S or Key.Down: s.SetOrder(s.Order - 1); return true;
+			case Key.Space when s.AtQuay && s.Hull < 0.995f: s.Repair(); return true;
+			case Key.L: SubLamps(); return true;
+			case Key.C: NextSubCam(); return true;
+			case Key.Backspace: AskLeave(); return true;
+		}
+		return false;
+	}
+	public bool SubPad(JoyButton b) => TheSub?.On == true && b switch
+	{
+		JoyButton.DpadUp => SubKey(Key.W), JoyButton.DpadDown => SubKey(Key.S), JoyButton.A => SubKey(Key.Space), JoyButton.X => SubKey(Key.L), JoyButton.Y => SubKey(Key.C), _ => false
+	};
+
+	/// the strip: engine, speed, helm, depth, battery and hull
+	public partial class SubPanel : StripPanel
+	{
+		public override void _GuiInput(InputEvent e)
+		{
+			var s = Ui.TheSub; if (s?.On != true) return;
+			if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) { AcceptEvent(); if (!mb.Pressed) { Ui.mouseHelming = false; return; } float x = mb.Position.X / K; int st = StepAt(x); if (st > -9) s.SetOrder(st); else if (x > 352 && x < 446) { Ui.mouseHelming = true; Ui.mouseHelm = Math.Clamp((x - 399) / 36, -1, 1); } }
+			else if (e is InputEventMouseMotion mm && Ui.mouseHelming) Ui.mouseHelm = Math.Clamp((mm.Position.X / K - 399) / 36, -1, 1);
+		}
+		public override void _Draw()
+		{
+			var s = Ui.TheSub; if (s?.On != true) return; Begin(); Engine(s.Order, s.V, s.OrderV); Speed(s.V); Helm(s.InSteer);
+			// how deep: the bar runs to the hull's limit and a bit; the ground under the skids is the brown end, the limit the red line
+			float x = 458, w = 150, max = s.MaxDepth * 1.25f, d = s.Depth, g = Math.Max(0, s.C.Level - s.SeaBed - Sub.Keel); float Px(float v) => x + w * Math.Clamp(v / max, 0, 1); bool deep = d > s.MaxDepth;
+			Tx(s.Under ? $"{d:0} m deep" : "At the surface", x, 12.5f, 10, deep ? Bad : Cream, -1); Tx($"hull {s.MaxDepth:0} m", x + w, 12.5f, 10, deep ? Bad : Dim, 1); Rd(new Rect2(x, 17, w, 13), new Color(0.35f, 0.65f, 0.85f, 0.25f), 5);
+			if (g < max) Rd(new Rect2(Px(g), 17, x + w - Px(g), 13), new Color(0.62f, 0.48f, 0.3f, 0.75f), 3); if (d > 0.5f) Rd(new Rect2(x, 19, Math.Max(3, Px(d) - x), 9), deep ? Bad : new Color("5ad1ff"), 4); DrawLine(new Vector2(Px(s.MaxDepth), 15), new Vector2(Px(s.MaxDepth), 32), Bad, 2);
+			Tx(s.Blow ? "Coming up" : deep ? "Too deep: go up!" : s.Under && s.Below < 6 ? $"{Math.Max(0, s.Below):0} m above the ground" : $"{g + Sub.Keel:0} m of water here", x, 45, 12, deep ? Bad : Cream, -1);
+			void Bar(string n, string t, float v, float y, Color c) { Tx(n, 624, y + 9, 10, Dim, -1); Rd(new Rect2(668, y, 80, 11), new Color(1, 1, 1, 0.12f), 4); if (v > 0.02f) Rd(new Rect2(668, y, 80 * v, 11), c, 4); Tx(t, 708, y + 9, 9, v > 0.45f ? new Color(0.1f, 0.1f, 0.08f) : Cream); }
+			Bar("Battery", !s.Under && s.Batt < 0.995f ? "filling" : $"{s.Batt * 100:0} %", s.Batt, 9, s.Batt < 0.25f ? Bad : s.Batt < 0.5f ? Amber : Good); Bar("Hull", $"{s.Hull * 100:0} %", s.Hull, 24, s.Hull < 0.3f ? Bad : s.Hull < 0.7f ? Amber : Good);
+			if (s.Under) Tx($"about {Math.Clamp(s.MinutesLeft, 0, 99):0} min left at this speed", 748, 49, 10, Dim, 1);
+		}
+	}
+
+	void SubTick(double delta)
+	{
+		var s = TheSub; if (s?.On != true) { if (subCard != null) { CloseSubCard(); main.Cam.Below = false; if (main.World?.SubView is { } v0) v0.Window = false; } return; }
+		if (!SubCardShown) ShowSubCard(); float dt = (float)Math.Min(delta, 0.1); bool off = sheet != null || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit; float ax = Input.GetJoyAxis(0, JoyAxis.LeftX), lt = Input.GetJoyAxis(0, JoyAxis.TriggerLeft), rt = Input.GetJoyAxis(0, JoyAxis.TriggerRight);
+		float steer = off ? 0 : Keymap.Axis("sub.helm"), rise = off ? 0 : Keymap.Axis("sub.rise"); if (mouseHelming) steer = mouseHelm; if (!off && MathF.Abs(ax) > 0.15f) steer = ax; if (!off && MathF.Abs(rt - lt) > 0.12f) rise = rt - lt; if (!off && subMouse != 0) rise = subMouse;
+		if (steer != 0 || !HoldHelm) s.InSteer += Math.Clamp(steer - s.InSteer, -3.5f * dt, 3.5f * dt); if (rise != 0 || !HoldHelm) s.InRise = rise;
+		bool b = !off && s.Under && Keymap.Held("sub.blow"); subBlow = b ? subBlow + dt : 0; if (b && subBlow >= 0.5f && !s.Blow) { s.Blow = true; Toast("Blowing the ballast: up we go"); }
+		SubButtons(); subDial.QueueRedraw();
+		// the camera: behind it, at the window (at the surface: from the tower), or free round it; under water it stays under the waves
+		var C = main.Cam; C.Below = s.Under && s.Y < s.Sea - (C.Below ? 1.6f : 2.6f); main.World.SubView.Window = subCam == "window";
+		if (subCam == "window") { C.Cab = () => { var f = s.Frame; float k = C.BelowK; return new Transform3D(new Basis(f.X, Vector3.Up, f.Z), s.Pos + f * new Vector3(3.5f, 0.35f, 0).Lerp(new Vector3(0.9f, 4.1f, 0), 1 - k)); }; return; }
+		C.Cab = null; C.Follow = () => s.Pos + Vector3.Up * 1.2f; C.Dist = Math.Clamp(C.Dist, 13, 70); if (subCam == "free") return;
+		if (MathF.Abs(C.Yaw - subYaw) > 1e-4f || MathF.Abs(C.Pitch - subPitch) > 1e-4f) subLook = 2.5f; else subLook -= dt;   // you look round: the view waits a moment before it goes back behind
+		if (subLook <= 0) { float k = Math.Min(1, dt * 1.8f); C.Yaw = Mathf.LerpAngle(C.Yaw, MathF.Atan2(-MathF.Cos(s.Hd), -MathF.Sin(s.Hd)), k); C.Pitch = Mathf.Lerp(C.Pitch, C.Below ? 0.22f - s.Pitch * 0.6f : 0.3f, k); } subYaw = C.Yaw; subPitch = C.Pitch;
+	}
+}

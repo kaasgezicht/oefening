@@ -51,7 +51,7 @@ PIL: `~/.local/trein-bpy/bin/python -c "from PIL import Image ..."` (combined pi
 Linux log: `~/.local/share/godot/app_userdata/Trein/logs/trein.log`.
 
 ## Scenarios (`--build=<kind>`)
-pieces, draw, junction, signals, route, bridges, station, hillstation, grand, station-sheet (--view=light|train|sheet|name|pay|village; pay with --strip=<dir>: four pictures of it rising), trains-list (--view=list|money|note|messages), goals (--view=hud|page|reached), map (--view=world|near|village|info; --size=131072 for the biggest world), under (--depth=10|60|130|220 --at=wreck|bridge|top|above --look=up|down --hour= --wx=storm; with --size=8192 --seed=7), webmodels, trains, village, people, water, sea, grass, wild,
+pieces, draw, junction, signals, route, bridges, station, hillstation, grand, station-sheet (--view=light|train|sheet|name|pay|village; pay with --strip=<dir>: four pictures of it rising), trains-list (--view=list|money|note|messages), goals (--view=hud|page|reached), sub (--view=quay|sail|dive|window|free|cross|up|map|vehicles --depth= --hour= --wx=storm --nolamps; with --size=8192 --seed=7; `cross` and `up` for --frames), map (--view=world|near|village|info; --size=131072 for the biggest world), under (--depth=10|60|130|220 --at=wreck|bridge|top|above --look=up|down --hour= --wx=storm; with --size=8192 --seed=7), webmodels, trains, village, people, water, sea, grass, wild,
 harbour, lighthouse, whale, boat, plane, airstrip, beaver, heli, rescue, fire, farm (`--site=sawmill`).
 Options: `--time=20.6` dusk, `--season=autumn|winter`, `--weather=rain|snow|storm|mist`.
 CI (`.github/workflows/game.yml`): models → C# → APK → self-test → release `game-latest` on every push.
@@ -76,3 +76,4 @@ CI (`.github/workflows/game.yml`): models → C# → APK → self-test → relea
   without a harness (stray headless game ignoring TERM, hangs on exit, zsh passing two options as one → half of ~10 runs of 5–15 min
   invalid; now bench.sh); a check written before understanding the 4 m ground cells (bilinear blending reaches ~1.5 cells) needed
   4 rewrites; full-size 2880×1800 screenshots and 200–400-char lines read whole.
+- The self-test runs without a screen and does not compile shaders for drawing: after every shader change take a picture and grep its log for `SHADER ERROR` (a `return` in `light()` is refused, and the whole sea turned white).

@@ -18,8 +18,8 @@ public partial class Ui
 		var W = main.World; if (!main.InGame || W?.T == null) return false; CloseSheet(); sheetTitle = "Map";
 		sheet = new Control(); sheet.SetAnchorsPreset(Control.LayoutPreset.FullRect); root.AddChild(sheet); sheetBack = CloseSheet; root.MoveChild(toast, -1);
 		if (!GetViewport().Disable3D) { map3D = true; GetViewport().Disable3D = true; }
-		if (W.Plane?.On == true && main.Clock.Speed > 0) { mapHold = main.Clock.Speed; main.Clock.Speed = 0; }
-		var at = W.Plane?.On == true ? new Vector2(W.Plane.P.X, W.Plane.P.Z) : W.Fishing?.Drv is { } b ? new Vector2(b.X, b.Z) : new Vector2(main.Cam.Target.X, main.Cam.Target.Z); var vp = GetViewport().GetVisibleRect().Size;
+		if ((W.Plane?.On == true || W.Sub?.On == true) && main.Clock.Speed > 0) { mapHold = main.Clock.Speed; main.Clock.Speed = 0; }
+		var at = W.Plane?.On == true ? new Vector2(W.Plane.P.X, W.Plane.P.Z) : W.Fishing?.Drv is { } b ? new Vector2(b.X, b.Z) : W.Sub is { On: true } sm ? new Vector2(sm.X, sm.Z) : new Vector2(main.Cam.Target.X, main.Cam.Target.Z); var vp = GetViewport().GetVisibleRect().Size;
 		map = new MapView { Main = main, S = S, Off = mapOff, C = at, K = mapK > 0 ? mapK : vp.X / Math.Min(W.T.W * 1.4f, 9000), Picked = MapPicked, Go = MapGo, Covered = () => new[] { mapBar, MapInfo }.Where(c => c != null && IsInstanceValid(c)).Select(c => c.GetGlobalRect()).ToList() };
 		sheet.AddChild(map); map.Size = vp; map.Show(at, map.K); mapInfo = null;
 
@@ -60,7 +60,7 @@ public partial class Ui
 			case Key.M: CloseSheet(); return true;
 			case >= Key.Key1 and <= Key.Key6: MapLayer((int)(k - Key.Key1)); return true;
 			case Key.H: map.Show(Vector2.One * main.World.T.W / 2, 0); return true;
-			case Key.C: { var P = main.World.Plane; var b = main.World.Fishing?.Drv; map.Show(P?.On == true ? new Vector2(P.P.X, P.P.Z) : b != null ? new Vector2(b.X, b.Z) : new Vector2(c.X, c.Z), Math.Max(map.K, map.Size.X / 6000)); return true; }
+			case Key.C: { var P = main.World.Plane; var b = main.World.Fishing?.Drv; map.Show(P?.On == true ? new Vector2(P.P.X, P.P.Z) : main.World.Sub is { On: true } sm ? new Vector2(sm.X, sm.Z) : b != null ? new Vector2(b.X, b.Z) : new Vector2(c.X, c.Z), Math.Max(map.K, map.Size.X / 6000)); return true; }
 			case Key.Enter: case Key.KpEnter: map.Click(map.Size / 2); return true;
 			case Key.G: if (map.HasSel) MapGo(map.Sel, map.SelAt); else MapGo(null, map.C); return true;
 		}
@@ -98,6 +98,7 @@ public partial class Ui
 			case Coast.Lighthouse: return ("Lighthouse", "It shows the boats the way home");
 			case Rescue.Mission m: return (i.Name, Rescue.What(m));
 			case Fires.Fire: return (i.Name, "The woods are burning: the Canadair can put it out");
+			case Sub sb: return sb.On ? ("You", $"{(sb.Under ? $"{sb.Depth:0} m deep" : "At the surface")}; the submarine waits while you look") : ("Your submarine", "It waits in the harbour");
 			case Plane: return ("You", "The aircraft waits while you look");
 		}
 		float g = W.T.SampleH(at.X, at.Y, W.T.H); var w = W.T.SampleWater(at.X, at.Y); bool salt = W.T.Sea is { } sea && g < sea;
@@ -112,7 +113,7 @@ public partial class Ui
 		p.SetAnchorsPreset(Control.LayoutPreset.BottomLeft); p.GrowVertical = Control.GrowDirection.Begin; p.OffsetLeft = 10 * S; p.OffsetBottom = -10 * S; p.OffsetTop = p.OffsetBottom;
 		var v = new VBoxContainer(); v.AddThemeConstantOverride("separation", (int)(5 * S)); p.AddChild(v); v.AddChild(Text(title, 16, true)); var t = Text(text, 13); t.CustomMinimumSize = new Vector2(w - 26 * S, 0); v.AddChild(t);
 		var r = Flow(v); void B(string s, Action a, bool first = false, string key = null) { var b = Btn(s, a, small: true, wrap: false); SlimButton(b, first, key); b.FocusMode = Control.FocusModeEnum.None; r.AddChild(b); }
-		bool own = i?.Ref is Plane || i?.Ref is Coast.Boat bt && bt == main.World.Fishing?.Drv; if (!own) B(Steering ? "Set as objective" : "Go there", () => MapGo(map.Sel, map.SelAt), true, Pad.Active ? "X" : "G");
+		bool own = i?.Ref is Plane || i?.Ref is Sub { On: true } || i?.Ref is Coast.Boat bt && bt == main.World.Fishing?.Drv; if (!own) B(Steering ? "Set as objective" : "Go there", () => MapGo(map.Sel, map.SelAt), true, Pad.Active ? "X" : "G");
 		if (i?.Ref is Station st) B("Station", () => ShowStation(st)); if (i?.Ref is Village vl) B("Village", () => ShowVillage(vl));
 	}
 
@@ -121,7 +122,7 @@ public partial class Ui
 	{
 		if (Steering)
 		{
-			if (i?.Ref is Plane || i?.Ref is Coast.Boat b && b == main.World.Fishing?.Drv) return;
+			if (i?.Ref is Plane || i?.Ref is Sub { On: true } || i?.Ref is Coast.Boat b && b == main.World.Fishing?.Drv) return;
 			mapMark = new Mark { X = at.X, Z = at.Y, Kind = "text", Label = "◎", Name = i != null ? i.Name : MapWords(null, at).title, Col = new Color("ffd27a"), Id = "map" }; CloseSheet(); marks = CompassMarks(); marks.Add(mapMark); SetGoal(mapMark); return;
 		}
 		CloseSheet(); if (i?.Ref is Train t && main.World.Trains.List.Contains(t)) { SelectTrain(t); return; }

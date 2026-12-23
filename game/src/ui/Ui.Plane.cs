@@ -18,7 +18,7 @@ public partial class Ui
 	public void Fly() => Fly(Plane.Stag);
 	public void Fly(Plane.Spec kind)
 	{
-		var W = main.World; if (W?.Plane == null) return; CloseSheet(); CloseCard(); LeaveCab();
+		var W = main.World; if (W?.Plane == null) return; CloseSheet(); CloseCard(); LeaveCab(); LeaveSub(true);
 		var c = main.Cam.Target; W.Plane.Spawn(c.X, c.Z, main.Cam.Yaw + MathF.PI, kind); planeCam = "chase"; chaseInit = false; ShowPlaneCard();
 	}
 

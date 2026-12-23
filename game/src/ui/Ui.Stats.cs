@@ -56,7 +56,8 @@ public partial class Ui
 		vp.AddChild(new WorldEnvironment { Environment = env });
 		vp.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-45, 35, 0), LightEnergy = 1.3f });
 		var spin = new Spinner(); vp.AddChild(spin);
-		var m = WebModels.Get(model); float r = 8;
+		float r = 8; if (model.StartsWith("art:") && Models.Get(model[4..]) is { } am) { spin.AddChild(new MeshInstance3D { Mesh = am.Lods[0], Position = -am.Box.GetCenter() }); spin.Rotation = new Vector3(0, 0.6f, 0); r = am.Box.Size.Length() * 0.72f * Math.Max(1, 1.72f / (pw / ph)); }
+		var m = model.StartsWith("art:") ? null : WebModels.Get(model);
 		if (m != null) { var mi = WebModels.Place(model, Transform3D.Identity, new Color(0, 0, 0.6f, 0)); var c = m.Box.GetCenter(); mi.Position = -c; spin.AddChild(mi); r = m.Box.Size.Length() * 0.8f * Math.Max(1, 1.72f / (pw / ph)); }
 		var cam = new Camera3D { Fov = 40, Transform = new Transform3D(Basis.Identity, new Vector3(0, r * 0.35f, r)).LookingAt(Vector3.Zero, Vector3.Up) }; vp.AddChild(cam);   // (LookAt needs the tree; the sheet is not in it yet)
 		return box;

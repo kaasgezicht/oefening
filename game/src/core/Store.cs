@@ -14,6 +14,8 @@ public class Store
 	{
 		new("beaver", "DHC-2 Beaver", "Amphibian bush plane", 450000, new[] { "Floats and retractable wheels", "Lakes, the sea and airstrips", "Cargo flights between airstrips" },
 			"The de Havilland Canada bush plane on amphibious floats: it lands on water as well as on airstrips, with wheels that fold into the floats.", "beaver_body"),
+		new("sub", "Salvage submarine", "For wrecks and what lies on the sea floor", 350000, new[] { "Dives to 45 m from a harbour", "Lamps, and a battery that fills at the surface", "Never sinks: it floats up by itself" },
+			"A round little submarine of brass and yellow with one big window, for a crew of two. Sail out, dive, and look among the kelp and the wrecks. The battery lasts about eight minutes at half speed and fills by itself at the surface.", "art:submarine"),
 		new("heli", "Rescue helicopter", "Twin-engine, with a rescue winch", 600000, new[] { "Hovers and lands on helipads", "A helipad at every airfield", "Rescue and supply missions" },
 			"The orange rescue helicopter with a winch over its sliding door. Take missions at a helipad: injured hikers on mountain slopes, people in the water, supplies for lighthouses and villages. Paid when done.", "heli_body"),
 		new("cl415", "Canadair CL-415", "Amphibious water bomber", 1200000, new[] { "Lands on water and runways", "Scoops 6 137 L in 12 s", "Forest-fire missions" },

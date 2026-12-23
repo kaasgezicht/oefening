@@ -25,7 +25,7 @@ public partial class GameWorld : Node3D
 	readonly Main main;
 	public bool Ready => T != null;
 	public bool UseCache = true, WithVillages = true;
-	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView; public Rescue Rescue; public RescueView RescueView; public Fires Fires; public FireView FireView; public Ledger Ledger = new(); public Store Store = new(); public SonarView SonarView; public Farms Farms; public FarmView FarmView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
+	public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView; public Sub Sub; public SubView SubView; public bool AtHelm => Plane?.On == true || Fishing?.Drv != null || Sub?.On == true; public Rescue Rescue; public RescueView RescueView; public Fires Fires; public FireView FireView; public Ledger Ledger = new(); public Store Store = new(); public SonarView SonarView; public Farms Farms; public FarmView FarmView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
 	public event Action Loaded;
 
 	public GameWorld(Main m) { main = m; }
@@ -103,7 +103,7 @@ public partial class GameWorld : Node3D
 				Threats = () => Trains.List.Where(tr => tr.Pose.Length > 0).Select(tr => new Vector2(tr.Pose[0].Origin.X, tr.Pose[0].Origin.Z)).ToList() };
 			Wild.Init(T, Villages, P.seed); WildView = new WildView(); AddChild(WildView); WildView.Init(Wild, T);
 			// the coast and the sea (island maps): lighthouses, fishing harbours, gulls, whales, dolphins, fish
-			Coast = new Coast(); Coast.Init(T, Villages, P, Coast.Amp(P.oceanSwell, 0.55f, 0)); Water.Coast = Coast; Coast.Wind = Water.WaveAt; Water.Afloat = () => Fishing?.Drv != null || Rescue?.M != null || Plane is { On: true, OnWater: true };
+			Coast = new Coast(); Coast.Init(T, Villages, P, Coast.Amp(P.oceanSwell, 0.55f, 0)); Water.Coast = Coast; Coast.Wind = Water.WaveAt; Water.Afloat = () => Fishing?.Drv != null || Sub is { On: true, Under: false } || Rescue?.M != null || Plane is { On: true, OnWater: true };
 			Fishing = new Fishing { Money = Money, Gear = Store, Say = main.Toast, Night = () => main.Sky.Night > 0.35f, Days = () => main.Clock.Day + main.Clock.TimeOfDay / 24.0, Rough = () => Math.Clamp(((Water?.WindSpeed ?? 6) - 6) / 10, 0, 1) }; Fishing.Init(Coast, T, P.seed); CoastView = new CoastView(); AddChild(CoastView); CoastView.Init(main, Coast);
 			if (T.Sea is float seaLv) { SonarView = new SonarView(); AddChild(SonarView); SonarView.Init(Fishing, seaLv); SonarView.Level = () => Coast.Level; }   // the boat's sonar point cloud
 			// the plane: on the ground or the water surface, bridges from the track's bridge spans (every 6 m along the deck)
@@ -158,6 +158,7 @@ public partial class GameWorld : Node3D
 			main.Cam.Bed = (x, z) => T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W));
 			main.Cam.Sea = (x, z) => Coast?.On != true || x < 20 || z < 20 || x > T.W - 20 || z > T.W - 20 || T.SampleWater(x, z) is var w && !(w.presence > 0 && MathF.Abs(w.surface - T.Sea.Value) < 0.6f) ? null : Coast.Height(x, z, Coast.ShaderTime);
 			UnderView = new UnderView(); AddChild(UnderView); UnderView.Init(main, this);
+			Sub = new Sub { T = T, C = Coast, Money = Money, Gear = Store, Say = main.Toast }; SubView = new SubView(); AddChild(SubView); SubView.Init(main, Sub);
 			main.Cam.Ground = (x, z) => T.Surface(x, z); main.Cam.Waves = (x, z) => Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : -1e9f;
 			Loaded?.Invoke(); Log.Info("world loaded");
 		});

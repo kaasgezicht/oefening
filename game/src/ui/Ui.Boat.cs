@@ -15,7 +15,7 @@ public partial class Ui
 
 	public void TakeBoat(Coast.Harbour h, Coast.Boat pick = null)
 	{
-		var F = main.World?.Fishing; if (F == null || !F.Take(h, pick)) return;
+		var F = main.World?.Fishing; if (F == null || !F.Take(h, pick)) return; LeaveSub(true);
 		CloseSheet(); CloseCard(); LeaveCab(); boatCam = "chase"; ShowBoatCard();
 	}
 
@@ -92,8 +92,8 @@ public partial class Ui
 	/// the boat or the aircraft: asked twice
 	public void AskLeave()
 	{
-		double now = Time.GetTicksMsec() / 1000.0; bool fly = main.World.Plane?.On == true;
-		if (now - leaveT < 3) { leaveT = -9; if (fly) LeavePlane(); else LeaveBoat(); } else { leaveT = now; Toast($"Press {Keymap.Tag("boat.leave")} again to leave the {(fly ? "aircraft" : "boat")}"); }
+		double now = Time.GetTicksMsec() / 1000.0; bool fly = main.World.Plane?.On == true, sub = TheSub?.On == true; if (sub && TheSub.Under) { TheSub.Leave(); return; }
+		if (now - leaveT < 3) { leaveT = -9; if (fly) LeavePlane(); else if (sub) LeaveSub(); else LeaveBoat(); } else { leaveT = now; Toast($"Press {Keymap.Tag("boat.leave")} again to leave the {(fly ? "aircraft" : sub ? "submarine" : "boat")}"); }
 	}
 
 	/// the boat's keys; true when used
@@ -136,12 +136,38 @@ public partial class Ui
 		return false;
 	}
 
-	/// the instruments, drawn: the telegraph (click a step), speed, the rudder (hold the mouse left or right of its middle), hold, net
-	public partial class BoatPanel : Control
+	/// what the strips at the bottom share: the telegraph (click a step), the speed, the helm (hold the mouse left or right of its middle)
+	public abstract partial class StripPanel : Control
 	{
-		public Ui Ui; public const float W = 760; const float X0 = 10, CW = 55; float K => Size.X / W;
-		public BoatPanel() { MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.None; }
+		public Ui Ui; public const float W = 760; protected const float X0 = 10, CW = 55; protected float K => Size.X / W; Font font;
+		protected static readonly Color Cream = new("efe8d6"), Amber = new("ffb84a"), Dim = new(0.937f, 0.910f, 0.839f, 0.65f), Bad = new("ff7a5a"), Good = new("7ccf6b"); static readonly string[] Steps = { "Astern", "Stop", "Slow", "Half", "Full" };
+		protected StripPanel() { MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.None; }
 		public static int StepAt(float x) => x < X0 || x >= X0 + 5 * CW ? -9 : (int)((x - X0) / CW) - 1;
+		protected void At() => DrawSetTransform(Vector2.Zero, 0, new Vector2(K, K));
+		protected void Tx(string t, float x, float y, float size, Color c, int al = 0) { DrawSetTransform(Vector2.Zero, 0, Vector2.One); float k = K; int fs = (int)(size * k); float w = font.GetStringSize(t, HorizontalAlignment.Left, -1, fs).X; DrawString(font, new Vector2(x * k - (al == 0 ? w / 2 : al > 0 ? w : 0), y * k), t, HorizontalAlignment.Left, -1, fs, c); At(); }
+		protected void Rd(Rect2 r, Color c, int rad) => DrawStyleBox(new StyleBoxFlat { BgColor = c, CornerRadiusTopLeft = rad, CornerRadiusTopRight = rad, CornerRadiusBottomLeft = rad, CornerRadiusBottomRight = rad }, r);
+		protected void Begin() { font = GetThemeDefaultFont(); At(); Rd(new Rect2(0, 0, W, 58), new Color(0.08f, 0.1f, 0.09f, 0.72f), 12); }
+		/// the engine telegraph: the order lit; the small mark under it is what the boat does by now
+		protected void Engine(int o, float v, Func<int, float> speed)
+		{
+			for (int i = 0; i < 5; i++) { bool on = i - 1 == o; Rd(new Rect2(X0 + i * CW + 1.5f, 17, CW - 3, 25), on ? (i == 1 ? Cream : Amber) : new Color(1, 1, 1, 0.1f), 6); Tx(Steps[i], X0 + (i + 0.5f) * CW, 34, 12, on ? new Color(0.12f, 0.1f, 0.08f) : Cream); }
+			Tx("Engine", X0 + 3, 12.5f, 10, Dim, -1); Tx(Pad.Active ? "D-pad ▲▼" : "S ◂ ▸ W", X0 + 5 * CW - 3, 12.5f, 10, Dim, 1);
+			float px, p = 1; { float[] vs = { speed(-1), 0, speed(1), speed(2), speed(3) }; for (int i = 0; i < 4; i++) if (v >= vs[i] && v <= vs[i + 1] + 0.01f) { p = i + (v - vs[i]) / Math.Max(0.01f, vs[i + 1] - vs[i]); break; } if (v > vs[4]) p = 4; px = X0 + (Math.Clamp(p, 0, 4) + 0.5f) * CW; }
+			DrawLine(new Vector2(X0 + CW / 2, 49), new Vector2(X0 + 4.5f * CW, 49), new Color(1, 1, 1, 0.25f), 2); DrawColoredPolygon(new[] { new Vector2(px - 5, 54), new Vector2(px + 5, 54), new Vector2(px, 45) }, Cream);
+		}
+		protected void Speed(float v) { Tx($"{MathF.Abs(v) * 1.944f:0.0}", 318, 36, 21, Colors.White); Tx("knots", 318, 50, 10, Dim); }
+		/// a pointer on an arc, middle = straight on
+		protected void Helm(float steer)
+		{
+			var c0 = new Vector2(399, 52); DrawArc(c0, 32, MathF.PI * 1.17f, MathF.PI * 1.83f, 24, new Color(1, 1, 1, 0.3f), 4); float an = -MathF.PI / 2 + steer * 1.0f;
+			for (int i = -1; i <= 1; i++) { var d = Vector2.FromAngle(-MathF.PI / 2 + i); DrawLine(c0 + d * 28, c0 + d * 36, Dim, 1.5f); }
+			DrawLine(c0, c0 + Vector2.FromAngle(an) * 33, Amber, 3); DrawCircle(c0, 4, Amber); Tx(Pad.Active ? "Helm · stick" : "Helm · A D", 399, 12.5f, 10, Dim);
+		}
+	}
+
+	/// the instruments, drawn: the telegraph (click a step), speed, the rudder (hold the mouse left or right of its middle), hold, net
+	public partial class BoatPanel : StripPanel
+	{
 		public static int LaneAt(float x, float y) => x < 624 || x > 728 || y < 15 || y > 54 ? -1 : Math.Clamp((int)((y - 16) / 12.5f), 0, 2);
 		public static Color FishCol(string f) => f switch { "herring" => new Color("9fdcff"), "mackerel" => new Color("4fa3e0"), "cod" => new Color("e0b765"), _ => new Color("d08a68") };
 		public override void _GuiInput(InputEvent e)
@@ -156,23 +182,7 @@ public partial class Ui
 		}
 		public override void _Draw()
 		{
-			var F = Ui.main.World?.Fishing; if (F?.Drv == null) return; var s = F.Of(F.Drv); float k = K; var font = GetThemeDefaultFont(); var cream = new Color("efe8d6"); var amber = new Color("ffb84a"); var dim = new Color(cream, 0.65f);
-			void At() => DrawSetTransform(Vector2.Zero, 0, new Vector2(k, k));
-			void Tx(string t, float x, float y, float size, Color c, int al = 0) { DrawSetTransform(Vector2.Zero, 0, Vector2.One); int fs = (int)(size * k); float w = font.GetStringSize(t, HorizontalAlignment.Left, -1, fs).X; DrawString(font, new Vector2(x * k - (al == 0 ? w / 2 : al > 0 ? w : 0), y * k), t, HorizontalAlignment.Left, -1, fs, c); At(); }
-			void Rd(Rect2 r, Color c, int rad) => DrawStyleBox(new StyleBoxFlat { BgColor = c, CornerRadiusTopLeft = rad, CornerRadiusTopRight = rad, CornerRadiusBottomLeft = rad, CornerRadiusBottomRight = rad }, r);
-			At(); Rd(new Rect2(0, 0, W, 58), new Color(0.08f, 0.1f, 0.09f, 0.72f), 12);
-			// the engine telegraph: the order lit; the small mark under it is what the boat does by now
-			string[] nm = { "Astern", "Stop", "Slow", "Half", "Full" }; int o = F.Order;
-			for (int i = 0; i < 5; i++) { bool on = i - 1 == o; Rd(new Rect2(X0 + i * CW + 1.5f, 17, CW - 3, 25), on ? (i == 1 ? cream : amber) : new Color(1, 1, 1, 0.1f), 6); Tx(nm[i], X0 + (i + 0.5f) * CW, 34, 12, on ? new Color(0.12f, 0.1f, 0.08f) : cream); }
-			Tx("Engine", X0 + 3, 12.5f, 10, dim, -1); Tx(Pad.Active ? "D-pad ▲▼" : "S ◂ ▸ W", X0 + 5 * CW - 3, 12.5f, 10, dim, 1);
-			float v = s.V, px = X0 + CW * 1.5f; { float p = 1; float[] vs = { F.OrderV(-1), 0, F.OrderV(1), F.OrderV(2), F.OrderV(3) }; for (int i = 0; i < 4; i++) if (v >= vs[i] && v <= vs[i + 1] + 0.01f) { p = i + (v - vs[i]) / Math.Max(0.01f, vs[i + 1] - vs[i]); break; } if (v > vs[4]) p = 4; px = X0 + (Math.Clamp(p, 0, 4) + 0.5f) * CW; }
-			DrawLine(new Vector2(X0 + CW / 2, 49), new Vector2(X0 + 4.5f * CW, 49), new Color(1, 1, 1, 0.25f), 2); DrawColoredPolygon(new[] { new Vector2(px - 5, 54), new Vector2(px + 5, 54), new Vector2(px, 45) }, cream);
-			// speed
-			Tx($"{MathF.Abs(v) * 1.944f:0.0}", 318, 36, 21, Colors.White); Tx("knots", 318, 50, 10, dim);
-			// the rudder: a pointer on an arc, middle = straight on
-			var c0 = new Vector2(399, 52); DrawArc(c0, 32, MathF.PI * 1.17f, MathF.PI * 1.83f, 24, new Color(1, 1, 1, 0.3f), 4); float an = -MathF.PI / 2 + F.InSteer * 1.0f;
-			for (int i = -1; i <= 1; i++) { var d = Vector2.FromAngle(-MathF.PI / 2 + i); DrawLine(c0 + d * 28, c0 + d * 36, dim, 1.5f); }
-			DrawLine(c0, c0 + Vector2.FromAngle(an) * 33, amber, 3); DrawCircle(c0, 4, amber); Tx(Pad.Active ? "Helm · stick" : "Helm · A D", 399, 12.5f, 10, dim);
+			var F = Ui.main.World?.Fishing; if (F?.Drv == null) return; var s = F.Of(F.Drv); Color cream = Cream, amber = Amber, dim = Dim; Begin(); Engine(F.Order, s.V, F.OrderV); Speed(s.V); Helm(F.InSteer);
 			// the hold: a part for each kind of fish, what is in the net behind it (paler); how fresh it all is
 			float x1 = 458, wd = 150, hx = x1, hold = F.HoldKg, kg = s.Kg, fr = Fishing.Fresh(s); Tx($"{kg:0} / {hold:0} kg", x1, 12.5f, 10, cream, -1); if (kg >= 1) Tx($"{fr * 100:0} % fresh", x1 + wd, 12.5f, 10, fr > 0.85f ? new Color("9be08a") : fr > 0.6f ? amber : new Color("ff8a5a"), 1);
 			Rd(new Rect2(x1, 17, wd, 11), new Color(1, 1, 1, 0.12f), 5);
@@ -211,6 +221,7 @@ public partial class Ui
 			}
 			float dq = Px(new Vector3(h.X, sea + 1.5f, h.Z)); if (dq < qd) { qd = dq; quay = h; }
 		}
+		if (main.World.SubView?.Parked is { } sp && Px(sp + Vector3.Up * 2) < bd) { TakeSub(TheSub.H); return true; }
 		if (best != null) { TakeBoat(bh, best); return true; }
 		if (quay != null) { TakeBoat(quay); return true; }
 		return false;

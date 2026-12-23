@@ -214,7 +214,7 @@ public partial class Ui
 	List<Ride> Rides()
 	{
 		var W = main.World; var F = W.Fishing; var c = main.Cam.Target; var at = new Vector2(c.X, c.Z); var L = new List<Ride>();
-		void Free(Action a) { if (W.Plane?.On == true) LeavePlane(); if (F?.Drv != null) LeaveBoat(); a(); }
+		void Free(Action a) { if (W.Plane?.On == true) LeavePlane(); if (F?.Drv != null) LeaveBoat(); LeaveSub(true); a(); }
 		string Near(string none) => W.Air?.SpawnSpot(c) is { } q ? $"At the airstrip of {q.s.V?.Name ?? q.s.N.ToString()}, {Km(new Vector2(q.x - at.X, q.z - at.Y).Length())} away" : none;
 		if (F != null && W.Coast?.On == true && W.Coast.H.Count > 0)
 		{
@@ -228,6 +228,11 @@ public partial class Ui
 			"The company's own biplane. Build airstrips at villages and fly crates between them, or just look at your railway from above.", Near("On a flat field near here"), () => Free(() => Fly()), null));
 		foreach (var it in Store.Items.OrderBy(i => W.Store.Has(i.Id) ? 0 : 1))
 		{
+			if (it.Id == "sub")
+			{
+				if (W.Coast?.On != true || W.Coast.H.Count == 0) continue; bool have = W.Store.Has("sub"); var hs = W.Sub?.Near(c.X, c.Z);
+				L.Add(new(it.Name, it.Sub, it.Model, it.Specs, it.Desc, !have ? null : hs == null ? "No harbour here is deep enough" : $"In the harbour of {hs.V?.Name ?? "the coast"}, {Km((new Vector2(hs.X, hs.Z) - at).Length())} away", have && hs != null ? () => Free(() => TakeSub(hs)) : null, have ? null : it)); continue;
+			}
 			bool own = W.Store.Has(it.Id); var kind = it.Id switch { "beaver" => Plane.Beaver, "heli" => Plane.Heli, _ => Plane.CL415 };
 			void Go() => Free(() => { Fly(kind); if (kind == Plane.CL415 && W.Fires.Nearest(W.Plane.P.X, W.Plane.P.Z) == null) W.Fires.Start(new Vector2(W.Plane.P.X, W.Plane.P.Z)); });
 			L.Add(new(it.Name, it.Sub, it.Model, it.Specs, it.Desc, !own ? null : kind == Plane.Heli ? Near("On a field near here (an airstrip has a helipad)") : kind == Plane.CL415 ? "Near here; a forest fire is waiting" : "On the water or a field near here", own ? Go : null, own ? null : it));

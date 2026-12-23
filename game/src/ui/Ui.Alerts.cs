@@ -40,7 +40,7 @@ public partial class Ui
 		int at = AlertNote != null ? L.FindIndex(i => i.Key == alertKey) : -1; GoTo(L[(at + 1) % L.Count]); return true;
 	}
 
-	bool Steering => main.World?.Plane?.On == true || main.World?.Fishing?.Drv != null;
+	bool Steering => main.World?.AtHelm == true;
 	/// the camera goes there (not while you steer something), and a note says what is wrong
 	public void GoTo(Alerts.Item i)
 	{

@@ -19,6 +19,7 @@ PAL = {
     'flower_r': (0.92, 0.30, 0.34), 'flower_y': (0.98, 0.84, 0.30), 'flower_w': (0.98, 0.97, 0.94), 'flower_p': (0.78, 0.48, 0.86),
     'grass': (0.45, 0.68, 0.30), 'soil': (0.42, 0.31, 0.22), 'gravel': (0.70, 0.66, 0.58), 'white': (0.97, 0.97, 0.95),
     'curtain': (0.92, 0.78, 0.62), 'brass': (0.85, 0.66, 0.30), 'red': (0.80, 0.22, 0.20), 'blue': (0.25, 0.42, 0.72),
+    'subyellow': (0.98, 0.76, 0.20), 'subcream': (0.96, 0.93, 0.82), 'subred': (0.84, 0.28, 0.20), 'glasspale': (0.50, 0.76, 0.82),
 }
 
 def srgb(x):
@@ -293,3 +294,28 @@ def reset_keep(o):
     for so in list(bpy.context.scene.objects):
         if so is not o: bpy.data.objects.remove(so, do_unlink=True)
     o.name = o.name.split('.')[0]
+
+def lathe(profile, color='white', sides=28, steps=4, name='lathe', close=(True, True)):
+    """a body turned round the X axis: profile = [(x, r), ...] from the back to the front, rounded between the points (steps rings each)"""
+    P = [profile[0]] + list(profile) + [profile[-1]]; pts = []
+    for i in range(1, len(P) - 2):
+        for s in range(steps):
+            t = s / steps; a, b, c, d = P[i - 1], P[i], P[i + 1], P[i + 2]
+            pts.append(tuple(0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3) for k in (0, 1)))
+    pts.append(profile[-1]); bm = bmesh.new(); rings = []
+    for x, r in pts: rings.append([bm.verts.new((x, max(r, 0.001) * math.cos(2 * math.pi * k / sides), max(r, 0.001) * math.sin(2 * math.pi * k / sides))) for k in range(sides)])
+    for a, b in zip(rings, rings[1:]):
+        for k in range(sides): q = (k + 1) % sides; bm.faces.new((a[k], a[q], b[q], b[k]))
+    if close[0]: bm.faces.new(list(reversed(rings[0])))
+    if close[1]: bm.faces.new(rings[-1])
+    bm.normal_update(); o = _obj(name, bm, color)
+    bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free()
+    return o
+
+def ring(x, r, t, color='brass', sides=28, tsides=8, name='ring'):
+    """a round band about the X axis: at x, r from it, t thick"""
+    bm = bmesh.new(); R = [[bm.verts.new((x + t * math.sin(b), (r + t * math.cos(b)) * math.cos(a), (r + t * math.cos(b)) * math.sin(a))) for b in (2 * math.pi * j / tsides for j in range(tsides))] for a in (2 * math.pi * i / sides for i in range(sides))]
+    for i in range(sides):
+        a, b = R[i], R[(i + 1) % sides]
+        for j in range(tsides): q = (j + 1) % tsides; bm.faces.new((a[j], b[j], b[q], a[q]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return _obj(name, bm, color)

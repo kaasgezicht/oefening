@@ -10,6 +10,8 @@
 shader_type spatial;
 render_mode cull_back, diffuse_lambert_wrap, specular_schlick_ggx;
 uniform float rim = 0.18;
+uniform float snow_k = 1.0;   // 0: no snow on it (the submarine)
+uniform float lit = 0.0;      // glass lit from inside (its lamps and windows)
 global uniform vec4 season;
 global uniform vec4 weather;
 global uniform sampler2D cloud_shadow : filter_linear;
@@ -66,7 +68,7 @@ void fragment() {
 	float rough = mix(0.78, 0.9, leafy), spec = 0.35;
 	// snow settles on the tops (roofs, branches, platforms); rain makes everything a little darker and shinier
 	vec3 wn = normalize((MODEL_MATRIX * vec4(on, 0.0)).xyz);
-	float snowOn = smoothstep(0.45, 0.8, wn.y) * clamp(weather.w * 1.6 - 0.2, 0.0, 1.0);
+	float snowOn = smoothstep(0.45, 0.8, wn.y) * clamp(weather.w * 1.6 - 0.2, 0.0, 1.0) * snow_k;
 	if (mid > 0) {
 		int m = min(mid, 9);
 		vec2 q = surfq(m, op, normalize(on));
@@ -93,6 +95,6 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = spec;
 	float r = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = c * r * rim;
+	EMISSION = c * r * rim + (mid == 8 ? vec3(0.62, 0.38, 0.15) * lit : vec3(0.0));
 	BACKLIGHT = vec3(0.35, 0.45, 0.2) * leafy;
 }

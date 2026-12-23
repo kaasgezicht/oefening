@@ -12,7 +12,7 @@ public partial class Ui
 {
 	string helpTab; Action helpBack; public string HelpTab => helpTab; public bool HelpOpen => helpTab != null && sheet != null; ScrollContainer sheetScroll;
 
-	string HereNow() => MapNow != null ? "chart" : main.World?.Plane?.On == true ? main.World.Plane.K == Plane.Heli ? "heli" : "plane" : main.World?.Fishing?.Drv != null ? "boat" : main.Builder?.Active == true ? "build" : main.Cam.Under ? "dive" : cardTrain != null ? "train" : "map";
+	string HereNow() => MapNow != null ? "chart" : main.World?.Plane?.On == true ? main.World.Plane.K == Plane.Heli ? "heli" : "plane" : TheSub?.On == true ? "sub" : main.World?.Fishing?.Drv != null ? "boat" : main.Builder?.Active == true ? "build" : main.Cam.Under ? "dive" : cardTrain != null ? "train" : "map";
 	public void ToggleHelp()
 	{
 		if (HelpOpen) { sheetBack?.Invoke(); return; }
@@ -106,7 +106,7 @@ public partial class Ui
 	void GuideTick(double delta)
 	{
 		HintTick(delta);
-		bool show = main.Guide && main.InGame && main.World?.Villages != null && main.World.Plane?.On != true && main.World.Fishing?.Drv == null && !InCab;
+		bool show = main.Guide && main.InGame && main.World?.Villages != null && !main.World.AtHelm && !InCab;
 		if (!show) { if (guideCard != null) { guideCard.QueueFree(); guideCard = null; guideSig = null; } return; }
 		if ((guideT -= delta) > 0 && guideSig != null) return; guideT = 0.7;
 		if (main.World.Villages.List.Count < 2) return;   // a world without villages has nothing to begin with
@@ -136,14 +136,15 @@ public partial class Ui
 	/// the first boat and the first aircraft ever (kept in the settings): how to steer it, once
 	void HintTick(double delta)
 	{
-		string now = HereNow(); if (now is not ("boat" or "plane" or "heli")) { hintFor = null; return; }
-		if (now != hintFor) { hintFor = now; hintT = now == "boat" ? 7 : 1.5; }   // the boat: after "1/3 · Follow the compass"
+		string now = HereNow(); if (now is not ("boat" or "plane" or "heli" or "sub")) { hintFor = null; return; }
+		if (now != hintFor) { hintFor = now; hintT = now == "boat" ? 7 : now == "sub" ? 8 : 1.5; }   // the boat: after "1/3 · Follow the compass"
 		if (hintT < 0 || (hintT -= delta) >= 0) return; string k = "," + Settings.D.HintsSeen + ","; if (k.Contains("," + now + ",")) return;
 		Settings.D.HintsSeen = (Settings.D.HintsSeen + "," + now).Trim(','); Settings.Save();
 		string T(string id) => Keymap.T(id); string help = Pad.Active ? "Start, Help: all buttons" : "F1: all keys";
 		Toast(now switch
 		{
 			"boat" => $"Steer with {T("boat.helm")}; {T("boat.engine")} is the engine, a step at a time. {help}",
+			"sub" => $"{T("sub.engine")} is the engine, {T("sub.helm")} the helm, {(Pad.Active ? "RT LT" : "Shift, Ctrl")} up and down. Watch the battery; hold B to come up at once. {help}",
 			"plane" => $"{T("fly.power")}: full power, then pull the nose up gently ({T("fly.pitch")}) at about 120 km/h. {T("fly.bank")} banks. {help}",
 			_ => $"{T("fly.power")}: lift, slowly up. {T("fly.pitch")} and {T("fly.bank")} tilt it to fly that way, {T("fly.rudder")} turns. {help}",
 		}); toastT = 12;

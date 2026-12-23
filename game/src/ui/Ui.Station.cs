@@ -55,7 +55,7 @@ public partial class Ui
 	void HoverTick(double delta)
 	{
 		var W = main.World; if (W?.Net == null || W.StationsView == null) return; var vp = GetViewport(); bool pad = Pad.Active; var at = pad ? vp.GetVisibleRect().Size / 2 : held ?? pointer;
-		bool on = main.InGame && sheet == null && main.Builder?.Active != true && !InCab && W.Plane?.On != true && W.Fishing?.Drv == null && (pad || at.X >= 0 && !Input.IsMouseButtonPressed(MouseButton.Left) && !Input.IsMouseButtonPressed(MouseButton.Right) && (held != null || vp.GuiGetHoveredControl() == null));
+		bool on = main.InGame && sheet == null && main.Builder?.Active != true && !InCab && !W.AtHelm && (pad || at.X >= 0 && !Input.IsMouseButtonPressed(MouseButton.Left) && !Input.IsMouseButtonPressed(MouseButton.Right) && (held != null || vp.GuiGetHoveredControl() == null));
 		if (on && (hoverT -= delta) > 0) { TipPlace(at, pad); return; } hoverT = 0.08;
 		var now = on ? PickRail(at) ?? PickStation(at) : null; if (now is Train q && q == cardTrain) now = null;
 		if (now != lit) { W.StationsView.Light(now as Station); W.TrainsView.Light(now as Train); lit = now; if (!pad) Input.SetDefaultCursorShape(now != null ? Input.CursorShape.PointingHand : Input.CursorShape.Arrow); }

@@ -78,8 +78,8 @@ public partial class UnderView : Node3D
 		sky.Sun.LightEnergy = sky.KeyEnergy * l * 1.1f;
 		dome.GlobalTransform = new Transform3D(Basis.FromScale(Vector3.One * (Sees * 1.12f)), cam.GlobalPosition); domeMat.SetShaderParameter("haze", haze);
 		// the lamp comes on by itself where it gets dark
-		float want = Math.Clamp((0.42f - l * (0.1f + 0.9f * day)) / 0.25f, 0, 1); lampK += (want - lampK) * Math.Min(1, (float)delta * 2); if (AtOnce) lampK = want; var b = cam.GlobalBasis;
-		lamp.Visible = glow.Visible = lampK > 0.01f; lamp.GlobalTransform = new Transform3D(b.Rotated(b.X.Normalized(), -0.06f), cam.GlobalPosition - b.Y * 0.8f); lamp.LightEnergy = 5.5f * lampK; glow.GlobalPosition = cam.GlobalPosition - b.Z * 3; glow.LightEnergy = 0.7f * lampK;
+		bool boat = W.Sub?.On == true; float want = boat ? W.Sub.Lights ? 1 : 0 : Math.Clamp((0.42f - l * (0.1f + 0.9f * day)) / 0.25f, 0, 1); lampK += (want - lampK) * Math.Min(1, (float)delta * 2); if (AtOnce) lampK = want; var b = cam.GlobalBasis;
+		lamp.Visible = glow.Visible = lampK > 0.01f; lamp.GlobalTransform = new Transform3D(b.Rotated(b.X.Normalized(), -0.06f), cam.GlobalPosition - b.Y * 0.8f); if (boat) lamp.GlobalTransform = W.SubView.Lamp(); lamp.LightEnergy = 5.5f * lampK; glow.GlobalPosition = boat ? W.Sub.Pos + W.Sub.Frame * new Vector3(2, 3.5f, 0) - Origin.Shift : cam.GlobalPosition - b.Z * 3; glow.LightEnergy = 0.7f * lampK;
 		W.Water.SetUnder(true, haze); W.Ground.SetUnder(0.01f + day * (1 - storm) * Math.Clamp(1.2f - d / 45, 0, 1));
 		var (sun, _, _) = sky.SunState(); float bk = day * (1 - storm) * Math.Clamp(1 - (d - 4) / 40, 0, 1) * Math.Clamp(sun.Y * 4, 0, 1); beams.Visible = bk > 0.01f;
 		beamMat.SetShaderParameter("strength", bk); beamMat.SetShaderParameter("level", level); beamMat.SetShaderParameter("len", Math.Clamp(level - main.Cam.Bed(c.X, c.Z), 5, 42)); beamMat.SetShaderParameter("lean", new Vector2(-sun.X, -sun.Z) * 0.55f); moteMat.SetShaderParameter("strength", 0.25f + 0.75f * Math.Max(l * day, lampK * 0.8f)); moteMat.SetShaderParameter("level", level); plantMat.SetShaderParameter("dark", 1 - l * (0.3f + 0.7f * day));

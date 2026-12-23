@@ -1057,6 +1057,7 @@ public partial class Main
 			if (Want("sheets")) await TestSheets(Check);
 			if (Want("deep")) await TestDeep(Check);
 			if (Want("under")) await TestUnder(Check);
+			if (Want("sub")) await TestSub(Check);
 			if (Want("station-sheet")) await TestStations(Check);
 			if (Want("alerts")) await TestAlerts(Check);
 			if (Want("map")) await TestMap(Check);
@@ -1365,7 +1366,7 @@ public partial class Main
 				var win = GetWindow().Size; GetWindow().Size = new Vector2I(1280, 800); await Frames(3); ui.Visible = true; ui.ShowHud(true); ui.CloseSheet(); CloseBuild(); Pad.Active = false; var net = World.Net; var TR = World.Trains; var PL = World.Plane; var FI = World.Fishing; bool g0 = Guide, seen0 = Settings.D.GuideSeen, foll0 = Settings.D.EvenTrack; string hints0 = Settings.D.HintsSeen; int sp0 = Clock.Speed; var cam0 = (Cam.Target, Cam.Dist, Cam.Pitch, Cam.Yaw); double cash0 = World.Money.Cash; World.Money.Cash = 5e7; Settings.D.HintsSeen = "boat,plane,heli";
 				var keep = (net.Nodes.ToList(), net.Segs.ToList(), net.NextId, net.Stations.ToList(), net.Signals.ToList()); var had = TR.List.ToList(); TR.List.Clear(); var owned = World.Store.Owned.ToList(); if (!World.Store.Owned.Contains("sonar")) World.Store.Owned.Add("sonar");
 				var universe = Enumerable.Range((int)Key.A, 26).Concat(Enumerable.Range((int)Key.Key0, 10)).Select(i => (Key)i).Concat(new[] { Key.Enter, Key.F11, Key.KpEnter, Key.Backspace, Key.Escape, Key.Tab, Key.Space, Key.Bracketleft, Key.Bracketright, Key.Pageup, Key.Pagedown, Key.Comma, Key.Period, Key.Slash, Key.Semicolon, Key.Apostrophe, Key.Minus, Key.Equal, Key.Insert, Key.Delete, Key.Home, Key.End, Key.Left, Key.Right, Key.Up, Key.Down, Key.F1 }).ToList(); var buttons = Enumerable.Range(0, 15).Select(i => (JoyButton)i).Where(j => j != JoyButton.Guide).ToList();
-				bool Held(Keymap.Row r) => r.Id.StartsWith("cam.") || r.Id.StartsWith("dive.") || r.Id == "boat.helm" || r.Id.StartsWith("fly.") && r.Id != "fly.leave" || r.Id is "sheet.move" or "sheet.press" or "chart.pan" or "chart.zoom";   // read every frame (checked below), or Godot's own
+				bool Held(Keymap.Row r) => r.Id.StartsWith("cam.") || r.Id.StartsWith("dive.") || r.Id is "sub.helm" or "sub.rise" or "sub.blow" || r.Id == "boat.helm" || r.Id.StartsWith("fly.") && r.Id != "fly.leave" || r.Id is "sheet.move" or "sheet.press" or "chart.pan" or "chart.zoom";   // read every frame (checked below), or Godot's own
 				var bad = new List<string>(); int pressed = 0;
 				async System.Threading.Tasks.Task Both(string name, string[] sits, Func<System.Threading.Tasks.Task>[] states)
 				{
@@ -1409,10 +1410,11 @@ public partial class Main
 					if (FI.Drv != null) { ui.LeaveBoat(); await Frames(2); }
 					await Both(name, new[] { name }, new Func<System.Threading.Tasks.Task>[] { async () => { ui.CloseSheet(); if (!PL.On) { ui.Fly(kind); await Frames(2); } } });
 				}
-				if (PL.On) ui.LeavePlane(); await Frames(2);
+				if (PL.On) ui.LeavePlane(); await Frames(2); var SM = World.Sub; bool hadSub = World.Store.Owned.Contains("sub"); World.Store.Owned.Add("sub");
+				if (SM.Near(Cam.Target.X, Cam.Target.Z) is { } sh) { await Both("submarine", new[] { "sub" }, new Func<System.Threading.Tasks.Task>[] { async () => { ui.CloseSheet(); if (!SM.On) { ui.TakeSub(sh); await Frames(2); } SM.Hull = 0.8f; if (ui.Goal == null) await Frames(3); } }); if (SM.On) ui.LeaveSub(true); SM.Hull = 1; }
 				await Both("the map", new[] { "chart" }, new Func<System.Threading.Tasks.Task>[] { () => { ui.ShowMap(); return System.Threading.Tasks.Task.CompletedTask; } });
 				await Both("sheet", new[] { "sheet" }, new Func<System.Threading.Tasks.Task>[] { () => { ui.ShowHelp("map"); return System.Threading.Tasks.Task.CompletedTask; } });
-				Check(bad.Count == 0, $"help: {pressed} presses in 8 situations agree with the table of {Keymap.All.Length} rows{(bad.Count > 0 ? ": " + string.Join("; ", bad.Take(12)) : "")}");
+				Check(bad.Count == 0, $"help: {pressed} presses in 9 situations agree with the table of {Keymap.All.Length} rows{(bad.Count > 0 ? ": " + string.Join("; ", bad.Take(12)) : "")}");
 
 				// the keys that are held: each of them moves what its row says, and lets go
 				bad.Clear(); int held = 0; void Key1(Key k, bool d) => Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = d }); void Pad1(JoyButton j, bool d) => Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = j, Pressed = d, Device = 0 });
@@ -1432,6 +1434,11 @@ public partial class Main
 					if (k == Plane.Heli) { await Hold("fly.winch", () => World.Rescue.WinchDir, R); continue; }
 					await Hold("fly.gear", () => PL.Gear, R, false); await Hold("fly.flaps", () => PL.Flaps, R, false); await Hold("fly.drop", () => PL.DropT, R, false);
 				}
+				if (SM.Near(Cam.Target.X, Cam.Target.Z) is { } sh2)
+				{
+					if (PL.On) ui.LeavePlane(); ui.TakeSub(sh2); var sp = SeaSpot(30); void Deep() { SM.Put(sp.X, sp.Y, World.T.Sea.Value - 15, 1); SM.Batt = 1; } Deep(); await Frames(2); await Hold("sub.helm", () => SM.InSteer, Deep); await Hold("sub.rise", () => SM.InRise, Deep); await Hold("sub.blow", () => ui.SubBlowHold, Deep, false); ui.LeaveSub(true); await Frames(2);
+				}
+				if (!hadSub) World.Store.Owned.Remove("sub");
 				// with a sheet open the aircraft is left alone: closing it with B or pressing its buttons with A
 				Air(Plane.CL415); ui.ShowGameMenu(); await Frames(1); Pad1(JoyButton.B, true); Pad1(JoyButton.Y, true); await Frames(1); bool calm = PL.Flaps == 0; Pad1(JoyButton.B, false); Pad1(JoyButton.Y, false); await Frames(2); ui.CloseSheet(); PL.K = Plane.Stag; ui.LeavePlane(); await Frames(2); Pad.Active = false; await Frames(2);
 				Check(bad.Count == 0 && calm, $"help: {held} held keys and buttons do what their row says; nothing flies behind an open sheet {calm}{(bad.Count > 0 ? ": " + string.Join("; ", bad.Take(10)) : "")}");

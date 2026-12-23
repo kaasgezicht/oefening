@@ -14,6 +14,7 @@ public partial class CameraRig : Camera3D
 	public float MinDist = 2f, MaxDist = 9000f;
 	public Func<float, float, float> Ground, Waves;
 	public Func<Vector3?> Follow;   // ride along with something (a train); panning lets go
+	public bool Below; public float BelowK { get; private set; }   // follows something under water: it stays under the waves (0..1: how far it is by now)
 	public bool CabTilt;            // the view leans with the cab (a boat's bridge)
 	public Func<Transform3D?> Cab;  // ride in a cab: the eye's place and frame (x forward); drags look around
 	public float LookYaw, LookPitch;
@@ -161,7 +162,7 @@ public partial class CameraRig : Camera3D
 			Target = new Vector3(Mathf.Lerp(Target.X, g.X, k), Target.Y, Mathf.Lerp(Target.Z, g.Z, k));
 			if (new Vector2(Target.X - g.X, Target.Z - g.Z).Length() < 0.3f) Goal = null;
 		}
-		CabTilt = false; var cab = Cab?.Invoke();
+		BelowK = Mathf.MoveToward(BelowK, Below && Sea != null ? 1 : 0, (float)delta * 2.5f); CabTilt = false; var cab = Cab?.Invoke();
 		if (cab != null)
 		{
 			var c = cab.Value; var f = c.Basis.X.Normalized();
@@ -179,8 +180,9 @@ public partial class CameraRig : Camera3D
 		}
 		var dir = new Vector3(Mathf.Sin(Yaw) * Mathf.Cos(Pitch), Mathf.Sin(Pitch), Mathf.Cos(Yaw) * Mathf.Cos(Pitch));
 		var p = Target + dir * Dist;
-		if (Ground != null) p.Y = Mathf.Max(p.Y, Ground(p.X, p.Z) + 1.2f);
+		float y0 = p.Y; if (Ground != null) p.Y = Mathf.Max(p.Y, Ground(p.X, p.Z) + 1.2f);
 		if (Waves != null) p.Y = Mathf.Max(p.Y, Waves(p.X, p.Z) + 1.2f);   // never under a wave crest
+		if (BelowK > 0) { float bed = Bed(p.X, p.Z), top = Waves(p.X, p.Z), y = Mathf.Min(Mathf.Max(y0, bed + 1.2f), Mathf.Max(top - 1.4f, (top + bed) / 2)); p.Y = Mathf.Lerp(p.Y, y, Mathf.SmoothStep(0, 1, BelowK)); }
 		LookAtFromPosition(p, Target, Vector3.Up);
 		float aspect = GetViewport().GetVisibleRect().Size.Aspect();
 		Fov = aspect < 1 ? 64 : 50;
