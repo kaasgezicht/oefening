@@ -27,6 +27,18 @@ public partial class TrackView : Node3D
 
 	static int Hash(Seg s) => HashCode.Combine(s.X0, s.Z0, s.H0, s.K, s.L, s.Y0, s.Y1, s.Prof == null ? 0 : s.Prof.Sum()) ^ (s.Spans?.Count ?? 0) * 7919 ^ (s.Pend ? 1 : 0) ^ (s.Spans == null ? 0 : s.Spans.Sum(x => x.Style * 31 + (int)x.Type));
 
+	/// the other lines round a bridge: when one comes or goes its piers are placed again (none stands on track)
+	int Below(Seg s)
+	{
+		if (s.Spans?.Any(q => q.Type == 'b') != true) return 0; int h = 0; var a = TrackGeo.Point(s, s.L / 2);
+		foreach (var o in net.Segs) { if (o == s || o.A == s.A || o.A == s.B || o.B == s.A || o.B == s.B) continue; var b = TrackGeo.Point(o, o.L / 2); float r = (s.L + o.L) / 2 + 12; if ((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z) < r * r) h ^= HashCode.Combine(o.Id, o.Y0, o.Y1, o.L); }
+		return h;
+	}
+	/// where the corners of the bridges and portals of a piece lie, added up: as shown, and as they should be now (self-test)
+	static double Corners(IEnumerable<Mesh> m) => Math.Round(m.Sum(q => ((Vector3[])((ArrayMesh)q).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex]).Sum(v => (double)v.X + v.Y * 3 + v.Z * 7)), 0);
+	public double ShownStructs(int id) => shown.TryGetValue(id, out var v) && v.st != null ? Corners(v.st.GetChildren().OfType<MeshInstance3D>().Where(m => m.VisibilityRangeBegin == 0).Select(m => m.Mesh)) : 0;
+	public static double StructCorners(Seg s, TrackNet net) => Corners(BuildStructs(s, net, net.Segs.ToArray(), false));
+
 	/// makes the drawn pieces match the track: new or changed pieces are built (in the background), removed ones go
 	public void Sync()
 	{
@@ -36,7 +48,7 @@ public partial class TrackView : Node3D
 			live.Add(s.Id); var tu = Turns(s, net); var zs = Zones(s, net); int h = Hash(s);
 			foreach (var u in tu) h = HashCode.Combine(h, u.End, u.Other.Id, u.Div, u.Inner);
 			foreach (var z in zs) h = HashCode.Combine(h, z.Other.Id, z.End, z.Lz);
-			if (versions.TryGetValue(s.Id, out var v) && v == h) continue;
+			h ^= Below(s); if (versions.TryGetValue(s.Id, out var v) && v == h) continue;
 			versions[s.Id] = h;
 			var seg = s; var T = TrackGeo.T; var all = net; snap ??= net.Segs.ToArray(); var snapL = snap;
 			Jobs.Run(() => (Build(seg, true, all, tu, zs), Build(seg, false, all, tu, zs), BuildStructs(seg, all, snapL, false), BuildStructs(seg, all, snapL, true)), r =>
@@ -409,13 +421,19 @@ public partial class TrackView : Node3D
 		}
 		return false;
 	}
+	/// the height of the highest other track below this point (within r metres, lower than top), or -1e9
+	static float OtherBelow(Seg self, Seg[] all, float x, float z, float top, float r)
+	{
+		float y = -1e9f; foreach (var o in all) { if (o.Id == self.Id || (o.X0 - x) * (o.X0 - x) + (o.Z0 - z) * (o.Z0 - z) > (o.L + r) * (o.L + r)) continue; var (t, d) = TrackGeo.Nearest(o, x, z); if (t < 0 || t > o.L || d > r) continue; float v = TrackGeo.Y(o, t); if (v < top) y = Math.Max(y, v); }
+		return y;
+	}
 	/// the ground a pier takes its shape from: over the deep sea no lower than the shelf (its foot goes on straight down), or it grew into a wall
-	static float Ground(float x, float z) => TrackGeo.T.DeepSea ? Math.Max(TrackGeo.T.SampleH(x, z), TrackGeo.T.Sea.Value - WorldGen.ShelfDeep) : TrackGeo.T.SampleH(x, z);
+	static float Ground(float x, float z) => TrackGeo.T.DeepSea && TrackGeo.T.Sea is { } sea ? Math.Max(TrackGeo.T.SampleH(x, z), sea - WorldGen.ShelfDeep) : TrackGeo.T.SampleH(x, z);
 	/// a pier from the ground up to top: tapered (batter), with a cap and a plinth; skipped where it would stand on track below
 	static void Pier(Buf B, Seg s, Seg[] all, Q q, float top, float hw, float hl, Color col, float bat, Color? cap)
 	{
 		float gy = Ground(q.x, q.z), g = gy - 1.5f, h = top - g, deep = TrackGeo.T.SampleH(q.x, q.z);
-		if (h < 1.5f || TrackUnder(s, all, q.x, q.z, top, hw + h * bat + 3.4f)) return;
+		if (h < 1.5f || TrackUnder(s, all, q.x, q.z, q.y - 4, hw + h * bat + 1.6f)) return;
 		var f = Fw(q); var l = Lat(q, 1); float kb = 1 + h * bat / Math.Max(hw, hl);
 		Vector3 Pt(float a, float b, float y, float k) => new(q.x + f.X * a * hl * k + l.X * b * hw * k, y, q.z + f.Z * a * hl * k + l.Z * b * hw * k);
 		Prism(B, new[] { Pt(-1, -1, g, kb), Pt(1, -1, g, kb), Pt(1, 1, g, kb), Pt(-1, 1, g, kb) }, new[] { Pt(-1, -1, top, 1), Pt(1, -1, top, 1), Pt(1, 1, top, 1), Pt(-1, 1, top, 1) }, col, true);
@@ -424,11 +442,29 @@ public partial class TrackView : Node3D
 		if (h > 3) Box(B, new Vector3(q.x, gy + 0.3f, q.z), q, hl * kb + 0.35f, hw * kb + 0.35f, 0.5f, col);
 	}
 
-	/// where the piers of a bridge stand, along the piece (kept in step with Bridge below; world/Contracts.cs sends an inspector there)
-	public static IEnumerable<float> PiersOf(Seg s, Span sp)
+	/// where the spans of a bridge meet: n even ones, but the piers that would stand on (or reach into) track below move to beside it, so the span over it is a longer one
+	static List<float> Breaks(Seg s, Span sp, Seg[] all, int n, float half, float bat)
 	{
-		float len = sp.T1 - sp.T0; var mid = At(s, (sp.T0 + sp.T1) / 2); float h = mid.y - Ground(mid.x, mid.z), end = sp.Style switch { <= 1 => 1.1f, 5 => 0.6f, _ => 0 }; float want = Math.Clamp(sp.Style, 0, 5) switch { 0 => Math.Clamp(h * 0.9f, 9, 22), 1 => Math.Clamp(h * 0.65f, 7, 15), 2 => Math.Clamp(len, 24, 48), 3 => Math.Clamp(h * 1.1f, 14, 26), 4 => Math.Clamp(len, 20, 40), _ => 4.5f };
-		int n = Math.Max(1, (int)MathF.Round(len / want)); for (int k = 0; k <= n; k++) yield return Math.Clamp(sp.T0 + k * len / n, sp.T0 + end, sp.T1 - end);
+		var L = new List<float>(); float len = sp.T1 - sp.T0; for (int k = 0; k <= n; k++) L.Add(sp.T0 + len * k / n); if (all == null || n < 1) return L;
+		var c = TrackGeo.Point(s, (sp.T0 + sp.T1) / 2); var by = all.Where(o => { if (o.Id == s.Id) return false; var m = TrackGeo.Point(o, o.L / 2); float R = (o.L + len) / 2 + 20; return (m.x - c.x) * (m.x - c.x) + (m.z - c.z) * (m.z - c.z) < R * R; }).ToArray(); if (by.Length == 0) return L;
+		bool Bad(float t) { var q = At(s, t); return TrackUnder(s, by, q.x, q.z, q.y - 4, half + Math.Max(0, q.y - Ground(q.x, q.z)) * bat + 3.2f); }
+		for (float t = sp.T0; t < sp.T1;)
+		{
+			if (!Bad(t)) { t += 1; continue; } float a = t - 1, b = t; while (b < sp.T1 && Bad(b)) b += 1; t = b + 1;
+			for (int k = 1; k < L.Count - 1; k++) if (L[k] > a && L[k] < b) L[k] = L[k] - a < b - L[k] ? a : b;
+		}
+		L.Sort(); for (int k = L.Count - 2; k > 0; k--) if (L[k] - L[k - 1] < 5 && L.Count > 2 || L[k] <= sp.T0 + 0.1f || L[k] >= sp.T1 - 0.1f) L.RemoveAt(k); if (L.Count > 2 && L[^1] - L[^2] < 5) L.RemoveAt(L.Count - 2); return L;
+	}
+	/// the number of even spans of a bridge, half the width of its piers and how much these widen with every metre down
+	static (int n, float half, float bat) Spans(Seg s, Span sp)
+	{
+		float len = sp.T1 - sp.T0; var mid = At(s, (sp.T0 + sp.T1) / 2); float h = mid.y - Ground(mid.x, mid.z); int N(float want) => Math.Max(1, (int)MathF.Round(len / want));
+		return Math.Clamp(sp.Style, 0, 5) switch { 0 => (N(Math.Clamp(h * 0.9f, 9, 22)), 2.9f, 0.03f), 1 => (N(Math.Clamp(h * 0.65f, 7, 15)), 2.9f, 0.02f), 2 => (N(Math.Clamp(len, 24, 48)), 3.3f, 0.02f), 3 => (N(Math.Clamp(h * 1.1f, 14, 26)), 2, 0.025f), 4 => (N(Math.Clamp(len, 20, 40)), 1, 0.012f), _ => (N(4.5f), 2.2f, 0) };
+	}
+	/// where the piers of a bridge stand, along the piece, given the other track (as Bridge below; world/Contracts.cs sends an inspector there)
+	public static IEnumerable<float> PiersOf(Seg s, Span sp, Seg[] all = null)
+	{
+		var (n, half, bat) = Spans(s, sp); float end = sp.Style switch { <= 1 => 1.1f, 5 => 0.6f, _ => 0 }; foreach (float t in Breaks(s, sp, sp.Style == 5 ? null : all, n, half, bat)) yield return Math.Clamp(t, sp.T0 + end, sp.T1 - end);
 	}
 
 	/// far: seen from more than StFar metres: longer steps, and without parts of a few centimetres (a tenth of a pixel there)
@@ -438,17 +474,22 @@ public partial class TrackView : Node3D
 		float St(float near) => far ? 9 : near;
 		var T = TrackGeo.T; float len = sp.T1 - sp.T0;
 		var mid = At(s, (sp.T0 + sp.T1) / 2); float hMid = mid.y - Ground(mid.x, mid.z);
-		(int n, float l) Split(float target) { int n = Math.Max(1, (int)MathF.Round(len / target)); return (n, len / n); }
+		var (nEven, half, bat) = Spans(s, sp); var br = sp.Style == 5 ? null : Breaks(s, sp, all, nEven, half, bat); int nSp = (br?.Count ?? 1) - 1;
 		float Gy(Q q) => Ground(q.x, q.z);
 		int bt = Math.Clamp(sp.Style, 0, 5);
 		if (bt <= 1)
 		{
 			// masonry arch viaducts: stone (segmental arches) or brick (near-semicircular, closer together)
 			bool brick = bt == 1; var wm = brick ? BrickC : StoneC; var cm = StoneCapC;
-			var (nSp, spanL) = Split(brick ? Math.Clamp(hMid * 0.65f, 7, 15) : Math.Clamp(hMid * 0.9f, 9, 22));
-			float rise = Math.Min(spanL * (brick ? 0.48f : 0.32f), Math.Max(0, hMid - 3) * 0.6f);
-			float Under(float t) { float f = (t - sp.T0) / spanL; float u = Math.Clamp(f - MathF.Floor(Math.Min(f, nSp - 1e-6f)), 0, 1); return -1.6f - rise * (2 * u - 1) * (2 * u - 1); }
-			int m = far ? nSp * Math.Clamp((int)MathF.Round(spanL / 2.5f), 4, 8) : Math.Max(4, (int)MathF.Ceiling(len / 1.0f));
+			var rise = new float[nSp];   // each arch: its own height; one over other track leaves room for the trains there
+			for (int k = 0; k < nSp; k++)
+			{
+				float L = br[k + 1] - br[k]; rise[k] = Math.Min(L * (brick ? 0.48f : 0.32f), Math.Max(0, hMid - 3) * 0.6f); if (all.Length < 2) continue;
+				for (float t = br[k] + 1; t < br[k + 1]; t += 1.5f) { var q = At(s, t); float u = 2 * (t - br[k]) / L - 1, y = OtherBelow(s, all, q.x, q.z, q.y - 4, 3); if (y > -1e8f) rise[k] = Math.Min(rise[k], Math.Max(0.3f, (q.y - 1.6f - y - 4.4f) / Math.Max(0.02f, u * u))); }
+			}
+			int Arch(float t) { int k = 0; while (k < nSp - 1 && t >= br[k + 1]) k++; return k; }
+			float Under(float t) { int k = Arch(t); float u = Math.Clamp((t - br[k]) / (br[k + 1] - br[k]), 0, 1); return -1.6f - rise[k] * (2 * u - 1) * (2 * u - 1); }
+			int m = far ? nSp * Math.Clamp((int)MathF.Round(len / nSp / 2.5f), 4, 8) : Math.Max(4, (int)MathF.Ceiling(len / 1.0f));
 			for (int i = 0; i < m; i++)
 			{
 				var a = At(s, sp.T0 + len * i / m); var b = At(s, sp.T0 + len * (i + 1) / m); float ua = Under(a.t), ub = Under(b.t);
@@ -466,18 +507,18 @@ public partial class TrackView : Node3D
 			foreach (int e in new[] { -1, 1 }) { Along(B, s, sp.T0, sp.T1, e * 2.62f, 0.72f, 0.3f, 0.08f, cm, St(3)); if (!far) Along(B, s, sp.T0, sp.T1, e * 2.86f, -0.25f, 0.14f, 0.14f, cm, 3); }
 			for (int k = 0; k <= nSp; k++)
 			{
-				var q = At(s, Math.Clamp(sp.T0 + k * spanL, sp.T0 + 1.1f, sp.T1 - 1.1f)); float top = q.y - 1.6f - rise;
+				var q = At(s, Math.Clamp(br[k], sp.T0 + 1.1f, sp.T1 - 1.1f)); float top = q.y - 1.6f - Math.Min(rise[Math.Max(0, k - 1)], rise[Math.Min(nSp - 1, k)]);
 				Pier(B, s, all, q, top + 0.02f, 2.9f, 1.05f + (top - Gy(q)) * 0.02f, wm, brick ? 0.02f : 0.03f, cm);
 			}
 		}
 		else if (bt == 2)
 		{
 			// steel through truss (Warren with verticals) on stone piers
-			var (nSp, spanL) = Split(Math.Clamp(len, 24, 48)); const float H = 5.4f; var sm = SteelC;
+			const float H = 5.4f; var sm = SteelC;
 			Along(B, s, sp.T0, sp.T1, 0, -0.78f, 2.65f, 0.16f, sm, St(3));
 			for (int k = 0; k < nSp; k++)
 			{
-				float t0 = sp.T0 + k * spanL + 0.4f, t1 = t0 + spanL - 0.8f; int np = Math.Max(3, (int)MathF.Round((t1 - t0) / 4.8f)); float pl = (t1 - t0) / np;
+				float t0 = br[k] + 0.4f, t1 = br[k + 1] - 0.4f; int np = Math.Max(3, (int)MathF.Round((t1 - t0) / 4.8f)); float pl = (t1 - t0) / np;
 				foreach (int e in new[] { -1, 1 })
 				{
 					float o = e * 2.8f;
@@ -497,10 +538,10 @@ public partial class TrackView : Node3D
 		else if (bt == 3)
 		{
 			// deck plate girders: two deep I-girders with stiffeners, walkways and handrails, on stone piers
-			var (nSp, spanL) = Split(Math.Clamp(hMid * 1.1f, 14, 26)); float D = Math.Max(1.4f, spanL / 12); var sm = SteelC;
+			float D = Math.Max(1.4f, len / nEven / 12); var sm = SteelC;
 			for (int k = 0; k < nSp; k++)
 			{
-				float t0 = sp.T0 + k * spanL + 0.25f, t1 = t0 + spanL - 0.5f;
+				float t0 = br[k] + 0.25f, t1 = br[k + 1] - 0.25f;
 				foreach (int e in new[] { -1, 1 })
 				{
 					float o = e * 1.25f;
@@ -517,7 +558,7 @@ public partial class TrackView : Node3D
 		else if (bt == 4)
 		{
 			// concrete box girder on single columns with hammerhead caps, concrete parapets
-			var (nSp, spanL) = Split(Math.Clamp(len, 20, 40)); float D = Math.Max(1.6f, spanL / 16); var cm = ConcreteC; int m = Math.Max(2, (int)MathF.Ceiling(len / St(2)));
+			float D = Math.Max(1.6f, len / nEven / 16); var cm = ConcreteC; int m = Math.Max(2, (int)MathF.Ceiling(len / St(2)));
 			for (int i = 0; i < m; i++)
 			{
 				var a = At(s, sp.T0 + len * i / m); var b = At(s, sp.T0 + len * (i + 1) / m); float top = -0.45f, bot = top - D;
@@ -531,7 +572,7 @@ public partial class TrackView : Node3D
 			foreach (int e in new[] { -1, 1 }) Along(B, s, sp.T0, sp.T1, e * 2.95f, 0.15f, 0.13f, 0.6f, cm, St(3));
 			for (int k = 0; k <= nSp; k++)
 			{
-				var q = At(s, Math.Clamp(sp.T0 + k * spanL, sp.T0 + 1.5f, sp.T1 - 1.5f)); float top = q.y - 0.45f - D - 0.9f;
+				var q = At(s, Math.Clamp(br[k], sp.T0 + 1.5f, sp.T1 - 1.5f)); float top = q.y - 0.45f - D - 0.9f;
 				Box(B, new Vector3(q.x, top + 0.45f, q.z), q, 0.9f, 2.3f, 0.45f, cm); Pier(B, s, all, q, top, 1.0f, 0.75f, cm, 0.012f, null);
 			}
 		}

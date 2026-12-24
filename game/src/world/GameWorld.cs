@@ -61,7 +61,7 @@ public partial class GameWorld : Node3D
 			Water = new WaterView(); AddChild(Water); Water.Build(T, P); Ground.Changed = Water.GroundMoved; Log.Info("water built");
 			Clouds = new Clouds { SunDir = () => main.Sky.SunState().sun, Flying = () => Plane?.On == true }; AddChild(Clouds); Clouds.Build(T.W, Math.Max(1300f, 900f + 0.5f * (P.mapStyle == "peaks" ? P.bigMtnHeight : P.maxHeight)), P.seed);   // cumulus base 1.3–1.8 km: over the peaks, and the map view stays clear Log.Info("clouds built");
 			Veg = new Vegetation(T, P); main.Props.Kinds = PlantModels; main.Props.Source = PlantsOf; main.Props.Cleared += r => Veg.ForgetIn(r);   // plants per tile, made as the camera comes near
-			TrackGeo.T = T;
+			TrackGeo.T = T; Net.Settle = () => { if (Trains != null) Money.Check(Net, Trains); }; Net.Undone = (c, st) => Money.Undone(Net, c, st);
 			Net.Changed += () =>
 			{
 				var r = Net.Carve(T); Ground.Refresh(r); lastCarve = new Rect2(r.Position.X * T.G.cs, r.Position.Y * T.G.cs, (r.Size.X + 1) * T.G.cs, (r.Size.Y + 1) * T.G.cs);
@@ -230,7 +230,7 @@ public partial class GameWorld : Node3D
 		float y0 = TrackGeo.Ground0(x, z) + TrackGeo.FormationDrop + 1;
 		if (!TrackGeo.ProfileFollow(pieces, y0, null, 0.025f, null)) { Log.Warn("demo line: profile failed"); return false; }
 		var st = TrackGeo.Classify(pieces);
-		Net.AddPieces(null, pieces);
+		Net.AddPieces(null, pieces); if (Trains != null) Money.Baseline(Net, Trains);   // (a present: not paid)
 		Log.Info($"demo line: {pieces.Sum(p => p.L):0} m, bridges {st.Bridge:0} m, tunnels {st.Tunnel:0} m, max cut {st.MaxCut:0.0} m, fill {st.MaxFill:0.0} m");
 		return true;
 	}

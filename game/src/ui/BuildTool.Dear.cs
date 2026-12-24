@@ -23,10 +23,7 @@ public partial class BuildTool
 	/// the plan of a found route, as Search makes it
 	Plan PlanOf(Route.Result res, Route.End a, Route.End b, Route.Prefer prefer)
 	{
-		var st = a.Node != null ? BuildStart.Of(a.Node) : new BuildStart { X = a.X, Z = a.Z, Y = a.Y, H = res.H0 };
-		if (a.JuncSeg != null) { st.JuncSeg = a.JuncSeg; st.JuncT = a.JuncT; st.G = TrackGeo.Grade(a.JuncSeg, a.JuncT) * (MathF.Abs(TrackGeo.WrapPi(res.H0 - a.H)) < 1 ? 1 : -1); }   // leaves the line along it
-		if (RailSettings.FollowProfile) return Planner.Make(st, res.Pieces, b.Node, ProfileMode.Follow, target: res.Target, smooth: prefer == Route.Prefer.Tunnel);
-		var p = Planner.Make(st, res.Pieces, b.Node, ProfileMode.EvenToGround); Net.CheckEven(p, st, b.Node); return p;
+		var p = Planner.FromRoute(Net, res, a, b, prefer); if (!RailSettings.FollowProfile) Net.CheckEven(p, p.Start, p.Snap); return p;
 	}
 
 	/// tries the other ways for a dear route; a newer search or leaving the tool cancels it
@@ -34,12 +31,12 @@ public partial class BuildTool
 	{
 		dearFor = null; dearText = ""; DearLooking = false; if (!Dear(plan) || main.World?.Money?.Free == true) return;
 		int run = routeRun; double cost = Money.PlanCost(plan); dearFor = plan; dearText = "Looking for a cheaper way…"; DearLooking = true;
-		Jobs.Run(() =>
+		var near = Net.NearFor(a, b); Jobs.Run(() =>
 		{
 			(Route.Prefer way, double cost)? best = null;
 			foreach (var way in Enum.GetValues<Route.Prefer>())
 			{
-				if (way == used) continue; var res = Route.Plan(a, b, way, () => run != routeRun); if (run != routeRun) return null; if (res == null) continue;
+				if (way == used) continue; var res = Route.Plan(a, b, way, () => run != routeRun, near); if (run != routeRun) return null; if (res == null) continue;
 				var p = PlanOf(res, a, b, way); if (p.Ok && (best == null || Money.PlanCost(p) < best.Value.cost)) best = (way, Money.PlanCost(p));
 			}
 			return new object[] { best };

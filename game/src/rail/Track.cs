@@ -215,16 +215,28 @@ public static class TrackGeo
 	public static Stats Classify(List<Piece> pieces)
 	{
 		var st = new Stats();
+		// how long a tunnel is with what the pieces before and after it add (at the ends of the plan the line there may go on in it: long enough)
+		float Whole(Piece p, float t0, float t1)
+		{
+			float L = t1 - t0, lim = -Math.Min(6.5f, RailSettings.TunnelMin * 0.75f); int at = pieces.IndexOf(p);
+			foreach (int way in new[] { -1, 1 })
+			{
+				if (way < 0 ? t0 > 0.01f : t1 < p.L - 0.01f) continue; int i = at + way; bool go = true;
+				for (; go && L < 40; i += way) { if (i < 0 || i >= pieces.Count) return 1e9f; var q = pieces[i]; for (float d = 1; d <= q.L; d += 2) { float t = way > 0 ? d : q.L - d; var w = Point(q, t); if (Y(q, t) - FormationDrop - Ground0(w.x, w.z) >= lim) { go = false; break; } L += 2; } }
+			}
+			return L;
+		}
 		foreach (var p in pieces)
 		{
 			int n = Math.Max(2, (int)MathF.Ceiling(p.L / 2)); var f = new float[n + 1]; var wet = new bool[n + 1];
 			for (int k = 0; k <= n; k++)
 			{
 				float t = p.L * k / n; var q = Point(p, t); float gg = Ground0(q.x, q.z); var w = Water0(q.x, q.z);
-				f[k] = Y(p, t) - FormationDrop - gg; wet[k] = w.presence > 0 && w.surface > gg - 0.2f; if (wet[k]) st.Deep = Math.Max(st.Deep, w.surface - gg);
+				f[k] = Y(p, t) - FormationDrop - gg; wet[k] = w.presence > 0 && w.surface > gg - 0.2f && (!RailSettings.Tunnels || f[k] > -RailSettings.TunnelMin);   // (deep under a lake or the sea it is a tunnel, no bridge)
+				if (wet[k]) st.Deep = Math.Max(st.Deep, w.surface - gg);
 			}
 			var spans = new List<Span>();
-			void Run(Func<int, bool> want, Func<int, bool> ext, char type, float minL)
+			void Run(Func<int, bool> want, Func<int, bool> ext, char type, float minL, float alone = 0)
 			{
 				int k = 0;
 				while (k <= n)
@@ -233,12 +245,12 @@ public static class TrackGeo
 					int a = k, b = k; while (b < n && want(b + 1)) b++;
 					while (a > 0 && ext(a - 1)) a--; while (b < n && ext(b + 1)) b++;
 					float t0 = p.L * a / n, t1 = p.L * b / n;
-					if (t1 - t0 >= minL) spans.Add(new Span { T0 = t0, T1 = t1, Type = type, Style = type == 'b' ? RailSettings.BridgeType : 0 });
+					if (t1 - t0 >= minL && (alone <= 0 || Whole(p, t0, t1) >= alone)) spans.Add(new Span { T0 = t0, T1 = t1, Type = type, Style = type == 'b' ? RailSettings.BridgeType : 0 });
 					k = b + 1;
 				}
 			}
 			if (RailSettings.Bridges) Run(k => f[k] > RailSettings.BridgeMin || wet[k], k => f[k] > 2.2f || wet[k], 'b', 6);
-			if (RailSettings.Tunnels) Run(k => f[k] < -RailSettings.TunnelMin, k => f[k] < -Math.Min(6.5f, RailSettings.TunnelMin * 0.75f), 't', 10);
+			if (RailSettings.Tunnels) Run(k => f[k] < -RailSettings.TunnelMin, k => f[k] < -Math.Min(6.5f, RailSettings.TunnelMin * 0.75f), 't', 10, 18);   // (a hill of less than a coach is dug through; a stretch at the end of a piece may go on in the next)
 			spans.Sort((a, b) => a.T0.CompareTo(b.T0)); p.Spans = spans.Count > 0 ? spans : null;
 			for (int k = 0; k <= n; k++) { if (SpanAt(p.Spans, p.L * k / n) != null) continue; st.MaxCut = Math.Max(st.MaxCut, -f[k]); st.MaxFill = Math.Max(st.MaxFill, f[k]); }
 			foreach (var s in spans) if (s.Type == 'b') st.Bridge += s.T1 - s.T0; else st.Tunnel += s.T1 - s.T0;

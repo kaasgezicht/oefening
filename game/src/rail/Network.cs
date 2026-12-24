@@ -44,12 +44,14 @@ public partial class TrackNet
 	/// the piece that ends in this free end (null: none, or the line goes on)
 	public Seg LastPiece(TNode n) { Seg r = null; foreach (var s in Segs) if (s.A == n.Id || s.B == n.Id) { if (r != null) return null; r = s; } return r; }
 	public float Length() => Segs.Where(s => !s.Pend).Sum(s => s.L);
-	public void RaiseChanged() { ClearRouting(); Changed?.Invoke(); }
+	public void RaiseChanged() { ver++; ClearRouting(); Changed?.Invoke(); }
 	public int UndoCount => undo.Count;
 
-	public void PushUndo() => undo.Push((Nodes.Select(n => new TNode { Id = n.Id, X = n.X, Z = n.Z, Y = n.Y, H = n.H, G = n.G, Sw = n.Sw }).ToList(), Segs.ToList(), NextId,
-		Stations.Select(q => q.Clone()).ToList(), Signals.Select(q => q.Clone()).ToList()));
-	public bool Undo() { if (undo.Count == 0) return false; var named = Stations.ToDictionary(s => s.Id, s => s.Name); (Nodes, Segs, NextId, Stations, Signals) = undo.Pop(); foreach (var s in Stations) if (named.TryGetValue(s.Id, out var n)) s.Name = n; RaiseChanged(); return true; }
+	public void PushUndo() { Settle?.Invoke(); paid.Push(0); undo.Push((Nodes.Select(n => new TNode { Id = n.Id, X = n.X, Z = n.Z, Y = n.Y, H = n.H, G = n.G, Sw = n.Sw }).ToList(), Segs.ToList(), NextId,
+		Stations.Select(q => q.Clone()).ToList(), Signals.Select(q => q.Clone()).ToList())); }
+	/// what the last change cost (Money.Check tells): undoing it gives exactly that back
+	public Action Settle; public Action<double, List<Station>> Undone; readonly Stack<double> paid = new(); public void Paid(double c) { if (paid.Count > 0 && c != 0) paid.Push(paid.Pop() + c); }
+	public bool Undo() { if (undo.Count == 0) return false; Settle?.Invoke(); double back = paid.Pop(); var st0 = Stations; var named = Stations.ToDictionary(s => s.Id, s => s.Name); (Nodes, Segs, NextId, Stations, Signals) = undo.Pop(); foreach (var s in Stations) if (named.TryGetValue(s.Id, out var n)) s.Name = n; Undone?.Invoke(back, st0); RaiseChanged(); return true; }
 
 	/// adds the planned pieces from a start (an existing node, or a free point) to an end (snap: an existing node to join, or null)
 	public TNode AddPieces(TNode start, List<Piece> pieces, TNode snap = null, bool pend = false, bool pushUndo = true)

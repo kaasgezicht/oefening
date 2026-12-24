@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Trein;
 
@@ -19,9 +20,9 @@ public static class Route
 
 	public static volatile float Progress;
 
-	public static Result Plan(End a, End b, Prefer prefer, Func<bool> cancelled)
+	public static Result Plan(End a, End b, Prefer prefer, Func<bool> cancelled, TrackNet.Near near = null)
 	{
-		float gy = b.Node != null ? b.Node.Y : TrackGeo.Ground0(b.X, b.Z) + TrackGeo.FormationDrop, dy = Math.Abs(gy - a.Y);
+		if (near?.Empty == true) near = null; float gy = b.Node != null ? b.Node.Y : b.JuncSeg != null ? b.Y : TrackGeo.Ground0(b.X, b.Z) + TrackGeo.FormationDrop, dy = Math.Abs(gy - a.Y);
 		float rg = Math.Clamp(RouteGrade, 0.01f, 0.1f);
 		float dist = new Vector2(b.X - a.X, b.Z - a.Z).Length(); int L0 = (int)MathF.Round(Math.Min(160000, 60000 + dist * 25));
 		bool strict = RailSettings.MaxGrade <= rg;
@@ -42,7 +43,7 @@ public static class Route
 		{
 			if (tries[i] == null || strict && i == 1) continue;   // the limit is the easy grade already: this would search the same lines again
 			int ii = i;
-			var res = Once(a, b, tries[i].As ?? prefer, tries[i], f => Progress = (ii + f) / tries.Length, cancelled);
+			var res = Once(a, b, tries[i].As ?? prefer, tries[i], f => Progress = (ii + f) / tries.Length, cancelled, near);
 			if (cancelled()) return null;
 			if (res != null) { res.Steep = i; res.SteepWarn = i == 4 && !strict; return res; }
 		}
@@ -52,7 +53,7 @@ public static class Route
 	class Opt { public float Gc, GwF = 1, TunF = 0, Cap = 1, TunX = 1; public bool Tun; public int Lim; public float Shift; public Prefer? As; }
 	struct N { public float X, Z, H, Y, G, K, Tr, Br; public int P; public bool Closed; }
 
-	static Result Once(End a, End b, Prefer prefer, Opt opt, Action<float> progress, Func<bool> cancelled)
+	static Result Once(End a, End b, Prefer prefer, Opt opt, Action<float> progress, Func<bool> cancelled, TrackNet.Near near)
 	{
 		var T = TrackGeo.T; float Rmin = Math.Max(RailSettings.MinRadius, 20), Rg = Math.Max(Rmin * 2.4f, 170); const float STEP = 16; float W = T.W; const float M = 14;
 		float gmax = Math.Min(RailSettings.MaxGrade, opt.Cap);
@@ -70,14 +71,14 @@ public static class Route
 		w.heur *= 2;   // greedy: many lines cost nearly the same, and a plain A* would comb through all of them
 		bool SURF = prefer == Prefer.Surface, TUN = prefer == Prefer.Tunnel || opt.Tun; float TMAX = SURF ? 50 : Math.Max(50, TunnelMax * opt.TunX), BMAX = 100;
 		float GC = Math.Min(gmax, opt.Gc), HG = GC, GW = (prefer == Prefer.Direct ? 1.0f : prefer == Prefer.Tunnel ? 1.8f : 2.5f) * opt.GwF;
-		float gx = b.X, gz = b.Z; float? gh = b.Node != null ? TrackGeo.WrapPi(b.Node.H + Mathf.Pi) : null;
-		float gy = b.Node != null ? b.Node.Y : TrackGeo.Ground0(b.X, b.Z) + TrackGeo.FormationDrop;
+		float gx = b.X, gz = b.Z; float[] ghs = b.Node != null ? new[] { TrackGeo.WrapPi(b.Node.H + Mathf.Pi) } : b.JuncSeg != null ? new[] { b.H, TrackGeo.WrapPi(b.H + Mathf.Pi) } : null;   // the headings it may arrive in (on a line: either way along it)
+		float gy = b.Node != null ? b.Node.Y : b.JuncSeg != null ? b.Y : TrackGeo.Ground0(b.X, b.Z) + TrackGeo.FormationDrop;
 		const float CELL = 7; const int NH = 36;
 		long Key(float x, float z, float h, int r, float y)
 		{
 			long ix = (long)MathF.Round(x / CELL + opt.Shift), iz = (long)MathF.Round(z / CELL + opt.Shift);
 			long ih = ((long)MathF.Round(TrackGeo.WrapPi(h) / Mathf.Tau * NH + opt.Shift) + NH) % NH;
-			return ((((ix * 4000 + iz) * NH + ih) * 16 + r) * 4) + ((long)MathF.Round(y / 12) & 3);
+			return ((((ix * 4000 + iz) * NH + ih) * 16 + r) * 64) + (near?.Round(x, z) == true ? (long)MathF.Round(y / 1.6f) & 63 : (long)MathF.Round(y / 12) & 3);   // near other track the height counts: one line there may be climbing to cross it
 		}
 		var nodes = new List<N>(); var best = new Dictionary<long, float>(); var heap = new PriorityQueue<int, float>();
 		float Hd(float x, float z) => MathF.Sqrt((gx - x) * (gx - x) + (gz - z) * (gz - z));
@@ -97,7 +98,11 @@ public static class Route
 		}
 		// how close the search must come before one last curve reaches the end: gentle curves need more room to line up
 		float reach = Rmin * 0.6f, slack = gmax < 0.3f ? 1 : 6;
-		var ys = new float[3];
+		var ys = new float[6];
+		// on or through the very line it leaves or joins, further than 40 m from there
+		bool Over(float x, float z, float y) => near != null && Hd(x, z) > 36 && (x - a.X) * (x - a.X) + (z - a.Z) * (z - a.Z) > 40 * 40 && near.Hit(x, z, y, 1.6f, all: true) != null;
+		// the last curve, at an even grade to the end: clear of other track too
+		bool Free(List<Piece> bb, float y) { if (near == null) return true; float Lt = bb.Sum(q => q.L), s = 0; foreach (var q in bb) { for (float t = 0; t <= q.L; t += 4) { var p = TrackGeo.Point(q, t); float yy = Mathf.Lerp(y, gy, (s + t) / Lt); if (near.Hit(p.x, p.z, yy) != null || Lt - s - t > 40 && Over(p.x, p.z, yy)) return false; } s += q.L; } return true; }
 		while (heap.Count > 0 && exp < opt.Lim)
 		{
 			int id = heap.Dequeue(); var n = nodes[id]; if (n.Closed) continue; n.Closed = true; nodes[id] = n; exp++;
@@ -105,7 +110,7 @@ public static class Route
 			float d = Hd(n.X, n.Z);
 			if (d < Math.Max(STEP * 2.2f, reach) && exp > 1 && Math.Abs(n.Y - gy) <= slack + gmax * d)   // close, and the height can still be met
 			{
-				if (gh != null) { var bb = TrackGeo.Biarc(n.X, n.Z, n.H, gx, gz, gh.Value); if (OkJoin(bb, d)) { found = id; join = bb; break; } }
+				if (ghs != null) { foreach (float gh in ghs) { var bb = TrackGeo.Biarc(n.X, n.Z, n.H, gx, gz, gh); if (OkJoin(bb, d) && Free(bb, n.Y) && (join == null || bb.Sum(q => q.L) < join.Sum(q => q.L))) { found = id; join = bb; } } if (found >= 0) break; }
 				else if (d < Math.Max(STEP * 1.05f, reach)) { var ac = TrackGeo.ArcThrough(n.X, n.Z, n.H, gx, gz); if (ac != null && Math.Abs(ac.Value.k) <= 1 / Rmin) { found = id; join = new List<Piece> { new() { X0 = n.X, Z0 = n.Z, H0 = n.H, K = ac.Value.k, L = ac.Value.L } }; break; } }
 			}
 			foreach (var k in KS)
@@ -119,6 +124,7 @@ public static class Route
 				float yF = Math.Clamp(gwe, n.Y - gmax * STEP, n.Y + gmax * STEP), yC = Math.Clamp(gwe, n.Y - GC * STEP, n.Y + GC * STEP);
 				int ny = 0; ys[ny++] = yF; if (Math.Abs(yF - yC) > 0.5f) ys[ny++] = yC;
 				if (TUN) { float yG = n.Y + Math.Clamp((gy - n.Y) / Math.Max(d, STEP) * STEP, -GC * STEP, GC * STEP); bool far = true; for (int q = 0; q < ny; q++) if (Math.Abs(ys[q] - yG) <= 0.5f) far = false; if (far) ys[ny++] = yG; }
+				if (near?.Round(e.x, e.z) == true) foreach (float g in new[] { GC, 0, -GC }) { float y2 = n.Y + g * STEP; if (y2 < gwe - 2) continue; bool far = true; for (int q = 0; q < ny; q++) if (Math.Abs(ys[q] - y2) <= 0.3f) far = false; if (far) ys[ny++] = y2; }   // up to a bridge over the other line, and down again
 				float bas = STEP + w.curve * Math.Abs(k) * Rmin * STEP + (k != n.K ? 3 : 0) + (Math.Sign(k) * Math.Sign(n.K) < 0 ? 6 : 0);
 				for (int yi = 0; yi < ny; yi++)
 				{
@@ -140,7 +146,7 @@ public static class Route
 						else if (kind == 2 && tr > 200 && !(opt.TunX >= 10)) c += Math.Min(24, (tr - 200) * 0.04f);   // long tunnels cost more and more
 						cost += c;
 					}
-					if (float.IsInfinity(cost)) continue;
+					if (float.IsInfinity(cost)) continue; if (near != null && (near.Hit(e.x, e.z, y1, 5, TrackNet.HeadRoom + 0.7f) != null || near.Hit(m.x, m.z, ym, 5, TrackNet.HeadRoom + 0.7f) != null || Over(e.x, e.z, y1) || Over(m.x, m.z, ym))) continue;
 					float ng = n.G + cost;
 					int r = SURF ? Math.Min(3, (int)MathF.Ceiling(tr / 16)) * 4 + Math.Min(3, (int)MathF.Ceiling(br / 34)) : Math.Min(3, (int)MathF.Ceiling(tr / Math.Max(64, TMAX / 3)));
 					long kk = Key(e.x, e.z, e.h, r, y1);

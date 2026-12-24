@@ -61,11 +61,18 @@ public class Money
 	{
 		double v = net.Segs.Where(s => !s.Pend).Sum(SegCost);
 		if (trackValue < 0) { Baseline(net, trains); return; }
-		if (v > trackValue + 1) Spend(Math.Round(v - trackValue), "track");
+		double had = Cash - Loan; if (v > trackValue + 1) Spend(Math.Round(v - trackValue), "track");
 		else if (v < trackValue - 1 && !Free) Earn(Math.Round((trackValue - v) * 0.5), "track taken up (half back)");
 		trackValue = v;
 		foreach (var st in net.Stations) if (paidSt.Add(st.Id)) Spend(StationCost, $"station {st.Name}");
+		net.Paid(had - (Cash - Loan));
 		foreach (var t in trains.List) if (paidTr.Add(t.Id)) Spend(TrainPrice(t.Veh.Count), t.Name);
+	}
+	/// a change of the network undone: what it cost comes back whole (and what taking up track gave is paid back); stations it took away are to be paid again
+	public void Undone(TrackNet net, double cost, List<Station> before)
+	{
+		if (trackValue < 0) return; trackValue = net.Segs.Where(s => !s.Pend).Sum(SegCost); foreach (var st in before) if (!net.Stations.Any(q => q.Id == st.Id)) paidSt.Remove(st.Id); foreach (var st in net.Stations) paidSt.Add(st.Id);
+		if (cost > 0) { if (!Free) Earn(cost, "undone"); } else Spend(-cost, "undone");
 	}
 	/// what exists now counts as paid (a loaded game)
 	public void Baseline(TrackNet net, Trains trains)

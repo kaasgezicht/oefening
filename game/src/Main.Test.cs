@@ -276,6 +276,7 @@ public partial class Main
 			if (Want("building")) {
 			// building: pieces, joining, a junction, drawing, undo
 			{
+				World.Money.Cash = Math.Max(World.Money.Cash, 1e8);   // (each piece is paid at once: this section builds a lot)
 				var net = World.Net; int segs0 = net.Segs.Count, undo0 = net.UndoCount;
 				var e0 = net.FreeEnds().Last(); var st = BuildStart.Of(e0);
 				var pl = Planner.Pieces(net, st, 0, 30, ProfileMode.Follow, 0);
@@ -1073,6 +1074,7 @@ public partial class Main
 			if (Want("contracts")) await TestContracts(Check);
 			if (Want("dives")) await TestDives(Check);
 			if (Want("fishmonsters")) await TestFishMonsters(Check);
+			if (Want("clear")) await TestClear(Check);
 			if (Want("network")) await TestNetwork(Check);
 			if (Want("routes")) await TestRoutes(Check);
 			if (Want("riddles")) await TestRiddles(Check);

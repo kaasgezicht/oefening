@@ -18,7 +18,7 @@ public class BuildStart
 /// a planned stretch (shown as a ghost until it is built)
 public class Plan
 {
-	public List<Piece> Pieces; public BuildStart Start; public TNode Snap;
+	public List<Piece> Pieces; public BuildStart Start; public TNode Snap; public Seg SnapSeg; public float SnapT;   // SnapSeg: it ends on a line, a junction is made there (Snap is then where, not yet a node)
 	public bool Ok; public bool Warn; public string Msg = "";
 	public float MinR = 1e9f, Steep, Bridge, Tunnel;   // the ghost label: tightest curve, steepest grade, structure metres
 	public Vector3 End; public float EndH;
@@ -31,7 +31,7 @@ public enum ProfileMode { Follow, EvenToGround, Fixed }
 
 // The web version's js/build.js planning, without the screen: pieces (a fixed set like model track), drawn lines fitted to a finger
 // stroke, joining ends with an S-curve, and the heights, bridges and tunnels of a plan.
-public static class Planner
+public static partial class Planner
 {
 	/// what stands where no track may go (null: nothing), set by the world
 	public static System.Func<float, float, string> Blocked;
@@ -40,7 +40,7 @@ public static class Planner
 	static float Clamp(float v, float a, float b) => v < a ? a : v > b ? b : v;
 
 	/// heights, structures and a summary for a set of pieces
-	public static Plan Make(BuildStart st, List<Piece> pieces, TNode snap, ProfileMode mode, float grade = 0, bool pieceMode = false, Func<float, float> target = null, bool smooth = false)
+	public static Plan Make(BuildStart st, List<Piece> pieces, TNode snap, ProfileMode mode, float grade = 0, bool pieceMode = false, Func<float, float> target = null, bool smooth = false, TrackNet.Near near = null)
 	{
 		int win = smooth ? 40 : 5, its = smooth ? 6 : 3;   // a routed line follows the heights the search chose (tunnel routes: smoothed hard)
 		var T = TrackGeo.T; float gmax = RailSettings.MaxGrade, y0 = st.Y, Lt = pieces.Sum(p => p.L); float? gIn = st.Fixed ? st.G : null;
@@ -71,6 +71,9 @@ public static class Planner
 		else { float gs = Clamp(grade, -gmax, gmax); TrackGeo.ProfileGrade(pieces, y0, y0 + gs * Lt, gIn != null ? Clamp(gIn.Value, -gmax, gmax) : null, gs); }
 		if (bad != "") TrackGeo.ProfileGrade(pieces, y0, y0, null, null); else TrackGeo.LimitGrade(pieces, y0, snap?.Y, gmax);
 		if (Blocked != null && bad == "") foreach (var p in pieces) for (float t = 0; t <= p.L && bad == ""; t += 4) { var q = TrackGeo.Point(p, t); if (Blocked(q.x, q.z) is { } why && Math.Abs(TrackGeo.Y(p, t) - TrackGeo.Ground0(q.x, q.z)) < 10) bad = why; }
+		if (bad == "") bad = KeepClear(st, pieces, snap, near, mode == ProfileMode.Follow, pieceMode, gmax, gIn, target, win, its) ?? "";
+		if (bad == "") bad = InItself(pieces) ?? "";
+		if (bad == "" && InWater(st, pieces) is { } wet) bad = wet + (mode == ProfileMode.Follow ? "" : pieceMode ? ": build it higher, with Up pieces" : ": let the heights follow the ground");
 		var stt = TrackGeo.Classify(pieces);
 		float steep = 0, minR = 1e9f;
 		foreach (var p in pieces)
@@ -125,7 +128,7 @@ public static class Planner
 		var e = TrackGeo.Point(p, p.L);
 		var j = JoinNear(net, st, e.x, e.z, e.h, Math.Max(16, len * 0.45f));
 		if (j != null) { pieces = j.Value.pieces; snap = j.Value.node; }
-		return Make(st, pieces, snap, snap != null ? ProfileMode.Follow : mode, grade, true);
+		return Make(st, pieces, snap, snap != null ? ProfileMode.Follow : mode, grade, true, near: net.NearFor(st, snap));
 	}
 
 	// ---- drawn lines: steer along the finger's trail, merge into a few constant-radius pieces, then join the end ring if any
@@ -195,6 +198,6 @@ public static class Planner
 			if (ok == null) { var b = TrackGeo.Biarc(sx, sz, sh, snap.X, snap.Z, snap.H + Mathf.Pi); if (Good(b, sx, sz)) ok = b; }
 			if (ok != null) pieces = ok.Where(p => p.L > 0.4f).ToList(); else snap = null;
 		}
-		return Make(st, pieces, snap, mode);
+		return Make(st, pieces, snap, mode, near: net.NearFor(st, snap));
 	}
 }

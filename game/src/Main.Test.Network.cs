@@ -19,22 +19,21 @@ public class NetLab
 	public static readonly Dictionary<string, int> Open = new()
 	{
 		["a bank higher than a bridge starts"] = 1,
-		["a gap of a few metres in a bridge"] = 7,
-		["a line runs through another at the same height"] = 28,
-		["a tunnel mouth that is closed"] = 116,
-		["a tunnel that comes out of the ground"] = 40,
-		["ground over a bridge"] = 112,
-		["ground over the rails"] = 903,
-		["jump in the grade at a junction"] = 12,
-		["jump in the grade between pieces"] = 8,
-		["sharp crest or dip"] = 104,
+		["a gap of a few metres in a bridge"] = 6,
+		["a hole of a few metres in a tunnel"] = 1,
+		["a tunnel mouth that is closed"] = 67,
+		["a tunnel shorter than a coach"] = 1,
+		["a tunnel that comes out of the ground"] = 16,
+		["ground over the rails"] = 614,
+		["jump in the grade at a junction"] = 4,
+		["jump in the grade between pieces"] = 4,
+		["sharp crest or dip"] = 80,
 		["steeper than the limit"] = 3,
-		["too little room between two lines"] = 79,
-		["track in the air"] = 187,
-		["track under water"] = 1743,
+		["track in the air"] = 13,
 	};
 	public readonly Terrain T; public TrackNet N = new(); public readonly Random R; public readonly SortedDictionary<string, (int n, string ex)> Faults = new(); public readonly SortedDictionary<string, int> Did = new(); public string Where = ""; public int Metres;
 	public NetLab(Terrain t, int seed) { T = t; R = new Random(seed); }
+	bool PathShort(Seg a, float ta, Seg b, float tb, float most) { var q = new Queue<(int n, float d)>(); q.Enqueue((a.A, ta)); q.Enqueue((a.B, a.L - ta)); var best = new Dictionary<int, float>(); while (q.Count > 0) { var (n, d) = q.Dequeue(); if (d > most || best.TryGetValue(n, out var o) && o <= d) continue; best[n] = d; if (b.A == n && d + tb <= most || b.B == n && d + b.L - tb <= most) return true; foreach (var s in N.Segs) if (s.A == n || s.B == n) q.Enqueue((s.A == n ? s.B : s.A, d + s.L)); } return false; }
 	public void Fault(string kind, string ex) { var f = Faults.GetValueOrDefault(kind); Faults[kind] = (f.n + 1, f.n < 3 ? (f.ex == null ? "" : f.ex + " | ") + $"{Where}: {ex}" : f.ex); }
 	static string Short(string s) => s == null ? "" : new string(s.Where(c => !char.IsDigit(c)).ToArray()).Split(':')[0].Split(" (")[0].Trim();
 	void Done(string what) => Did[what] = Did.GetValueOrDefault(what) + 1;
@@ -50,7 +49,7 @@ public class NetLab
 		}
 		return null;
 	}
-	BuildStart Free(Vector2 p) => new() { X = p.X, Z = p.Y, Y = TrackGeo.Ground0(p.X, p.Y) + TrackGeo.FormationDrop, H = U(-3, 3) };
+	public BuildStart Free(Vector2 p) => new() { X = p.X, Z = p.Y, Y = TrackGeo.Ground0(p.X, p.Y) + TrackGeo.FormationDrop, H = U(-3, 3) };
 	/// a place on a line for a junction, as the tool chooses it
 	BuildStart Junction()
 	{
@@ -62,13 +61,12 @@ public class NetLab
 	/// builds a plan as BuildTool.Confirm does
 	public TNode Build(Plan p, string tool)
 	{
-		if (p?.Pieces == null) return null; if (!p.Ok) { Done(tool + " refused: " + Short(p.Msg)); return null; } N.PushUndo(); var st = p.Start; var a = st.Node; if (st.JuncSeg != null) a = N.Split(st.JuncSeg, st.JuncT, false); Done(tool); Metres += (int)p.Length; return N.AddPieces(a, p.Pieces, p.Snap, pushUndo: false);
+		if (p?.Pieces == null) { Done(tool + " refused: no way found"); return null; } if (!p.Ok) { Done(tool + " refused: " + Short(p.Msg)); return null; } Done(tool); Metres += (int)p.Length; return N.BuildPlan(p);
 	}
-	public Plan RouteTo(BuildStart st, Vector2? b, TNode bn, Route.Prefer pr)
+	public Plan RouteTo(BuildStart st, Vector2? b, TNode bn, Route.Prefer pr, BuildStart line = null)
 	{
-		var A = new Route.End { Node = st.Node, JuncSeg = st.JuncSeg, JuncT = st.JuncT, X = st.X, Z = st.Z, Y = st.Y, H = st.H }; var B = bn != null ? new Route.End { Node = bn, X = bn.X, Z = bn.Z, Y = bn.Y, H = bn.H } : new Route.End { X = b.Value.X, Z = b.Value.Y };
-		var res = Route.Plan(A, B, pr, () => false); if (res == null) return null; var s2 = st.Node != null ? BuildStart.Of(st.Node) : new BuildStart { X = st.X, Z = st.Z, Y = st.Y, H = res.H0 };
-		if (st.JuncSeg != null) { s2.JuncSeg = st.JuncSeg; s2.JuncT = st.JuncT; s2.G = TrackGeo.Grade(st.JuncSeg, st.JuncT) * (MathF.Abs(TrackGeo.WrapPi(res.H0 - st.H)) < 1 ? 1 : -1) * MathF.Sign(1); } return Planner.Make(s2, res.Pieces, bn, ProfileMode.Follow, target: res.Target, smooth: pr == Route.Prefer.Tunnel);
+		var A = new Route.End { Node = st.Node, JuncSeg = st.JuncSeg, JuncT = st.JuncT, X = st.X, Z = st.Z, Y = st.Y, H = st.H }; var B = line != null ? new Route.End { JuncSeg = line.JuncSeg, JuncT = line.JuncT, X = line.X, Z = line.Z, Y = line.Y, H = line.H } : bn != null ? new Route.End { Node = bn, X = bn.X, Z = bn.Z, Y = bn.Y, H = bn.H } : new Route.End { X = b.Value.X, Z = b.Value.Y };
+		var res = Route.Plan(A, B, pr, () => false, N.NearFor(A, B)); return res == null ? null : Planner.FromRoute(N, res, A, B, pr);
 	}
 	/// one thing a player might do
 	public void Act()
@@ -85,7 +83,7 @@ public class NetLab
 		}
 		else if (a < 0.75)
 		{
-			var ends = N.FreeEnds().Where(n => n != st.Node).ToList(); var pr = (Route.Prefer)R.Next(4); if (ends.Count > 0 && R.Next(3) == 0) { var n = ends[R.Next(ends.Count)]; Build(RouteTo(st, null, n, pr), "route to an end"); } else if (Land(new Vector2(st.X, st.Z), 1600) is { } to) Build(RouteTo(st, to, null, pr), "route");
+			var ends = N.FreeEnds().Where(n => n != st.Node).ToList(); var pr = (Route.Prefer)R.Next(4); if (R.Next(5) == 0 && Junction() is { } onto && onto.JuncSeg != st.JuncSeg) { var p = RouteTo(st, null, null, pr, onto); int n3 = N.Nodes.Count(q => N.Links(q.Id) == 3); if (Build(p, "route to a line") != null && N.Nodes.Count(q => N.Links(q.Id) == 3) < n3 + 1) Fault("a route to a line does not join it", At(onto.X, onto.Z)); } else if (ends.Count > 0 && R.Next(3) == 0) { var n = ends[R.Next(ends.Count)]; Build(RouteTo(st, null, n, pr), "route to an end"); } else if (Land(new Vector2(st.X, st.Z), 1600) is { } to) Build(RouteTo(st, to, null, pr), "route");
 		}
 		else if (a < 0.83)
 		{
@@ -134,14 +132,13 @@ public class NetLab
 		var S = N.Segs; var box = S.Select(s => { float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f; for (int i = 0; i <= 12; i++) { var q = TrackGeo.Point(s, s.L * i / 12); x0 = Math.Min(x0, q.x); x1 = Math.Max(x1, q.x); z0 = Math.Min(z0, q.z); z1 = Math.Max(z1, q.z); } return (x0: x0 - 8, z0: z0 - 8, x1: x1 + 8, z1: z1 + 8); }).ToList();
 		for (int i = 0; i < S.Count; i++) for (int j = i + 1; j < S.Count; j++)
 			{
-				var a = S[i]; var b = S[j]; if (box[i].x1 < box[j].x0 || box[j].x1 < box[i].x0 || box[i].z1 < box[j].z0 || box[j].z1 < box[i].z0) continue; int sh = a.A == b.A || a.A == b.B ? a.A : a.B == b.A || a.B == b.B ? a.B : 0; if (sh != 0) continue; bool near = Meet(a, b); float bd = 99, by = 0; (float x, float z) at = default;
-				for (float t = 0; t <= a.L; t += 2) { var q = TrackGeo.Point(a, t); var (u, d) = TrackGeo.Nearest(b, q.x, q.z); if (u < 0 || u > b.L || d > 4.2f) continue; float dy = MathF.Abs(TrackGeo.Y(a, t) - TrackGeo.Y(b, u)); if (dy < 5.3f && d < bd) { bd = d; by = dy; at = (q.x, q.z); } }
-				if (bd < 99 && !near) Fault(bd < 1.5f && by < 1 ? "a line runs through another at the same height" : "too little room between two lines", $"{bd:0.0} m apart, {by:0.0} m in height at {At(at.x, at.z)}");
+				var a = S[i]; var b = S[j]; if (box[i].x1 < box[j].x0 || box[j].x1 < box[i].x0 || box[i].z1 < box[j].z0 || box[j].z1 < box[i].z0) continue; float bd = 99, by = 0; (float x, float z) at = default;
+				for (float t = 0; t <= a.L; t += 2) { var q = TrackGeo.Point(a, t); var (u, d) = TrackGeo.Nearest(b, q.x, q.z); if (u < 0 || u > b.L || d > 4.2f) continue; float dy = MathF.Abs(TrackGeo.Y(a, t) - TrackGeo.Y(b, u)); if (dy < 5.3f && d < bd && !PathShort(a, t, b, u, 170)) { bd = d; by = dy; at = (q.x, q.z); } }
+				if (bd < 99) Fault(bd < 1.5f && by < 1 ? "a line runs through another at the same height" : "too little room between two lines", $"{bd:0.0} m apart, {by:0.0} m in height at {At(at.x, at.z)}");
 			}
+		foreach (var n in N.FreeEnds()) foreach (var s in S) { if (s.A == n.Id || s.B == n.Id) continue; var (u, d) = TrackGeo.Nearest(s, n.X, n.Z); if (u > 1 && u < s.L - 1 && d < 1.2f && MathF.Abs(TrackGeo.Y(s, u) - n.Y) < 2 && MathF.Abs(MathF.Sin(TrackGeo.Point(s, u).h - n.H)) < 0.035f && N.Linked(n.Id).All(o => o.L > 20))   // (shorter: the points of a switch near the end of a line)
+					 Fault("a line lies on top of the one it branches from", $"{At(n.X, n.Z)} {d:0.00} m, {N.Linked(n.Id).First().L:0} m long, u {u:0.0} of {s.L:0}"); }
 	}
-	/// two pieces that both come from the same junction a piece further back (they lie side by side at first)
-	bool Meet(Seg a, Seg b) { foreach (int n in new[] { a.A, a.B }) foreach (var s in N.Segs) { if (s == a || s == b || s.A != n && s.B != n) continue; if (s.A == b.A || s.A == b.B || s.B == b.A || s.B == b.B) return s.L < 60; } return false; }
-
 	/// what the line is, every 2 m, over the joints: 'o' open, 'b' bridge, 't' tunnel; with how deep it lies under the old ground
 	public IEnumerable<List<(char c, float deep, Seg s, float t)>> Chains()
 	{
@@ -162,6 +159,7 @@ public class NetLab
 	public static List<Run> Runs(List<(char c, float deep, Seg s, float t)> l) { var r = new List<Run>(); for (int i = 0; i < l.Count; i++) { if (r.Count == 0 || r[^1].C != l[i].c) r.Add(new Run { C = l[i].c, A = i }); r[^1].B = i + 1; r[^1].Deep = Math.Max(r[^1].Deep, MathF.Abs(l[i].deep)); } return r; }
 	public void Structures()
 	{
+		var all = N.Segs.ToArray(); foreach (var s in all) foreach (var sp in s.Spans ?? new()) if (sp.Type == 'b' && sp.Style != 5) foreach (float t in TrackView.PiersOf(s, sp, all)) { if (t < sp.T0 + 2 || t > sp.T1 - 2) continue; var q = TrackGeo.Point(s, t); float y = TrackGeo.Y(s, t); foreach (var o in all) { if (o == s) continue; var (u, d) = TrackGeo.Nearest(o, q.x, q.z); if (u >= 0 && u <= o.L && d < 4 && TrackGeo.Y(o, u) < y - 4 && TrackGeo.Y(o, u) > TrackGeo.Ground0(q.x, q.z) - 4) Fault("a pier on other track", $"{d:0.0} m from its middle at {At(q.x, q.z)}"); } }
 		foreach (var l in Chains())
 		{
 			var r = Runs(l); string P(Run q) { var o = l[q.A]; var w = TrackGeo.Point(o.s, o.t); return At(w.x, w.z); }

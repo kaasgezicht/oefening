@@ -88,7 +88,7 @@ public partial class BuildTool : Node
 	{
 		int run = ++routeRun; Route.Progress = 0; if (peek) { peekB = b; Hunting = true; PeekFailed = false; }
 		var a = RtA; var prefer = Prefer; ulong t0 = Time.GetTicksMsec();
-		Jobs.Run(() => Route.Plan(a, b, prefer, () => run != routeRun), res =>
+		var near = Net.NearFor(a, b); Jobs.Run(() => Route.Plan(a, b, prefer, () => run != routeRun, near), res =>
 		{
 			if (run != routeRun) return;
 			Busy = Hunting = false; Peek = peek && RtB == null;   // (clicked while it was still looking: kept)
@@ -248,13 +248,7 @@ public partial class BuildTool : Node
 		if (Tool == Mode.Station) { StationBuild(); return; }
 		if (Plan == null) return;
 		if (!Plan.Ok) { Nope("Cannot build: " + Plan.Msg); return; }
-		var st = Plan.Start; Fx(s => s.Place); TNode start = st.Node; Net.PushUndo();
-		if (st.JuncSeg != null)
-		{
-			if (!Net.Segs.Contains(st.JuncSeg)) { Discard(); return; }
-			start = Net.Split(st.JuncSeg, st.JuncT, false);
-		}
-		var end = Net.AddPieces(start, Plan.Pieces, Plan.Snap, pushUndo: false);
+		var st = Plan.Start; Fx(s => s.Place); var end = Net.BuildPlan(Plan); if (end == null) { Discard(); return; }
 		Log.Info($"track built: {Plan.Msg}, {Plan.Pieces.Count} pieces{(st.JuncSeg != null ? ", junction" : "")}");
 		bool joined = Plan.Snap != null; var ep = Plan.End;
 		Plan = null; PeekStop();
