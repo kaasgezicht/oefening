@@ -6,7 +6,7 @@ Rules with numbers for the routing (RW4), the shape of the line (RW5) and the dr
 ## A. Routing (RW4)
 | # | Rule | Number in the game | Where it comes from |
 |---|---|---|---|
-| A1 | Cutting first, tunnel when it gets too deep | cutting to **12** deep, deeper = tunnel | The old engineers' rule is 60 ft, 18 m [1][2]; with modern prices 36–44 m in rock [3]. **Ours** is lower: ground cells of 4–8 m make an 18 m cutting a scar some 60 m wide |
+| A1 | Cutting first, tunnel when it gets too deep | cutting to **9.5** deep (at most 11), deeper = tunnel; Tunnels: 8 | The old engineers' rule is 60 ft, 18 m [1][2]; with modern prices 36–44 m in rock [3]. **Ours** is lower (12 at first, 9.5 after looking at routes in RW4): ground cells of 4–8 m make an 18 m cutting a scar some 60 m wide |
 | A2 | A tunnel starts where the cutting reaches its depth, not at the foot of the hill | mouth where the ground is **8–12** above the rails | Same rule draws the ends of the tunnel [2]; cover over a portal ½–1 × the bore [4] (bore 6: 3–6 above the roof) |
 | A3 | A low hump is cut through, not tunnelled | no tunnel where the ground stays under **12**, or shorter than **60** | "Should the ground rise only a few feet above the line, continue the open cut" [2]; a hill hardly higher than the train looks wrong in models too [10]. 60 m is **ours**: about one train |
 | A4 | Portals square to the slope | aim **under 30°** from straight up the hill, never over **60°** | "As much as possible perpendicular to the natural slope", against lopsided pressure and slides [4]. The degrees are **ours** |
@@ -54,6 +54,22 @@ The four choices: **Scenic** follows A13 before A14 (round the hill, viaducts, s
 Scenic also has 51 of 145 tunnels that are under 60 m or never have 12 m of ground over the rails, and 24 % of its portals are more than 60° off square.
 
 **Targets for RW4** (same 100 routes, Scenic): tunnels under 60 m or never 12 m deep: 51 → **0** · portals more than 60° off square: 24 % → **at most 5 %**, more than 45°: 42 % → **at most 15 %** · hill behind the portal under 1 in 4: 45 % → **at most 15 %** · dips and gaps under 60 m between tunnels: **0** · gaps between bridges: 32 → **at most 10** · found: at least 91, Surface clearly more than 41 or a clear word why not · search time at most 1.3 ×.
+
+## After RW4, part a (measured with `rw4a-wip.patch`, not in the game yet; same 100 routes, same grade and curves)
+| | Scenic | Direct | Tunnels | Surface |
+|---|---|---|---|---|
+| found, of 100 (was) | 95 (91) | 92 (92) | 90 (87) | **93 (41)** |
+| length against the crow's flight | 1.25 | **1.17** | 1.16 | 1.27 |
+| tunnels, of which under 60 m or never 11 m deep | 86, 1 | 82, 1 | 91, 1 | 73, 1 |
+| length of the middle tunnel, m | 136 | 1228 | 1298 | 134 |
+| portals more than 45° / 60° off square | 11 % / 4 % | 13 % / 4 % | 12 % / 7 % | 19 % / 5 % |
+| hill behind the portal rises less than 1 in 4 | 15 % | 17 % | 27 % | 18 % |
+| tunnels with a dip; gaps under 60 m between tunnels | 0; 0 | 0; 0 | 0; 0 | 0; 0 |
+| gaps under 60 m between two bridges | 9 | 9 | 9 | 13 |
+| money each, million | 1.25 (1.55) | 2.02 | 2.33 | 1.17 |
+
+How: the prices of `Works.cs` in every choice; a coarse map of the cheapest way to the destination, with heights and headings (`Compass.cs`), that the search follows; in a hill or over a valley the line may also run level or go down; afterwards the best heights over the whole line (`Works.Heights`), with a least length for tunnels, daylight between them and no dips.
+Direct is tuned on purpose for the shortest line, so it takes long tunnels; Scenic winds and is cheapest after Surface. The one scrap in each column is the same journey (Big islands 19), for which no good heights exist.
 
 ## Sources (read 24 Dec 2026)
 1. H. J. Pragnell, *Early British Railway Tunnels*, thesis, University of York, 2016 (quotes F. Bond Head, 1849): https://etheses.whiterose.ac.uk/id/eprint/16826/
