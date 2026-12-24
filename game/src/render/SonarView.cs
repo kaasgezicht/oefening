@@ -75,10 +75,12 @@ void fragment() {
 		AddChild(mi);
 	}
 
+	public int Shown => ver;   // the depths the screen draws from
+	public bool InWater => mi?.Visible == true;
 	public Func<float> Level;   // the sea now (tides)
 	public override void _Process(double delta)
 	{
-		if (F == null) return; bool on = F.SonarShown; mi.Visible = on; if (!on) return;
+		if (F == null) return; bool on = F.SonarShown; mi.Visible = on && Settings.D.SonarWater; if (!on) return;   // (the depths are kept up either way: the little screen draws from them)
 		if (F.SonarVer != ver)
 		{
 			ver = F.SonarVer; Buffer.BlockCopy(F.SonarDepth, 0, buf, 0, buf.Length);

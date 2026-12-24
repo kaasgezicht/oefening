@@ -40,6 +40,7 @@ public class SettingsData
 	public bool Tides { get; set; } = false;             // the sea rises and falls twice a day
 	public int SeaMonsters { get; set; } = 1;             // 0: they only swim by, 1: under water they hunt, 2: and while you fish
 	public int Fright { get; set; } = 1;                  // 0: gentle (more warning, half the harm)
+	public bool SonarWater { get; set; }                 // the sonar's points also in the water round the boat (user, 24 Dec: off for everyone; the sonar's own screen always has them)
 	public float BoatSway { get; set; } = 0.6f;          // how much the bridge view leans with the boat (0: steady)
 	public bool ShowFps { get; set; } = false;
 	public bool PayFloat { get; set; } = true;           // what a train earns floats up from the station

@@ -734,6 +734,11 @@ public partial class Main
 					bool saved = Saves.FromJson(Saves.ToJson(Capture())).Owned?.Contains("sonar") == true;
 					Check(FI.SonarVer > 0 && MathF.Abs(dc - want) < 0.05f && wet > 100 && saved, $"sonar: {wet} seabed points, {land} on land round the quay; centre {dc:0.0} m deep (ground says {want:0.0}); gear saved: {saved}");
 					me.X += 400; Check(FI.UpgradeBlock("engine2") == "stop beside a quay", $"fishing upgrades: away from the quay → {FI.UpgradeBlock("engine2")}");
+					{
+						// the same points in the water round the boat: a setting, off unless chosen (old settings files too); the screen's depths go on without it
+						bool w0 = Settings.D.SonarWater, def = new SettingsData().SonarWater || System.Text.Json.JsonSerializer.Deserialize<SettingsData>("{}").SonarWater; var SV = World.SonarView; Settings.D.SonarWater = false; SV._Process(0.1); bool off = !SV.InWater && FI.SonarShown && SV.Shown == FI.SonarVer; Settings.D.SonarWater = true; SV._Process(0.1); bool on = SV.InWater; Settings.D.SonarWater = w0; SV._Process(0.1);
+						Check(off && on && !def, $"sonar: no points in the water unless the setting is on ({off}, {on}), off by default ({!def}); the screen has the newest depths either way");
+					}
 					// the little screen: seen from the side (deeper is lower, not only darker), all of it inside its frame at every angle, it moves by itself
 					{
 						var sc = World.SonarView.Scope(); ui.AddChild(sc); sc.Size = new Vector2(290, 290 * SonarScope.Aspect); World.SonarView._Process(0.1); bool inside = true; float drop = 0, turned = 0, tilt = 0; Vector2 p0 = default;
