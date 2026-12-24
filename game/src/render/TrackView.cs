@@ -449,6 +449,30 @@ public partial class TrackView : Node3D
 		}
 		return false;
 	}
+	/// where a bridge crosses other track at a flat angle no pier can stand for a long way: a portal carries it there, two legs beside that track (or all of it) with a beam over the trains.
+	/// The feet of the legs, the way the track below runs, and how low the beam may be; null: no room for one
+	static (Vector2 a, Vector2 b, float h, float low)? Frame(Seg self, Seg[] all, Q q, float r)
+	{
+		float bd = r, h = 0, low = -1e9f, m0 = 1e9f, m1 = -1e9f, top = q.y - 4.5f; foreach (var o in all) { if (o.Id == self.Id) continue; var (t, d) = TrackGeo.Nearest(o, q.x, q.z); if (t >= 0 && t <= o.L && d < bd && TrackGeo.Y(o, t) < top) { bd = d; h = TrackGeo.Point(o, t).h; } }
+		if (bd >= r) return null; var ax = new Vector2(-MathF.Sin(h), MathF.Cos(h)); var c = new Vector2(q.x, q.z);
+		void Take(Vector2 at, float reach) { foreach (var o in all) { if (o.Id == self.Id) continue; var (t, d) = TrackGeo.Nearest(o, at.X, at.Y); if (t < 0 || t > o.L || d >= reach) continue; float y = TrackGeo.Y(o, t); if (y >= top) continue; var p = TrackGeo.Point(o, t); float u = (new Vector2(p.x, p.z) - c).Dot(ax); m0 = Math.Min(m0, u); m1 = Math.Max(m1, u); low = Math.Max(low, y + 4.4f); } }
+		Take(c, r); for (int k = 0; k < 4; k++) { float a = Math.Min(m0 - LegOff, -2), b = Math.Max(m1 + LegOff, 2), w0 = m0, w1 = m1; if (b - a > 18) return null; Take(c + ax * a, LegOff - 0.1f); Take(c + ax * b, LegOff - 0.1f); if (m0 == w0 && m1 == w1) return (c + ax * a, c + ax * b, h, low); }
+		return null;
+	}
+	const float LegOff = 4.3f;
+	static void Portal(Buf B, Seg s, Seg[] all, Q q, float top, float r, float leg, Color col, Color? cap)
+	{
+		if (Frame(s, all, q, r) is not { } f) return; float thick = Math.Max(0.5f, leg * 1.8f), under = Math.Max(top - thick, f.low), over = Math.Min(under + thick, q.y - 0.35f); var d = new Q { h = f.h };
+		foreach (var p in new[] { f.a, f.b }) { float g = Math.Min(Ground(p.X, p.Y), TrackGeo.T.SampleH(p.X, p.Y)); if (g > under) continue; Box(B, new Vector3(p.X, (g - 1.5f + under) / 2, p.Y), d, leg * 1.15f, leg, (under - g + 1.5f) / 2, col); if (under - g > 3 && leg > 0.3f) Box(B, new Vector3(p.X, g + 0.3f, p.Y), d, leg * 1.15f + 0.3f, leg + 0.3f, 0.5f, col); }
+		var m = (f.a + f.b) / 2; float hw = (f.b - f.a).Length() / 2 + leg + 0.35f; Box(B, new Vector3(m.X, (under + over) / 2, m.Y), d, leg * 1.15f + 0.12f, hw, (over - under) / 2, cap ?? col);
+	}
+	/// is the bridge carried by a portal here, not by a pier under its middle?
+	public static bool OnPortal(Seg s, Span sp, Seg[] all, float t) { var (_, half, bat) = Spans(s, sp); var q = At(s, t); return TrackUnder(s, all, q.x, q.z, q.y - 4, half + (q.y - Ground(q.x, q.z)) * bat + 1.6f); }
+	/// where a bridge touches the ground: its piers and the legs of its portals (a pier that cannot stand counts where it should have been)
+	public static IEnumerable<(float t, Vector2 p)> Feet(Seg s, Span sp, Seg[] all)
+	{
+		var (_, half, bat) = Spans(s, sp); foreach (float t in PiersOf(s, sp, all)) { var q = At(s, t); float r = half + (q.y - Ground(q.x, q.z)) * bat + 1.6f; if (TrackUnder(s, all, q.x, q.z, q.y - 4, r) && Frame(s, all, q, r) is { } f) { yield return (t, f.a); yield return (t, f.b); } else yield return (t, new(q.x, q.z)); }
+	}
 	/// the height of the highest other track below this point (within r metres, lower than top), or -1e9
 	static float OtherBelow(Seg self, Seg[] all, float x, float z, float top, float r)
 	{
@@ -461,7 +485,7 @@ public partial class TrackView : Node3D
 	static void Pier(Buf B, Seg s, Seg[] all, Q q, float top, float hw, float hl, Color col, float bat, Color? cap)
 	{
 		float gy = Ground(q.x, q.z), g = gy - 1.5f, h = top - g, deep = TrackGeo.T.SampleH(q.x, q.z);
-		if (h < 1.5f || TrackUnder(s, all, q.x, q.z, q.y - 4, hw + h * bat + 1.6f)) return;
+		if (h < 1.5f) return; float reach = hw + h * bat + 1.6f; if (TrackUnder(s, all, q.x, q.z, q.y - 4, reach)) { Portal(B, s, all, q, top, reach, 0.62f, col, cap); return; }
 		var f = Fw(q); var l = Lat(q, 1); float kb = 1 + h * bat / Math.Max(hw, hl);
 		Vector3 Pt(float a, float b, float y, float k) => new(q.x + f.X * a * hl * k + l.X * b * hw * k, y, q.z + f.Z * a * hl * k + l.Z * b * hw * k);
 		Prism(B, new[] { Pt(-1, -1, g, kb), Pt(1, -1, g, kb), Pt(1, 1, g, kb), Pt(-1, 1, g, kb) }, new[] { Pt(-1, -1, top, 1), Pt(1, -1, top, 1), Pt(1, 1, top, 1), Pt(-1, 1, top, 1) }, col, true);
@@ -481,13 +505,16 @@ public partial class TrackView : Node3D
 			if (!Bad(t)) { t += 1; continue; } float a = t - 1, b = t; while (b < sp.T1 && Bad(b)) b += 1; t = b + 1;
 			for (int k = 1; k < L.Count - 1; k++) if (L[k] > a && L[k] < b) L[k] = L[k] - a < b - L[k] ? a : b;
 		}
-		L.Sort(); for (int k = L.Count - 2; k > 0; k--) if (L[k] - L[k - 1] < 5 && L.Count > 2 || L[k] <= sp.T0 + 0.1f || L[k] >= sp.T1 - 0.1f) L.RemoveAt(k); if (L.Count > 2 && L[^1] - L[^2] < 5) L.RemoveAt(L.Count - 2); return L;
+		L.Sort(); for (int k = L.Count - 2; k > 0; k--) if (L[k] - L[k - 1] < 5 && L.Count > 2 || L[k] <= sp.T0 + 0.1f || L[k] >= sp.T1 - 0.1f) L.RemoveAt(k); if (L.Count > 2 && L[^1] - L[^2] < 5) L.RemoveAt(L.Count - 2);
+		// too long a way without a pier: portals over the track in between
+		float even = len / n, most = Math.Max(30, Math.Min(48, even * 1.4f)); for (int k = L.Count - 1; k > 0; k--) { float a = L[k - 1], g = L[k] - a; if (g <= most) continue; int m = Math.Max(2, (int)MathF.Round(g / Math.Max(16, even))); for (int i = m - 1; i > 0; i--) { float t = a + g * i / m; var q = At(s, t); if (!Bad(t) || Frame(s, by, q, half + Math.Max(0, q.y - Ground(q.x, q.z)) * bat + 1.6f) != null) L.Insert(k, t); } }
+		return L;
 	}
 	/// the number of even spans of a bridge, half the width of its piers and how much these widen with every metre down
 	static (int n, float half, float bat) Spans(Seg s, Span sp)
 	{
 		float len = sp.T1 - sp.T0; var mid = At(s, (sp.T0 + sp.T1) / 2); float h = mid.y - Ground(mid.x, mid.z); int N(float want) => Math.Max(1, (int)MathF.Round(len / want));
-		return Math.Clamp(sp.Style, 0, 5) switch { 0 => (N(Math.Clamp(h * 0.9f, 9, 22)), 2.9f, 0.03f), 1 => (N(Math.Clamp(h * 0.65f, 7, 15)), 2.9f, 0.02f), 2 => (N(Math.Clamp(len, 24, 48)), 3.3f, 0.02f), 3 => (N(Math.Clamp(h * 1.1f, 14, 26)), 2, 0.025f), 4 => (N(Math.Clamp(len, 20, 40)), 1, 0.012f), _ => (N(4.5f), 2.2f, 0) };
+		return Math.Clamp(sp.Style, 0, 5) switch { 0 => (N(Math.Clamp(h * 0.9f, 9, 22)), 2.9f, 0.03f), 1 => (N(Math.Clamp(h * 0.65f, 7, 15)), 2.9f, 0.02f), 2 => (N(Math.Clamp(len, 24, 48)), 3.3f, 0.02f), 3 => (N(Math.Clamp(h * 1.1f, 14, 26)), 2, 0.025f), 4 => (N(Math.Clamp(len, 20, 40)), 1, 0.012f), _ => (N(4.5f), 1.7f, 0.17f) };
 	}
 	/// t, but not nearer than this to the ends of the bridge (in a stretch too short for that: its middle)
 	static float InSpan(Span sp, float t, float end) { end = Math.Min(end, (sp.T1 - sp.T0) / 2); return Math.Max(sp.T0 + end, Math.Min(sp.T1 - end, t)); }
@@ -497,8 +524,8 @@ public partial class TrackView : Node3D
 		var (n, half, bat) = Spans(s, sp); float end = sp.Style switch { <= 1 => 1.1f, 5 => 0.6f, _ => 0 }; foreach (float t in Breaks(s, sp, sp.Style == 5 ? null : all, n, half, bat)) yield return InSpan(sp, t, end);
 	}
 
-	/// the ones that are really there (as Pier below: none on other track)
-	public static IEnumerable<float> Standing(Seg s, Span sp, Seg[] all) { var (_, half, bat) = Spans(s, sp); foreach (float t in PiersOf(s, sp, all)) { var q = At(s, t); if (!TrackUnder(s, all, q.x, q.z, q.y - 4, half + (q.y - Ground(q.x, q.z)) * bat + 1.6f)) yield return t; } }
+	/// the ones that are really there (as Pier: over other track only where a portal fits)
+	public static IEnumerable<float> Standing(Seg s, Span sp, Seg[] all) { var (_, half, bat) = Spans(s, sp); foreach (float t in PiersOf(s, sp, all)) { var q = At(s, t); float r = half + (q.y - Ground(q.x, q.z)) * bat + 1.6f; if (!TrackUnder(s, all, q.x, q.z, q.y - 4, r) || Frame(s, all, q, r) != null) yield return t; } }
 
 	/// far: seen from more than StFar metres: longer steps, and without parts of a few centimetres (a tenth of a pixel there)
 	public const float StFar = 600;
@@ -618,7 +645,7 @@ public partial class TrackView : Node3D
 			for (int k = 0; k <= nb; k++)
 			{
 				var q = At(s, InSpan(sp, sp.T0 + k * len / nb, 0.6f)); float topY = q.y - 1.0f, g = Gy(q) - 0.5f, H = topY - g;
-				if (H < 0.8f || TrackUnder(s, all, q.x, q.z, topY, 4)) continue;
+				if (H < 0.8f) continue; float reach = half + (q.y - Gy(q)) * bat + 1.6f; if (TrackUnder(s, all, q.x, q.z, q.y - 4, reach)) { Portal(B, s, all, q, topY + 0.2f, reach, 0.2f, wm, null); continue; }   // (its posts stand wide)
 				Box(B, new Vector3(q.x, topY + 0.1f, q.z), q, 0.2f, 2.2f, 0.13f, wm);
 				(Vector3 a, Vector3 b) Post(float la) { float sg = MathF.Sign(la), bl = la + sg * H * (MathF.Abs(la) > 1 ? 0.17f : 0.06f); return (Wp(q, la, -1.0f), Wp(q, bl, -1.0f - H)); }
 				var posts = new[] { Post(-1.55f), Post(-0.55f), Post(0.55f), Post(1.55f) };

@@ -15,13 +15,8 @@ public class NetLab
 	{
 		var p = new WorldParams { seed = seed, shoreGen = 1, deepGen = 1 }; var w = Worlds[i]; if (w.style == null) WorldParams.Presets.First(q => q.name == w.name).set(p); else p.mapStyle = w.style; p.worldSize = 4096; return WorldGen.Generate(p);
 	}
-	/// faults known and not yet put right: RW2 ends with this list empty. The standard run here (20 networks) has none; these two turned up once each in some 130 other networks (--jog=5, world 0),
-	/// so they can also come up on another machine, where another maths library rounds the last digit differently and gets other networks. Every other kind must be zero everywhere
-	public static readonly Dictionary<string, int> Open = new()
-	{
-		["a gap behind the face of a tunnel"] = 1,
-		["a bridge that hangs in the air where two pieces meet"] = 1,
-	};
+	/// faults known and not yet put right, with how many of each there may be: empty since RW2e, and it stays so (a new one gets its own check and is put right)
+	public static readonly Dictionary<string, int> Open = new();
 	public static int Most(string kind) => Open.GetValueOrDefault(kind);
 	public static float Jog;   // --jog=N: moves every starting point by N millimetres: other rounding, so other choices, as on another machine
 	public readonly Terrain T; public TrackNet N = new(); public readonly Random R; public readonly SortedDictionary<string, (int n, string ex)> Faults = new(); public readonly SortedDictionary<string, int> Did = new(); public string Where = ""; public int Metres;
@@ -152,12 +147,12 @@ public class NetLab
 	public static List<Run> Runs(List<(char c, float deep, Seg s, float t)> l) { var r = new List<Run>(); for (int i = 0; i < l.Count; i++) { if (r.Count == 0 || r[^1].C != l[i].c) r.Add(new Run { C = l[i].c, A = i }); r[^1].B = i + 1; r[^1].Deep = Math.Max(r[^1].Deep, MathF.Abs(l[i].deep)); } return r; }
 	public void Structures()
 	{
-		var all = N.Segs.ToArray(); foreach (var s in all) foreach (var sp in s.Spans ?? new()) if (sp.Type == 'b' && sp.Style != 5) foreach (float t in TrackView.PiersOf(s, sp, all)) { if (t < sp.T0 + 2 || t > sp.T1 - 2) continue; var q = TrackGeo.Point(s, t); float y = TrackGeo.Y(s, t); foreach (var o in all) { if (o == s) continue; var (u, d) = TrackGeo.Nearest(o, q.x, q.z); if (u >= 0 && u <= o.L && d < 4 && TrackGeo.Y(o, u) < y - 4 && TrackGeo.Y(o, u) > TrackGeo.Ground0(q.x, q.z) - 4) Fault("a pier on other track", $"{d:0.0} m from its middle at {At(q.x, q.z)}"); } }
+		var all = N.Segs.ToArray(); foreach (var s in all) foreach (var sp in s.Spans ?? new()) if (sp.Type == 'b') foreach (var (t, foot) in TrackView.Feet(s, sp, all)) { if (sp.Style != 5 && (t < sp.T0 + 2 || t > sp.T1 - 2)) continue; var q = (x: foot.X, z: foot.Y); float y = TrackGeo.Y(s, t); foreach (var o in all) { if (o == s) continue; var (u, d) = TrackGeo.Nearest(o, q.x, q.z); if (u >= 0 && u <= o.L && d < 4 && TrackGeo.Y(o, u) < y - 4 && TrackGeo.Y(o, u) > TrackGeo.Ground0(q.x, q.z) - 4) Fault("a pier on other track", $"{d:0.0} m from its middle at {At(q.x, q.z)}"); } }
 		// two pieces of a bridge that meet right over other track have no pier there: the ones on either side must still be near enough
 		foreach (var n in N.Nodes)
 		{
-			var e = all.Where(q => q.A == n.Id || q.B == n.Id).Select(q => (s: q, b: q.B == n.Id)).ToList(); if (e.Count != 2) continue; float gap = 0; foreach (var (s, b) in e) { var sp = TrackGeo.SpanAt(s.Spans, b ? s.L : 0); if (sp?.Type != 'b' || sp.Style == 5) { gap = -1e9f; break; } var p = TrackView.Standing(s, sp, all).Select(t => b ? s.L - t : t).ToList(); gap += p.Count > 0 ? p.Min() : sp.T1 - sp.T0; }
-			if (gap > 90) Fault("a bridge that hangs in the air where two pieces meet", $"{gap:0} m without a pier at {At(n.X, n.Z)}");
+			var e = all.Where(q => q.A == n.Id || q.B == n.Id).Select(q => (s: q, b: q.B == n.Id)).ToList(); if (e.Count != 2) continue; float gap = 0; foreach (var (s, b) in e) { var sp = TrackGeo.SpanAt(s.Spans, b ? s.L : 0); if (sp?.Type != 'b') { gap = -1e9f; break; } var p = TrackView.Standing(s, sp, all).Select(t => b ? s.L - t : t).ToList(); gap += p.Count > 0 ? p.Min() : sp.T1 - sp.T0; }
+			if (gap > 60) Fault("a bridge that hangs in the air where two pieces meet", $"{gap:0} m without a pier at {At(n.X, n.Z)}");
 		}
 		foreach (var l in Chains())
 		{

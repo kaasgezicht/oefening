@@ -199,7 +199,8 @@ public partial class TrackNet
 					if (l.Z < z0) continue;   // the track's own side is the track carve's
 					float dx = Math.Max(0, Math.Max(x0 - l.X, l.X - x1)), dz = Math.Max(0, l.Z - z1), dd = MathF.Sqrt(dx * dx + dz * dz);
 					if (dd > blend) continue;
-					float h0 = G.H(i, j), nh = dd <= 0 ? yG : Math.Clamp(h0, yG - dd * EmbSlope, yG + dd * CutSlope); if (nh == h0) continue;
+					float h0 = G.H(i, j), nh = dd <= 0 ? yG : Math.Clamp(h0, yG - dd * EmbSlope, yG + dd * CutSlope); if (dd <= 0 && l.Z < z0 + 1.42f * cs) nh = Math.Min(nh, F.Origin.Y - TrackGeo.FormationDrop - 0.35f + 0.55f / (1 - (l.Z - z0) / (1.42f * cs)));   // (hidden under the platform's front it goes down to the bed: between two cells it would lie over the sleepers' ends)
+					if (nh == h0) continue;
 					G.SetH(i, j, nh);
 					if (dd > 0 && MathF.Abs(nh - h0) > 0.4f) { byte m = (byte)MathF.Round(Math.Clamp(MathF.Abs(nh - h0) * 40, 30, 110)); if (m > G.Mask(i, j)) G.SetMask(i, j, m); }   // the banks: bare earth, no trees
 				}

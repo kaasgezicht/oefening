@@ -181,11 +181,11 @@ public partial class TrackNet
 		}
 		for (int i = 0; i < lines.Count; i++) { var (L, s) = lines[i]; if (!L.Fixed[s]) P.Ends = Math.Max(P.Ends, MathF.Abs(Y[i][s][^1] - L.Y[s][^1])); }
 		// bridges and tunnels at the new heights (a bridge that stays one keeps its style)
-		var ps = P.Change.Select(c => new Piece { X0 = c.neu.X0, Z0 = c.neu.Z0, H0 = c.neu.H0, K = c.neu.K, L = c.neu.L, Prof = c.neu.Prof, Y0 = c.neu.Y0, Y1 = c.neu.Y1 }).ToList(); var stt = new TrackGeo.Stats();
+		var ps = P.Change.Select(c => new Piece { X0 = c.neu.X0, Z0 = c.neu.Z0, H0 = c.neu.H0, K = c.neu.K, L = c.neu.L, Prof = c.neu.Prof, Y0 = c.neu.Y0, Y1 = c.neu.Y1 }).ToList(); var stt = new TrackGeo.Stats(); var round = All().Without(new()); round.Own = lines.SelectMany(l => l.L.On.Select(q => q.Item1.Id)).Concat(P.Change.Select(c => c.old.Id)).ToHashSet();
 		for (int i = 0; i < lines.Count; i++)
 		{
 			var way = new List<TrackGeo.Part>(); int node = n.Id; foreach (var (sg, _) in lines[i].L.On) { bool fwd = sg.A == node; int k = P.Change.FindIndex(q => q.old == sg); way.Add(k >= 0 ? new() { P = ps[k], Back = !fwd, Style = sg.Spans?.Find(q => q.Type == 'b')?.Style ?? RailSettings.BridgeType } : new() { S = sg, Back = !fwd }); node = fwd ? sg.B : sg.A; }
-			var one = TrackGeo.ClassifyLine(way); stt.Bridge += one.Bridge; stt.Tunnel += one.Tunnel; stt.Mends.AddRange(one.Mends);
+			var one = TrackGeo.ClassifyLine(way, round); stt.Bares |= one.Bares; stt.Bridge += one.Bridge; stt.Tunnel += one.Tunnel; stt.Mends.AddRange(one.Mends);
 		}
 		for (int i = 0; i < ps.Count; i++)
 		{
@@ -194,7 +194,7 @@ public partial class TrackNet
 		foreach (var (o, c) in stt.Mends) { P.Change.Add((o, c)); P.Cost += Money.SegCost(c) - Money.SegCost(o); }
 		P.Msg = FormattableString.Invariant($"{P.Over:0} m of line changes, up to {P.Steep * 100:0.#} %") + (stt.Bridge > 0 ? $", bridge {stt.Bridge:0} m" : "") + (stt.Tunnel > 0 ? $", tunnel {stt.Tunnel:0} m" : "") + (P.Ends > 0.1f ? FormattableString.Invariant($", its loose end moves {P.Ends:0.0} m along") : "");
 		P.Shape = new Plan { Pieces = ps, Ok = true, Msg = P.Msg, Bridge = stt.Bridge, Tunnel = stt.Tunnel, Steep = P.Steep }; P.Ok = true;
-		if (Clash(P) is { } bad) { P.Ok = P.Shape.Ok = false; P.Msg = bad; }
+		if ((Clash(P) ?? (stt.Bares ? TrackGeo.BaresMsg : null)) is { } bad) { P.Ok = P.Shape.Ok = false; P.Msg = bad; }
 		return P;
 	}
 

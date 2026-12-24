@@ -15,7 +15,7 @@ public partial class TrackNet
 	public class Near
 	{
 		const float C = 12, B = 64; const int R = 4;   // R: this many cells of 64 m round a line the search may leave the ground to cross it
-		readonly Dictionary<long, List<(float x, float z, float y, int seg, float t, float h, char c)>> cells = new(); HashSet<long> round = new(); Dictionary<int, List<(float a, float b)>> skip = new(); internal List<TNode> Ends = new(); internal List<TrackGeo.Part> Before, After;   // Ends: the gold rings; Before, After: the line it goes on from and into
+		readonly Dictionary<long, List<(float x, float z, float y, int seg, float t, float h, char c, bool mouth)>> cells = new(); HashSet<long> round = new(); Dictionary<int, List<(float a, float b)>> skip = new(); internal List<TNode> Ends = new(); internal List<TrackGeo.Part> Before, After;   // Ends: the gold rings; Before, After: the line it goes on from and into
 		static long K(int i, int j) => ((long)i << 32) ^ (uint)j;
 		public bool Empty => cells.Count == 0;
 		internal Near() { }
@@ -26,7 +26,7 @@ public partial class TrackNet
 				if (s.Pend) continue; int n = Math.Max(2, (int)MathF.Ceiling(s.L / 2.5f));
 				for (int i = 0; i <= n; i++)
 				{
-					float t = s.L * i / n; var q = TrackGeo.Point(s, t); long k = K((int)MathF.Floor(q.x / C), (int)MathF.Floor(q.z / C)); if (!cells.TryGetValue(k, out var l)) cells[k] = l = new(); l.Add((q.x, q.z, TrackGeo.Y(s, t), s.Id, t, q.h, TrackGeo.SpanAt(s.Spans, t)?.Type ?? 'o'));
+					float t = s.L * i / n; var q = TrackGeo.Point(s, t); var sp = TrackGeo.SpanAt(s.Spans, t); long k = K((int)MathF.Floor(q.x / C), (int)MathF.Floor(q.z / C)); if (!cells.TryGetValue(k, out var l)) cells[k] = l = new(); l.Add((q.x, q.z, TrackGeo.Y(s, t), s.Id, t, q.h, sp?.Type ?? 'o', sp?.Type == 't' && Math.Min(t - sp.T0, sp.T1 - t) < 2 * TrackGeo.T.G.cs));
 					int bi = (int)MathF.Floor(q.x / B), bj = (int)MathF.Floor(q.z / B); if (i % 8 == 0 || i == n) for (int a = -R; a <= R; a++) for (int b = -R; b <= R; b++) round.Add(K(bi + a, bj + b));
 				}
 			}
@@ -44,6 +44,33 @@ public partial class TrackNet
 			const float r = 10; float bd = r * r; char? c = null; for (int i = (int)MathF.Floor((x - r) / C); i <= (int)MathF.Floor((x + r) / C); i++) for (int j = (int)MathF.Floor((z - r) / C); j <= (int)MathF.Floor((z + r) / C); j++) if (cells.TryGetValue(K(i, j), out var l)) foreach (var q in l) { float d = (q.x - x) * (q.x - x) + (q.z - z) * (q.z - z); if (d < bd && MathF.Abs(q.y - y) < 4 && !Own.Contains(q.seg)) { bd = d; c = q.c; } }
 			return c;
 		}
+		/// a line dug in here at height y lays bare a tunnel beside it that lies as high or higher ('t'); or a tunnel here would be laid bare by the cutting of a line beside it that lies as low or lower ('o').
+		/// The ground knows only one height per cell: over so short a way it cannot stand up between them
+		public char? Dug(float x, float z, float h, float y)
+		{
+			float r = DigReach; for (int i = (int)MathF.Floor((x - r) / C); i <= (int)MathF.Floor((x + r) / C); i++) for (int j = (int)MathF.Floor((z - r) / C); j <= (int)MathF.Floor((z + r) / C); j++) if (cells.TryGetValue(K(i, j), out var l)) foreach (var q in l)
+						{
+							float dx = q.x - x, dz = q.z - z, d = MathF.Sqrt(dx * dx + dz * dz), up = q.y - y; if (d > (q.mouth ? r : r - 2.6f) || MathF.Abs(up) > 22 || Own.Contains(q.seg)) continue;
+							if (MathF.Abs(dx * MathF.Cos(q.h) + dz * MathF.Sin(q.h)) > 2.6f) continue;   // (beside it, not in front of its mouth)
+							float over = TrackGeo.Ground0(x, z) - y + TrackGeo.FormationDrop; if (d < 10 && MathF.Abs(up) < 4 && (q.c == 't' ? over > 3 || q.mouth : over < RailSettings.TunnelMin + 3)) continue;   // (side by side they are both a tunnel or both open: Beside)
+							if (q.c == 't' && up > -5 && Bares(x, z, h, y, q.x, q.z, q.h, q.y, q.mouth)) return 't'; if (q.c == 'o' && up < 5 && Bares(q.x, q.z, q.h, q.y, x, z, h, y, true)) return 'o';
+						}
+			return null;
+		}
+		/// does the bed of an open line at o take the cover from a tunnel at t? As the ground will be drawn: the cells within reach of the bed at its height, the others over the tube
+		static bool Bares(float ox, float oz, float oh, float oy, float tx, float tz, float th, float ty, bool mouth)
+		{
+			var G = TrackGeo.T.G; float cs = G.cs, hw = FormationWidth / 2 + 1.05f * cs, bed = oy - TrackGeo.FormationDrop - 0.35f, nx = -MathF.Sin(oh), nz = MathF.Cos(oh), side = mouth ? Portal.Half : 2;
+			float Cell(int i, int j) { float x = (i + 0.5f) * cs, z = (j + 0.5f) * cs, g = G.H0(i, j); return MathF.Abs((x - ox) * nx + (z - oz) * nz) < hw && MathF.Abs((x - ox) * nz - (z - oz) * nx) < 1.5f * cs ? Math.Min(g, bed) : Math.Max(g, ty + Portal.Cap); }
+			for (int k = -1; k <= 1; k++)
+			{
+				float x = (tx - MathF.Sin(th) * side * k) / cs - 0.5f, z = (tz + MathF.Cos(th) * side * k) / cs - 0.5f; int i = (int)MathF.Floor(x), j = (int)MathF.Floor(z); float a = x - i, b = z - j;
+				if ((Cell(i, j) * (1 - a) + Cell(i + 1, j) * a) * (1 - b) + (Cell(i, j + 1) * (1 - a) + Cell(i + 1, j + 1) * a) * b < ty + Portal.Crown + 0.1f) return true;
+			}
+			return false;
+		}
+		// (a mouth is wider than the tube)
+		static float DigReach => 5.6f + 1.6f * TrackGeo.T.G.cs;
 		/// the height of the track nearest to here, near the height y, or null
 		public float? Level(float x, float z, float y, float r)
 		{

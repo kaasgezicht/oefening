@@ -51,7 +51,7 @@ public partial class Main
 			var C = Two(true); var D = Two(false); var ca = All(C); var da = All(D); float most = ca.Zip(da, (a, b) => MathF.Abs(a - b)).Max(); string fc = Faults(C); var high = C.Segs.OrderBy(s => s.Y0).Last(); float held = C.Walls.TryGetValue(high.Id, out var ws) ? ws.Sum(w => w.t1 - w.t0) : 0; int one = TrackView.StructTris(high, C, false); C.Walls = new(); int none = TrackView.StructTris(high, C, false);
 			Check(most < 0.01f && fc == "" && held > 60 && one > none, $"earthworks: a line 4 m higher 9 m beside another one: the ground is the same whichever came first ({most:0.00} m apart), {held:0} of {high.L:0} m stands on a wall ({one} triangles) {fc}");
 			// ---- the drawing: a face with a changed bank beside it is drawn anew
-			A.Carve(W); var ps = A.Segs.First(s => s.Id == A.Portals[0].Seg); int h0 = A.GroundHash(ps); A.Carve(W); int h1 = A.GroundHash(ps); LevelLine(A, Aside(11, 150), hd, y, 60); A.Carve(W); Check(h0 == h1 && A.GroundHash(ps) != h0, "earthworks: a mouth is drawn anew when the ground beside it changes, and only then");
+			A.Carve(W); var ps = A.Segs.First(s => s.Id == A.Portals[0].Seg); int h0 = A.GroundHash(ps); A.Carve(W); int h1 = A.GroundHash(ps); { var m = A.Portals[0]; LevelLine(A, new(m.X + m.Dx * 5 - m.Dz * 11, m.Z + m.Dz * 5 + m.Dx * 11), MathF.Atan2(m.Dz, m.Dx), y, 60); } A.Carve(W); Check(h0 == h1 && A.GroundHash(ps) != h0, "earthworks: a mouth is drawn anew when the ground beside it changes, and only then");
 			await Frames(1);
 		}
 		finally { TrackGeo.T = T0; RailSettings.SetLimits(lim.MinRadius, lim.MaxGrade); RailSettings.FollowProfile = follow; RailSettings.BridgeType = style; }

@@ -230,11 +230,11 @@ public partial class Main
 				TR.Waiting[A.Id] = 40; TR.Waiting[B.Id] = 40; float gp0 = av?.Gp ?? 0; int tr0 = av?.Trans ?? 0;
 				// village life: lamps along the streets, people on the street graph, a crowd on the platform that boards the train
 				var PP = World.People; var night0 = PP.Night; PP.Night = () => 0; PP.List.Clear();
-				await Frames(2);   // the view draws the new village's lamps
+				await Frames(2); for (ulong tl = Time.GetTicksMsec(); World.VillagesView.LampCount != VL.List.Sum(v => VL.Lamps(v).Count) && Time.GetTicksMsec() - tl < 5000;) await Frames(1);   // the view draws the new villages in slices of a few ms: on a busy computer that takes more frames
 				{
 					var lp = VL.List.SelectMany(v => VL.Lamps(v).Select(q => (v, q))).ToList();
 					bool offPlots = lp.All(l => !l.v.Houses.Any(h => !h.Gone && h.Rect.In(l.q.X, l.q.Z, 1.0f)));
-					Check(World.VillagesView.LampCount > 0 && World.VillagesView.LampCount == lp.Count && offPlots, $"people: {World.VillagesView.LampCount} street lamps, none on a plot");
+					Check(World.VillagesView.LampCount > 0 && World.VillagesView.LampCount == lp.Count && offPlots, $"people: {World.VillagesView.LampCount} street lamps drawn of {lp.Count}, none on a plot ({offPlots})");
 					var hs = tv?.Houses.Where(h => !h.Gone && h.Done).ToList() ?? new();
 					var path = hs.Count >= 2 ? PP.Path(tv, hs[0].Front, hs[^1].Front) : null;
 					bool onStreet = path != null && path.Skip(1).SkipLast(1).All(p => tv.Ways.Any(W => W.P.Zip(W.P.Skip(1), (a, b) => DistSeg(p, new Vector4(a.X, a.Y, b.X, b.Y))).Min() < 1.5f) || tv.Houses.Any(h => h.Front.DistanceTo(p) < 0.5f) || (tv.Plaza is Vector3 pz && new Vector2(pz.X, pz.Y).DistanceTo(p) < 0.5f));
@@ -1077,6 +1077,7 @@ public partial class Main
 			if (Want("clear")) await TestClear(Check);
 			if (Want("joints")) await TestJoints(Check);
 			if (Want("earthworks")) await TestEarthworks(Check);
+			if (Want("pairs")) await TestPairs(Check);
 			if (Want("network")) await TestNetwork(Check);
 			if (Want("routes")) await TestRoutes(Check);
 			if (Want("riddles")) await TestRiddles(Check);

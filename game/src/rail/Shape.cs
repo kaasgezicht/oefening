@@ -72,7 +72,8 @@ public static partial class TrackGeo
 		if (!Ease(a, ds, Grade(pieces[0], 0), fixedEnd ? Grade(pieces[^1], pieces[^1].L) : null, fixedEnd ? a[^1] : null, gmax)) return false; SetProf(pieces, a); return true;
 	}
 
-	public class Stats { public float Bridge, Tunnel, MaxCut, MaxFill, Deep; public List<(Seg old, Seg neu)> Mends = new(); }   // Deep: the deepest water a bridge stands in; Mends: track there already whose bridge or tunnel now goes on
+	public const string BaresMsg = "It would lay a tunnel beside it bare: keep further from it";
+	public class Stats { public float Bridge, Tunnel, MaxCut, MaxFill, Deep; public bool Bares; public List<(Seg old, Seg neu)> Mends = new(); }   // Deep: the deepest water a bridge stands in; Bares: a cutting would lay a tunnel beside it bare; Mends: track there already whose bridge or tunnel now goes on
 
 	/// a stretch of a line as Classify looks at it: a new piece (P), track that is there already (S), or only what lies at a junction (neither: At)
 	public class Part { public Piece P; public Seg S; public bool Back; public char At = 'o'; public int Style; public float L => P?.L ?? S?.L ?? 0; public float T(float s) => Back ? L - s : s; public float Y(float s) => P != null ? TrackGeo.Y(P, T(s)) : TrackGeo.Y(S, T(s)); public (float x, float z, float h) Pt(float s) => P != null ? Point(P, T(s)) : Point(S, T(s)); }
@@ -83,16 +84,16 @@ public static partial class TrackGeo
 
 	public static Stats ClassifyLine(List<Part> line, TrackNet.Near near = null)
 	{
-		var st = new Stats(); var c = new List<char>(); var f = new List<float>(); var wet = new List<bool>(); var part = new List<int>(); var at = new List<float>(); var len = new List<float>(); var sty = new List<int>(); var bare = new List<bool>(); var with = new List<bool>();   // bare, with: beside track that lies open, or in a tunnel
+		var st = new Stats(); var c = new List<char>(); var f = new List<float>(); var wet = new List<bool>(); var part = new List<int>(); var at = new List<float>(); var len = new List<float>(); var sty = new List<int>(); var bare = new List<bool>(); var with = new List<bool>(); var dug = new List<char?>();   // bare, with: beside track that lies open, or in a tunnel
 		float s0 = 0;
 		for (int pi = 0; pi < line.Count; pi++)
 		{
-			var p = line[pi]; if (p.P == null && p.S == null) { c.Add(p.At); f.Add(0); wet.Add(false); part.Add(pi); at.Add(0); len.Add(s0); sty.Add(p.Style); bare.Add(false); with.Add(false); continue; }
+			var p = line[pi]; if (p.P == null && p.S == null) { c.Add(p.At); f.Add(0); wet.Add(false); part.Add(pi); at.Add(0); len.Add(s0); sty.Add(p.Style); bare.Add(false); with.Add(false); dug.Add(null); continue; }
 			int n = Math.Max(2, (int)MathF.Ceiling(p.L / 2));
 			for (int k = 0; k <= n; k++)
 			{
 				float s = k == n ? p.L : p.L * k / n; var q = p.Pt(s); float gg = Ground0(q.x, q.z), v = p.Y(s) - FormationDrop - gg; var w = Water0(q.x, q.z); bool wt = w.presence > 0 && w.surface > gg - 0.2f && (!RailSettings.Tunnels || v > -RailSettings.TunnelMin);   // (deep under a lake or the sea it is a tunnel, no bridge)
-				var sp = p.S != null ? SpanAt(p.S.Spans, p.T(s)) : null; c.Add(sp?.Type ?? 'o'); sty.Add(sp?.Style ?? -1); f.Add(v); wet.Add(wt); char? by = p.P != null && v < -3 ? near?.Beside(q.x, q.z, p.Y(s)) : null; bare.Add(by == 'o' && v > -RailSettings.TunnelMin - 3); with.Add(by == 't'); part.Add(pi); at.Add(s); len.Add(s0 + s); if (p.P != null && wt) st.Deep = Math.Max(st.Deep, w.surface - gg);
+				var sp = p.S != null ? SpanAt(p.S.Spans, p.T(s)) : null; c.Add(sp?.Type ?? 'o'); sty.Add(sp?.Style ?? -1); f.Add(v); wet.Add(wt); char? by = p.P != null && v < -3 ? near?.Beside(q.x, q.z, p.Y(s)) : null; char? dg = p.P != null && v < 4 ? near?.Dug(q.x, q.z, q.h, p.Y(s)) : null; dug.Add(dg); bare.Add((by == 'o' || dg == 'o') && v > -RailSettings.TunnelMin - 3); with.Add(by == 't' || dg == 't' && v < -5.5f); part.Add(pi); at.Add(s); len.Add(s0 + s); if (p.P != null && wt) st.Deep = Math.Max(st.Deep, w.surface - gg);
 			}
 			s0 += p.L;
 		}
@@ -130,7 +131,7 @@ public static partial class TrackGeo
 				spans.Add(new Span { T0 = Math.Min(t0, t1), T1 = Math.Max(t0, t1), Type = c[a], Style = style });
 			}
 			spans.Sort((a, b) => a.T0.CompareTo(b.T0)); var o = spans.Count > 0 ? spans : null; if (p.S != null) { var q = p.S.Copy(); q.Spans = o; st.Mends.Add((p.S, q)); continue; }
-			p.P.Spans = o; for (int k = a0; k < k1; k++) if (c[k] == 'o') { st.MaxCut = Math.Max(st.MaxCut, -f[k]); st.MaxFill = Math.Max(st.MaxFill, f[k]); } foreach (var s in spans) if (s.Type == 'b') st.Bridge += s.T1 - s.T0; else st.Tunnel += s.T1 - s.T0;
+			p.P.Spans = o; for (int k = a0; k < k1; k++) if (dug[k] == 't' && c[k] == 'o' || dug[k] == 'o' && c[k] == 't') st.Bares = true; for (int k = a0; k < k1; k++) if (c[k] == 'o') { st.MaxCut = Math.Max(st.MaxCut, -f[k]); st.MaxFill = Math.Max(st.MaxFill, f[k]); } foreach (var s in spans) if (s.Type == 'b') st.Bridge += s.T1 - s.T0; else st.Tunnel += s.T1 - s.T0;
 		}
 		return st;
 	}

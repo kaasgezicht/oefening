@@ -75,7 +75,7 @@ public static partial class Planner
 		if (bad == "") bad = KeepClear(st, pieces, snap, near, mode == ProfileMode.Follow, pieceMode, gmax, gIn, gEnd, target, win, its) ?? "";
 		if (bad == "") bad = InItself(pieces) ?? "";
 		if (bad == "" && InWater(st, pieces) is { } wet) bad = wet + (mode == ProfileMode.Follow ? "" : pieceMode ? ": build it higher, with Up pieces" : ": let the heights follow the ground");
-		var stt = TrackGeo.Classify(pieces, near?.Before, near?.After, near);
+		var stt = TrackGeo.Classify(pieces, near?.Before, near?.After, near); if (bad == "" && stt.Bares) bad = TrackGeo.BaresMsg;
 		float steep = 0, minR = 1e9f;
 		foreach (var p in pieces)
 		{

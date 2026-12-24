@@ -84,7 +84,7 @@ public class Contracts
 				{
 					var P = new List<Point>(); foreach (float t in TrackView.PiersOf(s, sp, segs ??= Net.Segs.ToArray()))
 					{
-						var q = TrackGeo.Point(s, t); if (MathF.Abs(q.x - b.X) > N / 2 * St || MathF.Abs(q.z - b.Y) > N / 2 * St || Deep(q.x, q.z) < 9) continue; near ??= sea.Select(p => Sq(p.X, p.Y)).ToHashSet(); if (!near.Contains(Sq(q.x, q.z))) continue;
+						if (TrackView.OnPortal(s, sp, segs, t)) continue; var q = TrackGeo.Point(s, t); if (MathF.Abs(q.x - b.X) > N / 2 * St || MathF.Abs(q.z - b.Y) > N / 2 * St || Deep(q.x, q.z) < 9) continue; near ??= sea.Select(p => Sq(p.X, p.Y)).ToHashSet(); if (!near.Contains(Sq(q.x, q.z))) continue;
 						if (P.Any(p => new Vector2(p.X - q.x, p.Z - q.z).Length() < 22)) continue; float side = P.Count % 2 == 0 ? Beside : -Beside, mx = q.x - MathF.Sin(q.h) * side, mz = q.z + MathF.Cos(q.h) * side, g = Math.Max(T.SampleH(q.x, q.z), T.SampleH(mx, mz)); P.Add(new Point { X = mx, Z = mz, Y = Math.Max(g + 3, C.Level - Math.Min(14, S.MaxDepth * 0.4f)) });
 					}
 					if (P.Count > 0) L.Add((s, sp, P));

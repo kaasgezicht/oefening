@@ -104,7 +104,7 @@ public partial class TrackNet
 			var stt = TrackGeo.Classify(pieces, null, null, All()); var end = TrackGeo.Point(pieces[^1], pieces[^1].L); float g0 = P.Gap;
 			if (pieces.Any(p => p.Spans?.Any(q => q.Type == 't') == true)) Need(ParTunnel, "in the tunnel"); else if (stt.Bridge > 0) Need(ParBridge, "on the bridge");
 			if (P.Gap > g0 && round < 2) continue;
-			P.Bad ??= bad ?? Blocked(P, pieces, path, len, joinA ? ja.p.Count : 0, joinB ? jb.p.Count : 0);
+			P.Bad ??= bad ?? Blocked(P, pieces, path, len, joinA ? ja.p.Count : 0, joinB ? jb.p.Count : 0); if (stt.Bares) P.Bad ??= TrackGeo.BaresMsg;
 			float minR = pieces.Min(p => MathF.Abs(p.K) > 1e-7f ? 1 / MathF.Abs(p.K) : 1e9f), L = pieces.Sum(p => p.L);
 			string s = FormattableString.Invariant($"{L:0} m, {P.Gap:0.0} m apart") + (why != "" ? $" ({why})" : "") + (joinA && joinB ? ", joined at both ends" : joinA ? ", joined at the start" : joinB ? ", joined at the end" : ", both ends loose");
 			if (minR < 1e8f) s += $", curves {minR:0} m radius"; if (stt.Bridge > 0) s += $", bridge {stt.Bridge:0} m"; if (stt.Tunnel > 0) s += $", tunnel {stt.Tunnel:0} m";
