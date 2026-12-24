@@ -41,6 +41,7 @@ public partial class Ui
 	{
 		var F = main.World.Fishing; var s = F.Of(F.Drv);
 		if (F.AtQuay && s.Kg >= 1) return ($"Sell {s.Kg:0} kg · € {Money.F(F.Worth())}", true, F.SellSoon);
+		if (F.Beasts?.Holding == true) return ($"Cut the net · € {Money.F(FishMonsters.CutCost)}", true, F.NetButton);
 		if (s.Snag) return ("Stop to free the net", F.Order > 0, () => F.SetOrder(0));
 		if (s.NetSt == "out") return ("Haul the net", true, F.NetButton);
 		if (s.NetSt == "haul") return ("Hauling…", false, () => { });
@@ -51,14 +52,15 @@ public partial class Ui
 	void BoatButtons()
 	{
 		var F = main.World.Fishing; var s = F.Of(F.Drv); var act = BoatAction(); bool sonar = F.Owns("sonar"), quay = F.AtQuay;
-		string sig = $"{act.text}|{act.on}|{s.Lights}|{quay}|{sonar}|{F.SonarOn}|{Pad.Active}|{boatCam}"; if (sig == boatSig) return; boatSig = sig;
+		bool held = F.Beasts?.Holding == true, hurt = F.Beasts?.Damaged == true; string sig = $"{held}|{hurt}|{act.text}|{act.on}|{s.Lights}|{quay}|{sonar}|{F.SonarOn}|{Pad.Active}|{boatCam}"; if (sig == boatSig) return; boatSig = sig;
 		foreach (var c in boatBtns.GetChildren()) { boatBtns.RemoveChild(c); c.QueueFree(); }
 		Button B(string t, Action a, string id, bool primary = false, bool on = false, bool enabled = true)
 		{ var x = Btn(t, a, primary, small: true); x.ToggleMode = on; x.ButtonPressed = on; x.Disabled = !enabled; SlimButton(x, primary && enabled, Keymap.Tag(id)); boatBtns.AddChild(x); return x; }
 		B(act.text, () => BoatAction().act(), "boat.act", primary: true, enabled: act.on);
 		if (quay) B("Upgrades", ShowBoatUpgrades, "boat.up");
+		if (quay && hurt) B($"Repair · € {Money.F(F.Beasts.RepairCost)}", () => F.Beasts.Repair(), "boat.up");
 		B("Prices", ShowMarket, "boat.market");
-		B("Lights", BoatLights, "boat.lights", on: s.Lights);
+		B(held && !s.Lights ? "Lamps on it!" : "Lights", BoatLights, "boat.lights", primary: held && !s.Lights, on: s.Lights);
 		if (sonar) B("Sonar", () => F.SonarOn = !F.SonarOn, "boat.sonar", on: F.SonarOn);
 		B(boatCam == "chase" ? "View: behind" : boatCam == "bridge" ? "View: bridge" : "View: free", NextBoatCam, "boat.cam");
 		B("Leave the boat", LeaveBoat, "boat.leave");
@@ -110,7 +112,7 @@ public partial class Ui
 			case Key.M: ShowMarket(); return true;
 			case Key.C: NextBoatCam(); return true;
 			case Key.R when F.Owns("sonar"): F.SonarOn = !F.SonarOn; return true;
-			case Key.U when F.AtQuay: ShowBoatUpgrades(); return true;
+			case Key.U when F.AtQuay: if (F.Beasts?.Damaged != true || !F.Beasts.Repair()) ShowBoatUpgrades(); return true;
 			case Key.Backspace: AskLeave(); return true;
 		}
 		return false;
@@ -183,12 +185,13 @@ public partial class Ui
 		public override void _Draw()
 		{
 			var F = Ui.main.World?.Fishing; if (F?.Drv == null) return; var s = F.Of(F.Drv); Color cream = Cream, amber = Amber, dim = Dim; Begin(); Engine(F.Order, s.V, F.OrderV); Speed(s.V); Helm(F.InSteer);
+			if (F.Beasts?.On == true) { float hu = F.Beasts.Hull; Tx($"Hull {hu * 100:0} %", 318, 12.5f, 10, hu > 0.7f ? Dim : hu > 0.4f ? Amber : Bad); }
 			// the hold: a part for each kind of fish, what is in the net behind it (paler); how fresh it all is
 			float x1 = 458, wd = 150, hx = x1, hold = F.HoldKg, kg = s.Kg, fr = Fishing.Fresh(s); Tx($"{kg:0} / {hold:0} kg", x1, 12.5f, 10, cream, -1); if (kg >= 1) Tx($"{fr * 100:0} % fresh", x1 + wd, 12.5f, 10, fr > 0.85f ? new Color("9be08a") : fr > 0.6f ? amber : new Color("ff8a5a"), 1);
 			Rd(new Rect2(x1, 17, wd, 11), new Color(1, 1, 1, 0.12f), 5);
 			foreach (var l in s.Lots) { float lw = wd * l.Kg / hold; if (lw > 0.5f) DrawRect(new Rect2(hx, 18, Math.Min(lw, x1 + wd - hx), 9), FishCol(l.Fish)); hx += lw; }
 			if (s.Fill > 1) DrawRect(new Rect2(hx, 18, Math.Clamp(wd * s.Fill / hold, 0, x1 + wd - hx), 9), new Color(1, 1, 1, 0.35f));
-			Tx(F.NetText(), x1, 46, 12, s.Snag || s.Strain > 0.8f ? new Color("ff9a7a") : cream, -1);
+			Tx(F.NetText(), x1, 46, 12, s.Snag || s.Strain > 0.8f || F.Beasts?.Holding == true ? new Color("ff9a7a") : cream, -1);
 			// the net in the water: three depths to choose from, the fish's depth when the sonar or the net finds it, the strain beside it
 			Tx("Net depth · " + Keymap.Tag("boat.depth"), 624, 12.5f, 10, dim, -1); Tx("Strain", 754, 12.5f, 10, dim, 1);
 			for (int i = 0; i < 3; i++) { bool on = s.NetD == i; Rd(new Rect2(624, 16 + i * 12.5f, 104, 11.5f), on ? amber : new Color(0.35f, 0.65f, 0.85f, 0.32f - i * 0.08f), 3); Tx(Fishing.NetName[i], 629, 25 + i * 12.5f, 9, on ? new Color(0.12f, 0.1f, 0.08f) : cream, -1); }
@@ -263,6 +266,7 @@ public partial class Ui
 	}
 
 	/// every frame while at the helm: keys and the stick, the card's text, the camera
+	bool heldDist;
 	void BoatTick(double delta)
 	{
 		var F = main.World?.Fishing; var b = F?.Drv;
@@ -293,7 +297,8 @@ public partial class Ui
 			main.Cam.Cab = null; var want = new Vector3(b.X, y + 2, b.Z);
 			main.Cam.Follow = () => want; main.Cam.Dist = Math.Clamp(main.Cam.Dist, 18, 60);
 			float behind = MathF.Atan2(-MathF.Cos(b.Hd), -MathF.Sin(b.Hd));   // CameraRig: the camera sits at (sin yaw, cos yaw) from the target
-			main.Cam.Yaw = Mathf.LerpAngle(main.Cam.Yaw, behind, Math.Min(1, (float)delta * 2)); main.Cam.Pitch = Mathf.Lerp(main.Cam.Pitch, 0.3f, Math.Min(1, (float)delta * 2));
+			bool held = F.Beasts?.Holding == true; if (held) { behind += 2.15f; main.Cam.Dist = Mathf.Lerp(main.Cam.Dist, 25, Math.Min(1, (float)delta * 1.2f)); heldDist = true; } else if (heldDist) { main.Cam.Dist = Mathf.MoveToward(main.Cam.Dist, 40, (float)delta * 8); if (main.Cam.Dist > 39.5f) heldDist = false; }   // (something holds the stern: round to where you look it in the eye)
+			main.Cam.Yaw = Mathf.LerpAngle(main.Cam.Yaw, behind, Math.Min(1, (float)delta * (held ? 1.3f : 2))); main.Cam.Pitch = Mathf.Lerp(main.Cam.Pitch, held ? 0.24f : 0.3f, Math.Min(1, (float)delta * 2));
 		}
 		else main.Cam.Follow = () => new Vector3(b.X, y + 2, b.Z);
 	}

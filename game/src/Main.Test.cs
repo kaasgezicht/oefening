@@ -1067,6 +1067,7 @@ public partial class Main
 			if (Want("ferry")) await TestFerry(Check);
 			if (Want("contracts")) await TestContracts(Check);
 			if (Want("dives")) await TestDives(Check);
+			if (Want("fishmonsters")) await TestFishMonsters(Check);
 			if (Want("riddles")) await TestRiddles(Check);
 			if (Want("station-sheet")) await TestStations(Check);
 			if (Want("alerts")) await TestAlerts(Check);

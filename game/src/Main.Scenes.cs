@@ -196,6 +196,7 @@ public partial class Main
 			if (OS.GetCmdlineUserArgs().Contains("--boatcatch")) { FI.Of(bt).DeckT = 3; Clock.Speed = 0; await Frames(4); }
 			Log.Info($"boat scenario: {FI.Hud()}"); return;
 		}
+		if (kind == "fishmonster") { await SetupFishMonster(); return; }
 		if (kind == "harbour" || kind == "lighthouse" || kind == "whale")
 		{
 			// the coast: a fishing harbour with its boats and gulls / a lighthouse (at night with --time=21: its beam) / whales and dolphins at sea

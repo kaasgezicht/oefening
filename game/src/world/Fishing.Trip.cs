@@ -58,11 +58,11 @@ public partial class Fishing
 			s.Near = s.Match = 0;
 			if (NearestShoal(b.X, b.Z) is { } q)
 			{
-				s.Near = 1 - Sm(18, ShoalR, q.d); s.Match = Math.Clamp(1.2f - MathF.Abs(s.NetY - q.at.Y) / 0.3f, 0, 1); float k = Rate(q.g, s.Near, s.Match, v) * s.Net; if (k > 0) { s.Fill += dt * k; s.G = q.g; }
+				s.Near = 1 - Sm(18, ShoalR, q.d); if (Beasts?.Scatter > 0) s.Near *= 1 - Beasts.Scatter; s.Match = Math.Clamp(1.2f - MathF.Abs(s.NetY - q.at.Y) / 0.3f, 0, 1); float k = Rate(q.g, s.Near, s.Match, v) * s.Net; if (k > 0) { s.Fill += dt * k; s.G = q.g; }
 				if (IsWreck(q.g) && !s.Snag && s.SnagT <= 0 && s.NetY > 0.7f && s.Net > 0.5f && new Vector2(q.g.X - b.X, q.g.Z - b.Z).Length() < 24) { s.Snag = true; Say("The net is caught on the wreck! Stop the engine to free it"); }
 			}
 			if (s.Snag && Order <= 0 && v < 0.6f) { s.Snag = false; s.SnagT = 25; Say("The net is free: fish round the wreck, not over it"); }
-			float want = 0.08f + 0.75f * s.Fill / NetCap + Math.Max(0, v - TowMax) * 0.35f + 0.12f * Rough() + (s.Snag ? 0.65f : 0); s.Strain += (want - s.Strain) * Math.Min(1, dt * 0.35f);
+			float want = 0.08f + 0.75f * s.Fill / NetCap + Math.Max(0, v - TowMax) * 0.35f + 0.12f * Rough() + (s.Snag ? 0.65f : 0); if (Beasts?.Pull > 0) want += Beasts.Pull; s.Strain += (want - s.Strain) * Math.Min(1, dt * 0.35f);
 			if (s.Strain > 0.98f) { s.Fill *= 0.25f; s.Torn = true; s.Snag = false; s.NetSt = "haul"; Log1.Torn++; Say("The net tore: most of the fish are gone. Haul before the strain turns red, and tow slowly"); }
 		}
 		else if (s.NetSt == "haul")
@@ -125,7 +125,7 @@ public partial class Fishing
 			var r = RecOf(l.Fish); r.Kg += l.Kg; r.Pay = Math.Max(r.Pay, l.Price * Fresh(l) * m.Dem[l.Fish]); m.Dem[l.Fish] = Math.Max(0.35f, m.Dem[l.Fish] - l.Kg / 1000);
 			if (m.O?.Fish == l.Fish) { m.O.Kg -= l.Kg; if (m.O.Kg <= 0.5f) { extra = $". The order for {l.Fish} is filled"; Log1.Orders++; m.O = null; m.Next = m.Day + 0.5 + R() * 0.7; } else extra = $". Still wanted: {m.O.Kg:0} kg of {l.Fish}"; }
 		}
-		Log1.Trips++; bool best = pay > Log1.BestTrip && Log1.BestTrip > 0; Log1.BestTrip = Math.Max(Log1.BestTrip, pay); s.Lots.Clear();
+		Log1.Trips++; Beasts?.NewTrip(); bool best = pay > Log1.BestTrip && Log1.BestTrip > 0; Log1.BestTrip = Math.Max(Log1.BestTrip, pay); s.Lots.Clear();
 		Say($"Sold {kg:0} kg of {what} at {name} for € {Trein.Money.F(pay)}{(best ? ", your best trip" : "")}{extra}");
 	}
 
@@ -138,7 +138,7 @@ public partial class Fishing
 
 	public string NetText()
 	{
-		var s = Of(Drv); if (s.Snag) return "Net: caught, stop!"; if (s.Mend > 0) return $"Net: mending, {s.Mend:0} s"; if (s.NetSt == "haul") return $"Net: hauling, {(1 - s.Net) * 100:0} %"; if (s.NetWant) return "Net: ready, slowing down"; if (s.NetSt != "out") return "Net: on deck";
+		var s = Of(Drv); if (Beasts?.Line is { } bl) return bl; if (s.Snag) return "Net: caught, stop!"; if (s.Mend > 0) return $"Net: mending, {s.Mend:0} s"; if (s.NetSt == "haul") return $"Net: hauling, {(1 - s.Net) * 100:0} %"; if (s.NetWant) return "Net: ready, slowing down"; if (s.NetSt != "out") return "Net: on deck";
 		if (s.Net < 1) return $"Net: going out, {s.Net * 100:0} %"; if (MathF.Abs(s.V) > TowMax + 0.2f) return "Net: too fast"; if (s.Near < 0.1f) return s.Fill >= 1 ? $"Net: {s.Fill:0} kg, no fish here" : "Net: no fish here";
 		if (s.Match < 0.4f && NearestShoal(Drv.X, Drv.Z) is { } q) return q.at.Y > s.NetY ? "Net: the fish are deeper" : "Net: the fish are higher"; return $"Net: {s.G?.Fish}, about {s.Fill:0} kg";
 	}
@@ -146,16 +146,16 @@ public partial class Fishing
 	// ---- the save: the log, markets that were visited, fish left in holds (null in older saves: a fresh start)
 	public class SavedMarket { public float X, Z; public Market M; }
 	public class SavedHold { public float X, Z; public int B; public List<Lot> Lots; }
-	public class Saved { public CatchLog Log; public double Clk; public List<SavedMarket> Markets; public List<SavedHold> Holds; public List<float[]> Wrecks; }
+	public class Saved { public CatchLog Log; public double Clk; public List<SavedMarket> Markets; public List<SavedHold> Holds; public List<float[]> Wrecks; public FishMonsters.Saved Beasts; }
 	public Saved Save()
 	{
-		if (C?.On != true) return null; var o = new Saved { Log = Log1, Clk = Clk, Markets = Markets.Select(q => new SavedMarket { X = q.Key.X, Z = q.Key.Z, M = q.Value }).ToList(), Holds = new(), Wrecks = Known.Count > 0 ? Known.Select(g => new[] { g.X, g.Z }).ToList() : null };
+		if (C?.On != true) return null; var o = new Saved { Log = Log1, Clk = Clk, Markets = Markets.Select(q => new SavedMarket { X = q.Key.X, Z = q.Key.Z, M = q.Value }).ToList(), Holds = new(), Wrecks = Known.Count > 0 ? Known.Select(g => new[] { g.X, g.Z }).ToList() : null, Beasts = Beasts?.Save() };
 		foreach (var h in C.H) for (int i = 0; i < h.Boats.Count; i++) if (Of(h.Boats[i]) is { } s && s.Lots.Count > 0) o.Holds.Add(new SavedHold { X = h.X, Z = h.Z, B = i, Lots = s.Lots.ToList() });
 		return o;
 	}
 	public void Load(Saved o)
 	{
-		Known.Clear(); Markets.Clear(); Log1 = o?.Log ?? new(); Log1.Fish ??= new(); if (o == null || C?.On != true) return; Clk = o.Clk;
+		Beasts?.Load(o?.Beasts); Known.Clear(); Markets.Clear(); Log1 = o?.Log ?? new(); Log1.Fish ??= new(); if (o == null || C?.On != true) return; Clk = o.Clk;
 		Coast.Harbour At(float x, float z) => NearestH(x, z) is { } q && q.d < 60 ? q.h : null;
 		foreach (var q in o.Wrecks ?? new()) if (q?.Length == 2 && G.Find(g => IsWreck(g) && MathF.Abs(g.X - q[0]) < 5 && MathF.Abs(g.Z - q[1]) < 5) is { } w) Known.Add(w);
 		foreach (var m in o.Markets ?? new()) if (At(m.X, m.Z) is { } h && m.M != null) { m.M.Dem ??= new(); Markets[h] = m.M; }

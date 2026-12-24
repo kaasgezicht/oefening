@@ -195,7 +195,7 @@ public partial class CoastView : Node3D
 		// the nearest shoal: dark water, and fish that leap out of it
 		if (FS?.NearestShoal(cp.X, cp.Z) is { } sq)
 		{
-			float vis = Math.Clamp((900 - sq.d) / 300, 0, 1); main.World.Water?.SetShoal(new Vector4(sq.at.X, sq.at.Z, vis * (0.25f + 0.4f * sq.g.Stock), 34));
+			float vis = Math.Clamp((900 - sq.d) / 300, 0, 1); var FB = FS.Beasts; main.World.Water?.SetShoal(FB?.St is "signs" or "hold" or "off" ? new Vector4(FB.P.X, FB.P.Z, 0.85f * (FB.St == "signs" ? Math.Min(1, FB.T0 / 5) : FB.St == "off" ? FB.Out : 1), 21) : new Vector4(sq.at.X, sq.at.Z, vis * (0.25f + 0.4f * sq.g.Stock), 34));
 			if (sq.d < 500) for (int i = 0; i < 7; i++)
 				{
 					double cyc = now / 2.3 + i * 0.37; float u = (float)(cyc % 1) * 2.6f; if (u > 1) continue; int m = (int)(Math.Floor(cyc) * 7 % 100000) + i; float a = m * 2.399f % MathF.Tau, r = 26 * MathF.Sqrt(m * 0.618f % 1), hd = m * 1.7f % MathF.Tau;

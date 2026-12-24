@@ -85,7 +85,7 @@ public static class Keymap
 		new() { Id = "boat.lights", Sit = new[] { "boat" }, What = "Lights", K = K(Key.L), P = P(JoyButton.X) },
 		new() { Id = "boat.cam", Sit = new[] { "boat" }, What = "View: behind, bridge, free", K = K(Key.C), P = P(JoyButton.Y) },
 		new() { Id = "boat.sonar", Sit = new[] { "boat" }, What = "Sonar (once fitted)", K = K(Key.R), P = P(JoyButton.LeftShoulder) },
-		new() { Id = "boat.up", Sit = new[] { "boat" }, What = "Upgrades (at a quay)", K = K(Key.U), P = P(JoyButton.RightShoulder) },
+		new() { Id = "boat.up", Sit = new[] { "boat" }, What = "Upgrades, or repair the hull (at a quay)", K = K(Key.U), P = P(JoyButton.RightShoulder) },
 		new() { Id = "boat.leave", Sit = new[] { "boat" }, What = "Leave the boat (twice)", K = K(Key.Backspace), P = P(JoyButton.Back) },
 
 		new() { Id = "sub.engine", Sit = new[] { "sub" }, What = "Engine: a step faster, slower", Mouse = "Click a step", K = K(Key.W, Key.S), Alt = K(Key.Up, Key.Down), P = P(JoyButton.DpadUp, JoyButton.DpadDown), PadText = Dpad + "▲ ▼" },

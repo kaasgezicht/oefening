@@ -30,8 +30,8 @@ public partial class Fishing
 	public Coast.Boat Drv; public Coast.Harbour DrvH;
 	public float InSteer, InThr;                  // the player's helm (−1..1, + to starboard) and throttle (−1..1)
 	public Money Money; public Action<string> Say = _ => { };
-	public Func<bool> Night = () => false;
-	Coast C; Terrain T; float sea; readonly Random rnd = new(31); float R() => (float)rnd.NextDouble();
+	public Func<bool> Night = () => false; public FishMonsters Beasts;   // (Beasts: sea monsters while fishing, world/FishMonsters.cs; without the setting it changes nothing)
+	Coast C; public Coast C0 => C; Terrain T; float sea; readonly Random rnd = new(31); float R() => (float)rnd.NextDouble();
 
 	bool Sea(float x, float z, float d = 1.2f) => x < 0 || z < 0 || x > T.W || z > T.W || T.SampleH(x, z) < sea - d;
 	bool SeaC(float x, float z, float d) => x < 0 || z < 0 || x > T.W || z > T.W || T.SampleH(x, z, T.H) < sea - d;   // the coarse map: fishing grounds are placed at its scale
@@ -185,7 +185,7 @@ public partial class Fishing
 			g.Stock = Math.Min(1, g.Stock + dt * 0.0015f); if (Drv != null && IsWreck(g) && MathF.Abs(g.X - Drv.X) < 250 && MathF.Abs(g.Z - Drv.Z) < 250 && Known.Add(g)) Say("A wreck lies here on the sea floor: it is on your map now");
 			if (g.Gulls.Count > 0 && MathF.Abs(g.X - cam.X) < 1500 && MathF.Abs(g.Z - cam.Z) < 1500) { var q = Shoal(g); foreach (var gu in g.Gulls) { gu.Cx = q.X; gu.Cz = q.Z; } }   // the gulls stay over the shoal
 		}
-		Clk += dt; if (Drv != null) { foreach (var gu in mine) { gu.Cx = Drv.X; gu.Cz = Drv.Z; } Hints(); }
+		Clk += dt; if (Drv != null) { bool gone = Beasts?.GullsGone == true; foreach (var gu in mine) { gu.Cx = Drv.X + (gone ? 420 : 0); gu.Cz = Drv.Z; } Hints(); }
 		SonarScan();
 		foreach (var h in C.H)
 		{
@@ -225,13 +225,13 @@ public partial class Fishing
 		if (pick != null && pick == Drv) return true;
 		var b = pick ?? h.Boats.FirstOrDefault(q => Of(q)?.St == "moor"); if (b == null) { Say("All boats of this harbour are out fishing: click one at sea to take it over"); return false; }
 		if (Drv != null) Leave();
-		var s = Of(b); s.Nav = null; s.NavKey = null; s.G = null; s.Leg = 0; s.Fill = 0; Drv = b; DrvH = h; s.St = "player"; s.V = 0; s.Net = 0; s.NetSt = null; s.NetWant = s.SellWant = s.Snag = s.Torn = false; s.Strain = 0; s.Lights = Night(); InSteer = InThr = 0;
+		var s = Of(b); s.Nav = null; s.NavKey = null; s.G = null; s.Leg = 0; s.Fill = 0; Drv = b; DrvH = h; s.St = "player"; s.V = 0; s.Net = 0; s.NetSt = null; s.NetWant = s.SellWant = s.Snag = s.Torn = false; s.Strain = 0; s.Lights = Night(); InSteer = InThr = 0; Beasts?.NewTrip();
 		for (int i = 0; i < 4; i++) { var gu = new Coast.Gull { Cx = b.X, Cz = b.Z, R = 18 + R() * 16, Y = 7 + R() * 6, A = R() * 6.283f, W = (R() < 0.5f ? -1 : 1) * 7, Ph = R() * 20 }; mine.Add(gu); C.Gulls.Add(gu); }   // gulls follow a fishing boat (the web's take)
 		Say(Log1.Hint > 0 ? $"Your boat at {h.V?.Name ?? "the harbour"}: the compass points to fish. M: what the harbours pay" : "1/3 · Follow the compass to the circling gulls: the dark water under them is a shoal"); Log1.Hint = Math.Max(1, Log1.Hint); return true;
 	}
 	public void Leave()
 	{
-		var b = Drv; if (b == null) return; var s = Of(b); Drv = null; s.St = "back"; s.Leg = 0; s.Net = 0; s.NetSt = null; s.NetWant = s.SellWant = s.Snag = false; foreach (var gu in mine) C.Gulls.Remove(gu); mine.Clear();
+		var b = Drv; if (b == null) return; Beasts?.Leave(); var s = Of(b); Drv = null; s.St = "back"; s.Leg = 0; s.Net = 0; s.NetSt = null; s.NetWant = s.SellWant = s.Snag = false; foreach (var gu in mine) C.Gulls.Remove(gu); mine.Clear();
 		Say(s.Kg > 0 ? $"The crew takes the boat home; your {s.Kg:0} kg stay in its hold for next time" : "The crew takes the boat home");
 	}
 	// ---- the engine telegraph: −1 astern, 0 stop, 1 slow (3.5 knots: the speed to set and tow a net), 2 half, 3 full
@@ -245,9 +245,9 @@ public partial class Fishing
 	public void SellSoon() { var s = Of(Drv); if (MathF.Abs(s.V) > 1) { SetOrder(0); s.SellWant = true; Say("Stopping at the quay to sell"); } else Sell(); }
 	void Drive(Coast.Boat b, BoatState s, float dt)
 	{
-		if (s.NetWant && MathF.Abs(s.V) <= NetV + 0.3f) { s.NetWant = false; NetButton(); }
+		Beasts?.Step(b, s, dt); if (s.NetWant && MathF.Abs(s.V) <= NetV + 0.3f) { s.NetWant = false; NetButton(); }
 		if (s.SellWant && MathF.Abs(s.V) <= 1) { s.SellWant = false; Sell(); }
-		float tv = InThr >= 0 ? Math.Min(InThr * SpeedMax, s.Snag ? 0.5f : s.Net > 0 ? 4.5f : 99) : InThr * 3; s.V += Math.Clamp(tv - s.V, -dt * 1.2f, dt * Accel);
+		float tv = InThr >= 0 ? Math.Min(InThr * SpeedMax, s.Snag ? 0.5f : s.Net > 0 ? 4.5f : 99) : InThr * 3; if (Beasts != null) tv = Beasts.Limit(tv); s.V += Math.Clamp(tv - s.V, -dt * 1.2f, dt * Accel);
 		b.Hd = WrapPi(b.Hd + InSteer * Math.Clamp(MathF.Abs(s.V) / 3, 0.15f, 1) * MathF.Sign(s.V == 0 ? 1 : s.V) * 0.32f * dt);
 		float nx = b.X + MathF.Cos(b.Hd) * s.V * dt, nz = b.Z + MathF.Sin(b.Hd) * s.V * dt, sg = MathF.Sign(s.V == 0 ? 1 : s.V);
 		float bx = MathF.Cos(b.Hd) * Half * sg, bz = MathF.Sin(b.Hd) * Half * sg; bool deep = Sea(nx + bx, nz + bz, C.Ebb > 0 ? Keel + C.Ebb : 0.6f);   // with tides: only where the keel stays off the bottom at low water
@@ -259,11 +259,12 @@ public partial class Fishing
 	public void NetButton()
 	{
 		var b = Drv; if (b == null) return; var s = Of(b);
+		if (Beasts?.Holding == true) { Beasts.CutNet(); return; }
 		if (s.NetSt == "out") { s.NetSt = "haul"; s.Snag = false; Say("Hauling the nets in…"); return; }
 		if (s.NetSt != null) return; if (s.Mend > 0) { Say($"The crew is still mending the net ({s.Mend:0} s)"); return; }
 		if (s.Kg >= HoldKg) { Say("The hold is full: sell the catch at a harbour first"); return; }
 		if (MathF.Abs(s.V) > NetV + 0.3f) { SetOrder(1); s.NetWant = true; return; }   // slow down first; the net goes out by itself
-		s.NetSt = "out"; s.Fill = 0; s.Strain = 0; s.Torn = false; s.NetY = 0; s.SnagT = 0; var g = NearestShoal(b.X, b.Z);
+		s.NetSt = "out"; s.Fill = 0; s.Strain = 0; s.Torn = false; s.NetY = 0; s.SnagT = 0; Beasts?.NetOut(); var g = NearestShoal(b.X, b.Z);
 		Say(g is { } q && q.d < 90 ? $"Net out: tow it slowly through the {q.g.Fish}" : "Net out, but there are no fish here: look for circling gulls");
 	}
 	public void Sell()
