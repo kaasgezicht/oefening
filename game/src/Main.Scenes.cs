@@ -469,6 +469,7 @@ public partial class Main
 		}
 		else if (kind == "crossing") await CrossingScene();
 		else if (kind == "joints") await JointsScene();
+		else if (kind == "ground") await GroundScene();
 		else if (kind == "bridges")
 		{
 			// six level lines side by side, 10 m above the highest ground along them, one in each bridge style

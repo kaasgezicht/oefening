@@ -15,18 +15,14 @@ public class NetLab
 	{
 		var p = new WorldParams { seed = seed, shoreGen = 1, deepGen = 1 }; var w = Worlds[i]; if (w.style == null) WorldParams.Presets.First(q => q.name == w.name).set(p); else p.mapStyle = w.style; p.worldSize = 4096; return WorldGen.Generate(p);
 	}
-	/// faults known and not yet put right, counted in the standard run (4 networks a world): each number may only go down, and RW2 ends with this list empty.
-	/// Every kind that is not in it must be zero on any machine. The counts of those in it are of one set of networks: another maths library rounds the last digit differently, one choice
-	/// falls the other way and the networks after it are others (seen: Ubuntu 24.04 here, 26.04 in CI; --jog=N does the same on purpose), so they may be a quarter and 20 over
+	/// faults known and not yet put right: RW2 ends with this list empty. The standard run here (20 networks) has none; these two turned up once each in some 130 other networks (--jog=5, world 0),
+	/// so they can also come up on another machine, where another maths library rounds the last digit differently and gets other networks. Every other kind must be zero everywhere
 	public static readonly Dictionary<string, int> Open = new()
 	{
-		["a tunnel mouth that is closed"] = 66,
-		["a tunnel that comes out of the ground"] = 1,
-		["ground over a bridge"] = 0,
-		["ground over the rails"] = 414,
-		["track in the air"] = 1,
+		["a gap behind the face of a tunnel"] = 1,
+		["a bridge that hangs in the air where two pieces meet"] = 1,
 	};
-	public static int Most(string kind) => Open.TryGetValue(kind, out int n) ? n + n / 4 + 20 : 0;
+	public static int Most(string kind) => Open.GetValueOrDefault(kind);
 	public static float Jog;   // --jog=N: moves every starting point by N millimetres: other rounding, so other choices, as on another machine
 	public readonly Terrain T; public TrackNet N = new(); public readonly Random R; public readonly SortedDictionary<string, (int n, string ex)> Faults = new(); public readonly SortedDictionary<string, int> Did = new(); public string Where = ""; public int Metres;
 	public NetLab(Terrain t, int seed) { T = t; R = new Random(seed); }
@@ -177,22 +173,35 @@ public class NetLab
 	public void Ground()
 	{
 		N.Carve(T); var G = T.G;
+		// the mouths: behind the block the ground lies higher than the tube, not more in one place than can be drawn
+		foreach (var p in N.Portals)
+		{
+			Vector2 W(float la, float f) => new(p.X + p.Dx * f - p.Dz * la, p.Z + p.Dz * f + p.Dx * la);
+			foreach (float la in new[] { -p.WL + 0.1f, 0, p.WR - 0.1f }) { var b = W(la, -p.Back); float g = G.Sample(b.X, b.Y); if (g < p.Y + Portal.Crown + 0.1f) { Fault("a gap behind the face of a tunnel", $"{p.Y + Portal.Cap - g:0.0} m at {At(b.X, b.Y)}"); break; } }
+			if (N.Portals.Count(q => MathF.Abs(q.X - p.X) < 80 && MathF.Abs(q.Z - p.Z) < 80) > 6) Fault("too many tunnel mouths in one place", At(p.X, p.Z));
+		}
+		foreach (var s in N.Segs) if (s.Spans != null) foreach (var z in s.Spans) if (z.Type == 't') foreach (bool b in new[] { false, true })
+						{
+							float t = b ? z.T1 : z.T0; if (b ? t > s.L - 0.01f && N.TunnelContinues(s, true) : t < 0.01f && N.TunnelContinues(s, false)) continue; if (N.Portals.Any(p => p.Seg == s.Id && MathF.Abs(p.T - t) < 0.1f)) continue;
+							int n = b ? s.B : s.A; var w = TrackGeo.Point(s, t); bool loose = (b ? t > s.L - 0.01f : t < 0.01f) && N.Segs.Count(o => o.A == n || o.B == n) == 1; if (!loose || TrackGeo.Ground0(w.x, w.z) < TrackGeo.Y(s, t) + 3) Fault("a tunnel without a mouth", At(w.x, w.z));
+						}
 		foreach (var s in N.Segs) for (float t = 1; t < s.L; t += 2)
 			{
 				var q = TrackGeo.Point(s, t); float y = TrackGeo.Y(s, t); var sp = TrackGeo.SpanAt(s.Spans, t); float g = G.Sample(q.x, q.z);
 				if (sp?.Type == 't')
 				{
 					float e = Math.Min(t - sp.T0 + (sp.T0 < 0.01f ? On(s, false) : 0), sp.T1 - t + (sp.T1 > s.L - 0.01f ? On(s, true) : 0)); if (e > 14 && g < y + 4) Fault("a tunnel that comes out of the ground", $"{y + 5 - g:0.0} m short of cover at {At(q.x, q.z)}");
-					if (e < 2.5f && G.HoleAt(q.x, q.z) == 0 && g > y + 0.3f) Fault("a tunnel mouth that is closed", At(q.x, q.z)); continue;
+					if (e < 14 && g > y - 0.6f && g < y + Portal.Crown - 0.1f && !Opened(q.x, g, q.z) && N.Portals.Any(p => p.Local(q.x, q.z) is var l && MathF.Abs(l.la) < 6 && MathF.Abs(l.f) < 20)) Fault("a tunnel mouth that is closed", At(q.x, q.z)); continue;
 				}
 				float off = 99; if (s.Spans != null) foreach (var z in s.Spans) off = Math.Min(off, Math.Min(MathF.Abs(t - z.T0), MathF.Abs(t - z.T1))); bool edge = off < T.G.cs * 1.5f || t < T.G.cs * 1.5f && EndSpan(s, false) || s.L - t < T.G.cs * 1.5f && EndSpan(s, true);   // (the coarse ground slopes from bank to bridge there; the abutment covers it)
-				if (sp == null) foreach (float o in new[] { -1.6f, 0, 1.6f }) { float gg = G.Sample(q.x - MathF.Sin(q.h) * o, q.z + MathF.Cos(q.h) * o); if (gg > y - 0.45f) { Fault("ground over the rails", $"{gg - y + TrackGeo.FormationDrop:0.0} m at {At(q.x, q.z)}"); break; } if (gg < y - 2.6f && o == 0 && !edge) { Fault("track in the air", $"{y - gg:0.0} m over the ground at {At(q.x, q.z)}"); break; } }
+				if (sp == null) foreach (float o in new[] { -1.6f, 0, 1.6f }) { float gg = G.Sample(q.x - MathF.Sin(q.h) * o, q.z + MathF.Cos(q.h) * o); if (gg > y - 0.45f && !Opened(q.x - MathF.Sin(q.h) * o, gg, q.z + MathF.Cos(q.h) * o)) { Fault("ground over the rails", $"{gg - y + TrackGeo.FormationDrop:0.0} m at {At(q.x, q.z)}"); break; } if (gg < y - 2.6f && o == 0 && !edge && !(N.Walls.TryGetValue(s.Id, out var ws) && ws.Any(w => t >= w.t0 && t <= w.t1))) { Fault("track in the air", $"{y - gg:0.0} m over the ground at {At(q.x, q.z)}"); break; } }
 				else if (g > y - 0.45f && !edge) Fault("ground over a bridge", $"{g - y + TrackGeo.FormationDrop:0.0} m at {At(q.x, q.z)}");
 				var w = TrackGeo.Water0(q.x, q.z); if (sp?.Type != 't' && w.presence > 0 && w.surface > TrackGeo.Ground0(q.x, q.z) && w.surface > y - 0.5f) Fault("track under water", $"{w.surface - y:0.0} m at {At(q.x, q.z)}");
 			}
 	}
 	/// how far a tunnel goes on beyond the end of a piece
 	float On(Seg s, bool b) { float d = 0; int n = b ? s.B : s.A; var from = s; for (int i = 0; i < 20; i++) { var o = N.Segs.FirstOrDefault(q => q != from && (q.A == n && TrackGeo.SpanAt(q.Spans, 0)?.Type == 't' || q.B == n && TrackGeo.SpanAt(q.Spans, q.L)?.Type == 't')); if (o == null) break; bool a = o.A == n; var z = TrackGeo.SpanAt(o.Spans, a ? 0 : o.L); d += z.T1 - z.T0; if (z.T1 - z.T0 < o.L - 0.1f) break; from = o; n = a ? o.B : o.A; } return d; }
+	bool Opened(float x, float y, float z) => N.Portals.Any(p => p.Open(x, y, z));
 	bool EndSpan(Seg s, bool b) { int n = b ? s.B : s.A; return N.Segs.Any(o => o != s && (o.A == n && o.Spans?.Any(z => z.T0 < 6) == true || o.B == n && o.Spans?.Any(z => z.T1 > o.L - 6) == true)); }
 	public string Print() => System.Text.Json.JsonSerializer.Serialize(new { N.Nodes, N.Segs, N.Stations }, new System.Text.Json.JsonSerializerOptions { IncludeFields = true });
 	public double GroundSum() { double s = 0; foreach (var p in T.G.Edited()) { for (int i = 0; i < p.Ground.Length; i++) s += p.Ground[i] - p.H0[i]; if (p.Hole != null) foreach (var h in p.Hole) s += h; } return Math.Round(s, 1); }
@@ -210,6 +219,7 @@ public partial class Main
 			if (worlds[w] == null) continue; TrackGeo.T = worlds[w];
 			for (int k = 0; k < nets; k++)
 			{
+				if (Arg("net", k) != k) continue;
 				RailSettings.SetLimits(k % 4 == 3 ? 100 : 150, k % 4 == 3 ? 0.06f : 0.04f); var L = new NetLab(worlds[w], 1000 * w + k) { Where = $"{NetLab.Worlds[w].name} {k}" }; var before = new List<(string p, double g)>();
 				for (int i = 0; i < 14; i++) { int u = L.N.UndoCount; var p = L.Print(); L.Act(); while (before.Count < L.N.UndoCount) before.Add((before.Count == u ? p : null, 0)); } built++; metres += L.Metres; L.All();
 				while (L.N.UndoCount > 0) { int u = L.N.UndoCount; L.N.Undo(); if (before[u - 1].p is { } was && L.Print() != was) L.Fault("undo does not give the same track back", $"step {u}"); } L.N.Carve(worlds[w]); if (L.N.Segs.Count > 0 || L.GroundSum() != 0) L.Fault("undo does not give the same ground back", $"{L.GroundSum()}");

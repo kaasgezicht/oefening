@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Linq;
 using System.Collections.Generic;
 
 namespace Trein;
@@ -16,19 +17,29 @@ public partial class TerrainView : Node3D
 {
 	public const int Q = 32, TN = Q + 3, Layers = 1024;
 	public float TideSent { get; private set; }
-	public void SetTide(float tide, float amp) { TideSent = tide; mat.SetShaderParameter("tide", tide); mat.SetShaderParameter("tide_amp", amp); }
-	float caustics; public void SetUnder(float k) { if (MathF.Abs(k - caustics) < 0.004f && (k > 0) == (caustics > 0)) return; caustics = k; mat.SetShaderParameter("caustics", k); }   // (UnderView)
-	Terrain T; ShaderMaterial mat; ArrayMesh grid;
+	public void SetTide(float tide, float amp) { TideSent = tide; Set("tide", tide); Set("tide_amp", amp); }
+	float caustics; public void SetUnder(float k) { if (MathF.Abs(k - caustics) < 0.004f && (k > 0) == (caustics > 0)) return; caustics = k; Set("caustics", k); }   // (UnderView)
+	Terrain T; ShaderMaterial mat, matOpen; ArrayMesh grid; void Set(string k, Variant v) { mat.SetShaderParameter(k, v); matOpen.SetShaderParameter(k, v); }
 	public float DetailScale = 1f;
 	public ImageTexture MapTex, WaterTex, MtnTex, NrmTex;
 	Texture2DArray hts, msk; Rid htsRid, mskRid;
 	float leaf; int levels; float[] range;
-	class Node { public int L, X, Z, Layer = -1, Want; public bool Pending; public float Min, Max; public long Used, MadeF; public MeshInstance3D Mi; }
+	class Node { public int L, X, Z, Layer = -1, Want; public bool Pending; public float Min, Max; public long Used, MadeF; public MeshInstance3D Mi; public List<Portal> Open; public int OpenVer = -1; }
+	/// the tunnel mouths of the track now (after each Carve), at most MaxOpen in one node: a node that has some is drawn with the shader that leaves them out
+	public const int MaxOpen = 6; List<Portal> portals = new(); int portalVer;
+	static readonly StringName[] PA = Enumerable.Range(0, MaxOpen).Select(k => new StringName("pa" + k)).ToArray(), PB = Enumerable.Range(0, MaxOpen).Select(k => new StringName("pb" + k)).ToArray();
+	public void Openings(List<Portal> p) { portals = p; portalVer++; }
+	List<Portal> OpenIn(Node n)
+	{
+		if (n.OpenVer == portalVer) return n.Open; n.OpenVer = portalVer; n.Open = null; if (n.L > 2) return null; float s = Size(n.L), x = n.X * s, z = n.Z * s, m = 14;
+		foreach (var p in portals) { float r = m + Math.Max(p.Front, p.Back); if (p.X > x - r && p.X < x + s + r && p.Z > z - r && p.Z < z + s + r) (n.Open ??= new()).Add(p); }
+		if (n.Open?.Count > MaxOpen) n.Open = n.Open.Take(MaxOpen).ToList(); return n.Open;
+	}
 	readonly Dictionary<(int, int, int), Node> nodes = new();
 	readonly Stack<int> freeLayers = new(); readonly List<MeshInstance3D> pool = new(); int poolUsed;
 	long frame;
 	public int Drawn { get; private set; }
-	readonly List<(Node, int, float, float, float)> shownKey = new();   // what each pooled MeshInstance shows
+	readonly List<(Node, int, float, float, float, List<Portal>)> shownKey = new();   // what each pooled MeshInstance shows
 	public int Made { get; private set; }
 
 	public void Build(Terrain t, WorldParams p)
@@ -60,12 +71,12 @@ public partial class TerrainView : Node3D
 		for (int i = 0; i < Layers; i++) { hl.Add(h0); ml.Add(m0); }
 		hts = new Texture2DArray(); hts.CreateFromImages(hl); msk = new Texture2DArray(); msk.CreateFromImages(ml); htsRid = hts.GetRid(); mskRid = msk.GetRid();
 		for (int i = Layers - 1; i >= 0; i--) freeLayers.Push(i);
-		mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain.gdshader") };
-		mat.SetShaderParameter("map_tex", MapTex); mat.SetShaderParameter("water_tex", WaterTex); mat.SetShaderParameter("mtn_tex", MtnTex); mat.SetShaderParameter("nrm_tex", NrmTex);
-		mat.SetShaderParameter("hts", hts); mat.SetShaderParameter("msk", msk); mat.SetShaderParameter("coarse_cs", T.cs); mat.SetShaderParameter("half_cell", T.G.cs * 0.5f);
-		mat.SetShaderParameter("world_size", T.W); mat.SetShaderParameter("sea_level", T.Sea ?? -1000f);
-		mat.SetShaderParameter("snow_height", p.snowLine * Math.Max(p.maxHeight, p.mapStyle == "peaks" ? p.bigMtnHeight * 0.8f : p.maxHeight));
-		mat.SetShaderParameter("detail_tex", DetailNoise());
+		mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain.gdshader") }; matOpen = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain_open.gdshader") };
+		Set("map_tex", MapTex); Set("water_tex", WaterTex); Set("mtn_tex", MtnTex); Set("nrm_tex", NrmTex);
+		Set("hts", hts); Set("msk", msk); Set("coarse_cs", T.cs); Set("half_cell", T.G.cs * 0.5f);
+		Set("world_size", T.W); Set("sea_level", T.Sea ?? -1000f);
+		Set("snow_height", p.snowLine * Math.Max(p.maxHeight, p.mapStyle == "peaks" ? p.bigMtnHeight * 0.8f : p.maxHeight));
+		Set("detail_tex", DetailNoise());
 		grid = GridMesh();
 		// the quadtree: leaves of 32 fine cells; levels until one node covers the world
 		leaf = Q * T.G.cs; levels = 1; while (leaf * (1 << (levels - 1)) < T.W) levels++;
@@ -197,9 +208,14 @@ public partial class TerrainView : Node3D
 		{
 			var mi = pool[i]; if (i >= draw.Count) { if (mi.Visible) mi.Visible = false; continue; }
 			var d = draw[i]; float s = Size(d.L), r = range[d.L];
-			var key = (d, d.Layer, d.Min, d.Max, r); if (shownKey.Count > i && shownKey[i].Equals(key)) { if (!mi.Visible) mi.Visible = true; continue; }   // unchanged: no calls into the renderer
+			var op = OpenIn(d); var key = (d, d.Layer, d.Min, d.Max, r, op); if (shownKey.Count > i && shownKey[i].Equals(key)) { if (!mi.Visible) mi.Visible = true; continue; }   // unchanged: no calls into the renderer
 			while (shownKey.Count <= i) shownKey.Add(default); shownKey[i] = key;
 			mi.SetInstanceShaderParameter("node", new Vector4(d.X * s, d.Z * s, s, d.Layer));
+			mi.MaterialOverride = op == null ? mat : matOpen;
+			if (op != null) for (int k = 0; k < MaxOpen; k++)
+				{
+					var p = k < op.Count ? op[k] : null; mi.SetInstanceShaderParameter(PB[k], p == null ? Vector4.Zero : new Vector4(p.WL, p.WR, p.Front, p.Back)); if (p != null) mi.SetInstanceShaderParameter(PA[k], new Vector4(p.X, p.Z, p.Y + p.Roof - 0.05f, MathF.Atan2(p.Dz, p.Dx)));
+				}
 			mi.SetInstanceShaderParameter("morph", new Vector2(r * 0.72f, r * 0.94f));
 			mi.CustomAabb = new Aabb(new Vector3(d.X * s, d.Min - 2 * s / Q, d.Z * s), new Vector3(s, d.Max - d.Min + 2 * s / Q + 1, s));
 			if (!mi.Visible) mi.Visible = true;

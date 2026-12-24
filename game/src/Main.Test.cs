@@ -1076,6 +1076,7 @@ public partial class Main
 			if (Want("fishmonsters")) await TestFishMonsters(Check);
 			if (Want("clear")) await TestClear(Check);
 			if (Want("joints")) await TestJoints(Check);
+			if (Want("earthworks")) await TestEarthworks(Check);
 			if (Want("network")) await TestNetwork(Check);
 			if (Want("routes")) await TestRoutes(Check);
 			if (Want("riddles")) await TestRiddles(Check);

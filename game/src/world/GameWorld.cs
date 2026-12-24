@@ -64,7 +64,7 @@ public partial class GameWorld : Node3D
 			TrackGeo.T = T; Net.Settle = () => { if (Trains != null) Money.Check(Net, Trains); }; Net.Undone = (c, st) => Money.Undone(Net, c, st);
 			Net.Changed += () =>
 			{
-				var r = Net.Carve(T); Ground.Refresh(r); lastCarve = new Rect2(r.Position.X * T.G.cs, r.Position.Y * T.G.cs, (r.Size.X + 1) * T.G.cs, (r.Size.Y + 1) * T.G.cs);
+				var r = Net.Carve(T); Ground.Openings(Net.Portals); Ground.Refresh(r); lastCarve = new Rect2(r.Position.X * T.G.cs, r.Position.Y * T.G.cs, (r.Size.X + 1) * T.G.cs, (r.Size.Y + 1) * T.G.cs);
 				// clear trees, bushes and rocks off the bed and its slopes (and out of tunnel mouths)
 				var GG = T.G;
 				main.Props.RemoveWhere(new Rect2(r.Position.X * GG.cs, r.Position.Y * GG.cs, (r.Size.X + 1) * GG.cs, (r.Size.Y + 1) * GG.cs), p => GG.MaskAt(p.X, p.Z) > 20 || GG.HoleAt(p.X, p.Z) > 0);
