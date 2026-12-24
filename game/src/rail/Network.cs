@@ -185,7 +185,7 @@ public partial class TrackNet
 						}
 						continue;
 					}
-					if (sp != null && sp.Type == 'b') { if (d < hw + 3 && G.Mask(i, j) < 25) G.SetMask(i, j, 25); continue; }
+					if (sp != null && sp.Type == 'b') { float top = TrackGeo.Y(s, tc) - TrackGeo.FormationDrop - 0.35f + Math.Max(0, d - hw) * cut; if (d < hw + 8 && h > top && G.H0(i, j) > top) G.SetH(i, j, top); if (d < hw + 3 && G.Mask(i, j) < 25) G.SetMask(i, j, 25); continue; }   // (a low hump under the deck is dug away)
 					float yF = TrackGeo.Y(s, tc) - TrackGeo.FormationDrop - 0.35f;   // a little under the bed: the coarse ground must not rise through the ballast
 					if (d <= hw) { G.SetH(i, j, yF); G.SetMask(i, j, 255); }
 					else

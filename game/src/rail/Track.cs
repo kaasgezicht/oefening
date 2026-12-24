@@ -24,6 +24,7 @@ public class Seg
 	public bool Pend;             // planned, not yet confirmed
 	public float Wear;            // track wear 0..1 (when wear is on)
 	public int N;                 // (work: profile sample count)
+	public Seg Copy() => (Seg)MemberwiseClone();
 }
 
 /// a station: its centre on a piece of track (Seg, T), the building's side (+1: left of the piece's direction), platform length
@@ -51,7 +52,7 @@ public static class RailSettings
 	public static bool FollowProfile = true;
 }
 
-public static class TrackGeo
+public static partial class TrackGeo
 {
 	public const float Gauge = 1.435f, FormationDrop = 0.72f, TunR = 3.3f, TunCy = 1.7f, TunPortal = TunCy + TunR + 3.5f;
 	public static Terrain T;   // ground0/waterAt0 read the ground as generated (H0), before the earthworks
@@ -135,9 +136,9 @@ public static class TrackGeo
 		return o.Count > 0 ? o : null;
 	}
 
-	/// heights that follow the ground, smoothed, within the grade limit gmax, from y0 to y1 (y1 null: free end); gIn eases the start
-	/// into a given grade. Returns false when the ends cannot be joined within the limit.
-	public static bool ProfileFollow(List<Piece> pieces, float y0, float? y1, float gmax, float? gIn, Func<float, float> target = null, int win = 5, int its = 3)
+	/// heights that follow the ground, smoothed, within the grade limit gmax, from y0 to y1 (y1 null: free end), bending gently (Ease); gIn, gEnd: the grade
+	/// of the track there. Returns false when the ends cannot be joined within the limit.
+	public static bool ProfileFollow(List<Piece> pieces, float y0, float? y1, float gmax, float? gIn, Func<float, float> target = null, int win = 5, int its = 3, float? gEnd = null)
 	{
 		var g = new List<float>(); var ds = new List<float>(); float acc = 0;
 		for (int pi = 0; pi < pieces.Count; pi++)
@@ -162,11 +163,7 @@ public static class TrackGeo
 		void Bwd() { y[N - 1] = y1.Value; for (int i = N - 2; i >= 0; i--) { float m = gmax * ds[i + 1]; y[i] = Clamp(y[i], y[i + 1] - m, y[i + 1] + m); } }
 		Fwd(); if (y1 != null) { Bwd(); Fwd(); if (MathF.Abs(y[N - 1] - y1.Value) > 0.05f) return false; }
 		for (int it = 0; it < 4; it++) { var z = (float[])y.Clone(); for (int i = 1; i < N - 1; i++) y[i] = (z[i - 1] + 2 * z[i] + z[i + 1]) / 4; }
-		if (gIn != null)
-		{
-			float a2 = 0;
-			for (int i = 1; i < N; i++) { a2 += ds[i]; float w = Smooth(0, 24, a2); y[i] = Mathf.Lerp(y0 + Clamp(gIn.Value, -gmax, gmax) * a2, y[i], w); }
-		}
+		if (!Ease(y, ds, gIn, gEnd, y1, gmax)) return false;
 		int o = 0;
 		foreach (var p in pieces)
 		{
@@ -207,54 +204,5 @@ public static class TrackGeo
 			p.Prof = new float[p.N + 1]; for (int k = 0; k <= p.N; k++) p.Prof[k] = y[o + k];
 			o += p.N; p.Y0 = p.Prof[0]; p.Y1 = p.Prof[p.N]; p.G0 = p.G1 = 0;
 		}
-	}
-
-	public class Stats { public float Bridge, Tunnel, MaxCut, MaxFill, Deep; }   // Deep: the deepest water a bridge stands in
-
-	/// decides which stretches become bridges (high over the ground, or over water) and tunnels (deep under it)
-	public static Stats Classify(List<Piece> pieces)
-	{
-		var st = new Stats();
-		// how long a tunnel is with what the pieces before and after it add (at the ends of the plan the line there may go on in it: long enough)
-		float Whole(Piece p, float t0, float t1)
-		{
-			float L = t1 - t0, lim = -Math.Min(6.5f, RailSettings.TunnelMin * 0.75f); int at = pieces.IndexOf(p);
-			foreach (int way in new[] { -1, 1 })
-			{
-				if (way < 0 ? t0 > 0.01f : t1 < p.L - 0.01f) continue; int i = at + way; bool go = true;
-				for (; go && L < 40; i += way) { if (i < 0 || i >= pieces.Count) return 1e9f; var q = pieces[i]; for (float d = 1; d <= q.L; d += 2) { float t = way > 0 ? d : q.L - d; var w = Point(q, t); if (Y(q, t) - FormationDrop - Ground0(w.x, w.z) >= lim) { go = false; break; } L += 2; } }
-			}
-			return L;
-		}
-		foreach (var p in pieces)
-		{
-			int n = Math.Max(2, (int)MathF.Ceiling(p.L / 2)); var f = new float[n + 1]; var wet = new bool[n + 1];
-			for (int k = 0; k <= n; k++)
-			{
-				float t = p.L * k / n; var q = Point(p, t); float gg = Ground0(q.x, q.z); var w = Water0(q.x, q.z);
-				f[k] = Y(p, t) - FormationDrop - gg; wet[k] = w.presence > 0 && w.surface > gg - 0.2f && (!RailSettings.Tunnels || f[k] > -RailSettings.TunnelMin);   // (deep under a lake or the sea it is a tunnel, no bridge)
-				if (wet[k]) st.Deep = Math.Max(st.Deep, w.surface - gg);
-			}
-			var spans = new List<Span>();
-			void Run(Func<int, bool> want, Func<int, bool> ext, char type, float minL, float alone = 0)
-			{
-				int k = 0;
-				while (k <= n)
-				{
-					if (!want(k)) { k++; continue; }
-					int a = k, b = k; while (b < n && want(b + 1)) b++;
-					while (a > 0 && ext(a - 1)) a--; while (b < n && ext(b + 1)) b++;
-					float t0 = p.L * a / n, t1 = p.L * b / n;
-					if (t1 - t0 >= minL && (alone <= 0 || Whole(p, t0, t1) >= alone)) spans.Add(new Span { T0 = t0, T1 = t1, Type = type, Style = type == 'b' ? RailSettings.BridgeType : 0 });
-					k = b + 1;
-				}
-			}
-			if (RailSettings.Bridges) Run(k => f[k] > RailSettings.BridgeMin || wet[k], k => f[k] > 2.2f || wet[k], 'b', 6);
-			if (RailSettings.Tunnels) Run(k => f[k] < -RailSettings.TunnelMin, k => f[k] < -Math.Min(6.5f, RailSettings.TunnelMin * 0.75f), 't', 10, 18);   // (a hill of less than a coach is dug through; a stretch at the end of a piece may go on in the next)
-			spans.Sort((a, b) => a.T0.CompareTo(b.T0)); p.Spans = spans.Count > 0 ? spans : null;
-			for (int k = 0; k <= n; k++) { if (SpanAt(p.Spans, p.L * k / n) != null) continue; st.MaxCut = Math.Max(st.MaxCut, -f[k]); st.MaxFill = Math.Max(st.MaxFill, f[k]); }
-			foreach (var s in spans) if (s.Type == 'b') st.Bridge += s.T1 - s.T0; else st.Tunnel += s.T1 - s.T0;
-		}
-		return st;
 	}
 }

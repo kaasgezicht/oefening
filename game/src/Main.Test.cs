@@ -283,8 +283,8 @@ public partial class Main
 				Check(pl.Ok && pl.Pieces.Count == 1 && Math.Abs(pl.Length - 30) < 0.01f, $"build: a 30 m straight piece from the line's end ({pl.Msg})");
 				var e1 = net.AddPieces(e0, pl.Pieces, pl.Snap);
 				var pr = Planner.Pieces(net, BuildStart.Of(e1), 1, 30, ProfileMode.Fixed, 0.02f);
-				Check(pr.Ok && pr.Pieces[0].K > 0 && Math.Abs(pr.Pieces[0].K * pr.Pieces[0].L - Planner.Turn) < 1e-3f && Math.Abs((pr.Pieces[0].Y1 - pr.Pieces[0].Y0) / pr.Length - 0.02f) < 0.002f,
-					$"build: a gentle right curve turns 22.5° and climbs 2 % ({pr.Msg})");
+				Check(pr.Ok && pr.Pieces[0].K > 0 && Math.Abs(pr.Pieces[0].K * pr.Pieces[0].L - Planner.Turn) < 1e-3f && Math.Abs(TrackGeo.Grade(pr.Pieces[0], 0) - e1.G) < 0.008f && Enumerable.Range(0, 11).All(i => Math.Abs(TrackGeo.Grade(pr.Pieces[0], pr.Length * (0.5f + i * 0.05f)) - 0.02f) < 0.0005f) && Math.Abs((pr.Pieces[0].Y1 - TrackGeo.Y(pr.Pieces[0], pr.Length / 2)) / (pr.Length / 2) - 0.02f) < 0.0005f,
+					$"build: a gentle right curve turns 22.5°, leaves at the {e1.G * 100:0.0} % of the track before it and climbs 2 % all along its second half ({pr.Msg})");
 				// the ghost label: price (the same as what building it costs), length, curve radius and grade; a bad plan says why
 				{
 					string lab = Builder.LabelFor(pr); double pc = Money.PlanCost(pr), segC = pr.Pieces.Sum(q => Money.Cost(q.L, q.Spans));
@@ -1075,6 +1075,7 @@ public partial class Main
 			if (Want("dives")) await TestDives(Check);
 			if (Want("fishmonsters")) await TestFishMonsters(Check);
 			if (Want("clear")) await TestClear(Check);
+			if (Want("joints")) await TestJoints(Check);
 			if (Want("network")) await TestNetwork(Check);
 			if (Want("routes")) await TestRoutes(Check);
 			if (Want("riddles")) await TestRiddles(Check);

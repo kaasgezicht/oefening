@@ -22,6 +22,7 @@ public class Plan
 	public bool Ok; public bool Warn; public string Msg = "";
 	public float MinR = 1e9f, Steep, Bridge, Tunnel;   // the ghost label: tightest curve, steepest grade, structure metres
 	public Vector3 End; public float EndH;
+	public List<(Seg old, Seg neu)> Mends;   // track there already whose bridge or tunnel goes on in this one, or closes up with it
 	public float Length => Pieces?.Sum(p => p.L) ?? 0;
 }
 
@@ -43,22 +44,22 @@ public static partial class Planner
 	public static Plan Make(BuildStart st, List<Piece> pieces, TNode snap, ProfileMode mode, float grade = 0, bool pieceMode = false, Func<float, float> target = null, bool smooth = false, TrackNet.Near near = null)
 	{
 		int win = smooth ? 40 : 5, its = smooth ? 6 : 3;   // a routed line follows the heights the search chose (tunnel routes: smoothed hard)
-		var T = TrackGeo.T; float gmax = RailSettings.MaxGrade, y0 = st.Y, Lt = pieces.Sum(p => p.L); float? gIn = st.Fixed ? st.G : null;
-		string bad = "";
+		var T = TrackGeo.T; float gmax = RailSettings.MaxGrade, y0 = st.Y, Lt = pieces.Sum(p => p.L); float? gIn = st.Fixed ? st.G : null, gEnd = snap != null ? -snap.G : null;
+		string bad = ""; if (mode == ProfileMode.Follow || snap != null && pieceMode) target = SideBySide(st, pieces, snap, near, target);
 		foreach (var p in pieces)
 		{
 			for (float t = 0; t <= p.L; t += 4) { var q = TrackGeo.Point(p, t); if (q.x < 10 || q.z < 10 || q.x > T.W - 10 || q.z > T.W - 10) { bad = "That runs off the edge of the world"; break; } }
 			if (bad != "") break;
 		}
-		string TooSteep() => $"The ends are {Math.Abs(snap.Y - y0):0.0} m apart in height, too steep to join over {Lt:0} m (at most {gmax * 100:0.#} %). " +
+		string TooSteep() => Math.Abs(snap.Y - y0) <= gmax * Lt * 0.6f ? $"There is no room to bend from the grade at one end to the grade at the other over {Lt:0} m. " + (pieceMode ? "Make the ends more level, or join them with a longer piece." : "Start further away.") : $"The ends are {Math.Abs(snap.Y - y0):0.0} m apart in height, too steep to join over {Lt:0} m (at most {gmax * 100:0.#} %). " +
 			(pieceMode ? "Use Up / Down pieces to bring them level first." : "Start further away so it can climb.");
 		if (snap != null)
 		{
-			if (mode == ProfileMode.Follow) { if (!TrackGeo.ProfileFollow(pieces, y0, snap.Y, gmax, gIn, target, win, its)) bad = bad == "" ? TooSteep() : bad; }
+			if (mode == ProfileMode.Follow) { if (!TrackGeo.ProfileFollow(pieces, y0, snap.Y, gmax, gIn, target, win, its, gEnd)) bad = bad == "" ? TooSteep() : bad; }
 			else
 			{
 				float avg = (snap.Y - y0) / Lt; if (Math.Abs(avg) > gmax * 1.001f && bad == "") bad = TooSteep();
-				TrackGeo.ProfileGrade(pieces, y0, snap.Y, gIn != null ? Clamp(gIn.Value, -gmax, gmax) : null, Clamp(-snap.G, -gmax, gmax));
+				if (bad == "" && !TrackGeo.ProfileEven(pieces, y0, snap.Y, gIn, gEnd, gmax, true)) bad = TooSteep();
 			}
 		}
 		else if (mode == ProfileMode.Follow) TrackGeo.ProfileFollow(pieces, y0, null, gmax, gIn, target, win, its);
@@ -66,15 +67,15 @@ public static partial class Planner
 		{
 			var lp = pieces[^1]; var e = TrackGeo.Point(lp, lp.L);
 			float yT = Clamp(TrackGeo.Ground0(e.x, e.z) + TrackGeo.FormationDrop, y0 - gmax * Lt, y0 + gmax * Lt);
-			TrackGeo.ProfileGrade(pieces, y0, yT, gIn != null ? Clamp(gIn.Value, -gmax, gmax) : null, null);
+			TrackGeo.ProfileEven(pieces, y0, yT, gIn, null, gmax, false);
 		}
-		else { float gs = Clamp(grade, -gmax, gmax); TrackGeo.ProfileGrade(pieces, y0, y0 + gs * Lt, gIn != null ? Clamp(gIn.Value, -gmax, gmax) : null, gs); }
+		else { float gs = Clamp(grade, -gmax, gmax); TrackGeo.ProfileFixed(pieces, y0, gs, gIn, gmax); }
 		if (bad != "") TrackGeo.ProfileGrade(pieces, y0, y0, null, null); else TrackGeo.LimitGrade(pieces, y0, snap?.Y, gmax);
 		if (Blocked != null && bad == "") foreach (var p in pieces) for (float t = 0; t <= p.L && bad == ""; t += 4) { var q = TrackGeo.Point(p, t); if (Blocked(q.x, q.z) is { } why && Math.Abs(TrackGeo.Y(p, t) - TrackGeo.Ground0(q.x, q.z)) < 10) bad = why; }
-		if (bad == "") bad = KeepClear(st, pieces, snap, near, mode == ProfileMode.Follow, pieceMode, gmax, gIn, target, win, its) ?? "";
+		if (bad == "") bad = KeepClear(st, pieces, snap, near, mode == ProfileMode.Follow, pieceMode, gmax, gIn, gEnd, target, win, its) ?? "";
 		if (bad == "") bad = InItself(pieces) ?? "";
 		if (bad == "" && InWater(st, pieces) is { } wet) bad = wet + (mode == ProfileMode.Follow ? "" : pieceMode ? ": build it higher, with Up pieces" : ": let the heights follow the ground");
-		var stt = TrackGeo.Classify(pieces);
+		var stt = TrackGeo.Classify(pieces, near?.Before, near?.After, near);
 		float steep = 0, minR = 1e9f;
 		foreach (var p in pieces)
 		{
@@ -92,7 +93,7 @@ public static partial class Planner
 		if (snap != null) parts.Add("joins up");
 		return new Plan
 		{
-			Pieces = pieces, Start = st, Snap = snap, Ok = bad == "", Warn = stt.MaxCut > 7 || stt.MaxFill > 7, Msg = bad != "" ? bad : string.Join(", ", parts), MinR = minR, Steep = steep, Bridge = stt.Bridge, Tunnel = stt.Tunnel,
+			Pieces = pieces, Start = st, Snap = snap, Ok = bad == "", Warn = stt.MaxCut > 7 || stt.MaxFill > 7, Msg = bad != "" ? bad : string.Join(", ", parts), MinR = minR, Steep = steep, Bridge = stt.Bridge, Tunnel = stt.Tunnel, Mends = stt.Mends,
 			End = new Vector3(end.x, TrackGeo.Y(last, last.L), end.z), EndH = end.h,
 		};
 	}

@@ -100,7 +100,8 @@ public partial class TrackNet
 				pieces.Add(new Piece { X0 = q.x, Z0 = q.z, H0 = q.h, K = k / fac, L = (d1 - d0) * fac, Prof = prof, Y0 = prof[0], Y1 = prof[n] });
 			}
 			if (bad == null && joinB) pieces.AddRange(jb.p);
-			var stt = TrackGeo.Classify(pieces); var end = TrackGeo.Point(pieces[^1], pieces[^1].L); float g0 = P.Gap;
+			if (bad == null && !TrackGeo.Gentle(pieces, joinB, Math.Max(RailSettings.MaxGrade, path.Max(w => w.Seg.Prof == null ? 0 : Enumerable.Range(0, (int)(w.Seg.L / 2) + 1).Max(i => MathF.Abs(TrackGeo.Grade(w.Seg, i * 2f))))))) bad = "Too steep on the inside of the curve: ⇅ takes the other side";
+			var stt = TrackGeo.Classify(pieces, null, null, All()); var end = TrackGeo.Point(pieces[^1], pieces[^1].L); float g0 = P.Gap;
 			if (pieces.Any(p => p.Spans?.Any(q => q.Type == 't') == true)) Need(ParTunnel, "in the tunnel"); else if (stt.Bridge > 0) Need(ParBridge, "on the bridge");
 			if (P.Gap > g0 && round < 2) continue;
 			P.Bad ??= bad ?? Blocked(P, pieces, path, len, joinA ? ja.p.Count : 0, joinB ? jb.p.Count : 0);

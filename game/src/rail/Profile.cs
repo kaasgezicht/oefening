@@ -143,13 +143,13 @@ public partial class TrackNet
 		float gmax = RailSettings.MaxGrade, R0 = Math.Clamp(MathF.Abs(dy) / (gmax * 0.45f), 40, 900); const int W = 4;
 		var lines = legs.Select(q => (L: LineAt(q, q.A == n.Id ? 0 : q.L, 1500), s: q.A == n.Id ? 0 : 1)).ToList();
 		if (lines.SelectMany(l => l.L.On.Select(o => o.seg)).GroupBy(q => q).Any(g => g.Count() > 1)) { P.Msg = "The line comes straight back to this junction: no room to raise or lower it"; return P; }
-		string why = null; var Y = new List<float[][]>();
-		foreach (int way in new[] { 0, 1, 2 })   // smooth; straight at the limit; smooth, and a free far end moves along
+		string why = null; var Y = new List<float[][]>(); static float Steep(Seg q) { float g = 0; for (float t = 0; t <= q.L; t += 1) g = Math.Max(g, MathF.Abs(TrackGeo.Grade(q, t))); return g; }
+		foreach (float tight in new[] { 1, 0.96f, 0.92f, 0.85f }) foreach (int way in new[] { 0, 1, 2 })   // smooth; straight at the limit; smooth, and a free far end moves along. tight: the pieces themselves must keep the limit too
 		{
-			Y.Clear(); why = null;
+			if (Y.Count == lines.Count && why == null) break; Y.Clear(); why = null;
 			foreach (var (L, s) in lines)
 			{
-				var a = L.Y[s]; int m = a.Length; float end = L.End(s), was = Steepest(new[] { a }), lim = Math.Max(gmax, was) * 1.01f; var y = new float[2][]; y[1 - s] = L.Y[1 - s].Select(v => v + dy).ToArray(); float[] ok = null;
+				var a = L.Y[s]; int m = a.Length; float end = L.End(s), was = Steepest(new[] { a }), lim = Math.Max(gmax, was) * 1.01f * tight; var y = new float[2][]; y[1 - s] = L.Y[1 - s].Select(v => v + dy).ToArray(); float[] ok = null;
 				if (end < 2 * Line.D) { why = L.Stop[s]; break; }
 				if (way != 1)
 					for (float R = R0; ok == null; R *= 1.4f)
@@ -160,7 +160,7 @@ public partial class TrackNet
 					}
 				else
 				{
-					var c = new float[m]; float g = gmax * 0.98f; for (int i = 0; i < m; i++) { float r = g * Math.Max(0, (i - W) * Line.D); c[i] = Math.Clamp(a[i], a[0] + dy - r, a[0] + dy + r); }
+					var c = new float[m]; float g = gmax * 0.98f * tight; for (int i = 0; i < m; i++) { float r = g * Math.Max(0, (i - W) * Line.D); c[i] = Math.Clamp(a[i], a[0] + dy - r, a[0] + dy + r); }
 					if (MathF.Abs(c[m - 1] - a[m - 1]) < 0.02f)
 					{
 						ok = new float[m]; for (int i = 0; i < m; i++) { float sum = 0; bool near = false; for (int k = -W; k <= W; k++) { int j = Math.Clamp(Math.Abs(i + k), 0, m - 1); sum += c[j]; near |= MathF.Abs(c[j] - a[j]) > 0.001f; } ok[i] = near && i <= m - 1 - W ? sum / (2 * W + 1) : c[i]; }
@@ -170,6 +170,7 @@ public partial class TrackNet
 				if (ok == null) { why = L.Stop[s]; break; }
 				y[s] = ok; Y.Add(y);
 			}
+			for (int i = 0; i < lines.Count && why == null; i++) foreach (var (o, c) in NewHeights(lines[i].L, Y[i])) if (Steep(c) > Math.Max(gmax, Steep(o)) * 1.02f) { why = lines[i].L.Stop[lines[i].s]; break; }
 			if (why == null) break;
 		}
 		if (why != null) { P.Msg = FormattableString.Invariant($"Too steep within {gmax * 100:0.#} %: {why}"); return P; }
@@ -180,12 +181,17 @@ public partial class TrackNet
 		}
 		for (int i = 0; i < lines.Count; i++) { var (L, s) = lines[i]; if (!L.Fixed[s]) P.Ends = Math.Max(P.Ends, MathF.Abs(Y[i][s][^1] - L.Y[s][^1])); }
 		// bridges and tunnels at the new heights (a bridge that stays one keeps its style)
-		var ps = P.Change.Select(c => new Piece { X0 = c.neu.X0, Z0 = c.neu.Z0, H0 = c.neu.H0, K = c.neu.K, L = c.neu.L, Prof = c.neu.Prof, Y0 = c.neu.Y0, Y1 = c.neu.Y1 }).ToList(); var stt = TrackGeo.Classify(ps);
+		var ps = P.Change.Select(c => new Piece { X0 = c.neu.X0, Z0 = c.neu.Z0, H0 = c.neu.H0, K = c.neu.K, L = c.neu.L, Prof = c.neu.Prof, Y0 = c.neu.Y0, Y1 = c.neu.Y1 }).ToList(); var stt = new TrackGeo.Stats();
+		for (int i = 0; i < lines.Count; i++)
+		{
+			var way = new List<TrackGeo.Part>(); int node = n.Id; foreach (var (sg, _) in lines[i].L.On) { bool fwd = sg.A == node; int k = P.Change.FindIndex(q => q.old == sg); way.Add(k >= 0 ? new() { P = ps[k], Back = !fwd, Style = sg.Spans?.Find(q => q.Type == 'b')?.Style ?? RailSettings.BridgeType } : new() { S = sg, Back = !fwd }); node = fwd ? sg.B : sg.A; }
+			var one = TrackGeo.ClassifyLine(way); stt.Bridge += one.Bridge; stt.Tunnel += one.Tunnel; stt.Mends.AddRange(one.Mends);
+		}
 		for (int i = 0; i < ps.Count; i++)
 		{
-			var (o, c) = P.Change[i]; var style = o.Spans?.Find(q => q.Type == 'b'); if (ps[i].Spans != null && style != null) foreach (var q in ps[i].Spans) if (q.Type == 'b') q.Style = style.Style;
-			c.Spans = ps[i].Spans; P.Cost += Money.SegCost(c) - Money.SegCost(o);
+			var (o, c) = P.Change[i]; c.Spans = ps[i].Spans; P.Cost += Money.SegCost(c) - Money.SegCost(o);
 		}
+		foreach (var (o, c) in stt.Mends) { P.Change.Add((o, c)); P.Cost += Money.SegCost(c) - Money.SegCost(o); }
 		P.Msg = FormattableString.Invariant($"{P.Over:0} m of line changes, up to {P.Steep * 100:0.#} %") + (stt.Bridge > 0 ? $", bridge {stt.Bridge:0} m" : "") + (stt.Tunnel > 0 ? $", tunnel {stt.Tunnel:0} m" : "") + (P.Ends > 0.1f ? FormattableString.Invariant($", its loose end moves {P.Ends:0.0} m along") : "");
 		P.Shape = new Plan { Pieces = ps, Ok = true, Msg = P.Msg, Bridge = stt.Bridge, Tunnel = stt.Tunnel, Steep = P.Steep }; P.Ok = true;
 		if (Clash(P) is { } bad) { P.Ok = P.Shape.Ok = false; P.Msg = bad; }
@@ -195,7 +201,8 @@ public partial class TrackNet
 	/// a changed line may not come too close over or under another one, nor sink into water
 	string Clash(LiftPlan P)
 	{
-		var ids = P.Change.Select(c => c.old.Id).ToHashSet(); var nodes = P.Change.SelectMany(c => new[] { c.old.A, c.old.B }).ToHashSet(); var others = Segs.Where(q => !ids.Contains(q.Id) && !nodes.Contains(q.A) && !nodes.Contains(q.B)).ToList();
+		var ids = P.Change.Select(c => c.old.Id).ToHashSet(); var others = Segs.Where(q => !ids.Contains(q.Id)).Concat(P.Change.Select(c => c.neu)).ToList();
+		static float Along(Seg a, float ta, Seg b, float tb) { float d = 1e9f; foreach (var (n, x) in new[] { (a.A, ta), (a.B, a.L - ta) }) { if (b.A == n) d = Math.Min(d, x + tb); if (b.B == n) d = Math.Min(d, x + b.L - tb); } return d; }   // (where two pieces meet they lie side by side for a while)
 		foreach (var (o, c) in P.Change)
 			for (float t = 0; t <= c.L; t += 4)
 			{
@@ -203,7 +210,7 @@ public partial class TrackNet
 				var (ws, wp) = TrackGeo.Water0(q.x, q.z); if (P.Dy < 0 && wp > 0 && ws > TrackGeo.Ground0(q.x, q.z) - 0.2f && y1 < ws + 2) return "The line would come too close to the water";
 				foreach (var e in others)
 				{
-					var (et, ed) = TrackGeo.Nearest(e, q.x, q.z); if (ed > 4 || et < 0 || et > e.L) continue; float ye = TrackGeo.Y(e, et), a = y0 - ye, b = y1 - ye;
+					if (e.Id == o.Id) continue; var (et, ed) = TrackGeo.Nearest(e, q.x, q.z); if (ed > 4 || et < 0 || et > e.L || Along(c, t, e, et) < 170) continue; float ye = TrackGeo.Y(e, et), a = y0 - ye, b = y1 - ye;
 					if (a * b < 0 || MathF.Abs(b) < 5.5f && MathF.Abs(b) < MathF.Abs(a)) return $"The line {(a > 0 ? "underneath" : "above")} would have only {MathF.Abs(b):0.0} m of room";
 				}
 			}

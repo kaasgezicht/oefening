@@ -15,7 +15,7 @@ public partial class TrackNet
 	public class Near
 	{
 		const float C = 12, B = 64; const int R = 4;   // R: this many cells of 64 m round a line the search may leave the ground to cross it
-		readonly Dictionary<long, List<(float x, float z, float y, int seg, float t, float h)>> cells = new(); HashSet<long> round = new(); Dictionary<int, List<(float a, float b)>> skip = new(); internal List<TNode> Ends = new();   // Ends: the gold rings
+		readonly Dictionary<long, List<(float x, float z, float y, int seg, float t, float h, char c)>> cells = new(); HashSet<long> round = new(); Dictionary<int, List<(float a, float b)>> skip = new(); internal List<TNode> Ends = new(); internal List<TrackGeo.Part> Before, After;   // Ends: the gold rings; Before, After: the line it goes on from and into
 		static long K(int i, int j) => ((long)i << 32) ^ (uint)j;
 		public bool Empty => cells.Count == 0;
 		internal Near() { }
@@ -26,7 +26,7 @@ public partial class TrackNet
 				if (s.Pend) continue; int n = Math.Max(2, (int)MathF.Ceiling(s.L / 2.5f));
 				for (int i = 0; i <= n; i++)
 				{
-					float t = s.L * i / n; var q = TrackGeo.Point(s, t); long k = K((int)MathF.Floor(q.x / C), (int)MathF.Floor(q.z / C)); if (!cells.TryGetValue(k, out var l)) cells[k] = l = new(); l.Add((q.x, q.z, TrackGeo.Y(s, t), s.Id, t, q.h));
+					float t = s.L * i / n; var q = TrackGeo.Point(s, t); long k = K((int)MathF.Floor(q.x / C), (int)MathF.Floor(q.z / C)); if (!cells.TryGetValue(k, out var l)) cells[k] = l = new(); l.Add((q.x, q.z, TrackGeo.Y(s, t), s.Id, t, q.h, TrackGeo.SpanAt(s.Spans, t)?.Type ?? 'o'));
 					int bi = (int)MathF.Floor(q.x / B), bj = (int)MathF.Floor(q.z / B); if (i % 8 == 0 || i == n) for (int a = -R; a <= R; a++) for (int b = -R; b <= R; b++) round.Add(K(bi + a, bj + b));
 				}
 			}
@@ -36,6 +36,19 @@ public partial class TrackNet
 		{
 			for (int i = (int)MathF.Floor((x - 2) / C); i <= (int)MathF.Floor((x + 2) / C); i++) for (int j = (int)MathF.Floor((z - 2) / C); j <= (int)MathF.Floor((z + 2) / C); j++) if (cells.TryGetValue(K(i, j), out var l)) foreach (var q in l) if ((q.x - x) * (q.x - x) + (q.z - z) * (q.z - z) < 5 && MathF.Abs(q.y - y) < 2.2f && MathF.Abs(MathF.Sin(q.h - h)) < 0.04f) return true;
 			return false;
+		}
+		internal HashSet<int> Own = new();   // the pieces it goes on from and into
+		/// what other track beside a line here, at about its height, lies in: 'o' open, 't' tunnel, 'b' bridge, or nothing there
+		public char? Beside(float x, float z, float y)
+		{
+			const float r = 10; float bd = r * r; char? c = null; for (int i = (int)MathF.Floor((x - r) / C); i <= (int)MathF.Floor((x + r) / C); i++) for (int j = (int)MathF.Floor((z - r) / C); j <= (int)MathF.Floor((z + r) / C); j++) if (cells.TryGetValue(K(i, j), out var l)) foreach (var q in l) { float d = (q.x - x) * (q.x - x) + (q.z - z) * (q.z - z); if (d < bd && MathF.Abs(q.y - y) < 4 && !Own.Contains(q.seg)) { bd = d; c = q.c; } }
+			return c;
+		}
+		/// the height of the track nearest to here, near the height y, or null
+		public float? Level(float x, float z, float y, float r)
+		{
+			float bd = r * r; float? v = null; for (int i = (int)MathF.Floor((x - r) / C); i <= (int)MathF.Floor((x + r) / C); i++) for (int j = (int)MathF.Floor((z - r) / C); j <= (int)MathF.Floor((z + r) / C); j++) if (cells.TryGetValue(K(i, j), out var l)) foreach (var q in l) { float d = (q.x - x) * (q.x - x) + (q.z - z) * (q.z - z); if (d < bd && MathF.Abs(q.y - y) < 2) { bd = d; v = q.y; } }
+			return v;
 		}
 		internal Near Without(Dictionary<int, List<(float a, float b)>> s) { var n = (Near)MemberwiseClone(); n.skip = s; return n; }
 		public bool Round(float x, float z) => round.Contains(K((int)MathF.Floor(x / B), (int)MathF.Floor(z / B)));
@@ -55,14 +68,15 @@ public partial class TrackNet
 	/// how far from a junction two lines may still lie side by side: until the gentlest curve piece has left the room of the other
 	static float Parting => 20 + MathF.Sqrt(2 * (SideRoom + 0.5f) * Math.Max(Math.Max(RailSettings.MinRadius, 20) * 2.3f, 160));
 
+	Near All() { if (nearVer != ver || nearAll == null) { nearAll = new Near(Segs) { Ends = FreeEnds().ToList() }; nearVer = ver; } return nearAll; }
 	/// the track in the way of a line from a (to b), each a node or a point on a line, or nothing
 	public Near NearFor(TNode an, Seg aseg, float at, TNode bn = null, Seg bseg = null, float bt = 0)
 	{
-		if (nearVer != ver || nearAll == null) { nearAll = new Near(Segs) { Ends = FreeEnds().ToList() }; nearVer = ver; } var skip = new Dictionary<int, List<(float, float)>>(); float R = Parting;
+		var nearAll = All(); var skip = new Dictionary<int, List<(float, float)>>(); float R = Parting;
 		void Add(Seg s, float a, float b) { if (!skip.TryGetValue(s.Id, out var l)) skip[s.Id] = l = new(); l.Add((MathF.Min(a, b) - 0.01f, MathF.Max(a, b) + 0.01f)); }
 		void From(int node, float left, Seg not, int deep) { if (left <= 0 || deep > 24) return; foreach (var s in Segs) { if (s == not || s.A != node && s.B != node) continue; bool a = s.A == node; float e = Math.Min(left, s.L); Add(s, a ? 0 : s.L, a ? e : s.L - e); From(a ? s.B : s.A, left - s.L, s, deep + 1); } }
 		void At(TNode n, Seg s, float t) { if (n != null && n.Id > 0) From(n.Id, R, null, 0); else if (s != null) { Add(s, Math.Max(0, t - R), Math.Min(s.L, t + R)); From(s.A, R - t, s, 0); From(s.B, R - (s.L - t), s, 0); } }
-		At(an, aseg, at); At(bn, bseg, bt); return nearAll.Without(skip);
+		At(an, aseg, at); At(bn, bseg, bt); var r = nearAll.Without(skip); var used = new HashSet<Seg>(); r.Before = Turned(Onward(an, aseg, at, used)); r.After = Onward(bn, bseg, bt, used); r.Own = used.Select(q => q.Id).ToHashSet(); return r;
 	}
 	public Near NearFor(BuildStart st, TNode snap = null) => NearFor(st.Node, st.JuncSeg, st.JuncT, snap);
 	public Near NearFor(Route.End a, Route.End b) => NearFor(a.Node, a.JuncSeg, a.JuncT, b?.Node, b?.JuncSeg, b?.JuncT ?? 0);
@@ -79,6 +93,7 @@ public partial class TrackNet
 		var st = p.Start; if (st.JuncSeg != null && !Segs.Contains(st.JuncSeg) || p.SnapSeg != null && !Segs.Contains(p.SnapSeg)) return null;
 		PushUndo(); var a = st.Node; var snap = p.Snap; if (st.JuncSeg != null) a = Split(st.JuncSeg, st.JuncT, false);
 		if (p.SnapSeg != null) { var s = p.SnapSeg; float t = p.SnapT; if (!Segs.Contains(s)) { var q = Segs.Where(o => o.A == a.Id || o.B == a.Id).Select(o => (o, n: TrackGeo.Nearest(o, p.Snap.X, p.Snap.Z))).Where(v => v.n.t > -0.5f && v.n.t < v.o.L + 0.5f).OrderBy(v => v.n.d).First(); (s, t) = (q.o, q.n.t); } snap = Split(s, t, false); }
+		if (p.Mends != null) foreach (var (o, c) in p.Mends) { int i = Segs.IndexOf(o); if (i >= 0) Segs[i] = c; }   // (one that is cut by a junction keeps what it has)
 		return AddPieces(a, p.Pieces, snap, pushUndo: false);
 	}
 }
@@ -96,8 +111,17 @@ public static partial class Planner
 		if (b.JuncSeg != null) { p.SnapSeg = b.JuncSeg; p.SnapT = b.JuncT; } return p;
 	}
 
+	/// the heights a line follows, but level with the track it leaves until the two have parted, and with the track it joins from where they come together
+	static Func<float, float> SideBySide(BuildStart st, List<Piece> pieces, TNode snap, TrackNet.Near near, Func<float, float> target)
+	{
+		if (near == null || near.Empty) return target; float Lt = pieces.Sum(p => p.L); (float x, float z) At(float s) { foreach (var p in pieces) { if (s <= p.L || p == pieces[^1]) { var q = TrackGeo.Point(p, Math.Min(s, p.L)); return (q.x, q.z); } s -= p.L; } return default; }
+		List<float> Walk(float y, bool back) { var l = new List<float>(); for (float s = 0; s < Math.Min(Lt, 170); s += 2) { var (x, z) = At(back ? Lt - s : s); if (near.Level(x, z, y, 6) is not { } v) break; l.Add(y = v); } if (l.Count >= 3) { float g = (l[^1] - l[^3]) / 2; for (int i = 0; i < 12; i++) l.Add(l[^1] + g); } return l; }   // (and 24 m on at that slope: the heights are smoothed over some 20 m after this)
+		var a = st.Fixed ? Walk(st.Y, false) : new(); var b = snap != null ? Walk(snap.Y, true) : new(); if (a.Count < 3) a.Clear(); if (b.Count < 3) b.Clear(); if (a.Count + b.Count == 0) return target;
+		return s => { int i = (int)(s / 2), j = (int)((Lt - s) / 2); if (i < a.Count) return a[i]; if (j < b.Count) return b[j]; if (target != null) return target(s); var (x, z) = At(s); return TrackGeo.Ground0(x, z) + TrackGeo.FormationDrop; };
+	}
+
 	/// keeps a line out of the other track: where it would touch, its heights (Follow only) go over it, or under a line that is high enough. What is in the way when that cannot be, or null
-	static string KeepClear(BuildStart st, List<Piece> pieces, TNode snap, TrackNet.Near near, bool may, bool pieceMode, float gmax, float? gIn, Func<float, float> target, int win, int its)
+	static string KeepClear(BuildStart st, List<Piece> pieces, TNode snap, TrackNet.Near near, bool may, bool pieceMode, float gmax, float? gIn, float? gEnd, Func<float, float> target, int win, int its)
 	{
 		near ??= new TrackNet.Near(); var hops = new List<(float s, float y, int way)>(); bool startUp = false; float Lt = pieces.Sum(p => p.L);
 		float Ground(float s) { foreach (var p in pieces) { if (s <= p.L || p == pieces[^1]) { var q = TrackGeo.Point(p, Math.Min(s, p.L)); return TrackGeo.Ground0(q.x, q.z) + TrackGeo.FormationDrop; } s -= p.L; } return 0; }
@@ -128,7 +152,7 @@ public static partial class Planner
 				var had = hops.FindIndex(h => MathF.Abs(h.s - s) < 3); float g = Ground(s); int way = had >= 0 ? hops[had].way : wet || g > y - 5 ? 1 : -1; float want = wet ? y + 2.5f + 0.5f * round : y + way * (TrackNet.HeadRoom + 0.9f + 0.5f * round); if (had >= 0) hops[had] = (hops[had].s, way > 0 ? Math.Max(hops[had].y, want) : Math.Min(hops[had].y, want), way); else hops.Add((s, want, way));
 			}
 			float Tgt(float s) { float v = target != null ? target(s) : Ground(s); foreach (var h in hops) if (h.way > 0) v = Math.Max(v, h.y - gmax * 0.85f * Math.Max(0, MathF.Abs(s - h.s) - 8)); foreach (var h in hops) if (h.way < 0) v = Math.Min(v, h.y + gmax * 0.85f * Math.Max(0, MathF.Abs(s - h.s) - 8)); return v; }
-			if (!TrackGeo.ProfileFollow(pieces, st.Y, snap?.Y, gmax, gIn, Tgt, round < 2 ? win : Math.Min(win, 5), round < 2 ? its : Math.Min(its, 3))) return wet ? null : bad + ": there is no room to climb over it and come down again"; TrackGeo.LimitGrade(pieces, st.Y, snap?.Y, gmax);
+			if (!TrackGeo.ProfileFollow(pieces, st.Y, snap?.Y, gmax, gIn, Tgt, round < 2 ? win : Math.Min(win, 5), round < 2 ? its : Math.Min(its, 3), gEnd)) return wet ? null : bad + ": there is no room to climb over it and come down again"; TrackGeo.LimitGrade(pieces, st.Y, snap?.Y, gmax);
 		}
 	}
 
@@ -141,7 +165,7 @@ public static partial class Planner
 	}
 
 	/// the water level where a line runs through water: not over it, nor deep under it
-	static float? Wet(float x, float z, float y) { var (ws, wp) = TrackGeo.Water0(x, z); float g = TrackGeo.Ground0(x, z); return wp > 0 && ws > g - 0.2f && y < ws + 0.5f && y - TrackGeo.FormationDrop > g - RailSettings.TunnelMin ? ws : null; }
+	static float? Wet(float x, float z, float y) { var (ws, wp) = TrackGeo.Water0(x, z); float g = TrackGeo.Ground0(x, z); return wp > 0 && ws > g - 0.2f && y < ws + 0.6f && y - TrackGeo.FormationDrop > g - RailSettings.TunnelMin ? ws : null; }
 	/// a line through water (not over it, nor deep under it): how far along, or null
 	static string InWater(BuildStart st, List<Piece> pieces)
 	{

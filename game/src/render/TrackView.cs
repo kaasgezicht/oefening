@@ -25,7 +25,7 @@ public partial class TrackView : Node3D
 		net.Changed += Sync; Sync();
 	}
 
-	static int Hash(Seg s) => HashCode.Combine(s.X0, s.Z0, s.H0, s.K, s.L, s.Y0, s.Y1, s.Prof == null ? 0 : s.Prof.Sum()) ^ (s.Spans?.Count ?? 0) * 7919 ^ (s.Pend ? 1 : 0) ^ (s.Spans == null ? 0 : s.Spans.Sum(x => x.Style * 31 + (int)x.Type));
+	public static int Hash(Seg s) => HashCode.Combine(s.X0, s.Z0, s.H0, s.K, s.L, s.Y0, s.Y1, s.Prof == null ? 0 : s.Prof.Sum()) ^ (s.Spans?.Count ?? 0) * 7919 ^ (s.Pend ? 1 : 0) ^ (s.Spans == null ? 0 : s.Spans.Sum(x => x.Style * 31 + (int)x.Type) + (int)(s.Spans.Sum(x => x.T0 * 3 + x.T1) * 16));
 
 	/// the other lines round a bridge: when one comes or goes its piers are placed again (none stands on track)
 	int Below(Seg s)
@@ -461,11 +461,16 @@ public partial class TrackView : Node3D
 		float len = sp.T1 - sp.T0; var mid = At(s, (sp.T0 + sp.T1) / 2); float h = mid.y - Ground(mid.x, mid.z); int N(float want) => Math.Max(1, (int)MathF.Round(len / want));
 		return Math.Clamp(sp.Style, 0, 5) switch { 0 => (N(Math.Clamp(h * 0.9f, 9, 22)), 2.9f, 0.03f), 1 => (N(Math.Clamp(h * 0.65f, 7, 15)), 2.9f, 0.02f), 2 => (N(Math.Clamp(len, 24, 48)), 3.3f, 0.02f), 3 => (N(Math.Clamp(h * 1.1f, 14, 26)), 2, 0.025f), 4 => (N(Math.Clamp(len, 20, 40)), 1, 0.012f), _ => (N(4.5f), 2.2f, 0) };
 	}
+	/// t, but not nearer than this to the ends of the bridge (in a stretch too short for that: its middle)
+	static float InSpan(Span sp, float t, float end) { end = Math.Min(end, (sp.T1 - sp.T0) / 2); return Math.Max(sp.T0 + end, Math.Min(sp.T1 - end, t)); }
 	/// where the piers of a bridge stand, along the piece, given the other track (as Bridge below; world/Contracts.cs sends an inspector there)
 	public static IEnumerable<float> PiersOf(Seg s, Span sp, Seg[] all = null)
 	{
-		var (n, half, bat) = Spans(s, sp); float end = sp.Style switch { <= 1 => 1.1f, 5 => 0.6f, _ => 0 }; foreach (float t in Breaks(s, sp, sp.Style == 5 ? null : all, n, half, bat)) yield return Math.Clamp(t, sp.T0 + end, sp.T1 - end);
+		var (n, half, bat) = Spans(s, sp); float end = sp.Style switch { <= 1 => 1.1f, 5 => 0.6f, _ => 0 }; foreach (float t in Breaks(s, sp, sp.Style == 5 ? null : all, n, half, bat)) yield return InSpan(sp, t, end);
 	}
+
+	/// the ones that are really there (as Pier below: none on other track)
+	public static IEnumerable<float> Standing(Seg s, Span sp, Seg[] all) { var (_, half, bat) = Spans(s, sp); foreach (float t in PiersOf(s, sp, all)) { var q = At(s, t); if (!TrackUnder(s, all, q.x, q.z, q.y - 4, half + (q.y - Ground(q.x, q.z)) * bat + 1.6f)) yield return t; } }
 
 	/// far: seen from more than StFar metres: longer steps, and without parts of a few centimetres (a tenth of a pixel there)
 	public const float StFar = 600;
@@ -507,7 +512,7 @@ public partial class TrackView : Node3D
 			foreach (int e in new[] { -1, 1 }) { Along(B, s, sp.T0, sp.T1, e * 2.62f, 0.72f, 0.3f, 0.08f, cm, St(3)); if (!far) Along(B, s, sp.T0, sp.T1, e * 2.86f, -0.25f, 0.14f, 0.14f, cm, 3); }
 			for (int k = 0; k <= nSp; k++)
 			{
-				var q = At(s, Math.Clamp(br[k], sp.T0 + 1.1f, sp.T1 - 1.1f)); float top = q.y - 1.6f - Math.Min(rise[Math.Max(0, k - 1)], rise[Math.Min(nSp - 1, k)]);
+				var q = At(s, InSpan(sp, br[k], 1.1f)); float top = q.y - 1.6f - Math.Min(rise[Math.Max(0, k - 1)], rise[Math.Min(nSp - 1, k)]);
 				Pier(B, s, all, q, top + 0.02f, 2.9f, 1.05f + (top - Gy(q)) * 0.02f, wm, brick ? 0.02f : 0.03f, cm);
 			}
 		}
@@ -572,7 +577,7 @@ public partial class TrackView : Node3D
 			foreach (int e in new[] { -1, 1 }) Along(B, s, sp.T0, sp.T1, e * 2.95f, 0.15f, 0.13f, 0.6f, cm, St(3));
 			for (int k = 0; k <= nSp; k++)
 			{
-				var q = At(s, Math.Clamp(br[k], sp.T0 + 1.5f, sp.T1 - 1.5f)); float top = q.y - 0.45f - D - 0.9f;
+				var q = At(s, InSpan(sp, br[k], 1.5f)); float top = q.y - 0.45f - D - 0.9f;
 				Box(B, new Vector3(q.x, top + 0.45f, q.z), q, 0.9f, 2.3f, 0.45f, cm); Pier(B, s, all, q, top, 1.0f, 0.75f, cm, 0.012f, null);
 			}
 		}
@@ -584,7 +589,7 @@ public partial class TrackView : Node3D
 			int nb = Math.Max(1, (int)MathF.Round(len / 4.5f));
 			for (int k = 0; k <= nb; k++)
 			{
-				var q = At(s, Math.Clamp(sp.T0 + k * len / nb, sp.T0 + 0.6f, sp.T1 - 0.6f)); float topY = q.y - 1.0f, g = Gy(q) - 0.5f, H = topY - g;
+				var q = At(s, InSpan(sp, sp.T0 + k * len / nb, 0.6f)); float topY = q.y - 1.0f, g = Gy(q) - 0.5f, H = topY - g;
 				if (H < 0.8f || TrackUnder(s, all, q.x, q.z, topY, 4)) continue;
 				Box(B, new Vector3(q.x, topY + 0.1f, q.z), q, 0.2f, 2.2f, 0.13f, wm);
 				(Vector3 a, Vector3 b) Post(float la) { float sg = MathF.Sign(la), bl = la + sg * H * (MathF.Abs(la) > 1 ? 0.17f : 0.06f); return (Wp(q, la, -1.0f), Wp(q, bl, -1.0f - H)); }

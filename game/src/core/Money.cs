@@ -52,7 +52,7 @@ public class Money
 		return c;
 	}
 	/// what building a plan costs (the ghost label)
-	public static double PlanCost(Plan p) => p?.Pieces == null ? 0 : p.Pieces.Sum(q => Cost(q.L, q.Spans));
+	public static double PlanCost(Plan p) => p?.Pieces == null ? 0 : p.Pieces.Sum(q => Cost(q.L, q.Spans)) + (p.Mends?.Sum(m => SegCost(m.neu) - SegCost(m.old)) ?? 0);
 	public const double StationCost = 25000, TrainCost = 40000, CarCost = 15000;
 	public static double TrainPrice(int vehicles) => TrainCost + vehicles * CarCost;
 
