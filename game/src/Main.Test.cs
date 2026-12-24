@@ -1073,6 +1073,8 @@ public partial class Main
 			if (Want("contracts")) await TestContracts(Check);
 			if (Want("dives")) await TestDives(Check);
 			if (Want("fishmonsters")) await TestFishMonsters(Check);
+			if (Want("network")) await TestNetwork(Check);
+			if (Want("routes")) await TestRoutes(Check);
 			if (Want("riddles")) await TestRiddles(Check);
 			if (Want("station-sheet")) await TestStations(Check);
 			if (Want("alerts")) await TestAlerts(Check);
