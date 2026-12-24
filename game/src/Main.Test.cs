@@ -1078,6 +1078,7 @@ public partial class Main
 			if (Want("joints")) await TestJoints(Check);
 			if (Want("earthworks")) await TestEarthworks(Check);
 			if (Want("pairs")) await TestPairs(Check);
+			if (Want("drive")) await TestDrive(Check);
 			if (Want("network")) await TestNetwork(Check);
 			if (Want("routes")) await TestRoutes(Check);
 			if (Want("riddles")) await TestRiddles(Check);

@@ -114,6 +114,9 @@ public partial class TrackNet
 		var q = TrackGeo.Point(s, t); int way = MathF.Cos(arrive - q.h) >= 0 ? 1 : -1; return new TNode { Id = -9, X = q.x, Z = q.z, Y = TrackGeo.Y(s, t), H = way > 0 ? TrackGeo.WrapPi(q.h + Mathf.Pi) : q.h, G = -way * TrackGeo.Grade(s, t) };
 	}
 
+	/// where a click on a line may put a junction: a little away from the ends of its piece (a click near a joint slides along). Null on a piece too short for one
+	public static float? JoinAt(Seg s, float t) => s.L < 9 ? null : Math.Clamp(t, 4.2f, s.L - 4.2f);
+
 	/// builds a plan (BuildTool.Confirm): the junctions at its ends, then the pieces; one undo. Null when the line it starts on or joins is gone
 	public TNode BuildPlan(Plan p)
 	{

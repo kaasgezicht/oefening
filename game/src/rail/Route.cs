@@ -99,9 +99,9 @@ public static class Route
 		// how close the search must come before one last curve reaches the end: gentle curves need more room to line up
 		float reach = Rmin * 0.6f, slack = gmax < 0.3f ? 1 : 6;
 		var ys = new float[6];
-		// on or through the very line it leaves or joins, further than 40 m from there
+		// on or through the very line it leaves or joins, 40 m or further from there (the search looks every 8 m; KeepClear refuses what still lies on it after 40)
 		bool Bares(float x, float z, float h, float y) { float v = y - TrackGeo.FormationDrop - TrackGeo.Ground0(x, z); return v < 4 && v > -5.5f && near.Dug(x, z, h, y) == 't'; }   // (a cutting beside a tunnel: Clear.cs)
-		bool Over(float x, float z, float y) => near != null && Hd(x, z) > 36 && (x - a.X) * (x - a.X) + (z - a.Z) * (z - a.Z) > 40 * 40 && near.Hit(x, z, y, 1.6f, all: true) != null;
+		bool Over(float x, float z, float y) => near != null && Hd(x, z) > 36 && (x - a.X) * (x - a.X) + (z - a.Z) * (z - a.Z) > 36 * 36 && near.Hit(x, z, y, 1.6f, all: true) != null;
 		// the last curve, at an even grade to the end: clear of other track too
 		bool Free(List<Piece> bb, float y) { if (near == null) return true; float Lt = bb.Sum(q => q.L), s = 0; foreach (var q in bb) { for (float t = 0; t <= q.L; t += 4) { var p = TrackGeo.Point(q, t); float yy = Mathf.Lerp(y, gy, (s + t) / Lt); if (near.Hit(p.x, p.z, yy) != null || Lt - s - t > 40 && Over(p.x, p.z, yy)) return false; } s += q.L; } return true; }
 		while (heap.Count > 0 && exp < opt.Lim)

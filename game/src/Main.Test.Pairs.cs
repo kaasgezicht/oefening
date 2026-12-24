@@ -42,9 +42,9 @@ public partial class Main
 	}
 
 	/// builds one row of kinds and looks at it; returns what is wrong
-	NetLab Row(Terrain W, Vector2 o, float hd, float y0, Bit[] row, Paint paint)
+	NetLab Row(Terrain W, Vector2 o, float hd, float y0, Bit[] row, Paint paint, Action<NetLab> built = null, TrackNet net = null)
 	{
-		string name = string.Join(" + ", row.Select(b => b.Name)); var L = new NetLab(W, 1) { Where = name }; var N = L.N; float gm = Math.Min(RailSettings.BuildGrade, RailSettings.MaxGrade);
+		string name = string.Join(" + ", row.Select(b => b.Name)); var L = new NetLab(W, 1) { Where = name }; if (net != null) L.N = net; var N = L.N; float gm = Math.Min(RailSettings.BuildGrade, RailSettings.MaxGrade);
 		// ---- first on paper: where the line will run, and the ground for it
 		var way = new List<(float x, float z, float y, float water)>(); var st = new BuildStart { X = o.X, Z = o.Y, H = hd, Y = y0 }; var mids = new List<(float x, float z, float h, float y, Bit b)>();
 		foreach (var b in row)
@@ -54,7 +54,7 @@ public partial class Main
 		}
 		paint.Back(); paint.Along(way);
 		// ---- the lines that are there already
-		foreach (var m in mids) if (m.b.Extra is "over" or "under") { float h = m.h + MathF.PI / 2, y = m.y + (m.b.Extra == "over" ? -8 : 11); if (!LevelLine(N, new(m.x - MathF.Cos(h) * 32, m.z - MathF.Sin(h) * 32), h, y, 64).All(p => p.Ok)) L.Fault("the crossing line was refused", name); }
+		foreach (var m in mids) if (m.b.Extra is "over" or "under") { float h = m.h + MathF.PI / 2, y = m.y + (m.b.Extra == "over" ? -8 : 11); if (!LevelLine(N, new(m.x - MathF.Cos(h) * 32, m.z - MathF.Sin(h) * 32), h, y, 64).All(p => p.Ok)) L.Fault("the crossing line was refused", name); foreach (var s in N.Segs) L.Crossing.Add(s.Id); }
 		// ---- the line itself, piece by piece; before each step what it was, for undo
 		var before = new List<string>(); void Step(Action a) { int u = N.UndoCount; var p = L.Print(); a(); while (before.Count < N.UndoCount) before.Add(before.Count == u ? p : null); }
 		for (int u = 0; u < N.UndoCount; u++) before.Add(null);
@@ -77,6 +77,7 @@ public partial class Main
 		if (stop) return L;
 		// ---- what came of it
 		L.All(); var made = N.Segs.SelectMany(s => s.Spans ?? new()).Select(z => z.Type).ToHashSet(); foreach (char c in new[] { 't', 'b' }) { bool want = row.Any(b => b.Want == c), has = made.Contains(c); if (want && !has) L.Fault(c == 't' ? "a hill without a tunnel" : "a valley or water without a bridge", name); if (has && !want) L.Fault(c == 't' ? "a tunnel nobody needs" : "a bridge nobody needs", name); }
+		if (built != null) { built(L); if (net == null) N.Carve(W); return L; }
 		Saved(L); int count = N.UndoCount; while (N.UndoCount > 0) { int u = N.UndoCount; N.Undo(); if (before[u - 1] is { } was && L.Print() != was) L.Fault("undo does not give the same track back", $"step {u} of {count}"); } N.Carve(W); if (N.Segs.Count > 0 || L.GroundSum() != 0) L.Fault("undo does not give the same ground back", $"{L.GroundSum()}");
 		return L;
 	}

@@ -20,6 +20,7 @@ public class NetLab
 	public static int Most(string kind) => Open.GetValueOrDefault(kind);
 	public static float Jog;   // --jog=N: moves every starting point by N millimetres: other rounding, so other choices, as on another machine
 	public readonly Terrain T; public TrackNet N = new(); public readonly Random R; public readonly SortedDictionary<string, (int n, string ex)> Faults = new(); public readonly SortedDictionary<string, int> Did = new(); public string Where = ""; public int Metres;
+	public readonly HashSet<int> Crossing = new(); public double Driven;   // the lines the test laid across; metres its trains went
 	public NetLab(Terrain t, int seed) { T = t; R = new Random(seed); }
 	bool PathShort(Seg a, float ta, Seg b, float tb, float most) { var q = new Queue<(int n, float d)>(); q.Enqueue((a.A, ta)); q.Enqueue((a.B, a.L - ta)); var best = new Dictionary<int, float>(); while (q.Count > 0) { var (n, d) = q.Dequeue(); if (d > most || best.TryGetValue(n, out var o) && o <= d) continue; best[n] = d; if (b.A == n && d + tb <= most || b.B == n && d + b.L - tb <= most) return true; foreach (var s in N.Segs) if (s.A == n || s.B == n) q.Enqueue((s.A == n ? s.B : s.A, d + s.L)); } return false; }
 	public void Fault(string kind, string ex) { var f = Faults.GetValueOrDefault(kind); Faults[kind] = (f.n + 1, f.n < 3 ? (f.ex == null ? "" : f.ex + " | ") + $"{Where}: {ex}" : f.ex); }

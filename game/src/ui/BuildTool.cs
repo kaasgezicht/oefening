@@ -68,13 +68,13 @@ public partial class BuildTool : Node
 	public void RouteClear(bool hint = true) { PeekStop(); Busy = false; RtA = RtB = null; if (Tool == Mode.Route) Plan = null; if (hint) { Show(); Hint(); } }
 	public void SetPrefer(Route.Prefer p) { Prefer = p; if (RtA != null && RtB != null) RunRoute(); else { if (peekB != null) Search(peekB, true); Changed?.Invoke(); } }
 
-	Route.End EndAt(Vector2 sp, Vector3 h)
+	public Route.End EndAt(Vector2 sp, Vector3 h)
 	{
 		var n = EndNear(sp, RtA?.Node);
 		if (n != null) return new Route.End { Node = n, X = n.X, Z = n.Z, Y = n.Y, H = n.H };
 		// on a line (not near a free end): the route branches off there (a junction, as in Branch mode)
 		var q = Net.NearestOnTrack(h.X, h.Z, Math.Max(6, Cam.Dist * 0.03f));
-		if (q != null && q.Value.t > 4 && q.Value.t < q.Value.seg.L - 4) { var (seg, t, _) = q.Value; var p = TrackGeo.Point(seg, t); return new Route.End { JuncSeg = seg, JuncT = t, X = p.x, Z = p.z, Y = TrackGeo.Y(seg, t), H = p.h }; }
+		if (q != null && TrackNet.JoinAt(q.Value.seg, q.Value.t) is { } t) { var seg = q.Value.seg; var p = TrackGeo.Point(seg, t); return new Route.End { JuncSeg = seg, JuncT = t, X = p.x, Z = p.z, Y = TrackGeo.Y(seg, t), H = p.h }; }
 		return new Route.End { X = h.X, Z = h.Z, Y = TrackGeo.Ground0(h.X, h.Z) + TrackGeo.FormationDrop };
 	}
 
@@ -496,8 +496,7 @@ public partial class BuildTool : Node
 		{
 			var q = Net.NearestOnTrack(h.Value.X, h.Value.Z, Math.Max(6, Cam.Dist * 0.03f));
 			if (q == null) { Nope("Tap on a track to branch off it"); return; }
-			var (seg, t, _) = q.Value;
-			if (t < 4 || t > seg.L - 4) { Nope("Too close to the end of a piece: tap a little further along"); return; }
+			var seg = q.Value.seg; if (TrackNet.JoinAt(seg, q.Value.t) is not { } t) { Nope("This piece is too short for a junction: tap a little further along"); return; }
 			var p = TrackGeo.Point(seg, t); float hd = p.h;
 			// the branch leaves in the direction the camera looks along the track
 			var f = -Cam.GlobalTransform.Basis.Z; if (MathF.Cos(hd) * f.X + MathF.Sin(hd) * f.Z < 0) hd += Mathf.Pi;
@@ -526,7 +525,7 @@ public partial class BuildTool : Node
 		else
 		{
 			var q = Net.NearestOnTrack(h.Value.X, h.Value.Z, Math.Max(4, Cam.Dist * 0.012f));
-			if (q != null && q.Value.t > 4 && q.Value.t < q.Value.seg.L - 4) { var (seg, t, _) = q.Value; var p = TrackGeo.Point(seg, t); strokeStart = new BuildStart { JuncSeg = seg, JuncT = t, X = p.x, Z = p.z, Y = TrackGeo.Y(seg, t), H = p.h, G = TrackGeo.Grade(seg, t) }; juncPick = true; }
+			if (q != null && TrackNet.JoinAt(q.Value.seg, q.Value.t) is { } t) { var seg = q.Value.seg; var p = TrackGeo.Point(seg, t); strokeStart = new BuildStart { JuncSeg = seg, JuncT = t, X = p.x, Z = p.z, Y = TrackGeo.Y(seg, t), H = p.h, G = TrackGeo.Grade(seg, t) }; juncPick = true; }
 			else { strokeStart = new BuildStart { X = h.Value.X, Z = h.Value.Z }; juncPick = false; }
 			stroke = new List<Vector2> { new(h.Value.X, h.Value.Z) };
 		}
