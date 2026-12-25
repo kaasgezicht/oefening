@@ -105,7 +105,7 @@ jobs:
       - name: Self-test (headless, Linux) and one picture (software GL, catches shader errors)
         run: |
           cd game
-          timeout 900 $GODOT_BIN --headless -- --selftest 2>&1 | tee selftest.log
+          timeout 1500 $GODOT_BIN --headless -- --selftest 2>&1 | tee selftest.log
           grep -q "SELFTEST OK" selftest.log
           ! grep -E "SCRIPT ERROR|SHADER ERROR|Unhandled exception|SELFTEST FAILED" selftest.log
           sudo apt-get update -qq >/dev/null; sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 >/dev/null

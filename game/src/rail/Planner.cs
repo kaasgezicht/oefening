@@ -23,6 +23,8 @@ public class Plan
 	public float MinR = 1e9f, Steep, Bridge, Tunnel;   // the ghost label: tightest curve, steepest grade, structure metres
 	public Vector3 End; public float EndH;
 	public List<(Seg old, Seg neu)> Mends;   // track there already whose bridge or tunnel goes on in this one, or closes up with it
+	public Vector2? FaultAt;   // where the rules refused it, when that is one place
+	public Works.Best Lie;   // (a route: how its heights were worked out)
 	public float Length => Pieces?.Sum(p => p.L) ?? 0;
 }
 
@@ -41,9 +43,9 @@ public static partial class Planner
 	static float Clamp(float v, float a, float b) => v < a ? a : v > b ? b : v;
 
 	/// heights, structures and a summary for a set of pieces
-	public static Plan Make(BuildStart st, List<Piece> pieces, TNode snap, ProfileMode mode, float grade = 0, bool pieceMode = false, Func<float, float> target = null, bool smooth = false, TrackNet.Near near = null)
+	public static Plan Make(BuildStart st, List<Piece> pieces, TNode snap, ProfileMode mode, float grade = 0, bool pieceMode = false, Func<float, float> target = null, bool smooth = false, TrackNet.Near near = null, Works.Best lie = null, float cut = 0)
 	{
-		int win = smooth ? 40 : 5, its = smooth ? 6 : 3;   // a routed line follows the heights the search chose (tunnel routes: smoothed hard)
+		int win = smooth ? 40 : lie != null ? 3 : 5, its = smooth ? 6 : lie != null ? 2 : 3;   // a routed line follows the heights the search chose (tunnel routes: smoothed hard)
 		var T = TrackGeo.T; float gmax = RailSettings.MaxGrade, y0 = st.Y, Lt = pieces.Sum(p => p.L); float? gIn = st.Fixed ? st.G : null, gEnd = snap != null ? -snap.G : null;
 		string bad = ""; if (mode == ProfileMode.Follow || snap != null && pieceMode) target = SideBySide(st, pieces, snap, near, target);
 		foreach (var p in pieces)
@@ -55,14 +57,14 @@ public static partial class Planner
 			(pieceMode ? "Use Up / Down pieces to bring them level first." : "Start further away so it can climb.");
 		if (snap != null)
 		{
-			if (mode == ProfileMode.Follow) { if (!TrackGeo.ProfileFollow(pieces, y0, snap.Y, gmax, gIn, target, win, its, gEnd)) bad = bad == "" ? TooSteep() : bad; }
+			if (mode == ProfileMode.Follow) { if (!TrackGeo.ProfileFollow(pieces, y0, snap.Y, gmax, gIn, target, win, its, gEnd, lie != null)) bad = bad == "" ? TooSteep() : bad; }
 			else
 			{
 				float avg = (snap.Y - y0) / Lt; if (Math.Abs(avg) > gmax * 1.001f && bad == "") bad = TooSteep();
 				if (bad == "" && !TrackGeo.ProfileEven(pieces, y0, snap.Y, gIn, gEnd, gmax, true)) bad = TooSteep();
 			}
 		}
-		else if (mode == ProfileMode.Follow) TrackGeo.ProfileFollow(pieces, y0, null, gmax, gIn, target, win, its);
+		else if (mode == ProfileMode.Follow) TrackGeo.ProfileFollow(pieces, y0, null, gmax, gIn, target, win, its, null, lie != null);
 		else if (mode == ProfileMode.EvenToGround)
 		{
 			var lp = pieces[^1]; var e = TrackGeo.Point(lp, lp.L);
@@ -75,7 +77,7 @@ public static partial class Planner
 		if (bad == "") bad = KeepClear(st, pieces, snap, near, mode == ProfileMode.Follow, pieceMode, gmax, gIn, gEnd, target, win, its) ?? "";
 		if (bad == "") bad = InItself(pieces) ?? "";
 		if (bad == "" && InWater(st, pieces) is { } wet) bad = wet + (mode == ProfileMode.Follow ? "" : pieceMode ? ": build it higher, with Up pieces" : ": let the heights follow the ground");
-		var stt = TrackGeo.Classify(pieces, near?.Before, near?.After, near); if (bad == "" && stt.Bares) bad = TrackGeo.BaresMsg;
+		var stt = TrackGeo.Classify(pieces, near?.Before, near?.After, near, lie, cut); Vector2? where = null; if (bad == "" && stt.Bares) { bad = TrackGeo.BaresMsg; where = stt.BaresAt; }
 		float steep = 0, minR = 1e9f;
 		foreach (var p in pieces)
 		{
@@ -93,7 +95,7 @@ public static partial class Planner
 		if (snap != null) parts.Add("joins up");
 		return new Plan
 		{
-			Pieces = pieces, Start = st, Snap = snap, Ok = bad == "", Warn = stt.MaxCut > 7 || stt.MaxFill > 7, Msg = bad != "" ? bad : string.Join(", ", parts), MinR = minR, Steep = steep, Bridge = stt.Bridge, Tunnel = stt.Tunnel, Mends = stt.Mends,
+			Pieces = pieces, Start = st, Snap = snap, Ok = bad == "", Warn = stt.MaxCut > 7 || stt.MaxFill > 7, Msg = bad != "" ? bad : string.Join(", ", parts), MinR = minR, Steep = steep, Bridge = stt.Bridge, Tunnel = stt.Tunnel, Mends = stt.Mends, Lie = lie, FaultAt = where,
 			End = new Vector3(end.x, TrackGeo.Y(last, last.L), end.z), EndH = end.h,
 		};
 	}

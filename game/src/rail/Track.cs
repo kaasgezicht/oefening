@@ -139,7 +139,7 @@ public static partial class TrackGeo
 
 	/// heights that follow the ground, smoothed, within the grade limit gmax, from y0 to y1 (y1 null: free end), bending gently (Ease); gIn, gEnd: the grade
 	/// of the track there. Returns false when the ends cannot be joined within the limit.
-	public static bool ProfileFollow(List<Piece> pieces, float y0, float? y1, float gmax, float? gIn, Func<float, float> target = null, int win = 5, int its = 3, float? gEnd = null)
+	public static bool ProfileFollow(List<Piece> pieces, float y0, float? y1, float gmax, float? gIn, Func<float, float> target = null, int win = 5, int its = 3, float? gEnd = null, bool exact = false)   // exact: the heights are worked out already, also over and under water
 	{
 		var g = new List<float>(); var ds = new List<float>(); float acc = 0;
 		for (int pi = 0; pi < pieces.Count; pi++)
@@ -149,7 +149,7 @@ public static partial class TrackGeo
 			{
 				var q = Point(p, p.L * k / n);
 				float gg = target != null ? target(acc + p.L * k / n) : Ground0(q.x, q.z) + FormationDrop;
-				var w = Water0(q.x, q.z); if (w.presence > 0) gg = Math.Max(gg, w.surface + 3);
+				var w = Water0(q.x, q.z); if (w.presence > 0 && !(exact && gg < Ground0(q.x, q.z) - 12)) gg = Math.Max(gg, w.surface + (exact ? 1 : 3));
 				g.Add(gg); ds.Add(p.L / n);
 			}
 			acc += p.L;

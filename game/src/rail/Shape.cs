@@ -73,16 +73,16 @@ public static partial class TrackGeo
 	}
 
 	public const string BaresMsg = "It would lay a tunnel beside it bare: keep further from it";
-	public class Stats { public float Bridge, Tunnel, MaxCut, MaxFill, Deep; public bool Bares; public List<(Seg old, Seg neu)> Mends = new(); }   // Deep: the deepest water a bridge stands in; Bares: a cutting would lay a tunnel beside it bare; Mends: track there already whose bridge or tunnel now goes on
+	public class Stats { public float Bridge, Tunnel, MaxCut, MaxFill, Deep; public bool Bares; public Vector2? BaresAt; public List<(Seg old, Seg neu)> Mends = new(); }   // Deep: the deepest water a bridge stands in; Bares: a cutting would lay a tunnel beside it bare; Mends: track there already whose bridge or tunnel now goes on
 
 	/// a stretch of a line as Classify looks at it: a new piece (P), track that is there already (S), or only what lies at a junction (neither: At)
 	public class Part { public Piece P; public Seg S; public bool Back; public char At = 'o'; public int Style; public float L => P?.L ?? S?.L ?? 0; public float T(float s) => Back ? L - s : s; public float Y(float s) => P != null ? TrackGeo.Y(P, T(s)) : TrackGeo.Y(S, T(s)); public (float x, float z, float h) Pt(float s) => P != null ? Point(P, T(s)) : Point(S, T(s)); }
 	public const float LeastHole = 14, LeastTunnel = 24, LeastBridge = 6;   // two structures nearer than LeastHole are one; a hill shorter than LeastTunnel (a coach) is dug through
 
 	/// decides which stretches become bridges (high over the ground, or over water) and tunnels (deep under it)
-	public static Stats Classify(List<Piece> pieces, List<Part> before = null, List<Part> after = null, TrackNet.Near near = null) => ClassifyLine((before ?? new()).Concat(pieces.Select(p => new Part { P = p, Style = RailSettings.BridgeType })).Concat(after ?? new()).ToList(), near);
+	public static Stats Classify(List<Piece> pieces, List<Part> before = null, List<Part> after = null, TrackNet.Near near = null, Works.Best lie = null, float cut = 0) => ClassifyLine((before ?? new()).Concat(pieces.Select(p => new Part { P = p, Style = RailSettings.BridgeType })).Concat(after ?? new()).ToList(), near, lie, cut);
 
-	public static Stats ClassifyLine(List<Part> line, TrackNet.Near near = null)
+	public static Stats ClassifyLine(List<Part> line, TrackNet.Near near = null, Works.Best lie = null, float cut = 0)   // lie: heights worked out with the tunnels in them (a route): there and nowhere else, but in cuttings deeper than cut
 	{
 		var st = new Stats(); var c = new List<char>(); var f = new List<float>(); var wet = new List<bool>(); var part = new List<int>(); var at = new List<float>(); var len = new List<float>(); var sty = new List<int>(); var bare = new List<bool>(); var with = new List<bool>(); var dug = new List<char?>();   // bare, with: beside track that lies open, or in a tunnel
 		float s0 = 0;
@@ -93,18 +93,18 @@ public static partial class TrackGeo
 			for (int k = 0; k <= n; k++)
 			{
 				float s = k == n ? p.L : p.L * k / n; var q = p.Pt(s); float gg = Ground0(q.x, q.z), v = p.Y(s) - FormationDrop - gg; var w = Water0(q.x, q.z); bool wt = w.presence > 0 && w.surface > gg - 0.2f && (!RailSettings.Tunnels || v > -RailSettings.TunnelMin);   // (deep under a lake or the sea it is a tunnel, no bridge)
-				var sp = p.S != null ? SpanAt(p.S.Spans, p.T(s)) : null; c.Add(sp?.Type ?? 'o'); sty.Add(sp?.Style ?? -1); f.Add(v); wet.Add(wt); char? by = p.P != null && v < -3 ? near?.Beside(q.x, q.z, p.Y(s)) : null; char? dg = p.P != null && v < 4 ? near?.Dug(q.x, q.z, q.h, p.Y(s)) : null; dug.Add(dg); bare.Add((by == 'o' || dg == 'o') && v > -RailSettings.TunnelMin - 3); with.Add(by == 't' || dg == 't' && v < -5.5f); part.Add(pi); at.Add(s); len.Add(s0 + s); if (p.P != null && wt) st.Deep = Math.Max(st.Deep, w.surface - gg);
+				var sp = p.S != null ? SpanAt(p.S.Spans, p.T(s)) : null; c.Add(sp?.Type ?? 'o'); sty.Add(sp?.Style ?? -1); f.Add(v); wet.Add(wt); char? by = v < -3 ? near?.Beside(q.x, q.z, p.Y(s)) : null; char? dg = v < 4 ? near?.Dug(q.x, q.z, q.h, p.Y(s)) : null; dug.Add(dg); bare.Add((by == 'o' || dg == 'o') && v > -RailSettings.TunnelMin - 3); with.Add(by == 't' || dg == 't' && v < -5.5f); part.Add(pi); at.Add(s); len.Add(s0 + s); if (p.P != null && wt) st.Deep = Math.Max(st.Deep, w.surface - gg);
 			}
 			s0 += p.L;
 		}
-		int M = c.Count; var was = c.ToArray(); bool New(int k) => line[part[k]].P != null; bool Fixed(int k) => line[part[k]].P == null && line[part[k]].S == null; float tm = RailSettings.TunnelMin, tx = Math.Min(6.5f, tm * 0.75f);
+		int M = c.Count; var was = c.ToArray(); bool New(int k) => line[part[k]].P != null; bool Fixed(int k) => line[part[k]].P == null && line[part[k]].S == null; float first = 0; for (int k = 0; k < M; k++) if (New(k)) { first = len[k]; break; } bool Bore(int k) => lie.Tunnels.Exists(t => len[k] - first > t.a - 1 && len[k] - first < t.b + 1); float tm = RailSettings.TunnelMin, most = cut > 0 ? Math.Max(tm, cut + 1) : tm, tx = Math.Min(6.5f, tm * 0.75f);
 		void Grow(char type, Func<int, bool> want, Func<int, bool> ext)
 		{
 			for (int k = 0; k < M; k++) if (New(k) && c[k] == 'o' && want(k)) c[k] = type;
 			bool May(int k) => c[k] == 'o' && !Fixed(k) && (New(k) ? ext(k) : type == 't' ? ext(k) : want(k));   // (a bank that is there already stays one)
 			for (int k = 1; k < M; k++) if (c[k - 1] == type && May(k) && (New(k) || New(k - 1) || c[k - 1] != was[k - 1])) c[k] = type; for (int k = M - 2; k >= 0; k--) if (c[k + 1] == type && May(k) && (New(k) || New(k + 1) || c[k + 1] != was[k + 1])) c[k] = type;
 		}
-		if (RailSettings.Bridges) Grow('b', k => f[k] > RailSettings.BridgeMin || wet[k], k => f[k] > 2.2f || wet[k]); if (RailSettings.Tunnels) Grow('t', k => (f[k] < -tm || with[k]) && !bare[k], k => f[k] < -tx && !bare[k]);   // (beside a track that lies open it cannot be a tunnel: its mouth comes where the two have parted)
+		if (RailSettings.Bridges) Grow('b', k => f[k] > RailSettings.BridgeMin || wet[k], k => f[k] > 2.2f || wet[k]); if (RailSettings.Tunnels) Grow('t', k => ((lie == null ? f[k] < -most : f[k] < -cut - 1 || f[k] < -tx && Bore(k)) || with[k]) && !bare[k], k => f[k] < (lie == null || Bore(k) ? -tx : -Math.Max(tm, cut)) && !bare[k]);   // (beside a track that lies open it cannot be a tunnel: its mouth comes where the two have parted)
 		// only where the new track has a say: in it or next to it
 		bool Ours(int a, int b) { for (int k = Math.Max(0, a - 1); k <= Math.Min(M - 1, b + 1); k++) if (New(k) || c[k] != was[k]) return true; return false; }
 		IEnumerable<(int a, int b)> Runs() { for (int k = 0; k < M;) { int a = k; while (k < M && c[k] == c[a]) k++; yield return (a, k - 1); } }
@@ -130,8 +130,8 @@ public static partial class TrackGeo
 				int a = k; while (k < k1 && c[k] == c[a]) k++; if (c[a] == 'o' || at[k - 1] - at[a] < 0.5f) continue; float t0 = p.T(at[a]), t1 = p.T(at[k - 1]); int style = 0; if (c[a] == 'b') { style = -1; for (int j = a; j < k && style < 0; j++) style = sty[j]; if (style < 0) style = p.S?.Spans?.Find(q => q.Type == 'b')?.Style ?? (p.P != null ? p.Style : RailSettings.BridgeType); }
 				spans.Add(new Span { T0 = Math.Min(t0, t1), T1 = Math.Max(t0, t1), Type = c[a], Style = style });
 			}
-			spans.Sort((a, b) => a.T0.CompareTo(b.T0)); var o = spans.Count > 0 ? spans : null; if (p.S != null) { var q = p.S.Copy(); q.Spans = o; st.Mends.Add((p.S, q)); continue; }
-			p.P.Spans = o; for (int k = a0; k < k1; k++) if (dug[k] == 't' && c[k] == 'o' || dug[k] == 'o' && c[k] == 't') st.Bares = true; for (int k = a0; k < k1; k++) if (c[k] == 'o') { st.MaxCut = Math.Max(st.MaxCut, -f[k]); st.MaxFill = Math.Max(st.MaxFill, f[k]); } foreach (var s in spans) if (s.Type == 'b') st.Bridge += s.T1 - s.T0; else st.Tunnel += s.T1 - s.T0;
+			spans.Sort((a, b) => a.T0.CompareTo(b.T0)); var o = spans.Count > 0 ? spans : null; if (p.S != null) { for (int k = a0; k < k1; k++) if (dug[k] == 'o' && c[k] == 't' && was[k] != 't') { st.Bares = true; if (st.BaresAt == null) { var z = p.Pt(at[k]); st.BaresAt = new(z.x, z.z); } } var q = p.S.Copy(); q.Spans = o; st.Mends.Add((p.S, q)); continue; }
+			p.P.Spans = o; for (int k = a0; k < k1; k++) if (dug[k] == 't' && c[k] == 'o' || dug[k] == 'o' && c[k] == 't' || dug[k] == 'o' && c[k] == 'o' && RailSettings.Tunnels && f[k] < -RailSettings.TunnelMin - 2.5f) { st.Bares = true; if (st.BaresAt == null) { var q = p.P != null ? Point(p.P, at[k]) : default; st.BaresAt = new(q.x, q.z); } } for (int k = a0; k < k1; k++) if (c[k] == 'o') { st.MaxCut = Math.Max(st.MaxCut, -f[k]); st.MaxFill = Math.Max(st.MaxFill, f[k]); } foreach (var s in spans) if (s.Type == 'b') st.Bridge += s.T1 - s.T0; else st.Tunnel += s.T1 - s.T0;
 		}
 		return st;
 	}

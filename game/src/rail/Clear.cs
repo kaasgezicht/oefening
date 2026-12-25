@@ -50,10 +50,10 @@ public partial class TrackNet
 		{
 			float r = DigReach; for (int i = (int)MathF.Floor((x - r) / C); i <= (int)MathF.Floor((x + r) / C); i++) for (int j = (int)MathF.Floor((z - r) / C); j <= (int)MathF.Floor((z + r) / C); j++) if (cells.TryGetValue(K(i, j), out var l)) foreach (var q in l)
 						{
-							float dx = q.x - x, dz = q.z - z, d = MathF.Sqrt(dx * dx + dz * dz), up = q.y - y; if (d > (q.mouth ? r : r - 2.6f) || MathF.Abs(up) > 22 || Own.Contains(q.seg)) continue;
+							float dx = q.x - x, dz = q.z - z, d = MathF.Sqrt(dx * dx + dz * dz), up = q.y - y; if (d > (q.mouth || q.c == 'o' ? r : r - 2.6f) || MathF.Abs(up) > 22 || Own.Contains(q.seg)) continue;
 							if (MathF.Abs(dx * MathF.Cos(q.h) + dz * MathF.Sin(q.h)) > 2.6f) continue;   // (beside it, not in front of its mouth)
 							float over = TrackGeo.Ground0(x, z) - y + TrackGeo.FormationDrop; if (d < 10 && MathF.Abs(up) < 4 && (q.c == 't' ? over > 3 || q.mouth : over < RailSettings.TunnelMin + 3)) continue;   // (side by side they are both a tunnel or both open: Beside)
-							if (q.c == 't' && up > -5 && Bares(x, z, h, y, q.x, q.z, q.h, q.y, q.mouth)) return 't'; if (q.c == 'o' && up < 5 && Bares(q.x, q.z, q.h, q.y, x, z, h, y, true)) return 'o';
+							if (q.c == 't' && up > -5 && Bares(x, z, h, y, q.x, q.z, q.h, q.y, q.mouth)) return 't'; if (q.c == 'o' && up < HeadRoom && Bares(q.x, q.z, q.h, q.y, x, z, h, y, true)) return 'o';
 						}
 			return null;
 		}
@@ -131,13 +131,14 @@ public partial class TrackNet
 public static partial class Planner
 {
 	/// the plan of a found route: along the heights the search chose, joined to the line it ends on
-	public static Plan FromRoute(TrackNet net, Route.Result res, Route.End a, Route.End b, Route.Prefer prefer)
+	public static Plan FromRoute(TrackNet net, Route.Result res, Route.End a, Route.End b, Route.Prefer prefer) => FromRoute(net.NearFor(a, b), res, a, b, prefer);
+	public static Plan FromRoute(TrackNet.Near near, Route.Result res, Route.End a, Route.End b, Route.Prefer prefer)
 	{
 		var st = a.Node != null ? BuildStart.Of(a.Node) : new BuildStart { X = a.X, Z = a.Z, Y = a.Y, H = res.H0 };
 		if (a.JuncSeg != null) { st.JuncSeg = a.JuncSeg; st.JuncT = a.JuncT; st.G = TrackGeo.Grade(a.JuncSeg, a.JuncT) * (MathF.Cos(res.H0 - TrackGeo.Point(a.JuncSeg, a.JuncT).h) > 0 ? 1 : -1); }   // leaves the line along it
 		var snap = b.Node; if (b.JuncSeg != null) { var l = res.Pieces[^1]; snap = TrackNet.JoinNode(b.JuncSeg, b.JuncT, TrackGeo.Point(l, l.L).h); } Plan p;
-		if (RailSettings.FollowProfile) p = Make(st, res.Pieces, snap, ProfileMode.Follow, target: res.Target, smooth: prefer == Route.Prefer.Tunnel, near: net.NearFor(a, b));
-		else { p = Make(st, res.Pieces, snap, ProfileMode.EvenToGround, near: net.NearFor(a, b)); }
+		if (RailSettings.FollowProfile) p = Make(st, res.Pieces, snap, ProfileMode.Follow, target: res.Target, smooth: prefer == Route.Prefer.Tunnel && res.Lie == null, near: near, lie: res.Lie, cut: Works.For(prefer).Cut);
+		else { p = Make(st, res.Pieces, snap, ProfileMode.EvenToGround, near: near); }
 		if (b.JuncSeg != null) { p.SnapSeg = b.JuncSeg; p.SnapT = b.JuncT; } return p;
 	}
 

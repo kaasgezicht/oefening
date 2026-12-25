@@ -1,0 +1,76 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Trein;
+
+// Where the route search puts its tunnels, cuttings and bridges, on ground made to have one sensible answer (docs/railway-style.md, A; self-test "engineer")
+public partial class Main
+{
+	/// a plain at height y0 round mid with hills on it: shape(a, c) = how high the ground lies above the plain at a along the journey and c to its right
+	static void Shape(Terrain W, Vector2 mid, float hd, float y0, Func<float, float, float> shape)
+	{
+		var G = W.G; float cs = G.cs; for (int j = 0; j <= G.Cell(W.W - 1); j++) for (int i = 0; i <= G.Cell(W.W - 1); i++)
+			{
+				float x = (i + 0.5f) * cs - mid.X, z = (j + 0.5f) * cs - mid.Y, a = x * MathF.Cos(hd) + z * MathF.Sin(hd), c = -x * MathF.Sin(hd) + z * MathF.Cos(hd); G.SetH0(i, j, y0 + shape(a, c));
+				int k = (Math.Min(j, W.N - 1) * W.N + Math.Min(i, W.N - 1)) * 4; W.Water[k] = 0; W.Water[k + 3] = 0;
+			}
+	}
+	/// a ridge: its height over the plain at d from its middle, the top this high, the sides 1 in this, and the foot rounded
+	static float Ridge(float d, float top, float side) => Math.Clamp(top * 1.15f - MathF.Abs(d) / side, 0, top) * Math.Clamp((top * 1.15f * side - MathF.Abs(d)) / 30, 0, 1);
+
+	/// --build=engineer [--view=mouth|above --nth=0.. --prefer=0..3 --preset=green --size=4096]: a journey the route search found, looked at where its tunnel is
+	async System.Threading.Tasks.Task EngineerScene()
+	{
+		string A(string n) => OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith($"--{n}=")) is { } a ? a[(n.Length + 3)..] : null; var net = World.Net; var L = new NetLab(World.T, 5) { N = net }; World.Money.Cash = 1e9; int nth = int.Parse(A("nth") ?? "0"); var pr = (Route.Prefer)int.Parse(A("prefer") ?? "0"); Plan plan = null; float a0 = 0, a1 = 0;
+		for (int i = 0; i < 40 && plan == null; i++)
+		{
+			if (L.Land() is not { } a || L.Land(a, 1500) is not { } b || a.DistanceTo(b) < 600) continue; var p = L.RouteTo(new BuildStart { X = a.X, Z = a.Y, Y = TrackGeo.Ground0(a.X, a.Y) + TrackGeo.FormationDrop }, b, null, pr); if (p?.Ok != true || p.Lie == null || !p.Lie.Tunnels.Any(t => t.b - t.a is > 90 and < 420)) continue; if (nth-- > 0) continue; plan = p; (a0, a1) = p.Lie.Tunnels.First(t => t.b - t.a is > 90 and < 420);
+		}
+		if (plan == null) { Log.Info("engineer: no journey with a tunnel"); return; } Log.Info($"engineer: {plan.Msg}, tunnel {a0:0}-{a1:0}"); (float x, float z, float h) P(float s) { foreach (var q in plan.Pieces) { if (s <= q.L) return TrackGeo.Point(q, s); s -= q.L; } var l = plan.Pieces[^1]; return TrackGeo.Point(l, l.L); }
+		net.BuildPlan(plan); Builder.Close(); ui.ShowBuild(null); await Frames(20); string view = A("view"); Cam.Goal = null; var m = P(view == "mouth" ? a0 : (a0 + a1) / 2); Cam.Target = new Vector3(m.x, TrackGeo.Ground0(P(a0).x, P(a0).z), m.z); Cam.Yaw = view == "mouth" ? Mathf.Pi / 2 * 0 - m.h + Mathf.Pi / 2 + 0.5f + Mathf.Pi : -m.h + 0.6f; Cam.Pitch = view == "mouth" ? 0.25f : view == "above" ? 1.1f : 0.5f; Cam.Dist = view == "mouth" ? 90 : view == "above" ? 900 : 420; await Frames(20);
+	}
+
+	void TestEngineer(Action<bool, string> Check)
+	{
+		var T0 = TrackGeo.T; var lim = (RailSettings.MinRadius, RailSettings.MaxGrade); bool follow = RailSettings.FollowProfile; var W = NetLab.World(4, 7); TrackGeo.T = W; RailSettings.SetLimits(150, 0.04f); RailSettings.FollowProfile = true; var mid = new Vector2(W.W / 2, W.W / 2); const float hd = 0.4f, y0 = 80; float far = 1700;
+		Vector2 At(float a, float c) => new(mid.X + MathF.Cos(hd) * a - MathF.Sin(hd) * c, mid.Y + MathF.Sin(hd) * a + MathF.Cos(hd) * c);
+		// the runs of a line: tunnels and bridges, each with its length, depth and how its mouths lie in the hill
+		(List<(char c, float len, float deep, float off, float up)> runs, string text, Plan plan) Look(Route.Prefer pr, float half)
+		{
+			var L = new NetLab(W, 1); var a = At(-half, 0); var p = L.RouteTo(new BuildStart { X = a.X, Z = a.Y, Y = TrackGeo.Ground0(a.X, a.Y) + TrackGeo.FormationDrop }, At(half, 0), null, pr); var o = new List<(char, float, float, float, float)>(); if (p?.Ok != true) return (o, $"no line ({p?.Msg})", p);
+			L.N.AddPieces(null, p.Pieces); var c = L.Chains().Single(); foreach (var r in NetLab.Runs(c)) { if (r.C == 'o') continue; var (off, up) = r.C == 't' ? Mouths(c, r) : (0, 0); o.Add((r.C, r.L, r.Deep, off, up)); } return (o, $"{p.Length:0} m" + string.Join("", o.Select(r => r.Item1 == 't' ? $", tunnel {r.Item2:0} m ({r.Item4:0}°)" : $", bridge {r.Item2:0} m")), p);
+		}
+		var ways = new[] { Route.Prefer.Scenic, Route.Prefer.Direct, Route.Prefer.Tunnel };
+		try
+		{
+			string s = ""; bool ok = true; void Case(string name, Route.Prefer[] who, float half, Func<List<(char c, float len, float deep, float off, float up)>, Plan, bool> good) { s = ""; ok = true; foreach (var pr in who) { var (r, t, p) = Look(pr, half); bool g = p?.Ok == true && good(r, p); ok &= g; s += $"; {BuildTool.PreferName(pr)} {t}{(g ? "" : " WRONG")}"; } Check(ok, $"engineer: {name}{s}"); }
+			Shape(W, mid, hd, y0, (a, c) => MathF.Max(0, 8.5f * MathF.Cos(Math.Clamp(a / 110, -1, 1) * Mathf.Pi / 2)));
+			Case("a low hump is dug through, not tunnelled", ways[..2], 500, (r, p) => r.Count == 0 && p.Length < 1060);
+			Shape(W, mid, hd, y0, (a, c) => Ridge(a, 60, 2)); float wide = 2 * 60 * 1.15f * 2;
+			Case("a long ridge between two plains gets one tunnel, square to it", ways, 600, (r, p) => r.Count == 1 && r[0].c == 't' && r[0].len > 60 && r[0].len < wide && r[0].off < 30 && r[0].up > 0.25f && p.Length < 1350);
+			Shape(W, mid, hd, y0, (a, c) => Ridge(a * MathF.Cos(0.8f) + c * MathF.Sin(0.8f), 60, 2));
+			Case("a ridge at 46 degrees across the way: the line turns towards it", ways[..2], 700, (r, p) => r.Count == 1 && r[0].c == 't' && r[0].off < 40 && r[0].len < wide / MathF.Cos(0.8f));
+			Shape(W, mid, hd, y0, (a, c) => MathF.Max(Ridge(a - 95, 40, 1.5f), Ridge(a + 95, 40, 1.5f)));
+			Case("two ridges close together: no scrap of daylight between two tunnels", ways, 600, (r, p) => r.Count(q => q.c == 't') is 1 or 2 && r.All(q => q.len > 60) && Gap(p) >= 44);
+			Shape(W, mid, hd, y0, (a, c) => -Ridge(a, 24, 2.2f));
+			Case("a valley gets one bridge from side to side", ways, 500, (r, p) => r.Count == 1 && r[0].c == 'b' && r[0].len > 60 && p.Length < 1200);
+			// a hill that ends: Scenic may go round it, Direct goes through
+			Shape(W, mid, hd, y0, (a, c) => Ridge(MathF.Sqrt(a * a + c * c * 0.12f), 70, 2));
+			Case("a broad hill: straight on is a tunnel", new[] { Route.Prefer.Direct, Route.Prefer.Tunnel }, 600, (r, p) => r.Count == 1 && r[0].c == 't' && p.Length < 1300);
+			Case("a broad hill on the surface: round it", new[] { Route.Prefer.Surface }, 600, (r, p) => !r.Any(q => q.c == 't'));
+		}
+		finally { TrackGeo.T = T0; RailSettings.SetLimits(lim.MinRadius, lim.MaxGrade); RailSettings.FollowProfile = follow; }
+	}
+	/// the least daylight between two tunnels of a plan
+	static float Gap(Plan p) { float s0 = 0, last = -1e9f, gap = 1e9f; foreach (var q in p.Pieces) { foreach (var sp in q.Spans ?? new()) if (sp.Type == 't') { if (s0 + sp.T0 - last > 1) gap = Math.Min(gap, s0 + sp.T0 - last); last = s0 + sp.T1; } s0 += q.L; } return gap; }
+
+	/// how the mouths of a tunnel lie in the hill, the worse of the two: degrees off the way straight up the slope, and how much the ground rises over the first 24 m
+	static (float off, float up) Mouths(List<(char c, float deep, Seg s, float t)> c, NetLab.Run r) => (MathF.Max(MouthOf(c, r, false).off, MouthOf(c, r, true).off), MathF.Min(MouthOf(c, r, false).up, MouthOf(c, r, true).up));
+	static (float off, float up) MouthOf(List<(char c, float deep, Seg s, float t)> c, NetLab.Run r, bool far)
+	{
+		int k = far ? r.B - 1 : r.A, i = Math.Clamp(far ? k - 6 : k + 6, r.A, r.B - 1); var x = TrackGeo.Point(c[k].s, c[k].t); var y = TrackGeo.Point(c[i].s, c[i].t); var v = new Vector2(y.x - x.x, y.z - x.z).Normalized();
+		float G(float f, float s) => TrackGeo.Ground0(x.x + v.X * f - v.Y * s, x.z + v.Y * f + v.X * s); float up = (G(20, 0) - G(-4, 0)) / 24, side = (G(8, 12) - G(8, -12)) / 24; return (MathF.Abs(MathF.Atan2(side, up)) * 57.3f, up);
+	}
+}

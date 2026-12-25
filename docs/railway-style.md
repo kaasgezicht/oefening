@@ -55,7 +55,7 @@ Scenic also has 51 of 145 tunnels that are under 60 m or never have 12 m of grou
 
 **Targets for RW4** (same 100 routes, Scenic): tunnels under 60 m or never 12 m deep: 51 → **0** · portals more than 60° off square: 24 % → **at most 5 %**, more than 45°: 42 % → **at most 15 %** · hill behind the portal under 1 in 4: 45 % → **at most 15 %** · dips and gaps under 60 m between tunnels: **0** · gaps between bridges: 32 → **at most 10** · found: at least 91, Surface clearly more than 41 or a clear word why not · search time at most 1.3 ×.
 
-## After RW4, part a (measured with `rw4a-wip.patch`, not in the game yet; same 100 routes, same grade and curves)
+## After RW4, part a (measured 24 Dec, before the last fixes near other track; same 100 routes, same grade and curves)
 | | Scenic | Direct | Tunnels | Surface |
 |---|---|---|---|---|
 | found, of 100 (was) | 95 (91) | 92 (92) | 90 (87) | **93 (41)** |
