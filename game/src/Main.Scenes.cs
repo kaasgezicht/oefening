@@ -376,6 +376,13 @@ public partial class Main
 				foreach (int sd in new[] { 1, -1 }) { if (T.List.Count == 2) break; float nx = pm.x - MathF.Sin(pm.h) * 4.5f * sd, nz = pm.z + MathF.Cos(pm.h) * 4.5f * sd; if (n.NearestOnTrack(nx, nz, 1) != null) T.Add(new Vector3(nx, 0, nz), 1); }
 				if (T.List.Count == 2) { var (a, c) = (T.List[0], T.List[1]); c.Rev = a.Pose[0].Basis.X.Dot(c.Pose[0].Basis.X) > 0 ? -1 : 1; for (int i = 0; i < 70; i++) T.Step(0.1); }
 				Log.Info("passing: " + string.Join(" | ", T.List.Select(t => $"{t.Name} {t.Status} {t.Kmh:0} km/h")) + $"; red: {n.Signals.Count(T.SignalRed)} of {n.Signals.Count}, posts moved {World.SignalsView.Moved}"); Clock.Speed = 0; Cam.Dist = 150; Cam.Pitch = 0.5f; await Frames(40);
+				// --view=tool|turn|away|back: with the Signals tool out, the crosshair beside the line, on a signal, on it once more; back: the posts from behind
+				if (OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith("--view="))?[7..] is { } vw)
+				{
+					if (OS.GetCmdlineUserArgs().Contains("--old")) { foreach (var g in n.Signals) g.Dir = 0; n.TouchSignals(); World.SignalsView.SetAspects(T.SignalRed); }
+					var g0 = n.Signals[0]; var gp = TrackGeo.Point(n.SegById(g0.Seg), g0.T); Vector3 aim0 = new(gp.x, TrackGeo.Y(n.SegById(g0.Seg), g0.T), gp.z); Cam.Goal = null; Cam.Dist = 90; if (vw == "back") { Cam.Dist = 60; Cam.Pitch = 0.3f; Cam.Target = aim0; await Frames(20); }
+					else { OpenBuild(); b.SetTool(BuildTool.Mode.Signal); Pad.Active = true; if (vw == "tool") aim0 += new Vector3(-MathF.Sin(gp.h), 0, MathF.Cos(gp.h)) * 4 + new Vector3(MathF.Cos(gp.h), 0, MathF.Sin(gp.h)) * 34; for (int kk = 0; kk < 4; kk++) { if (kk == 0) Cam.Target = aim0; else if (b.Pick(GetViewport().GetVisibleRect().Size / 2) is { } h) Cam.Target += new Vector3(aim0.X - h.X, 0, aim0.Z - h.Z); await Frames(10); } if (vw == "away") { b.Tap(GetViewport().GetVisibleRect().Size / 2); await Frames(10); } Log.Info($"signals: {b.AimNow}; {b.Info}; cash {World.Money.Cash:0}"); }
+				}
 			}
 		}
 		else if (kind == "lift")

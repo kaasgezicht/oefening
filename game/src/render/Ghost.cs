@@ -12,7 +12,7 @@ namespace Trein;
 public partial class Ghost : Node3D
 {
 	ImmediateMesh band, trail, last, aimPiece; MeshInstance3D aim; MeshInstance3D bandNode, trailNode;
-	MultiMeshInstance3D rings; MeshInstance3D marker; Label3D label;
+	MultiMeshInstance3D rings, ways; MeshInstance3D aimWay; MeshInstance3D marker; Label3D label;
 	public TNode Hover;   // the ring under the mouse
 
 	static StandardMaterial3D Mat(bool depth) => new()
@@ -35,6 +35,9 @@ public partial class Ghost : Node3D
 			MaterialOverride = ringMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
 		};
 		AddChild(rings);
+		StandardMaterial3D W(bool own) => new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = !own, NoDepthTest = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, RenderPriority = own ? 12 : 9 };
+		ways = new MultiMeshInstance3D { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = SignalView.Arrow }, MaterialOverride = W(false), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(ways);
+		aimWay = new MeshInstance3D { Mesh = SignalView.Arrow, MaterialOverride = W(true), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false }; AddChild(aimWay);
 		marker = new MeshInstance3D
 		{
 			Mesh = new CylinderMesh { TopRadius = 0, BottomRadius = 0.5f, Height = 1.2f, RadialSegments = 12 },
@@ -155,5 +158,20 @@ public partial class Ghost : Node3D
 		if (start != null) marker.Transform = new Transform3D(Basis.Identity.Scaled(Vector3.One * s * 0.9f), start.Value + new Vector3(0, s * 0.9f * 0.6f + 0.4f, 0));
 	}
 
-	public void Clear() { band.ClearSurfaces(); last.ClearSurfaces(); aimPiece.ClearSurfaces(); aim.Visible = false; trail.ClearSurfaces(); rings.Multimesh.InstanceCount = 0; marker.Visible = false; label.Visible = false; Hover = null; }
+	/// the way a signal's trains go: a flat arrow on the track that runs up to it, as big on screen at any distance
+	static Transform3D Way(Seg s, float t, int dir, float camDist, float off) { float k = Math.Clamp(camDist * 0.021f, 1.6f, 45f); var f = SignalView.At(s, t, dir < 0, 0, 0.7f); f.Origin -= f.Basis.X * (k * 1.3f + off); return f.ScaledLocal(new Vector3(k, 1, Math.Min(k, 3.6f))); }   // (never wider than its own track)
+	/// an arrow for every signal, while the Signals tool is out (null: none); but: the one under the crosshair has its own
+	public void ShowWays(TrackNet net, float camDist, int but)
+	{
+		var l = new List<(Transform3D f, Color c)>(); if (net != null) foreach (var g in net.Signals) if (g.Id != but && net.SegById(g.Seg) is { } s) foreach (int d in g.Dir == 0 ? new[] { 1, -1 } : new[] { g.Dir }) l.Add((Way(s, g.T, d, camDist, 0), new Color(0.45f, 0.85f, 1f, 0.95f)));
+		var mm = ways.Multimesh; mm.InstanceCount = l.Count; for (int i = 0; i < l.Count; i++) { mm.SetInstanceTransform(i, l[i].f); mm.SetInstanceColor(i, l[i].c); }
+	}
+	/// the way the signal under the crosshair will look after the tap (red: it goes)
+	public void ShowAimWay(Seg s, float t, int dir, bool bad, float camDist)
+	{
+		aimWay.Visible = s != null; if (s == null) return; aimWay.Transform = Way(s, t, dir, camDist, Math.Clamp(camDist * 0.027f, 3f, 70f)); ((StandardMaterial3D)aimWay.MaterialOverride).AlbedoColor = bad ? new Color(1f, 0.3f, 0.18f) : new Color(1f, 1f, 0.92f);
+	}
+	public int WaysShown => ways.Multimesh.InstanceCount; public bool AimWayShown => aimWay.Visible;
+
+	public void Clear() { ways.Multimesh.InstanceCount = 0; aimWay.Visible = false; band.ClearSurfaces(); last.ClearSurfaces(); aimPiece.ClearSurfaces(); aim.Visible = false; trail.ClearSurfaces(); rings.Multimesh.InstanceCount = 0; marker.Visible = false; label.Visible = false; Hover = null; }
 }

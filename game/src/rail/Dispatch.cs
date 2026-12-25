@@ -14,6 +14,7 @@ namespace Trein;
 //  3. The last free track of a loop is not taken behind a train going the same way while another comes the other way: that one needs it.
 //  4. With no track free a train waits before the points, not on them, and chooses again as soon as one is free.
 //  6. First come, first served: every step the train that has waited longest at a red asks first (Trains.Step).
+//  7. A signal shows its lamps one way, but it divides the track for both: a train that comes from behind it also waits until the track beyond is free.
 //  5. Trains that wait for each other in a circle all the same (an old save, a loop without enough signals): one backs up. Where that has not helped
 //     (every track of two termini full, each train on its way to the other one) one goes to the nearest free track, out of the way, and on from there.
 public partial class Trains

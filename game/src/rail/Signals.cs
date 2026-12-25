@@ -134,7 +134,7 @@ public partial class TrackNet
 	public int BlockCount() { if (blocks == null) BuildBlocks(); var p = blocks.Value.parent; return p.Keys.Count(k => p[k] == k); }
 
 	// ---- editing signals
-	public Signal AddSignal(Seg s, float t) { PushUndo(); var g = new Signal { Id = NextId++, Seg = s.Id, T = Math.Clamp(t, 0.5f, s.L - 0.5f), Dir = 1 }; Signals.Add(g); RaiseChanged(); return g; }
+	public Signal AddSignal(Seg s, float t, int dir = 1) { PushUndo(); var g = new Signal { Id = NextId++, Seg = s.Id, T = Math.Clamp(t, 0.5f, s.L - 0.5f), Dir = dir }; Signals.Add(g); RaiseChanged(); return g; }
 	public void TurnSignal(Signal g, int dir) { PushUndo(); var q = Signals.Find(x => x.Id == g.Id); if (q != null) q.Dir = dir; RaiseChanged(); }
 	/// signals for a new passing loop (its second track, joined at both ends): one at each end of both tracks, just clear of the points, so that trains
 	/// can pass each other there; part of the same undo step. None when signals stand there already or no train fits between them. How many were placed
@@ -146,11 +146,12 @@ public partial class TrackNet
 			var J = Junction(nid); if (J == null || !J.Branches.Any(laid.Contains)) return 0;
 			(Seg seg, float t, int dir, bool blocked) At(Seg b, float d) => Advance(b, b.A == nid ? 0 : b.L, b.A == nid ? 1 : -1, d);
 			float d = 10; for (; d < 90; d += 1) { var (p, q) = (At(J.Branches[0], d), At(J.Branches[1], d)); if (p.blocked || q.blocked) return 0; var (u, v) = (TrackGeo.Point(p.seg, p.t), TrackGeo.Point(q.seg, q.t)); if ((u.x - v.x) * (u.x - v.x) + (u.z - v.z) * (u.z - v.z) > 4.2f * 4.2f) break; }
-			foreach (var b in J.Branches) { var a = At(b, d + 4); put.Add(new Signal { Seg = a.seg.Id, T = Math.Clamp(a.t, 0.5f, a.seg.L - 0.5f) }); if (Signals.Any(g => g.Seg == a.seg.Id || g.Seg == b.Id)) return 0; }
+			foreach (var b in J.Branches) { var a = At(b, d + 4); put.Add(new Signal { Seg = a.seg.Id, T = Math.Clamp(a.t, 0.5f, a.seg.L - 0.5f), Dir = -a.dir }); if (Signals.Any(g => g.Seg == a.seg.Id || g.Seg == b.Id)) return 0; }
 		}
 		if (laid.Sum(q => q.L) < 150) return 0;
 		foreach (var g in put) { g.Id = NextId++; Signals.Add(g); } RaiseChanged(); return put.Count;
 	}
+	public void TouchSignals() { ClearRouting(); RaiseChanged(); }
 	public void RemoveSignal(Signal g) { PushUndo(); Signals.Remove(g); RaiseChanged(); }
 	public Signal SignalNear(float x, float z, float reach)
 	{

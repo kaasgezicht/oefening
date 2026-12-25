@@ -69,7 +69,8 @@ public partial class Main
 			var (g1, g2) = (n.Signals[0], n.Signals[1]); var t = T.Add(new Vector3(200, 0, 0), 1); t.LastStation = n.Stations[0].Id; t.Rev = t.Head.Dir; string bad = ""; bool green = false, red = false, after = false;
 			for (int i = 0; i < 1400 && t.Status[..2] != "At"; i++)
 			{
-				T.Step(0.1); float a = t.Pose.Min(p => p.Origin.X) - 9, b = t.Pose.Max(p => p.Origin.X) + 9; bool r1 = T.SignalRed(g1);
+				T.Step(0.1); float a = t.Pose.Min(p => p.Origin.X) - 9, b = t.Pose.Max(p => p.Origin.X) + 9; bool r1 = T.SignalRed(g1, 1), r2 = T.SignalRed(g1, -1), r3 = T.SignalRed(g2, -1);   // (both signals look both ways: the lamps for trains to the left speak of the other side)
+				if (b < 498 && !r2) bad += $" the other way green with the train at {b:0};"; if (a > 520 && r2) bad += $" the other way red with the train past it at {a:0};"; if (b > 512 && a < 880 && !r3) bad += $" the next one green the other way at {b:0};";
 				if (b > 440 && b < 498) { green |= !r1; if (r1) bad += $" red at {b:0} with a free line;"; }
 				if (b > 512 && a < 880) { red |= r1; if (!r1 && a < 895) bad += $" green behind the train at {a:0};"; }
 				if (a > 905) { after |= !r1; if (r1) bad += $" still red with the train at {a:0};"; }

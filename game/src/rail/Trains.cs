@@ -120,7 +120,7 @@ public partial class Trains
 	public event Action<Train, double, Station> Paid;   // a train earned money at a station
 	readonly TrackNet net;
 	readonly Dictionary<string, HashSet<int>> occ = new();
-	readonly Dictionary<int, bool> face = new();   // what each signal shows the train that comes up to it, this step: red?
+	readonly Dictionary<(int id, int dir), bool> face = new();   // what each signal shows the train that comes up to it that way, this step: red?
 	public readonly Dictionary<int, float> Waiting = new();             // passengers waiting per station
 	public readonly Dictionary<int, Dictionary<string, float>> Stock = new();   // goods waiting per station
 
@@ -298,7 +298,9 @@ public partial class Trains
 	bool RedFor(string b, int id) { if (b != null && occ.TryGetValue(b, out var s)) foreach (int q in s) if (q != id) return true; return false; }
 
 	/// is this signal showing red: what the train coming up to it sees, or with none coming: a train in the track beyond it
-	public bool SignalRed(Signal g) => face.TryGetValue(g.Id, out var r) ? r : g.Dir != 0 ? occ.ContainsKey(net.BlockAt(g.Seg, g.T + g.Dir * 0.2f) ?? "") : occ.ContainsKey(net.BlockAt(g.Seg, g.T - 0.2f) ?? "") || occ.ContainsKey(net.BlockAt(g.Seg, g.T + 0.2f) ?? "");
+	/// (dir: for the trains that run this way; a signal that looks both ways has lamps for each)
+	public bool SignalRed(Signal g, int dir) => face.TryGetValue((g.Id, dir), out var r) ? r : occ.ContainsKey(net.BlockAt(g.Seg, g.T + dir * 0.2f) ?? "");
+	public bool SignalRed(Signal g) => SignalRed(g, g.Dir == 0 ? 1 : g.Dir);
 
 	public record Ev(string Type, float D, object O, int Sid, float T, int Dir);
 
@@ -312,7 +314,7 @@ public partial class Trains
 		var s = net.SegById(pos.Sid); float t = pos.T, d = 0; int dir = pos.Dir, guard = 0;
 		while (s != null && d < maxD && guard++ < 40)
 		{
-			foreach (var g in net.SignalsOn(s.Id, dir)) { float dd = dir > 0 ? g.T - t : t - g.T; if (dd > 0.5f && (g.Dir == 0 || g.Dir == dir)) ev.Add(new("signal", d + dd, g, s.Id, g.T, dir)); }
+			foreach (var g in net.SignalsOn(s.Id, dir)) { float dd = dir > 0 ? g.T - t : t - g.T; if (dd > 0.5f) ev.Add(new("signal", d + dd, g, s.Id, g.T, dir)); }
 			foreach (var st in net.Stations) if (st.Seg == s.Id) { float dd = dir > 0 ? st.T - t : t - st.T; if (dd > 0.5f) ev.Add(new("station", d + dd, st, s.Id, st.T, dir)); }
 			d += dir > 0 ? s.L - t : t; int node = dir > 0 ? s.B : s.A;
 			var n = net.Next(s, node, false); if (n == null) { ev.Add(new("end", d, null, s.Id, 0, dir)); break; }
@@ -323,13 +325,16 @@ public partial class Trains
 		ev.Sort(static (a, b) => a.D.CompareTo(b.D)); return ev;
 	}
 
+	/// does this signal show its lamps to the train that comes to it (else it passes the back of the post)
+	static bool Faces(Ev e) => e.O is Signal g && (g.Dir == 0 || g.Dir == e.Dir);
+
 	/// the first signal ahead, for a train driven by hand: red when another train is in the block beyond it
 	(Ev e, bool red)? SigAhead(Train tr, List<Ev> ev)
 	{
 		foreach (var e in ev)
 		{
-			if (e.Type == "end") break; if (e.Type != "signal") continue;
-			bool red = Ask(tr, e, null).by != null; face[((Signal)e.O).Id] = red; return (e, red);
+			if (e.Type == "end") break; if (e.Type != "signal" || !Faces(e)) continue;
+			bool red = Ask(tr, e, null).by != null; face[(((Signal)e.O).Id, e.Dir)] = red; return (e, red);
 		}
 		return null;
 	}
@@ -543,7 +548,7 @@ public partial class Trains
 		AutoRoute(tr); int bump = tr.Bump; tr.Bump = 0;
 		float v = MathF.Abs(tr.V), look = v * v / (2 * 0.55f) + 180; var ev = ScanTo(tr, look, evs); float stop = 1e9f; string why = ""; float L = tr.Length;
 		var dest = Dest(tr); var D = dest == null ? null : net.DistMap(dest); int res = tr.Res != null ? tr.ResSig : 0; tr.Res = null; tr.RedAt = null; List<int> by = null;
-		float pts = float.NaN; bool first = true;   // the last points before the next signal; the first signal has been looked at
+		float pts = float.NaN; bool first = true, dark = false;   // the last points before the next signal; the first signal has been looked at
 		foreach (var e in ev)
 		{
 			if (e.Type == "end") { if (e.D - 6 < stop) { stop = e.D - 6; why = "end"; } break; }
@@ -555,8 +560,8 @@ public partial class Trains
 			if (e.Type == "signal")
 			{
 				var g = (Signal)e.O; var (need, b) = Ask(tr, e, D); float from = e.D - pts < L + 8 ? pts : e.D; pts = float.NaN;
-				if (first) face[g.Id] = b != null;
-				if (b != null) { by = b; if (first) tr.RedAt = e.D; stop = from - 8; why = "signal"; break; }
+				bool lit = Faces(e); if (first && lit) face[(g.Id, e.Dir)] = b != null;   // (from behind there is no lamp, but the track beyond must be free all the same)
+				if (b != null) { by = b; dark = !lit; if (first) tr.RedAt = e.D; stop = from - 8; why = "signal"; break; }
 				if (first && (res == g.Id || from < v * v / 1.2f + 25)) { tr.Res = need; tr.ResSig = g.Id; foreach (var q in need) AddOcc(q, tr.Id); }   // its way from here is its own
 				first = false;
 			}
@@ -597,12 +602,12 @@ public partial class Trains
 				tr.Dwell += dt; tr.Status = "Reversing"; if (tr.Dwell > 3) { tr.Rev = -tr.Rev; tr.Dwell = 0; tr.Arrived = false; if (net.Stations.Count < 2) tr.LastStation = 0; }
 				return;
 			}
-			tr.Status = why == "signal" ? "Waiting at a red signal" : "Stopped";
+			tr.Status = why == "signal" ? dark ? "Waiting for a free track" : "Waiting at a red signal" : "Stopped";
 			if (why == "signal") tr.RedT += dt;
 			return;
 		}
 		tr.Dwell = 0; tr.Arrived = false; if (v > 1 || why != "signal") tr.RedT = 0;
-		tr.Status = why == "signal" ? "Slowing for a red signal" : why == "station" ? Txt("Arriving at ", tr.NextStation?.Name) : dest != null ? Txt("Running to ", dest.Name) : "Running";
+		tr.Status = why == "signal" ? dark ? "Slowing: the track ahead is taken" : "Slowing for a red signal" : why == "station" ? Txt("Arriving at ", tr.NextStation?.Name) : dest != null ? Txt("Running to ", dest.Name) : "Running";
 		float vn = MathF.Abs(tr.V), err = vt - vn;
 		tr.Throttle = why != "" && vn > vt - 0.4f ? 0 : Math.Clamp(err * 0.4f + 0.12f, 0, 1);
 		tr.Brake = Math.Clamp(-err * 0.35f - 0.05f, 0, 1); if (tr.Brake > 0.02f) tr.Throttle = 0;

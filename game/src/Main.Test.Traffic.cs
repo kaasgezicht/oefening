@@ -91,6 +91,17 @@ public sealed class TrafficLab
 	}
 	public HashSet<string> Blocks(Train q) { var h = new HashSet<string>(); for (float d = 0; d <= q.Length; d += 5) { var w = T.Advance(q.Head, -d).pos; h.Add(N.BlockAt(w.Sid, w.T)); } return h; }
 
+	/// every signal looks one way only, as the ones a player or a passing loop places: for trains on their way to the points it stands near
+	public void OneWay()
+	{
+		foreach (var g in N.Signals)
+		{
+			float To(int dir) { var s = N.SegById(g.Seg); float d = dir > 0 ? s.L - g.T : g.T; int node = dir > 0 ? s.B : s.A; for (int k = 0; k < 20 && N.Junction(node) == null; k++) { var n = N.Next(s, node, false); if (n == null) return 1e6f; d += n.L; node = n.A == node ? n.B : n.A; s = n; } return d; }
+			g.Dir = To(1) <= To(-1) ? 1 : -1;
+		}
+		N.ClearRouting();
+	}
+
 	/// so many minutes of traffic, looked at every tick
 	public bool Tell;   // --only: what every train does, twice a minute
 	public void Run(float min)
@@ -120,7 +131,7 @@ public sealed class TrafficLab
 
 public partial class Main
 {
-	/// --selftest=traffic [--nets=N --jog=J (other networks) --only=seed --parts=1..4 (one, with what every train does)]
+	/// --selftest=traffic [--nets=N --jog=J (other networks) --only=seed --parts=1..4 (one, with what every train does) --signals=one|both (that look one way, or both ways as in old games)]
 	static async System.Threading.Tasks.Task TestTraffic(Action<bool, string> Check)
 	{
 		string A(string n) => OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith($"--{n}=")) is { } a ? a[(n.Length + 3)..] : null; int want = int.Parse(A("nets") ?? "10"), jog = int.Parse(A("jog") ?? "0"); var seeds = new List<(int seed, int parts)>(); if (A("only") is { } o) seeds.Add((int.Parse(o), int.Parse(A("parts") ?? "1")));
@@ -129,12 +140,12 @@ public partial class Main
 			if (A("nets") == null && jog == 0) { seeds.Add((4009, 1)); seeds.Add((2004, 4)); seeds.Add((9002, 2)); }   // the ones that were hard: a train that never got its turn, eight trains, two full termini
 			for (int s = 1000 * jog + 1; seeds.Count < want && s < 1000 * jog + 900; s++) { int p = 1 + seeds.Count % 4; if (TrafficLab.Make(s, p) != null) seeds.Add((s, p)); }
 		}
-		foreach (var (seed, parts) in seeds)
+		foreach (bool one in A("signals") switch { "one" => new[] { true }, "both" => new[] { false }, _ => new[] { true, false } }) foreach (var (seed, parts) in seeds)
 		{
-			await System.Threading.Tasks.Task.Yield(); var L = TrafficLab.Make(seed, parts); if (L == null) { Check(false, $"traffic: network {seed} does not fit"); continue; } L.Fill(Math.Clamp(2 + L.R.Next(L.Loops + 1), 2, Math.Min(8, L.Loops + 1)));
+			await System.Threading.Tasks.Task.Yield(); var L = TrafficLab.Make(seed, parts); if (L == null) { Check(false, $"traffic: network {seed} does not fit"); continue; } if (one) L.OneWay(); L.Fill(Math.Clamp(2 + L.R.Next(L.Loops + 1), 2, Math.Min(8, L.Loops + 1)));
 			if (A("only") != null) { L.Tell = true; GD.Print("traffic stations " + string.Join(" ", L.N.Stations.Select(q => { var e = TrackGeo.Point(L.N.SegById(q.Seg), q.T); return $"{q.Name}@{e.x:0},{e.z:0}"; })) + " signals " + string.Join(" ", L.N.Signals.Select(q => { var e = TrackGeo.Point(L.N.SegById(q.Seg), q.T); return $"{e.x:0},{e.z:0}"; })) + " junctions " + string.Join(" ", L.N.Junctions().Select(q => $"{q.X:0},{q.Z:0}"))); }
 			L.Run(60); bool all = L.Calls.All(c => c >= 2) && L.Stand < 1200;   // (a queue before one busy stretch may be long, but everybody gets a turn)
-			Check(L.Faults.Count == 0 && all && L.T.List.Count >= 2, $"traffic: network {seed} of {parts} parts ({L.Shape}, {L.N.Stations.Count} stations, {L.N.Signals.Count} signals): {L.T.List.Count} trains, {L.Km:0} km, calls {string.Join(" ", L.Calls)} in an hour, longest stand {L.Stand:0} s ({L.StandWhy}), {L.Backs} times one made room{string.Join("", L.Faults.Select(f => $"; {f.Value.n} × {f.Key}: {f.Value.ex}"))}");
+			Check(L.Faults.Count == 0 && all && L.T.List.Count >= 2, $"traffic: network {seed} of {parts} parts ({L.Shape}, {L.N.Stations.Count} stations, {L.N.Signals.Count} {(one ? "one-way " : "")}signals): {L.T.List.Count} trains, {L.Km:0} km, calls {string.Join(" ", L.Calls)} in an hour, longest stand {L.Stand:0} s ({L.StandWhy}), {L.Backs} times one made room{string.Join("", L.Faults.Select(f => $"; {f.Value.n} × {f.Key}: {f.Value.ex}"))}");
 		}
 	}
 }

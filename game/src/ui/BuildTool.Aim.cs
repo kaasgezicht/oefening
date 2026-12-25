@@ -9,9 +9,10 @@ namespace Trein;
 // same rules as Tap. And the heights of new track (Draw and Route): along the ground, or one even grade from end to end.
 public partial class BuildTool
 {
-	public readonly record struct Aim(string Kind, Vector3 P, Seg Seg, bool Bad);   // Kind: ring, line, switch, signal, station, piece, ground
+	public readonly record struct Aim(string Kind, Vector3 P, Seg Seg, bool Bad, int Way = 0, float T = 0, int Id = 0);   // Kind: ring, line, switch, signal, station, piece, ground; Way: the trains the signal is for after the tap, at T on Seg
 	public Aim? AimNow { get; private set; }
 	(Vector2, Vector3, Vector3, Mode, bool, bool, bool, object, object, int, int, int, int) aimKey;
+	int turnedId;   // the signal the last tap turned round: the next tap on it takes it away
 
 	public bool AimLit => ghost.AimShown || AimNow?.Kind == "ring" && ghost.Hover != null || AimNow is { Kind: "piece" } p && p.Seg == LastSeg;
 
@@ -19,10 +20,10 @@ public partial class BuildTool
 	{
 		var sp = Pad.Active ? GetViewport().GetVisibleRect().Size / 2 : mouseAt;
 		bool off = main.SheetOpen || Busy || stroke != null || Lift != null || !Pad.Active && (sp.X < 0 || downAt.Count > 0 || GetViewport().GuiGetHoveredControl() != null);
-		if (off) { if (AimNow != null) { AimNow = null; ghost.ShowAim(null, null, false, 0); } aimKey = default; return; }
+		if (off) { if (AimNow != null) { AimNow = null; ghost.ShowAim(null, null, false, 0); ghost.ShowAimWay(null, 0, 0, false, 0); } aimKey = default; return; }
 		var key = (sp, Cam.GlobalPosition, Cam.GlobalBasis.Z, Tool, Remove, Branch, NewLine, (object)Plan, (object)RtA ?? Cur, Net.Segs.Count, Net.Signals.Count, Net.Stations.Count, Net.UndoCount);
 		if (key == aimKey) return; aimKey = key;
-		var a = AimAt(sp); AimNow = a; if (a == null) { ghost.ShowAim(null, null, false, 0); return; }
+		var a = AimAt(sp); AimNow = a; ghost.ShowAimWay(a?.Way is null or 0 ? null : a.Value.Seg, a?.T ?? 0, a?.Way ?? 0, a?.Bad == true, Cam.Dist); if (a == null) { ghost.ShowAim(null, null, false, 0); return; }
 		var v = a.Value; bool lit = v.Kind == "ring" && ghost.Hover != null && new Vector3(ghost.Hover.X, ghost.Hover.Y, ghost.Hover.Z) == v.P;   // (it is lit already)
 		ghost.ShowAim(lit || v.Kind == "piece" ? null : v.P, v.Kind == "piece" && v.Seg != LastSeg ? v.Seg : null, v.Bad, Cam.Dist);
 	}
@@ -43,8 +44,8 @@ public partial class BuildTool
 		if (Tool == Mode.Signal && !Remove)
 		{
 			if (Net.JunctionNear(h.X, h.Z, reach * 0.8f) is { } j) return Switch(j);
-			if (Net.SignalNear(h.X, h.Z, reach) is { } g && Line((Net.SegById(g.Seg), g.T, 0)) is { } at) return at with { Kind = "signal", Bad = true };
-			return Line(Net.NearestOnTrack(h.X, h.Z, reach));
+			if (Net.SignalNear(h.X, h.Z, reach) is { } g && Line((Net.SegById(g.Seg), g.T, 0)) is { } at) return at with { Kind = "signal", Bad = Goes(g), Way = Goes(g) ? g.Dir : NextWay(g), T = g.T, Id = g.Id };
+			return Net.NearestOnTrack(h.X, h.Z, reach) is { } q && Line(q) is { } on ? on with { Way = SideWay(q.seg, q.t, h), T = q.t } : null;
 		}
 		if (Remove) return Line(Net.NearestOnTrack(h.X, h.Z, Math.Max(6, d * 0.03f))) is { } r ? r with { Kind = "piece", Bad = true } : null;
 		if (Tool == Mode.Route)
@@ -62,6 +63,11 @@ public partial class BuildTool
 		if (!NewLine && Net.JunctionNear(h.X, h.Z, reach * 0.8f) is { } jn) return Switch(jn);
 		return NewLine || Cur == null && Net.Segs.Count == 0 ? Ground() : null;
 	}
+
+	/// what a tap does to a signal: turn it round, or (just turned) take it away
+	bool Goes(Signal g) => g.Dir != 0 && g.Id == turnedId; static int NextWay(Signal g) => g.Dir == 0 ? 1 : -g.Dir;
+	/// a new signal stands on the side of the track you point at, and so is for the trains that have it on their left
+	static int SideWay(Seg s, float t, Vector3 h) { var q = TrackGeo.Point(s, t); return (h.X - q.x) * -MathF.Sin(q.h) + (h.Z - q.z) * MathF.Cos(q.h) > 0.05f ? -1 : 1; }
 
 	// ---- heights of new track
 
