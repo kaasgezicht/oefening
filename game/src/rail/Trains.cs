@@ -170,7 +170,8 @@ public partial class Trains
 			if (f == null || r == null) continue;
 			var X = f.Value.p - r.Value.p; X = X.LengthSquared() < 1e-8f ? new Vector3(MathF.Cos(f.Value.h), 0, MathF.Sin(f.Value.h)) : X.Normalized();
 			var Y = (Vector3.Up - X * X.Y).Normalized(); var Z = X.Cross(Y);
-			tr.Pose[i] = new Transform3D(new Basis(X, Y, Z), f.Value.p - X * v.Pf); if (tr.Derailed != 0) tr.Pose[i] = Fallen(tr.Pose[i], i, tr);
+			float lean = (net.LeanAt(f.Value.s, pf.t) * pf.dir + net.LeanAt(r.Value.s, pr.t) * pr.dir) / 2, up = MathF.Abs(lean) * TrackNet.RailHalf; if (lean != 0) (Y, Z) = (Y * MathF.Cos(lean) + Z * MathF.Sin(lean), Z * MathF.Cos(lean) - Y * MathF.Sin(lean));   // (into the curve, with the track: Lean.cs)
+			tr.Pose[i] = new Transform3D(new Basis(X, Y, Z), f.Value.p - X * v.Pf + new Vector3(0, up, 0)); if (tr.Derailed != 0) tr.Pose[i] = Fallen(tr.Pose[i], i, tr);
 			tr.Grade[i] = (f.Value.grade + r.Value.grade) / 2;
 			if (i == 0) tr.K = f.Value.k;
 		}

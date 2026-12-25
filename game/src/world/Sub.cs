@@ -175,14 +175,14 @@ public class Sub
 		if (!under)
 		{
 			// afloat: it rides the swell; down asked with water under it: it dives
-			if (rise < -0.2f && !Blow) { if (High - Keel - Clear - floor < 0.8f) { if (sayT <= 0) { sayT = 5; Say("Too shallow to dive here"); } W = 0; } else { under = true; Dives++; warnD = false; } }
+			if (rise < -0.2f && !Blow) { if (Math.Min(High, top) - Keel - Clear - floor < 0.8f) { if (sayT <= 0) { sayT = 5; Say("Too shallow to dive here"); } W = 0; } else { under = true; Dives++; warnD = false; } }
 			else W = 0;
 		}
 		if (under)
 		{
 			float y = Y + W * dt; if (y < floor + Keel) { y = Math.Min(Math.Max(y, Y + 3 * dt), floor + Keel); W = Math.Max(W, 0); } Y = y;
 			if (Y >= top - 0.3f && rise >= 0) { under = false; Blow = false; if (deepest > 5) Say($"At the surface: the battery fills. You were {deepest:0} m down"); deepest = 0; }
-			Y = Math.Min(Y, top);
+			Y = Math.Min(Y, Math.Max(top, floor + Keel));   // (a deep trough over a bank does not press it into the ground)
 		}
 		else Y += (Math.Max(top, floor + Keel) - Y) * Math.Min(1, dt * 3);
 		// how it lies: the nose with the climb, over in the turns, on the swell when afloat

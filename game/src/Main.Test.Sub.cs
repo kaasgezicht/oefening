@@ -96,6 +96,17 @@ public partial class Main
 				S.On = false; var hb = S.Near(spot.X, spot.Y); S.Take(hb); bool patched = MathF.Abs(S.Hull - 0.5f) < 0.01f; S.Hull = 0; double cost = S.RepairCost; World.Money.Cash = 5000; S.Repair(); bool part = S.Hull is > 0.3f and < 0.4f && World.Money.Cash < 1; World.Money.Cash = 50000; Run(1); S.Repair(); bool whole = S.Hull > 0.99f && World.Money.Cash is > 39000 and < 41000;
 				Check(below is > 0.01f and < 0.25f && warned && rose && won && patched && cost == 15000 && part && whole, $"sub: ten seconds 10 m too deep cost {below * 100:0} % hull, with a warning ({warned}); at 0 it floats up ({rose}) and stays up ({won}); the crew patches it ({patched}); a repair costs at most € {cost:0} ({part}, {whole})"); }
 		}
+		// a storm, over a bank just deep enough to dive: in a deep trough, with down held, it once was pressed into the ground (1 run in 20 of the wild driving below, by the weather)
+		{
+			var Co = World.Coast; float swell = Co.Swell; double? still = Coast.Still; var (wd, wf) = (Co.WindDir, Co.Wind); Co.Swell = 7; Co.WindDir = 60; Co.Wind = null; (float x, float z, float up, float low, double t) at = (0, 0, 0, 9, 0); int banks = 0;
+			for (float z = 40; z < T.W - 40; z += 12) for (float x = 40; x < T.W - 40; x += 12)
+				{
+					float bed = sea - T.SampleH(x, z); if (bed is < 2.5f or > 14) continue; S.Put(x, z, sea - 0.9f, 0.8f); float up = sea - (S.Y - S.Free); if (!S.Under || up is < 1.65f or > 4) continue; banks++;
+					for (int k = 0; k < 40; k++) { float low = Co.Height(x, z, 100 + k * 1.7) - sea; if (up + low < at.up + at.low) at = (x, z, up, low, 100 + k * 1.7); }
+				}
+			Coast.Still = at.t; S.Put(at.x, at.z, sea - 0.9f, 0.8f); S.Batt = S.Hull = 1; float free = 9; int dives = S.Dives; Run(20, () => { S.InRise = -1; if (S.Under) free = Math.Min(free, S.Free); }); dives = S.Dives - dives; S.InRise = 0; Coast.Still = still; Co.Swell = swell; (Co.WindDir, Co.Wind) = (wd, wf);
+			Check(banks > 0 && at.up + at.low < 0.35f && dives <= 5 && free is > -0.05f and < 9, $"sub: in a storm over a bank {at.up:0.0} m under the sea, in a trough of {at.low:0.0} m ({banks} banks), down held for 20 s: {free:0.00} m of room at least, {dives} dives");
+		}
 		// 500 seconds of wild driving from eight places, a quay and shallows among them: never in the ground, through a quay or out of the sea, and never stuck
 		{
 			// a real pocket between sandbanks (found by this test once in ten runs): whatever you do with the engine on, it comes out

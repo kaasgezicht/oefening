@@ -25,7 +25,7 @@ The four choices: **Scenic** follows A13 before A14 (round the hill, viaducts, s
 
 ## B. Shape of the line (RW5)
 - B1 **Wide flowing curves instead of long straights**; they look more real and make the world look bigger [12]. Never a long straight along the coast or the foot of a hill: let it swing with the land [12][13].
-- B2 **Easement at every curve**, drawn and driven: the curve tightens gradually and the lean grows along with it [7][12]. Length **ours**: 20 m at 150 m radius.
+- B2 **Easement at every curve**, drawn and driven: the curve tightens gradually and the lean grows along with it [7][12]. Length **ours**: 20 m at 150 m radius. **In the game** since RW5b as a lean only (`rail/Lean.cs`): up to 5° at 150 m, over 24 m, flat in switches and at platforms. The sideways shift of a real easement would be L² / 24 R = 0.11 m there: nobody sees that, so the line itself stays as it is.
 - B3 **Opposite curves**: at least one long coach of straight between them [12] = **24 m**, or let the two easements touch [5]. **In the game** since RW5a (`rail/Flow.cs`): of 100 journeys, too close together in Scenic 13 → **3.7 %** (measured just before the last change: Direct 6.1 %, Surface 3.5 %) of the times one curve follows another; at most 5 % (Scenic) and 8 % is checked.
 - B4 **Grades start and end softly** [12]; in the game at most 2.5 % change in 4 m (self-test `network`), RW5 aims for half that.
 - B5 **Viaducts**: even arches of **10–20 m** on slim piers: Ouse 9 m, Ribblehead 14, Glenfinnan 15, Landwasser 20 [6]. Piers taper: at Ribblehead 1.8 m at the top (a seventh of the span), 4 m at the foot, every sixth pier half as thick again [6]. Curved viaducts are the famous ones: Landwasser R 100, Glenfinnan R 241 [6].

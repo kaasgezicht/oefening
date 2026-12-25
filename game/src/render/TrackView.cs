@@ -48,6 +48,7 @@ public partial class TrackView : Node3D
 			live.Add(s.Id); var tu = Turns(s, net); var zs = Zones(s, net); int h = Hash(s);
 			foreach (var u in tu) h = HashCode.Combine(h, u.End, u.Other.Id, u.Div, u.Inner);
 			foreach (var z in zs) h = HashCode.Combine(h, z.Other.Id, z.End, z.Lz);
+			if (net.Leans.TryGetValue(s.Id, out var lean)) foreach (float x in lean) h = HashCode.Combine(h, MathF.Round(x * 2000));
 			h ^= Below(s) ^ net.GroundHash(s); if (versions.TryGetValue(s.Id, out var v) && v == h) continue;
 			versions[s.Id] = h;
 			var seg = s; var T = TrackGeo.T; var all = net; snap ??= net.Segs.ToArray(); var snapL = snap;
@@ -112,9 +113,12 @@ public partial class TrackView : Node3D
 		}
 	}
 
-	struct Q { public float t, x, z, h, y; }
+	struct Q { public float t, x, z, h, y, lean; }
 	static Q At(Seg s, float t) { var p = TrackGeo.Point(s, t); return new Q { t = t, x = p.x, z = p.z, h = p.h, y = TrackGeo.Y(s, t) }; }
 	static Vector3 Wp(Q q, float la, float dy) => new(q.x - MathF.Sin(q.h) * la, q.y + dy, q.z + MathF.Cos(q.h) * la);
+	/// a point on the rails or sleepers, which lean with the track; ballast: it is raised under the outer rail and runs out to its foot
+	static Vector3 Wl(Q q, float la, float dy) => Wp(q, la + q.lean * dy, dy + TrackNet.LeanUp(q.lean, la));
+	static Vector3 Wb(Q q, float la, float dy) => Wp(q, la, dy + Math.Max(0, TrackNet.LeanUp(q.lean, la)) * Math.Clamp((2.7f - MathF.Abs(la)) / 0.7f, 0, 1));
 	static Vector3 Lat(Q q, float e) => new(-MathF.Sin(q.h) * e, 0, MathF.Cos(q.h) * e);
 	static Color Col(float r, float g, float b, float m) => new(r, g, b, m);
 
@@ -178,10 +182,10 @@ public partial class TrackView : Node3D
 
 	static ArrayMesh Build(Seg s, bool near, TrackNet net, List<Turn> tu = null, List<Turn> zones = null)
 	{
-		var B = new Buf(); tu ??= new(); List<(float t0, float t1, int side, float d0, float d1)> walls = null; net?.Walls.TryGetValue(s.Id, out walls);
+		var B = new Buf(); tu ??= new(); List<(float t0, float t1, int side, float d0, float d1)> walls = null; net?.Walls.TryGetValue(s.Id, out walls); var lean = net?.Leans.GetValueOrDefault(s.Id); Q Lies(float t) { var q = At(s, t); q.lean = TrackNet.LeanAt(lean, s.L, t); return q; }
 		float step = Math.Min(near ? 1.5f : 6f, MathF.Abs(s.K) > 1e-7f ? (near ? 0.05f : 0.12f) / MathF.Abs(s.K) : 6f);
 		int cnt = Math.Max(1, (int)MathF.Ceiling(s.L / step));
-		var st = new Q[cnt + 1]; for (int i = 0; i <= cnt; i++) st[i] = At(s, s.L * i / cnt);
+		var st = new Q[cnt + 1]; for (int i = 0; i <= cnt; i++) st[i] = Lies(s.L * i / cnt);
 		var ballastC = Col(0.66f, 0.62f, 0.56f, 0f); var railC = Col(0.42f, 0.33f, 0.27f, 0.5f); var sleeperC = Col(0.40f, 0.30f, 0.22f, 0.25f);
 		var lineC = Col(0.62f, 0.58f, 0.52f, 1f); var earthC = Col(0.50f, 0.42f, 0.31f, 0.06f);
 		// lateral normals of a cross-section, smooth: from the neighbouring points
@@ -198,12 +202,14 @@ public partial class TrackView : Node3D
 			return n;
 		}
 		Vector3[] Section(Q q, Vector2[] prof, float off) { var p = new Vector3[prof.Length]; for (int k = 0; k < prof.Length; k++) p[k] = Wp(q, off + prof[k].X, prof[k].Y); return p; }
+		Vector3[] Rails(Q q, float off) { var p = new Vector3[Rail.Length]; for (int k = 0; k < p.Length; k++) p[k] = Wl(q, off + Rail[k].X, Rail[k].Y); return p; }
+		Vector3[] Bed(Q q, Vector2[] prof) { var p = new Vector3[prof.Length]; for (int k = 0; k < p.Length; k++) p[k] = Wb(q, prof[k].X, prof[k].Y); return p; }
 		for (int i = 0; i < cnt; i++)
 		{
 			var a = st[i]; var b = st[i + 1]; var sp = TrackGeo.SpanAt(s.Spans, (a.t + b.t) / 2); bool inT = sp != null && sp.Type == 't', onB = sp != null && sp.Type == 'b';
 			// ballast (on a bridge: only the top between the parapets)
 			var bp = onB ? new[] { new Vector2(-2.3f, -0.36f), new Vector2(2.3f, -0.36f) } : Ballast;
-			B.Strip(Section(a, bp, 0), Section(b, bp, 0), Normals(a, bp, 0), Normals(b, bp, 0), ballastC, a.t * 0.5f, b.t * 0.5f);
+			B.Strip(Bed(a, bp), Bed(b, bp), Normals(a, bp, 0), Normals(b, bp, 0), ballastC, a.t * 0.5f, b.t * 0.5f);
 			if (!onB && !inT) foreach (var sk in new[] { SkirtL, SkirtR }) if (walls == null || !walls.Exists(w => w.side == (sk == SkirtL ? -1 : 1) && (a.t + b.t) / 2 > w.t0 && (a.t + b.t) / 2 < w.t1))
 					B.Strip(Section(a, sk, 0), Section(b, sk, 0), Normals(a, sk, 0), Normals(b, sk, 0), earthC, a.t * 0.5f, b.t * 0.5f);
 			// rails
@@ -211,8 +217,8 @@ public partial class TrackView : Node3D
 			{
 				float c = side * (TrackGeo.Gauge / 2 + 0.036f);
 				if (tu.Exists(u => u.Inner == side && FromNode(s, u.End, (a.t + b.t) / 2) < BladeL)) continue;   // the switch blade: SignalView
-				if (near) B.Strip(Section(a, Rail, c), Section(b, Rail, c), Normals(a, Rail, c), Normals(b, Rail, c), railC, a.t, b.t);
-				else B.Quad(Wp(a, c - 0.05f, 0), Wp(b, c - 0.05f, 0), Wp(b, c + 0.05f, 0), Wp(a, c + 0.05f, 0), Vector3.Up, railC, new Vector2(0, a.t), new Vector2(1, b.t));
+				if (near) B.Strip(Rails(a, c), Rails(b, c), Normals(a, Rail, c), Normals(b, Rail, c), railC, a.t, b.t);
+				else B.Quad(Wl(a, c - 0.05f, 0), Wl(b, c - 0.05f, 0), Wl(b, c + 0.05f, 0), Wl(a, c + 0.05f, 0), Vector3.Up, railC, new Vector2(0, a.t), new Vector2(1, b.t));
 			}
 			if (inT && near)
 			{
@@ -239,8 +245,8 @@ public partial class TrackView : Node3D
 			// sleepers every 0.62 m: bevelled timber blocks
 			for (float t = 0.31f; t < s.L; t += 0.62f)
 			{
-				var q = At(s, t); float fx = MathF.Cos(q.h), fz = MathF.Sin(q.h);
-				Vector3 A(float la, float dy, float f) { var w = Wp(q, la, dy); return new Vector3(w.X + fx * f, w.Y, w.Z + fz * f); }
+				var q = Lies(t); float fx = MathF.Cos(q.h), fz = MathF.Sin(q.h);
+				Vector3 A(float la, float dy, float f) { var w = Wl(q, la, dy); return new Vector3(w.X + fx * f, w.Y, w.Z + fz * f); }
 				const float top = -0.17f, bot = -0.36f, hl = 1.3f, hw = 0.12f, bv = 0.025f;
 				float hm = hl, hp = hl; bool skip = false;   // half-lengths to the − and + side (turnout timbers are longer)
 				foreach (var u in tu)

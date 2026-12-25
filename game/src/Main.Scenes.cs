@@ -472,6 +472,7 @@ public partial class Main
 		else if (kind == "joints") await JointsScene();
 		else if (kind == "flat") await FlatScene();
 		else if (kind == "sheet") await SheetScene();
+		else if (kind == "lean") await LeanScene();
 		else if (kind == "ground") await GroundScene();
 		else if (kind == "bridges")
 		{

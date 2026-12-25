@@ -73,6 +73,17 @@ public partial class Main
 			GetViewport().GetTexture().GetImage().SavePng($"{A("into")}/{k:00} {a.Name} + {b.Name}.png"); Log.Info($"sheet {k} {a.Name} + {b.Name} {string.Join(", ", L.Faults.Keys)}"); while (net.UndoCount > had) net.Undo();
 		}
 	}
+	/// --build=lean [--view=side|cab --preset=green --size=4096]: a train in a curve of 150 m, the track leans with it
+	async System.Threading.Tasks.Task LeanScene()
+	{
+		string view = OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith("--view="))?[7..] ?? "front"; var net = World.Net; var land = new NetLab(World.T, 11) { N = net }; if (CrossSpot(land, 260, 150, out float hd) is not { } mid) return; World.Money.Cash = 1e9; Builder.Close(); ui.ShowBuild(null); ui.Visible = false;
+		var paint = new Paint(World.T); var o = new Vector2(mid.X - MathF.Cos(hd) * 150, mid.Y - MathF.Sin(hd) * 150); float y0 = TrackGeo.Ground0(mid.X, mid.Y) + 4; var st = new BuildStart { X = o.X, Z = o.Y, Y = y0 + TrackGeo.FormationDrop, H = hd }; var way = new List<Piece>(); var js = st;
+		for (int i = 0; i < 6; i++) { var g = new Piece { X0 = js.X, Z0 = js.Z, H0 = js.H, K = i is 0 or 5 ? 0 : 1 / 150f, L = i is 0 or 5 ? 90 : 60 }; way.Add(g); var e = TrackGeo.Point(g, g.L); js = new BuildStart { X = e.x, Z = e.z, H = e.h }; }
+		var l = new List<(float, float, float, float)>(); foreach (var g in way) for (float t = 0; t < g.L; t += 6) { var e = TrackGeo.Point(g, t); l.Add((e.x, e.z, y0, -1e9f)); } paint.Along(l); Props.RemoveWhere(new Rect2(mid.X - 420, mid.Y - 420, 840, 840), p => l.Any(q => (q.Item1 - p.X) * (q.Item1 - p.X) + (q.Item2 - p.Z) * (q.Item2 - p.Z) < 400));
+		foreach (var g in way) { g.Y0 = g.Y1 = st.Y; } net.BuildPlan(new Plan { Pieces = way, Start = st, Ok = true }); World.Trains.List.Clear(); var tr = World.Trains.Add(new Vector3(o.X, 0, o.Y), 4); var m = TrackGeo.Point(way[2], 50);
+		for (int i = 0; i < 4000 && tr != null && new Vector2(tr.Pose[0].Origin.X - m.x, tr.Pose[0].Origin.Z - m.z).Length() > 3; i++) World.Trains.Step(0.1); World.Ground.Rebuild(new Rect2(mid.X - 420, mid.Y - 420, 840, 840)); Cam.Goal = null; Cam.Pitch = view == "side" ? 0.25f : 0.1f; Cam.Dist = view == "side" ? 45 : 24; Cam.Target = new Vector3(m.x, st.Y + 1.6f, m.z); Cam.Yaw = -m.h + (view == "side" ? Mathf.Pi * 1.5f + 0.5f : view == "cab" ? Mathf.Pi / 2 : -Mathf.Pi / 2 + Mathf.Pi);
+		Log.Info($"lean: {net.LeanAt(net.Segs[2], 50) * 57.3f:0.0} degrees"); await Frames(60);
+	}
 	/// the shapes a railway is made of, on level ground
 	void DriveShapes(Action<bool, string> Check, Terrain W, Paint paint, Vector2 mid, float hd, float y0)
 	{
@@ -80,6 +91,24 @@ public partial class Main
 		string Bad(NetLab L) => string.Join("", L.Faults.Select(f => $"; {f.Value.n} x {f.Key} ({f.Value.ex.Split('|')[0]})")); Route.End On(NetLab L, float a, float c) { var p = At(a, c); var q = L.N.NearestOnTrack(p.X, p.Y, 20).Value; q.t = TrackNet.JoinAt(q.seg, q.t) ?? q.t; var e = TrackGeo.Point(q.seg, q.t); return new Route.End { JuncSeg = q.seg, JuncT = q.t, X = e.x, Z = e.z, Y = TrackGeo.Y(q.seg, q.t), H = e.h }; }
 		Route.End End(NetLab L, float a, float c) { var p = At(a, c); var n = L.N.FreeEnds().OrderBy(q => new Vector2(q.X - p.X, q.Z - p.Y).Length()).First(); return new Route.End { Node = n, X = n.X, Z = n.Z, Y = n.Y, H = n.H }; }
 		bool Way(NetLab L, Route.End a, Route.End b) { var res = Route.Plan(a, b, Route.Prefer.Scenic, () => false, L.N.NearFor(a, b)); if (res == null) { L.Fault("no route", L.Where); return false; } var p = Planner.FromRoute(L.N, res, a, b, Route.Prefer.Scenic); if (!p.Ok) { L.Fault("refused: " + p.Msg, L.Where); return false; } L.N.BuildPlan(p); return true; }
+		// track and trains lean into a curve, gradually, whichever way the pieces lie and the train runs; flat in switches and beside platforms
+		{
+			var L = new NetLab(W, 1) { Where = "leaning" }; var N = L.N; var st = new BuildStart { X = At(-230, 0).X, Z = At(-230, 0).Y, Y = y, H = hd }; foreach (var (dir, len) in new[] { (0, 90f), (1, 60f), (1, 60f), (0, 40f), (-1, 60f), (-1, 60f), (0, 60f) }) { var p = Planner.Pieces(N, st, dir, len, ProfileMode.Fixed, 0); if (!p.Ok) { L.Fault("refused: " + p.Msg, L.Where); break; } st = BuildStart.Of(N.BuildPlan(p)); }
+			for (int i = 1; i < N.Segs.Count; i += 2) { var q = N.Segs[i]; var e = TrackGeo.Point(q, q.L); N.Segs[i] = new Seg { Id = q.Id, A = q.B, B = q.A, X0 = e.x, Z0 = e.z, H0 = TrackGeo.WrapPi(e.h + Mathf.Pi), K = -q.K, L = q.L, Y0 = q.Y1, Y1 = q.Y0, Spans = q.Spans }; } N.RaiseChanged();   // (every second piece laid the other way round)
+			float most = 0, rate = 0, joint = 0, mid2 = 0; foreach (var s in N.Segs) { for (float t = 1; t <= s.L; t++) { float v = N.LeanAt(s, t); most = Math.Max(most, MathF.Abs(v)); rate = Math.Max(rate, MathF.Abs(v - N.LeanAt(s, t - 1))); } if (s.K != 0) mid2 = Math.Max(mid2, MathF.Abs(N.LeanAt(s, s.L / 2) - Math.Clamp(s.K * 150, -1, 1) * TrackNet.LeanMost)); foreach (var o in N.Segs) if (o != s) foreach (bool x in new[] { false, true }) foreach (bool z in new[] { false, true }) if ((x ? s.B : s.A) == (z ? o.B : o.A)) joint = Math.Max(joint, MathF.Abs(N.LeanAt(s, x ? s.L : 0) - N.LeanAt(o, z ? o.L : 0) * (x == z ? -1 : 1))); }
+			var TR = new Trains(N); var tr = TR.Add(new Vector3(At(-200, 0).X, 0, At(-200, 0).Y), 3); float off = 0, tilt = 0; bool inward = true; int turned = 0, rev = tr?.Rev ?? 0; for (int i = 0; i < 4000 && turned < 2 && tr != null; i++)
+			{
+				TR.Step(0.1); if (tr.Rev != rev) { rev = tr.Rev; turned++; } foreach (var x in tr.Pose) foreach (float side in new[] { -TrackNet.RailHalf, TrackNet.RailHalf }) foreach (float along in new[] { 0f, tr.Veh[0].Pf })
+						{
+							var w = x * new Vector3(along, 0, side); if (N.NearestOnTrack(w.X, w.Z, 3) is not { } on) continue; var e = TrackGeo.Point(on.seg, on.t); float la = -(w.X - e.x) * MathF.Sin(e.h) + (w.Z - e.z) * MathF.Cos(e.h), v = N.LeanAt(on.seg, on.t); if (along == 0) { off = Math.Max(off, MathF.Abs(w.Y - TrackGeo.Y(on.seg, on.t) - TrackNet.LeanUp(v, MathF.Sign(la) * TrackNet.RailHalf))); tilt = Math.Max(tilt, MathF.Asin(MathF.Abs(x.Basis.Z.Y))); }
+							if (MathF.Abs(on.seg.K) > 1e-4f && MathF.Abs(v) > 0.03f && (x.Basis.Y.X * -MathF.Sin(e.h) + x.Basis.Y.Z * MathF.Cos(e.h)) * on.seg.K <= 0) inward = false;
+						}
+			}
+			// a switch in the curve, and a platform beside it
+			var c1 = N.Segs[2]; var at = TrackGeo.Point(c1, c1.L / 2); int id = c1.Id; float was = MathF.Abs(N.LeanAt(c1, c1.L / 2)); var side2 = Planner.Pieces(N, new BuildStart { JuncSeg = c1, JuncT = c1.L / 2, X = at.x, Z = at.z, Y = y, H = at.h }, 0, 60, ProfileMode.Fixed, 0); if (side2.Ok) N.BuildPlan(side2); float sw = 0; foreach (var s in N.Segs) for (float t = 0; t <= s.L; t++) { var e = TrackGeo.Point(s, t); if (new Vector2(e.x - at.x, e.z - at.z).Length() < 27) sw = Math.Max(sw, MathF.Abs(N.LeanAt(s, t))); } if (side2.Ok) N.Undo();
+			var g = new Station { Len = 44, Seg = N.Segs[4].Id, T = N.Segs[4].L - 2 }; N.Stations.Add(g); N.RaiseChanged(); float pl = 0; foreach (var s in N.Segs) for (float t = 0; t <= s.L; t++) { var e = TrackGeo.Point(s, t); var p = TrackGeo.Point(N.Segs[4], g.T); if (new Vector2(e.x - p.x, e.z - p.z).Length() < 22) pl = Math.Max(pl, MathF.Abs(N.LeanAt(s, t))); }
+			Check(L.Faults.Count == 0 && N.Segs.Count == 7 && most > 0.05f && most <= TrackNet.LeanMost + 1e-4f && mid2 < 0.002f && rate < 1.05f * 2 * TrackNet.LeanMost / TrackNet.LeanOver && joint < 0.001f && turned == 2 && off < 0.03f && MathF.Abs(tilt - most) < 0.005f && inward && side2.Ok && was > 0.05f && sw < 0.002f && pl < 0.002f, $"drive: track and train lean into a curve, up to {most * 57.3f:0.0} degrees ({tilt * 57.3f:0.0} the train), {rate * 57.3f:0.00} a metre at most, {joint * 57.3f:0.000} at a joint; wheels at most {off * 100:0.0} cm off the rails; {sw * 57.3f:0.00} in a switch, {pl * 57.3f:0.00} at a platform{(inward ? "" : ", but outward somewhere")}{Bad(L)}");
+		}
 		// a loop of tight curves: the last piece joins the first by itself. Three times round without a stop
 		{
 			var L = new NetLab(W, 1) { Where = "loop" }; var c = At(0, -60); var st = new BuildStart { X = c.X, Z = c.Y, H = hd, Y = y }; int n = 0; bool shut = false; while (n < 24 && !shut) { var p = Planner.Pieces(L.N, st, n % 9 == 0 ? 0 : 2, 60, ProfileMode.Fixed, 0); if (!p.Ok) { L.Fault("refused: " + p.Msg, L.Where); break; } shut = p.Snap != null; st = BuildStart.Of(L.N.BuildPlan(p)); n++; }
