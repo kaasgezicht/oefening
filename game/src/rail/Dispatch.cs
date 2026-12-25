@@ -13,7 +13,9 @@ namespace Trein;
 //     and when the next loop ahead has a track free: who enters a single line must be able to leave it at the other end.
 //  3. The last free track of a loop is not taken behind a train going the same way while another comes the other way: that one needs it.
 //  4. With no track free a train waits before the points, not on them, and chooses again as soon as one is free.
-//  5. Trains that wait for each other in a circle all the same (an old save, a loop without enough signals): one backs up.
+//  6. First come, first served: every step the train that has waited longest at a red asks first (Trains.Step).
+//  5. Trains that wait for each other in a circle all the same (an old save, a loop without enough signals): one backs up. Where that has not helped
+//     (every track of two termini full, each train on its way to the other one) one goes to the nearest free track, out of the way, and on from there.
 public partial class Trains
 {
 	readonly Dictionary<int, (int first, int facing)> onward = new();   // per train, this step: the first junction on its way, and the first where it has a choice
@@ -136,7 +138,21 @@ public partial class Trains
 		if (stuck == null) return;
 		var circle = stuck.Where(t => WaitsFor(t.Id, t.Id)).ToList(); if (circle.Count == 0) return;
 		foreach (var t in stuck.Where(t => circle.Contains(t) || circle.Any(c => WaitsFor(t.Id, c.Id))).OrderBy(t => t.BackAt).ThenBy(t => circle.Contains(t) ? 0 : 1))
-			if (BackUp(t)) { t.BackAt = Now; untangleAt = Now + BackAfter; return; }
+			if (Now - t.BackAt < 400 && StepAside(t) || BackUp(t)) { t.BackAt = Now; untangleAt = Now + BackAfter; return; }
+	}
+
+	/// go to a free track further on first, when the way there is clear: whoever needs this one can come in
+	bool StepAside(Train tr)
+	{
+		var p = Lead(tr); var s = net.SegById(p.Sid); if (s == null) return false; int other = tr.WaitFor[0]; var ways = new List<(float d, Station to)>();
+		foreach (var n in net.Junctions()) foreach (var b in net.Junction(n.Id).Branches) if (b != s && b.L > tr.Length + 40 && !net.BlocksOn(b.Id).Any(k => occ.ContainsKey(k ?? ""))) { var to = new Station { Id = -b.Id, Seg = b.Id, T = b.L / 2, Name = "a free track" }; if (net.DistTo(to, s, p.T, p.Dir) is { } d && !ways.Any(w => w.to.Seg == b.Id)) ways.Add((d, to)); }
+		foreach (var (_, to) in ways.OrderBy(w => w.d).Take(8))
+		{
+			var e = Scan(tr, 400).Find(q => q.Type is "signal" or "points" or "end"); if (e == null || e.Type == "end") return false; var D = net.DistMap(to);
+			if ((e.Type == "signal" ? Ask(tr, e, D).by : Pick(tr, net.Junction(((TNode)e.O).Id), ((TNode)e.O).Id, D).by) != null) continue;
+			tr.Aside = to; tr.AsideTill = Now + 300; tr.WaitFor = null; tr.RedT = 0; Log.Info($"{tr.Name} makes room for {ById(other)?.Name}"); Say?.Invoke($"{tr.Name} makes room for {ById(other)?.Name}"); return true;
+		}
+		return false;
 	}
 
 	/// turn round and go back, when the way back is clear

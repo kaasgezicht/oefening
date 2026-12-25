@@ -76,6 +76,7 @@ public class Train
 	public int StopId; public bool Arrived, Whistle;
 	public List<string> Res; public int ResSig;      // the blocks it has claimed ahead, and the signal that guards them
 	public int Bump, BumpBy; public double BumpAt = -999;   // the train it ran into last step (0: none); the last one it ran into, and when
+	public Station Aside; public double AsideTill;   // out of the way of another: the free track it goes to first (Dispatch.cs), and until when
 	public List<int> WaitFor; public float RedT; public double BackAt = -1e9;     // the trains it waits for at a red (null: none), and for how long
 	public int Derailed; public float DerailT;   // off the rails: −1 / +1 the side it lies on (0: on them), and how far it has fallen (0..1)
 	// placement: each vehicle's transform now and one tick ago (drawn in between), its grade and the curvature under it
@@ -338,6 +339,7 @@ public partial class Trains
 	public Station Dest(Train tr)
 	{
 		if (net.Stations.Count == 0) return null;
+		if (tr.Aside != null) { if (Now > tr.AsideTill || net.SegById(tr.Aside.Seg) == null || Lead(tr).Sid == tr.Aside.Seg) tr.Aside = null; else return tr.Aside; }
 		if (tr.Orders.Count > 0)
 		{
 			tr.Orders.RemoveAll(id => !net.Stations.Any(s => s.Id == id)); if (tr.Orders.Count == 0) return Dest(tr);
@@ -447,6 +449,7 @@ public partial class Trains
 	/// a + b, made once (the status lines are set every step)
 	static string Txt(string a, string b) { if (b == null) return a; if (said.TryGetValue((a, b), out var s)) return s; if (said.Count > 2000) said.Clear(); return said[(a, b)] = a + b; }
 	// ---- the simulation
+	readonly List<Train> turn = new();
 	public void Step(double dtD)
 	{
 		float dt = (float)dtD; Now += dt;
@@ -463,7 +466,8 @@ public partial class Trains
 			else foreach (var (c, r) in sup) sk[c] = MathF.Min(GoodsMax, sk.GetValueOrDefault(c) + r * dt);
 		}
 		VisitorsStep(dt); UpdateOcc();
-		foreach (var tr in List) StepOne(tr, dt);
+		turn.Clear(); turn.AddRange(List); for (int i = 1; i < turn.Count; i++) for (int j = i; j > 0 && turn[j].RedT > turn[j - 1].RedT; j--) (turn[j], turn[j - 1]) = (turn[j - 1], turn[j]);   // who waits longest at a red asks first (the others keep their order)
+		foreach (var tr in turn) StepOne(tr, dt);
 		Collisions(); Untangle();
 	}
 
