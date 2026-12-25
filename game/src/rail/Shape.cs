@@ -16,7 +16,16 @@ public static partial class TrackGeo
 	/// of the track at the start and the end; y1: the end must keep that height. False (heights as they were): there is no room for it
 	public static bool Ease(float[] y, IList<float> ds, float? gIn, float? gEnd, float? y1, float gmax)
 	{
-		int N = y.Length - 1; if (N < 1) return true; float c = Bend(gmax); var m = new float[N]; var d = new float[N]; float acc = 0; for (int i = 0; i < N; i++) { d[i] = Math.Max(1e-4f, ds[i + 1]); m[i] = acc + d[i] / 2; acc += d[i]; }
+		// softly where there is room for that: a grade that starts gently (docs/railway-style.md, B4), as long as the line stays about as close to the heights asked for
+		var soft = (float[])y.Clone(); bool gentle = EaseBy(soft, ds, gIn, gEnd, y1, gmax, Bend(gmax) * SoftBend); var was = gentle ? (float[])y.Clone() : null; if (!EaseBy(y, ds, gIn, gEnd, y1, gmax, Bend(gmax))) return false;
+		if (gentle) { float a = 0, b = 0; for (int i = 0; i < y.Length; i++) { a = Math.Max(a, MathF.Abs(soft[i] - was[i])); b = Math.Max(b, MathF.Abs(y[i] - was[i])); } if (a <= b + 0.6f) Array.Copy(soft, y, y.Length); }
+		return true;
+	}
+	/// the part of the hardest bend that new lines keep to where they can: 1.25 % in 4 m
+	public const float SoftBend = 0.62f;
+	static bool EaseBy(float[] y, IList<float> ds, float? gIn, float? gEnd, float? y1, float gmax, float c)
+	{
+		int N = y.Length - 1; if (N < 1) return true; var m = new float[N]; var d = new float[N]; float acc = 0; for (int i = 0; i < N; i++) { d[i] = Math.Max(1e-4f, ds[i + 1]); m[i] = acc + d[i] / 2; acc += d[i]; }
 		var lo = new float[N]; var hi = new float[N]; for (int i = 0; i < N; i++) { lo[i] = -gmax; hi[i] = gmax; }
 		void Pin(float g, Func<int, float> far) { g = Clamp(g, -gmax, gmax); for (int i = 0; i < N; i++) { float r = c * Math.Max(0, far(i) - d[0] / 2); lo[i] = Math.Max(lo[i], g - r); hi[i] = Math.Min(hi[i], g + r); } }
 		if (gIn is { } a) Pin(a, i => m[i]); if (gEnd is { } b) Pin(b, i => acc - m[i] + (d[0] - d[N - 1]) / 2); for (int i = 0; i < N; i++) if (lo[i] > hi[i] + 1e-5f) return false;
@@ -61,7 +70,7 @@ public static partial class TrackGeo
 	public static void ProfileFixed(List<Piece> pieces, float y0, float grade, float? gIn, float gmax)
 	{
 		float L = pieces.Sum(p => p.L), g0 = Clamp(gIn ?? grade, -gmax, gmax); if (MathF.Abs(g0 - grade) < 1e-4f) { ProfileGrade(pieces, y0, y0 + grade * L, null, null); return; }
-		float c = Bend(gmax) * 0.95f * MathF.Sign(grade - g0), r = (grade - g0) / c; var (y, _) = Sampled(pieces, 2, s => { float a = Math.Min(s, r); return y0 + g0 * a + c * a * a / 2 + grade * (s - a); }); SetProf(pieces, y);
+		float c = Bend(gmax) * SoftBend * MathF.Sign(grade - g0), r = (grade - g0) / c; if (r > L * 0.8f) { c = Bend(gmax) * 0.95f * MathF.Sign(grade - g0); r = (grade - g0) / c; } var (y, _) = Sampled(pieces, 2, s => { float a = Math.Min(s, r); return y0 + g0 * a + c * a * a / 2 + grade * (s - a); }); SetProf(pieces, y);
 	}
 
 	/// heights taken over from the track beside it are steeper on the inside of a curve, where the way is shorter: made to fit. False: that cannot be

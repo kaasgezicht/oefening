@@ -20,15 +20,15 @@ public partial class Main
 	/// a ridge: its height over the plain at d from its middle, the top this high, the sides 1 in this, and the foot rounded
 	static float Ridge(float d, float top, float side) => Math.Clamp(top * 1.15f - MathF.Abs(d) / side, 0, top) * Math.Clamp((top * 1.15f * side - MathF.Abs(d)) / 30, 0, 1);
 
-	/// --build=engineer [--view=mouth|above --nth=0.. --prefer=0..3 --preset=green --size=4096]: a journey the route search found, looked at where its tunnel is
+	/// --build=engineer [--steep=1 (a line that winds up) --view=mouth|above --nth=0.. --prefer=0..3 --preset=green --size=4096]: a journey the route search found, looked at where its tunnel is
 	async System.Threading.Tasks.Task EngineerScene()
 	{
 		string A(string n) => OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith($"--{n}=")) is { } a ? a[(n.Length + 3)..] : null; if (A("into") is { } folder) { await EngineerSheet(folder, int.Parse(A("row") ?? "0")); return; } var net = World.Net; var L = new NetLab(World.T, 5) { N = net }; World.Money.Cash = 1e9; int nth = int.Parse(A("nth") ?? "0"); var pr = (Route.Prefer)int.Parse(A("prefer") ?? "0"); Plan plan = null; float a0 = 0, a1 = 0;
-		for (int i = 0; i < 40 && plan == null; i++)
+		for (int i = 0; i < (A("steep") != null ? 90 : 40) && plan == null; i++)
 		{
-			if (L.Land() is not { } a || L.Land(a, 1500) is not { } b || a.DistanceTo(b) < 600) continue; var p = L.RouteTo(new BuildStart { X = a.X, Z = a.Y, Y = TrackGeo.Ground0(a.X, a.Y) + TrackGeo.FormationDrop }, b, null, pr); if (p?.Ok != true || p.Lie == null || !p.Lie.Tunnels.Any(t => t.b - t.a is > 90 and < 420)) continue; if (nth-- > 0) continue; plan = p; (a0, a1) = p.Lie.Tunnels.First(t => t.b - t.a is > 90 and < 420);
+			if (L.Land() is not { } a || L.Land(a, 1500) is not { } b || a.DistanceTo(b) < 600) continue; var p = L.RouteTo(new BuildStart { X = a.X, Z = a.Y, Y = TrackGeo.Ground0(a.X, a.Y) + TrackGeo.FormationDrop }, b, null, pr); if (A("steep") != null) { if (p?.Ok != true || p.Pieces.Sum(q => MathF.Abs(q.K) * q.L) < 6 || p.Length < 1.9f * a.DistanceTo(b) || nth-- > 0) continue; plan = p; (a0, a1) = (0, p.Length); break; } if (p?.Ok != true || p.Lie == null || !p.Lie.Tunnels.Any(t => t.b - t.a is > 90 and < 420)) continue; if (nth-- > 0) continue; plan = p; (a0, a1) = p.Lie.Tunnels.First(t => t.b - t.a is > 90 and < 420);
 		}
-		if (plan == null) { Log.Info("engineer: no journey with a tunnel"); return; } Log.Info($"engineer: {plan.Msg}, tunnel {a0:0}-{a1:0}"); (float x, float z, float h) P(float s) { foreach (var q in plan.Pieces) { if (s <= q.L) return TrackGeo.Point(q, s); s -= q.L; } var l = plan.Pieces[^1]; return TrackGeo.Point(l, l.L); }
+		if (plan == null) { Log.Info("engineer: no journey with a tunnel"); return; } Log.Info($"engineer: lie {plan.Lie != null}, {plan.Msg}, tunnel {a0:0}-{a1:0}"); (float x, float z, float h) P(float s) { foreach (var q in plan.Pieces) { if (s <= q.L) return TrackGeo.Point(q, s); s -= q.L; } var l = plan.Pieces[^1]; return TrackGeo.Point(l, l.L); }
 		net.BuildPlan(plan); Builder.Close(); ui.ShowBuild(null); await Frames(20); string view = A("view"); Cam.Goal = null; var m = P(view == "mouth" ? a0 : (a0 + a1) / 2); Cam.Target = new Vector3(m.x, TrackGeo.Ground0(P(a0).x, P(a0).z), m.z); Cam.Yaw = view == "mouth" ? Mathf.Pi / 2 * 0 - m.h + Mathf.Pi / 2 + 0.5f + Mathf.Pi : -m.h + 0.6f; Cam.Pitch = view == "mouth" ? 0.25f : view == "above" ? 1.1f : 0.5f; Cam.Dist = view == "mouth" ? 90 : view == "above" ? 900 : 420; await Frames(20);
 	}
 
@@ -99,8 +99,16 @@ public partial class Main
 				float gap = 1e9f; if (line != null) { var e = On(line, 1e9f); gap = MathF.Sqrt((e.x - x) * (e.x - x) + (e.z - z) * (e.z - z)) + 20 * MathF.Abs(TrackGeo.WrapPi(e.h - h)) + MathF.Abs(TrackGeo.WrapPi(line[0].H0 - old[0].H0)) * 20; } float off = line == null ? 1e9f : Off(line, 0, 768), mouth = line == null || !hole ? 0 : Math.Max(Off(line, 280, 320), Off(line, 480, 520));
 				Check(line != null && Snakes(old) >= 10 && Snakes(line) <= (land == "a plain" ? 0 : 2) && join < 0.1f && gap < 0.1f && tight <= 1 / 149f && off < (land == "a hillside" ? 6 : 14) && mouth < 4.5f, $"engineer: a wiggly line over {land}: {Snakes(old)} snakes become {(line == null ? -1 : Snakes(line))}, {old.Count} pieces {line?.Count}, at most {off:0.0} m aside{(hole ? $", {mouth:0.0} at the mouths" : "")}; joins {join:0.000}, ends {gap:0.000}");
 			}
+			// grades start and end softly: pieces laid by hand on a chosen grade, and a line over a sharp ridge
+			{
+				float Hard(List<Piece> l) { var ys = new List<float>(); foreach (var q in l) for (float t = ys.Count > 0 ? 4 : 0; t <= q.L + 0.01f; t += 4) ys.Add(TrackGeo.Y(q, t)); float m = 0; for (int i = 2; i < ys.Count; i++) m = Math.Max(m, MathF.Abs(ys[i] - 2 * ys[i - 1] + ys[i - 2]) / 4); return m; }
+				Piece Bit(float a) { var q = At(a, 0); return new Piece { X0 = q.X, Z0 = q.Y, H0 = hd, L = 40 }; } List<Piece> Row(float a, int n) => Enumerable.Range(0, n).Select(i => Bit(a + 40 * i)).ToList();
+				var hand = Row(-200, 2); TrackGeo.ProfileFixed(hand, y0, 0.04f, 0, 0.04f); float up = TrackGeo.Y(hand[1], 40) - y0; Shape(W, mid, hd, y0, (a, c) => Math.Max(0, 6 - MathF.Abs(a) * 0.04f)); var ridge = Row(-200, 10); bool done = TrackGeo.ProfileFollow(ridge, y0, null, 0.04f, 0); Check(done && Hard(hand) < 0.0135f && up > 2.6f && Hard(ridge) < 0.0135f, $"engineer: grades start softly: at most {Hard(hand) * 100:0.0} % change in 4 m by hand (up {up:0.0} m in 80), {Hard(ridge) * 100:0.0} % over a sharp ridge");
+			}
 			// down a long steep slope: the line may be dear, but it says why and what helps
 			Shape(W, mid, hd, y0, (a, c) => Math.Clamp((a + 300) / 600, 0, 1) * 130); { var A = At(-500, 0); var B = At(500, 0); var ea = new Route.End { X = A.X, Z = A.Y, Y = TrackGeo.Ground0(A.X, A.Y) + TrackGeo.FormationDrop }; var eb = new Route.End { X = B.X, Z = B.Y }; var res = Route.Plan(ea, eb, Route.Prefer.Scenic, () => false); var p = res == null ? null : Planner.FromRoute(new TrackNet(), res, ea, eb, Route.Prefer.Scenic);
+				float turned = 0, over = 0, under = 0; if (p?.Ok == true) { float Of(char c) => p.Pieces.Sum(q => (q.Spans ?? new()).Where(o => o.Type == c).Sum(o => o.T1 - o.T0)); (turned, over, under) = (p.Pieces.Sum(q => MathF.Abs(q.K) * q.L) * 57.3f, Of('b'), Of('t')); }
+				Check(p?.Ok == true && turned > 180 && over < 250 && p.Length < 3250 * 1.25f, $"engineer: 130 m up a slope of 1 in 5 it winds up: {p?.Length:0} m long (3250 at least), {turned:0} degrees of curves, {over:0} m of bridges, {under:0} m of tunnels"); if (OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith("--steepmap=")) is { } png) RouteMap(W, new() { p }).SavePng(png[11..]);
 				string note = p?.Ok == true ? BuildTool.RouteNote(res, p) : BuildTool.NoRoute(ea, eb, Route.Prefer.Scenic); Check(p?.Ok == true ? p.Steep <= 0.0405f && note.Contains("takes long bridges or tunnels") : note.Contains("higher"), $"engineer: 130 m up a slope of 1 in 5: {p?.Msg}{note}"); }
 		}
 		finally { TrackGeo.T = T0; RailSettings.SetLimits(lim.MinRadius, lim.MaxGrade); RailSettings.FollowProfile = follow; }

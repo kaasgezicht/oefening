@@ -73,15 +73,15 @@ public partial class Main
 			GetViewport().GetTexture().GetImage().SavePng($"{A("into")}/{k:00} {a.Name} + {b.Name}.png"); Log.Info($"sheet {k} {a.Name} + {b.Name} {string.Join(", ", L.Faults.Keys)}"); while (net.UndoCount > had) net.Undo();
 		}
 	}
-	/// --build=lean [--view=side|cab --preset=green --size=4096]: a train in a curve of 150 m, the track leans with it
+	/// --build=lean [--view=side|cab|enter (the train comes into the curve: with --frames=) --preset=green --size=4096]: a train in a curve of 150 m, the track leans with it
 	async System.Threading.Tasks.Task LeanScene()
 	{
 		string view = OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith("--view="))?[7..] ?? "front"; var net = World.Net; var land = new NetLab(World.T, 11) { N = net }; if (CrossSpot(land, 260, 150, out float hd) is not { } mid) return; World.Money.Cash = 1e9; Builder.Close(); ui.ShowBuild(null); ui.Visible = false;
 		var paint = new Paint(World.T); var o = new Vector2(mid.X - MathF.Cos(hd) * 150, mid.Y - MathF.Sin(hd) * 150); float y0 = TrackGeo.Ground0(mid.X, mid.Y) + 4; var st = new BuildStart { X = o.X, Z = o.Y, Y = y0 + TrackGeo.FormationDrop, H = hd }; var way = new List<Piece>(); var js = st;
 		for (int i = 0; i < 6; i++) { var g = new Piece { X0 = js.X, Z0 = js.Z, H0 = js.H, K = i is 0 or 5 ? 0 : 1 / 150f, L = i is 0 or 5 ? 90 : 60 }; way.Add(g); var e = TrackGeo.Point(g, g.L); js = new BuildStart { X = e.x, Z = e.z, H = e.h }; }
 		var l = new List<(float, float, float, float)>(); foreach (var g in way) for (float t = 0; t < g.L; t += 6) { var e = TrackGeo.Point(g, t); l.Add((e.x, e.z, y0, -1e9f)); } paint.Along(l); Props.RemoveWhere(new Rect2(mid.X - 420, mid.Y - 420, 840, 840), p => l.Any(q => (q.Item1 - p.X) * (q.Item1 - p.X) + (q.Item2 - p.Z) * (q.Item2 - p.Z) < 400));
-		foreach (var g in way) { g.Y0 = g.Y1 = st.Y; } net.BuildPlan(new Plan { Pieces = way, Start = st, Ok = true }); World.Trains.List.Clear(); var tr = World.Trains.Add(new Vector3(o.X, 0, o.Y), 4); var m = TrackGeo.Point(way[2], 50);
-		for (int i = 0; i < 4000 && tr != null && new Vector2(tr.Pose[0].Origin.X - m.x, tr.Pose[0].Origin.Z - m.z).Length() > 3; i++) World.Trains.Step(0.1); World.Ground.Rebuild(new Rect2(mid.X - 420, mid.Y - 420, 840, 840)); Cam.Goal = null; Cam.Pitch = view == "side" ? 0.25f : 0.1f; Cam.Dist = view == "side" ? 45 : 24; Cam.Target = new Vector3(m.x, st.Y + 1.6f, m.z); Cam.Yaw = -m.h + (view == "side" ? Mathf.Pi * 1.5f + 0.5f : view == "cab" ? Mathf.Pi / 2 : -Mathf.Pi / 2 + Mathf.Pi);
+		foreach (var g in way) { g.Y0 = g.Y1 = st.Y; } net.BuildPlan(new Plan { Pieces = way, Start = st, Ok = true }); World.Trains.List.Clear(); var tr = World.Trains.Add(new Vector3(o.X, 0, o.Y), 4); var m = view == "enter" ? TrackGeo.Point(way[1], 12) : TrackGeo.Point(way[2], 50); float ahead = view == "enter" ? 45 : 3;
+		for (int i = 0; i < 4000 && tr != null && new Vector2(tr.Pose[0].Origin.X - m.x, tr.Pose[0].Origin.Z - m.z).Length() > ahead; i++) World.Trains.Step(0.1); World.Ground.Rebuild(new Rect2(mid.X - 420, mid.Y - 420, 840, 840)); Cam.Goal = null; Cam.Pitch = view == "side" ? 0.25f : 0.1f; Cam.Dist = view == "side" ? 45 : 24; Cam.Target = new Vector3(m.x, st.Y + 1.6f, m.z); Cam.Yaw = -m.h + (view == "side" ? Mathf.Pi * 1.5f + 0.5f : view == "cab" ? Mathf.Pi / 2 : -Mathf.Pi / 2 + Mathf.Pi);
 		Log.Info($"lean: {net.LeanAt(net.Segs[2], 50) * 57.3f:0.0} degrees"); await Frames(60);
 	}
 	/// the shapes a railway is made of, on level ground
