@@ -130,14 +130,20 @@ public static partial class TrackGeo
 			if (loose || l < 10 || deep < tm + 2.5f) { Set(a, b, 'o'); continue; }
 			int i = a, j = b; while (len[j] - len[i] < LeastTunnel + 1) { bool g = false; if (i > 0 && c[i - 1] == 'o' && !Fixed(i - 1) && !bare[i - 1]) { i--; g = true; } if (j < M - 1 && c[j + 1] == 'o' && !Fixed(j + 1) && !bare[j + 1]) { j++; g = true; } if (!g) break; } Set(i, j, 't');   // a steep short hill: the mouths stand a little further out
 		}
+		// every viaduct as a whole: its kind (what was asked for; by the land: that of the bridge it goes on from, else what suits the place) and its height
+		var kind = new int[M]; var high = new float[M]; var wide = new float[M]; foreach (var (a, b) in Runs())
+		{
+			if (c[a] != 'b') continue; var l = new List<Viaduct.At>(); int old = -1, ask = -1; float h0 = 0, w0 = 0; var lens = new Dictionary<int, (float a, float b)>(); for (int k = a; k <= b; k++) { var p = line[part[k]]; if (was[k] == 'b' && sty[k] >= 0 && old < 0) old = sty[k]; if (p.P == null && p.S == null) continue; var q = p.Pt(at[k]); lens[part[k]] = (lens.TryGetValue(part[k], out var e) ? e.a : at[k], at[k]); l.Add(new Viaduct.At { X = q.x, Z = q.z, Y = p.Y(at[k]), S = len[k] }); if (p.P != null && ask < 0) ask = p.Style; if (h0 == 0 && p.S != null) { var o = SpanAt(p.S.Spans, p.T(at[k])); if (o?.Type == 'b') (h0, w0) = (o.H, o.Style == old ? o.W : 0); } }
+			if (l.Count == 0) continue; float h = Viaduct.High(l); if (h0 > 0) h = Clamp(h0, h * 0.7f, h * 1.4f); int w = ask >= 0 ? ask : old >= 0 ? old : Viaduct.Kind(l); float sw = w0 > 0 && w == old ? w0 : Viaduct.SpanOf(w, h, lens.Values.Select(q => q.b - q.a)); for (int k = a; k <= b; k++) { kind[k] = w; high[k] = h; wide[k] = sw; }
+		}
 		for (int k0 = 0; k0 < M;)
 		{
 			int k1 = k0; while (k1 < M && part[k1] == part[k0]) k1++; var p = line[part[k0]]; int a0 = k0; k0 = k1; if (p.P == null && p.S == null) continue; bool same = p.S != null; for (int k = a0; k < k1 && same; k++) same = c[k] == was[k]; if (same) continue;
 			var spans = new List<Span>();
 			for (int k = a0; k < k1;)
 			{
-				int a = k; while (k < k1 && c[k] == c[a]) k++; if (c[a] == 'o' || at[k - 1] - at[a] < 0.5f) continue; float t0 = p.T(at[a]), t1 = p.T(at[k - 1]); int style = 0; if (c[a] == 'b') { style = -1; for (int j = a; j < k && style < 0; j++) style = sty[j]; if (style < 0) style = p.S?.Spans?.Find(q => q.Type == 'b')?.Style ?? (p.P != null ? p.Style : RailSettings.BridgeType); }
-				spans.Add(new Span { T0 = Math.Min(t0, t1), T1 = Math.Max(t0, t1), Type = c[a], Style = style });
+				int a = k; while (k < k1 && c[k] == c[a]) k++; if (c[a] == 'o' || at[k - 1] - at[a] < 0.5f) continue; float t0 = p.T(at[a]), t1 = p.T(at[k - 1]); int style = 0; if (c[a] == 'b') { style = -1; for (int j = a; j < k && style < 0; j++) style = sty[j]; if (style < 0) style = p.S?.Spans?.Find(q => q.Type == 'b')?.Style ?? kind[a]; }
+				spans.Add(new Span { T0 = Math.Min(t0, t1), T1 = Math.Max(t0, t1), Type = c[a], Style = style, H = c[a] == 'b' ? high[a] : 0, W = c[a] == 'b' && style == kind[a] ? wide[a] : 0 });
 			}
 			spans.Sort((a, b) => a.T0.CompareTo(b.T0)); var o = spans.Count > 0 ? spans : null; if (p.S != null) { for (int k = a0; k < k1; k++) if (dug[k] == 'o' && c[k] == 't' && was[k] != 't') { st.Bares = true; if (st.BaresAt == null) { var z = p.Pt(at[k]); st.BaresAt = new(z.x, z.z); } } var q = p.S.Copy(); q.Spans = o; st.Mends.Add((p.S, q)); continue; }
 			p.P.Spans = o; for (int k = a0; k < k1; k++) if (dug[k] == 't' && c[k] != 't' || dug[k] == 'o' && c[k] == 't' || dug[k] == 'o' && c[k] == 'o' && RailSettings.Tunnels && f[k] < -RailSettings.TunnelMin - 2.5f) { st.Bares = true; if (st.BaresAt == null) { var q = p.P != null ? Point(p.P, at[k]) : default; st.BaresAt = new(q.x, q.z); } } for (int k = a0; k < k1; k++) if (c[k] == 'o') { st.MaxCut = Math.Max(st.MaxCut, -f[k]); st.MaxFill = Math.Max(st.MaxFill, f[k]); } foreach (var s in spans) if (s.Type == 'b') st.Bridge += s.T1 - s.T0; else st.Tunnel += s.T1 - s.T0;

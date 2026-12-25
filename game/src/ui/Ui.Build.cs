@@ -65,7 +65,7 @@ public partial class Ui
 			B(g, "▼", () => b.LiftBy(n, -BuildTool.LiftStep), id: "build.lift", at: 1); g.AddChild(Val($"Height {(dy > 0 ? "+" : dy < 0 ? "−" : "")}{MathF.Abs(dy):0.0} m")); B(g, "▲", () => b.LiftBy(n, BuildTool.LiftStep), id: "build.lift");
 			B(r, "✓ Build", b.Confirm, primary: true, enabled: b.Lift.Ok && dy != 0, id: "build.ok"); B(r, "✕", () => b.LiftStop(), id: "build.cancel"); return;
 		}
-		string bridgeName = "Bridge: " + TrackView.BridgeNames[RailSettings.BridgeType];
+		string bridgeName = "Bridge: " + Viaduct.Name(RailSettings.BridgeType);
 		if (b.Tool == BuildTool.Mode.Pieces)
 		{
 			// one row of options for the tool (it wraps on a narrow screen)

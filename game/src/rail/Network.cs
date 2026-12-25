@@ -89,7 +89,7 @@ public partial class TrackNet
 		List<Span> Spans(float a, float b)
 		{
 			if (s.Spans == null) return null;
-			var r = s.Spans.Where(sp => sp.T1 > a && sp.T0 < b).Select(sp => new Span { T0 = Math.Max(sp.T0, a) - a, T1 = Math.Min(sp.T1, b) - a, Type = sp.Type, Style = sp.Style }).Where(sp => sp.T1 - sp.T0 > 0.5f).ToList();
+			var r = s.Spans.Where(sp => sp.T1 > a && sp.T0 < b).Select(sp => new Span { T0 = Math.Max(sp.T0, a) - a, T1 = Math.Min(sp.T1, b) - a, Type = sp.Type, Style = sp.Style, H = sp.H, W = sp.W }).Where(sp => sp.T1 - sp.T0 > 0.5f).ToList();
 			return r.Count > 0 ? r : null;
 		}
 		var p1 = Prof(0, t); var p2 = Prof(t, s.L);

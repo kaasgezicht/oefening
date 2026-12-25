@@ -35,7 +35,9 @@ public partial class Main
 			if (notes.Count == 0)
 			{
 				int kd = Array.IndexOf(b.H, b.H.Min()); float x = (kd % n + 0.5f) * b.cs, z = (kd / n + 0.5f) * b.cs; var T0 = TrackGeo.T; TrackGeo.T = b;
-				try { var pc = new Piece { X0 = x - 150, Z0 = z, H0 = 0, K = 0, L = 300 }; var ps = new List<Piece> { pc }; TrackGeo.ProfileGrade(ps, sea + 6, sea + 6, null, null); var st = TrackGeo.Classify(ps); bridge = st.Bridge > 299 && st.Deep > 200 && Money.Cost(300, pc.Spans) <= 300 * 1150 * 1.01; Log.Info($"deep: bridge {st.Bridge:0} m, {st.Deep:0} m deep, € {Money.Cost(300, pc.Spans):0}"); }
+				try { var pc = new Piece { X0 = x - 150, Z0 = z, H0 = 0, K = 0, L = 300 }; var ps = new List<Piece> { pc }; TrackGeo.ProfileGrade(ps, sea + 6, sea + 6, null, null); int kind0 = RailSettings.BridgeType; RailSettings.BridgeType = 0; var st = TrackGeo.Classify(ps); bridge = st.Bridge > 299 && st.Deep > 200 && Money.Cost(300, pc.Spans) <= 300 * 1150 * 1.01;
+					// by the land: steel, for what 300 m of the same steel costs over a pond
+					RailSettings.BridgeType = Viaduct.ByLand; TrackGeo.Classify(ps); RailSettings.BridgeType = kind0; int steel = pc.Spans[0].Style; bridge &= steel is 2 or 3 && Money.Cost(300, pc.Spans) <= Money.Cost(300, new List<Span> { new() { T0 = 0, T1 = 300, Type = 'b', Style = steel } }) + 1; Log.Info($"deep: bridge {st.Bridge:0} m, {st.Deep:0} m deep, € {Money.Cost(300, pc.Spans):0}"); }
 				finally { TrackGeo.T = T0; }
 			}
 			notes.Add($"{name}: {deepA:0.00}→{deepB:0} m, {string.Join("/", area.Select(q => $"{100f * q / wet:0}"))} %, nearest {nearest:0} m, {b.Stats["trenches"]} trenches, {b.Stats["deep ms"]} ms, grounds {gr0}→{gr} to {gd:0} m, wrecks {ca.Wrecks.Count}→{cb.Wrecks.Count}");

@@ -25,7 +25,7 @@ public partial class TrackView : Node3D
 		net.Changed += Sync; Sync();
 	}
 
-	public static int Hash(Seg s) => HashCode.Combine(s.X0, s.Z0, s.H0, s.K, s.L, s.Y0, s.Y1, s.Prof == null ? 0 : s.Prof.Sum()) ^ (s.Spans?.Count ?? 0) * 7919 ^ (s.Pend ? 1 : 0) ^ (s.Spans == null ? 0 : s.Spans.Sum(x => x.Style * 31 + (int)x.Type) + (int)(s.Spans.Sum(x => x.T0 * 3 + x.T1) * 16));
+	public static int Hash(Seg s) => HashCode.Combine(s.X0, s.Z0, s.H0, s.K, s.L, s.Y0, s.Y1, s.Prof == null ? 0 : s.Prof.Sum()) ^ (s.Spans?.Count ?? 0) * 7919 ^ (s.Pend ? 1 : 0) ^ (s.Spans == null ? 0 : s.Spans.Sum(x => x.Style * 31 + (int)x.Type + (int)(x.H * 8) * 131 + (int)(x.W * 8) * 1031) + (int)(s.Spans.Sum(x => x.T0 * 3 + x.T1) * 16));
 
 	/// the other lines round a bridge: when one comes or goes its piers are placed again (none stands on track)
 	int Below(Seg s)
@@ -486,7 +486,7 @@ public partial class TrackView : Node3D
 		return y;
 	}
 	/// the ground a pier takes its shape from: over the deep sea no lower than the shelf (its foot goes on straight down), or it grew into a wall
-	static float Ground(float x, float z) => TrackGeo.T.DeepSea && TrackGeo.T.Sea is { } sea ? Math.Max(TrackGeo.T.SampleH(x, z), sea - WorldGen.ShelfDeep) : TrackGeo.T.SampleH(x, z);
+	public static float Ground(float x, float z) => TrackGeo.T.DeepSea && TrackGeo.T.Sea is { } sea ? Math.Max(TrackGeo.T.SampleH(x, z), sea - WorldGen.ShelfDeep) : TrackGeo.T.SampleH(x, z);
 	/// a pier from the ground up to top: tapered (batter), with a cap and a plinth; skipped where it would stand on track below
 	static void Pier(Buf B, Seg s, Seg[] all, Q q, float top, float hw, float hl, Color col, float bat, Color? cap)
 	{
@@ -519,7 +519,7 @@ public partial class TrackView : Node3D
 	/// the number of even spans of a bridge, half the width of its piers and how much these widen with every metre down
 	static (int n, float half, float bat) Spans(Seg s, Span sp)
 	{
-		float len = sp.T1 - sp.T0; var mid = At(s, (sp.T0 + sp.T1) / 2); float h = mid.y - Ground(mid.x, mid.z); int N(float want) => Math.Max(1, (int)MathF.Round(len / want));
+		float len = sp.T1 - sp.T0; var mid = At(s, (sp.T0 + sp.T1) / 2); float h = sp.H > 0 ? sp.H : mid.y - Ground(mid.x, mid.z); int N(float want) => Math.Max(1, (int)MathF.Round(len / (sp.W > 0 && sp.Style != 5 ? sp.W : want)));
 		return Math.Clamp(sp.Style, 0, 5) switch { 0 => (N(Math.Clamp(h * 0.9f, 9, 22)), 2.9f, 0.03f), 1 => (N(Math.Clamp(h * 0.65f, 7, 15)), 2.9f, 0.02f), 2 => (N(Math.Clamp(len, 24, 48)), 3.3f, 0.02f), 3 => (N(Math.Clamp(h * 1.1f, 14, 26)), 2, 0.025f), 4 => (N(Math.Clamp(len, 20, 40)), 1, 0.012f), _ => (N(4.5f), 1.7f, 0.17f) };
 	}
 	/// t, but not nearer than this to the ends of the bridge (in a stretch too short for that: its middle)
@@ -539,7 +539,7 @@ public partial class TrackView : Node3D
 	{
 		float St(float near) => far ? 9 : near;
 		var T = TrackGeo.T; float len = sp.T1 - sp.T0;
-		var mid = At(s, (sp.T0 + sp.T1) / 2); float hMid = mid.y - Ground(mid.x, mid.z);
+		var mid = At(s, (sp.T0 + sp.T1) / 2); float hMid = sp.H > 0 ? sp.H : mid.y - Ground(mid.x, mid.z);
 		var (nEven, half, bat) = Spans(s, sp); var br = sp.Style == 5 ? null : Breaks(s, sp, all, nEven, half, bat); int nSp = (br?.Count ?? 1) - 1;
 		float Gy(Q q) => Ground(q.x, q.z);
 		int bt = Math.Clamp(sp.Style, 0, 5);
@@ -574,7 +574,10 @@ public partial class TrackView : Node3D
 			for (int k = 0; k <= nSp; k++)
 			{
 				var q = At(s, InSpan(sp, br[k], 1.1f)); float top = q.y - 1.6f - Math.Min(rise[Math.Max(0, k - 1)], rise[Math.Min(nSp - 1, k)]);
-				Pier(B, s, all, q, top + 0.02f, 2.9f, 1.05f + (top - Gy(q)) * 0.02f, wm, brick ? 0.02f : 0.03f, cm);
+				// in a long viaduct every sixth pier is half as thick again, with a pilaster up to the parapet
+				bool king = sp.H > 0 && k % 6 == 0 && k > 1 && k < nSp - 1 && Math.Min(br[k] - br[k - 1], br[k + 1] - br[k]) > 6; float hl = 1.05f + (top - Gy(q)) * 0.02f;
+				Pier(B, s, all, q, top + 0.02f, 2.9f, king ? hl * 1.5f : hl, wm, brick ? 0.02f : 0.03f, cm);
+				if (king) foreach (int e in new[] { -1, 1 }) { Box(B, Wp(q, e * 2.86f, (top - q.y + 0.65f) / 2), q, 0.95f, 0.16f, (q.y + 0.65f - top) / 2, wm); Box(B, Wp(q, e * 2.8f, 0.76f), q, 1.1f, 0.3f, 0.12f, cm); }
 			}
 		}
 		else if (bt == 2)

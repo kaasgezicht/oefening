@@ -14,7 +14,7 @@ public class TNode { public int Id; public float X, Z, Y, H, G; public int Sw; }
 public class Signal { public int Id, Seg; public float T; public int Dir;   // +1, -1: for trains running that way along the piece; 0: both ways (old saves, passing loops)
 	 public Signal Clone() => (Signal)MemberwiseClone(); }
 
-public class Span { public float T0, T1; public char Type; public int Style; }   // 'b' bridge (Style: bridge type), 't' tunnel
+public class Span { public float T0, T1; public char Type; public int Style; public float H, W; }   // 'b' bridge (Style: bridge type; H, W: how high the whole viaduct is and how long its spans are: Viaduct.cs), 't' tunnel
 
 public class Seg
 {
@@ -49,7 +49,7 @@ public static class RailSettings
 	public static string LimitText => FormattableString.Invariant($"{MaxGrade * 100:0.#} % and {MinRadius:0} m curves");
 	public static float BuildGrade = 0.05f, CurveRadius = 160, BridgeMin = 5, TunnelMin = 8;
 	public static bool Bridges = true, Tunnels = true;
-	public static int BridgeType = 0;
+	public static int BridgeType = Viaduct.ByLand;
 	public static bool FollowProfile = true;
 }
 

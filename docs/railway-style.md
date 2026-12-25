@@ -35,7 +35,7 @@ The four choices: **Scenic** follows A13 before A14 (round the hill, viaducts, s
 
 ## C. Models and dressing (RW5)
 - C1 Portal: plain, bold and heavy; "plainness combined with boldness" is the elegance of a tunnel mouth [2]. Wing walls in soft ground, only a stone face in rock [2]. Rock, bushes and grass up to the stone, nothing that floats [11]; the lining goes on inside, never a flat black hole [11].
-- C2 Material belongs to the land: Brusio was built of local stone wherever that was possible [6]. Stone in rock and mountains, brick in lowland and villages, steel where the span over water passes 20 m, timber for low and cheap.
+- C2 Material belongs to the land: Brusio was built of local stone wherever that was possible [6]. Stone in rock and mountains, brick in lowland and villages, steel where the span over water passes 20 m, timber for low and cheap. **In the game** since RW5d (`rail/Viaduct.cs`): steel over more than 24 m of water that is a third of the bridge (or 60 m), a truss when low, girders when more than 9 m above it; timber up to 7.5 m high and 45 m long; else stone where the land within 260 m differs more than 100 m in height, and brick elsewhere.
 - C3 Cutting and bank slopes: earth **1 in 1.5**, rock nearly upright [3]. High slopes get grass, bushes and here and there a rock.
 - C4 The line and the land were one design at Semmering: contemporaries called it "landscape gardening" [6]. When in doubt, move the line, not the hill.
 
