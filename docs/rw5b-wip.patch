@@ -57,6 +57,28 @@ index c96d6d0..995c1b3 100644
  		// a loop of tight curves: the last piece joins the first by itself. Three times round without a stop
  		{
  			var L = new NetLab(W, 1) { Where = "loop" }; var c = At(0, -60); var st = new BuildStart { X = c.X, Z = c.Y, H = hd, Y = y }; int n = 0; bool shut = false; while (n < 24 && !shut) { var p = Planner.Pieces(L.N, st, n % 9 == 0 ? 0 : 2, 60, ProfileMode.Fixed, 0); if (!p.Ok) { L.Fault("refused: " + p.Msg, L.Where); break; } shut = p.Snap != null; st = BuildStart.Of(L.N.BuildPlan(p)); n++; }
+diff --git a/game/src/Main.Test.Sub.cs b/game/src/Main.Test.Sub.cs
+index e759d4f..e59e75e 100644
+--- a/game/src/Main.Test.Sub.cs
++++ b/game/src/Main.Test.Sub.cs
+@@ -96,6 +96,17 @@ public partial class Main
+ 				S.On = false; var hb = S.Near(spot.X, spot.Y); S.Take(hb); bool patched = MathF.Abs(S.Hull - 0.5f) < 0.01f; S.Hull = 0; double cost = S.RepairCost; World.Money.Cash = 5000; S.Repair(); bool part = S.Hull is > 0.3f and < 0.4f && World.Money.Cash < 1; World.Money.Cash = 50000; Run(1); S.Repair(); bool whole = S.Hull > 0.99f && World.Money.Cash is > 39000 and < 41000;
+ 				Check(below is > 0.01f and < 0.25f && warned && rose && won && patched && cost == 15000 && part && whole, $"sub: ten seconds 10 m too deep cost {below * 100:0} % hull, with a warning ({warned}); at 0 it floats up ({rose}) and stays up ({won}); the crew patches it ({patched}); a repair costs at most € {cost:0} ({part}, {whole})"); }
+ 		}
++		// a storm, over a bank just deep enough to dive: in a deep trough, with down held, it once was pressed into the ground (1 run in 20 of the wild driving below, by the weather)
++		{
++			var Co = World.Coast; float swell = Co.Swell; double? still = Coast.Still; Co.Swell = 3.54f; (float x, float z, float up, float low, double t) at = (0, 0, 0, 9, 0); int banks = 0;
++			for (float z = 40; z < T.W - 40; z += 12) for (float x = 40; x < T.W - 40; x += 12)
++				{
++					float bed = sea - T.SampleH(x, z); if (bed is < 2.5f or > 14) continue; S.Put(x, z, sea - 0.9f, 0.8f); float up = sea - (S.Y - S.Free); if (!S.Under || up is < 1.65f or > 4) continue; banks++;
++					for (int k = 0; k < 40; k++) { float low = Co.Height(x, z, 100 + k * 1.7) - sea; if (up + low < at.up + at.low) at = (x, z, up, low, 100 + k * 1.7); }
++				}
++			Coast.Still = at.t; S.Put(at.x, at.z, sea - 0.9f, 0.8f); S.Batt = S.Hull = 1; float free = 9; int dives = S.Dives; Run(20, () => { S.InRise = -1; if (S.Under) free = Math.Min(free, S.Free); }); dives = S.Dives - dives; S.InRise = 0; Coast.Still = still; Co.Swell = swell;
++			Check(banks > 0 && at.up + at.low < 0.35f && dives <= 5 && free is > -0.05f and < 9, $"sub: in a storm over a bank {at.up:0.0} m under the sea, in a trough of {at.low:0.0} m ({banks} banks), down held for 20 s: {free:0.00} m of room at least, {dives} dives");
++		}
+ 		// 500 seconds of wild driving from eight places, a quay and shallows among them: never in the ground, through a quay or out of the sea, and never stuck
+ 		{
+ 			// a real pocket between sandbanks (found by this test once in ten runs): whatever you do with the engine on, it comes out
 diff --git a/game/src/rail/Lean.cs b/game/src/rail/Lean.cs
 new file mode 100644
 index 0000000..6ceac3e
@@ -206,3 +228,24 @@ index 04cf2bc..30ba746 100644
  				const float top = -0.17f, bot = -0.36f, hl = 1.3f, hw = 0.12f, bv = 0.025f;
  				float hm = hl, hp = hl; bool skip = false;   // half-lengths to the − and + side (turnout timbers are longer)
  				foreach (var u in tu)
+diff --git a/game/src/world/Sub.cs b/game/src/world/Sub.cs
+index 833b9ec..741ef38 100644
+--- a/game/src/world/Sub.cs
++++ b/game/src/world/Sub.cs
+@@ -175,14 +175,14 @@ public class Sub
+ 		if (!under)
+ 		{
+ 			// afloat: it rides the swell; down asked with water under it: it dives
+-			if (rise < -0.2f && !Blow) { if (High - Keel - Clear - floor < 0.8f) { if (sayT <= 0) { sayT = 5; Say("Too shallow to dive here"); } W = 0; } else { under = true; Dives++; warnD = false; } }
++			if (rise < -0.2f && !Blow) { if (Math.Min(High, top) - Keel - Clear - floor < 0.8f) { if (sayT <= 0) { sayT = 5; Say("Too shallow to dive here"); } W = 0; } else { under = true; Dives++; warnD = false; } }
+ 			else W = 0;
+ 		}
+ 		if (under)
+ 		{
+ 			float y = Y + W * dt; if (y < floor + Keel) { y = Math.Min(Math.Max(y, Y + 3 * dt), floor + Keel); W = Math.Max(W, 0); } Y = y;
+ 			if (Y >= top - 0.3f && rise >= 0) { under = false; Blow = false; if (deepest > 5) Say($"At the surface: the battery fills. You were {deepest:0} m down"); deepest = 0; }
+-			Y = Math.Min(Y, top);
++			Y = Math.Min(Y, Math.Max(top, floor + Keel));   // (a deep trough over a bank does not press it into the ground)
+ 		}
+ 		else Y += (Math.Max(top, floor + Keel) - Y) * Math.Min(1, dt * 3);
+ 		// how it lies: the nose with the climb, over in the turns, on the swell when afloat
