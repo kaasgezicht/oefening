@@ -195,15 +195,23 @@ public static partial class Planner
 		return null;
 	}
 
-	/// the water level where a line runs through water: not over it, nor deep under it
-	static float? Wet(float x, float z, float y) { var (ws, wp) = TrackGeo.Water0(x, z); float g = TrackGeo.Ground0(x, z); return wp > 0 && ws > g - 0.2f && y < ws + 0.6f && y - TrackGeo.FormationDrop > g - RailSettings.TunnelMin ? ws : null; }
+	/// the water level where a line runs through water (not over it, nor deep under it), or lies in the open below the sea on dry land: the sea would fill its cutting
+	static float? Wet(float x, float z, float y)
+	{
+		var (ws, wp) = TrackGeo.Water0(x, z); float g = TrackGeo.Ground0(x, z); if (y - TrackGeo.FormationDrop <= g - RailSettings.TunnelMin) return null;
+		return wp > 0 && ws > g - 0.2f && y < ws + 0.6f ? ws : TrackGeo.T.Sea is { } sea && y < sea + 0.6f ? sea : null;
+	}
 	/// a line through water (not over it, nor deep under it): how far along, or null
 	static string InWater(BuildStart st, List<Piece> pieces)
 	{
-		float s0 = 0; bool on = st.Fixed;
+		float s0 = 0; bool on = st.Fixed, low = st.Fixed;   // still in the water, or below the sea, that the track it starts from lies in (from a low bank into the water is not going on)
 		foreach (var p in pieces)
 		{
-			for (float t = 0; t <= p.L; t += 2) { var q = TrackGeo.Point(p, t); if (Wet(q.x, q.z, TrackGeo.Y(p, t)) == null) { on = false; continue; } if (!on) return $"The line would run through the water, {s0 + t:0} m along"; }
+			for (float t = 0; t <= p.L; t += 2)
+			{
+				var q = TrackGeo.Point(p, t); bool wet = Wet(q.x, q.z, TrackGeo.Y(p, t)) != null; var (ws, wp) = TrackGeo.Water0(q.x, q.z); bool water = wet && wp > 0 && ws > TrackGeo.Ground0(q.x, q.z) - 0.2f;
+				if (water && !on) return $"The line would run through the water, {s0 + t:0} m along"; if (wet && !low) return $"The cutting would lie below the sea and fill up, {s0 + t:0} m along"; on &= water; low &= wet;
+			}
 			s0 += p.L;
 		}
 		return null;

@@ -52,18 +52,19 @@ public class Air
 		}
 		if (msg == "" && new Vector2(x - v.X, z - v.Z).Length() > MaxDist) msg = $"Too far from {v.Name} (at most {MaxDist / 1000:0} km)";
 		if (msg == "" && Vil != null) foreach (var hs in Vil.Houses) { if (hs.Gone) continue; float dx = hs.X - x, dz = hs.Z - z, u = dx * MathF.Cos(h) + dz * MathF.Sin(h), w = -dx * MathF.Sin(h) + dz * MathF.Cos(h); if (MathF.Abs(u) < L + 15 && w < W + 18 && w > -W - 56) { msg = "Houses are in the way"; break; } }
-		if (msg == "") for (float u = -L; u <= L; u += 15) { var p = P(x, z, h, u, 0); if (OnTrack(p.X, p.Y)) { msg = "The railway is in the way"; break; } }
+		if (msg == "") for (float u = -L - 12; u <= L + 12 && msg == ""; u += 8) for (float w = -W - 6; w <= W + 6.1f; w += (Wd + 12) / 6) { var p = P(x, z, h, u, w); if (OnTrack(p.X, p.Y) || MathF.Abs(T.SampleH(p.X, p.Y) - T.G.Sample0(p.X, p.Y)) > 0.3f) { msg = "The railway is in the way"; break; } }   // (its whole width, and the banks and cuttings beside a line)
 		if (msg == "") foreach (var o in List) if (new Vector2(o.X - x, o.Z - z).Length() < Len + 80) { msg = "Too close to airstrip " + o.N; break; }
 		return (msg == "", msg, dev + (msg == "" ? MathF.Abs(ln.m) * 100 + ln.wet * 0.05f : 99));
 	}
 
+	/// the best place for a strip near a village: five distances, and where nothing fits there the ones in between, in smaller steps (beside a railway, say)
 	public (float x, float z, float h)? BestSpot(Village v)
 	{
 		(float x, float z, float h, float s)? best = null;
-		foreach (float r in new[] { 380f, 520f, 660f, 800f, 920f })
-			for (int k = 0; k < 24; k++)
+		foreach (var (r, fine) in new[] { (380f, false), (520, false), (660, false), (800, false), (920, false), (340, true), (450, true), (590, true), (730, true), (860, true), (980, true) })
+			for (int k = 0; k < (fine ? 48 : 24); k++)
 			{
-				if (best != null && best.Value.s < 4) break; float a = k / 24f * MathF.Tau, x = v.X + MathF.Cos(a) * r, z = v.Z + MathF.Sin(a) * r;
+				if (best != null && (fine || best.Value.s < 4)) break; float a = k / (fine ? 48f : 24f) * MathF.Tau, x = v.X + MathF.Cos(a) * r, z = v.Z + MathF.Sin(a) * r;
 				for (int j = 0; j < 12; j++) { float h = j / 12f * MathF.PI; var c = Check(v, x, z, h); if (c.ok && (best == null || c.score < best.Value.s)) best = (x, z, h, c.score); }
 			}
 		return best == null ? null : (best.Value.x, best.Value.z, best.Value.h);

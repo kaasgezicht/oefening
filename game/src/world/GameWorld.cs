@@ -25,7 +25,7 @@ public partial class GameWorld : Node3D
 	readonly Main main;
 	public bool Ready => T != null;
 	public bool UseCache = true, WithVillages = true;
-	public Workshop Shop; public Monsters Monsters; public Charts Charts; public Contracts Contracts; public MonsterView MonsterView; public FishMonsterView FishBeasts; public Museum Museum; public MuseumView MuseumView; public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView; public Sub Sub; public SubView SubView; public Dive Dive; public DiveView DiveView; public PingView PingView; public SubFx SubFx; public bool AtHelm => Plane?.On == true || Fishing?.Drv != null || Sub?.On == true; public Rescue Rescue; public RescueView RescueView; public Fires Fires; public FireView FireView; public Ledger Ledger = new(); public Store Store = new(); public SonarView SonarView; public Farms Farms; public FarmView FarmView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
+	public Workshop Shop; public Monsters Monsters; public DressView Dress; public Charts Charts; public Contracts Contracts; public MonsterView MonsterView; public FishMonsterView FishBeasts; public Museum Museum; public MuseumView MuseumView; public Villages Villages = new(); public VillageView VillagesView; public People People; public PeopleView PeopleView; public Weather Weather; public WeatherView WeatherView; public GrassView Grass; public Wildlife Wild; public WildView WildView; public Coast Coast; public CoastView CoastView; public Fishing Fishing; public Plane Plane; public PlaneView PlaneView; public Air Air; public AirView AirView; public Sub Sub; public SubView SubView; public Dive Dive; public DiveView DiveView; public PingView PingView; public SubFx SubFx; public bool AtHelm => Plane?.On == true || Fishing?.Drv != null || Sub?.On == true; public Rescue Rescue; public RescueView RescueView; public Fires Fires; public FireView FireView; public Ledger Ledger = new(); public Store Store = new(); public SonarView SonarView; public Farms Farms; public FarmView FarmView;   // the world kept on disk (WorldCache); off for the menu's island and the checks
 	public event Action Loaded;
 
 	public GameWorld(Main m) { main = m; }
@@ -58,17 +58,20 @@ public partial class GameWorld : Node3D
 			T = t;
 			Log.Info("world: " + string.Join(", ", T.Stats.Select(kv => $"{kv.Key} {kv.Value:0}")));
 			Ground = new TerrainView(); AddChild(Ground); Ground.Build(T, P); Log.Info($"ground built ({T.N}² cells)");
-			Water = new WaterView(); AddChild(Water); Water.Build(T, P); Ground.Changed = Water.GroundMoved; Log.Info("water built");
+			Water = new WaterView(); AddChild(Water); Water.Build(T, P); Ground.Changed = Water.GroundMoved; Ground.Changed += _ => { FarmView?.GroundMoved(); Dress?.GroundMoved(); }; Log.Info("water built");
 			Clouds = new Clouds { SunDir = () => main.Sky.SunState().sun, Flying = () => Plane?.On == true }; AddChild(Clouds); Clouds.Build(T.W, Math.Max(1300f, 900f + 0.5f * (P.mapStyle == "peaks" ? P.bigMtnHeight : P.maxHeight)), P.seed);   // cumulus base 1.3–1.8 km: over the peaks, and the map view stays clear Log.Info("clouds built");
 			Veg = new Vegetation(T, P); main.Props.Kinds = PlantModels; main.Props.Source = PlantsOf; main.Props.Cleared += r => Veg.ForgetIn(r);   // plants per tile, made as the camera comes near
 			TrackGeo.T = T; Net.Settle = () => { if (Trains != null) Money.Check(Net, Trains); }; Net.Undone = (c, st) => Money.Undone(Net, c, st);
-			Net.Changed += () =>
+			void Works()
 			{
 				var r = Net.Carve(T); Ground.Openings(Net.Portals); Ground.Refresh(r); lastCarve = new Rect2(r.Position.X * T.G.cs, r.Position.Y * T.G.cs, (r.Size.X + 1) * T.G.cs, (r.Size.Y + 1) * T.G.cs);
 				// clear trees, bushes and rocks off the bed and its slopes (and out of tunnel mouths)
 				var GG = T.G;
 				main.Props.RemoveWhere(new Rect2(r.Position.X * GG.cs, r.Position.Y * GG.cs, (r.Size.X + 1) * GG.cs, (r.Size.Y + 1) * GG.cs), p => GG.MaskAt(p.X, p.Z) > 20 || GG.HoleAt(p.X, p.Z) > 0);
-			};
+			}
+			Net.Changed += Works;
+			// ground levelled for an airstrip or a farm: where a railway's earthworks lie in it they are cut again (they had only been moved up or down with it)
+			void Levelled(Rect2I r) { Ground.Refresh(r); for (int j = r.Position.Y; j <= r.End.Y; j++) for (int i = r.Position.X; i <= r.End.X; i++) if (T.G.Mask(Math.Clamp(i, 0, T.N - 1), Math.Clamp(j, 0, T.N - 1)) > 0) { Works(); return; } }
 			Rails = new TrackView(); AddChild(Rails); Rails.Init(Net); StationsView = new StationView(); AddChild(StationsView); StationsView.Init(Net); SignalsView = new SignalView(); AddChild(SignalsView); SignalsView.Init(Net); Log.Info("track view ready");
 			Trains = new Trains(Net) { Fitted = id => Store?.Has(id) == true }; TrainsView = new TrainView(); AddChild(TrainsView); TrainsView.Init(main, Trains, SignalsView); Pays = new PayView(); AddChild(Pays); Pays.Init(main, Trains, Net);
 			Net.Changed += Trains.TrackChanged; Trains.Say += main.Toast; Trains.Money = Money; Net.PointsChanged += SignalsView.Sync;
@@ -117,7 +120,7 @@ public partial class GameWorld : Node3D
 				return T.Sea is float sl && (outside || MathF.Abs(T.SampleWater(cx, cz).surface - sl) < 0.6f) && Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : w.surface; };
 			// airstrips: a village upgrade; cargo flights between them
 			Air = new Air { T = T, Vil = Villages, Money = Money, Say = main.Toast, OnTrack = (x, z) => T.G.MaskAt(x, z) > 0 || Museum?.At(x, z, 3) == true };
-			Air.Levelled += r => { Ground.Refresh(r); main.Props.RemoveWhere(new Rect2(r.Position.X * T.G.cs, r.Position.Y * T.G.cs, r.Size.X * T.G.cs, r.Size.Y * T.G.cs), q => Air.At(q.X, q.Z) != null || Air.List.Exists(s => new Vector2(q.X - s.X, q.Z - s.Z).Length() < 340 && MathF.Abs(-(q.X - s.X) * MathF.Sin(s.H) + (q.Z - s.Z) * MathF.Cos(s.H)) < 60)); Grass?.Reset(); };
+			Air.Levelled += r => { Levelled(r); main.Props.RemoveWhere(new Rect2(r.Position.X * T.G.cs, r.Position.Y * T.G.cs, r.Size.X * T.G.cs, r.Size.Y * T.G.cs), q => Air.At(q.X, q.Z) != null || Air.List.Exists(s => new Vector2(q.X - s.X, q.Z - s.Z).Length() < 340 && MathF.Abs(-(q.X - s.X) * MathF.Sin(s.H) + (q.Z - s.Z) * MathF.Cos(s.H)) < 60)); Grass?.Reset(); };
 			AirView = new AirView(); AddChild(AirView); AirView.Init(Air);
 			Plane.Strip = c => Air.SpawnSpot(c) is { } q ? (q.x, q.z, q.h) : null;
 			Grass.Blocked = (x, z) => Air.At(x, z) != null || Museum?.At(x, z) == true;
@@ -132,11 +135,11 @@ public partial class GameWorld : Node3D
 			Store.Money = Money; Store.Say = main.Toast;
 			// farmland: fields round the villages (trees and tall grass off them), farms and sawmills as village upgrades, goods by their rules
 			Farms = new Farms { T = T, Vil = Villages, Money = Money, Say = main.Toast, OnTrack = Air.OnTrack };
-			Farms.Levelled += r => Ground.Refresh(r); Farms.Cleared += r => main.Props.RemoveWhere(r, q => true);
+			Farms.Levelled += Levelled; Farms.Cleared += r => main.Props.RemoveWhere(r, q => true);
 			Farms.TreesNear = main.Props.CountNear; Farms.Generate(P.seed);
 			foreach (var f in Farms.Fields) { float rr = f.HX + f.HZ + 4; main.Props.RemoveWhere(new Rect2(f.X - rr, f.Z - rr, 2 * rr, 2 * rr), q => Farms.FieldAt(q.X, q.Z) == f); }
 			var gb = Grass.Blocked; Grass.Blocked = (x, z) => gb(x, z) || Farms.FieldAt(x, z) is { Crop: not 2 }; Grass.Reset();
-			FarmView = new FarmView(); AddChild(FarmView); FarmView.Init(Farms, T);
+			FarmView = new FarmView(); AddChild(FarmView); FarmView.Init(Farms, T); Dress = new DressView(); AddChild(Dress); Dress.Init(Net, T, Farms, (x, z) => Villages.HousesNear(x, z, 16).Any(h => !h.Gone && h.Rect.In(x, z, 3)));
 			Vector2 StPos(Station st) { var sg = Net.SegById(st.Seg); if (sg == null) return Vector2.Zero; var q = TrackGeo.Point(sg, st.T); return new Vector2(q.x, q.z); }
 			Trains.GoodsSupply = st => Farms.Supply(StPos(st)); Trains.GoodsAccepts = (st, c) => Farms.Accepts(StPos(st), c);
 			Ledger.Current = Ledger; Money.Changed += (v, why) => { if (v > 0) Ledger.Add("company", "Company", "company", "inc", v); else if (v < 0) Ledger.Add("company", "Company", "company", "exp", -v); };

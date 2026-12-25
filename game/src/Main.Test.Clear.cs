@@ -54,6 +54,16 @@ public partial class Main
 			var loop = new List<Vector2>(); for (int i = 0; i <= 60; i++) { float a = i / 60f * Mathf.Tau * 1.3f; loop.Add(At(MathF.Sin(a) * 90, 200 - MathF.Cos(a) * 90)); } RailSettings.SetLimits(60, 0.01f); var self = Planner.Draw(net, From(0, 110, hd), loop, null, ProfileMode.Follow); RailSettings.SetLimits(150, 0.04f);
 			Plan sea = null; for (int i = 0; i < 6000 && sea?.Ok != false; i++) { var p = land.Land(null, 0, 0.1f); if (p == null) continue; var st = land.Free(p.Value); float x = p.Value.X + MathF.Cos(st.H) * 90, z = p.Value.Y + MathF.Sin(st.H) * 90; var w = TrackGeo.Water0(x, z); if (w.presence <= 0 || w.surface < TrackGeo.Ground0(x, z) + 1 || w.surface < st.Y - 2.5f) continue; sea = Planner.Make(st, new List<Piece> { new() { X0 = st.X, Z0 = st.Z, H0 = st.H, L = 120 } }, null, ProfileMode.Fixed, -0.03f, true); }
 			Check(!self.Ok && self.Msg.Contains("through itself") && sea?.Ok == false && sea.Msg.Contains("through the water"), $"clear: refused with the reason: a line through itself ({self.Msg}), one through the water ({sea?.Msg})");
+			// a cutting on dry land with its bed below the sea would fill up: refused when it is dug by hand, lifted when the heights follow the ground
+			{
+				var lab = TrackGeo.T; TrackGeo.T = World.T; float lvl = World.T.Sea ?? 0; int tried = 0, dug = 0, lifted = 0, under = 0; string msg = ""; var W0 = World.T; for (float z0 = 100; z0 < W0.W - 100 && tried < 12; z0 += 24) for (float x0 = 100; x0 < W0.W - 100 && tried < 12; x0 += 24)
+				{
+					float g0 = TrackGeo.Ground0(x0, z0); if (g0 < lvl + 0.8f || g0 > lvl + 3) continue; var st = new BuildStart { X = x0, Z = z0, H = (x0 + z0) % 7 }; bool low = true; for (float a = 0; a <= 40 && low; a += 4) { float x = x0 + MathF.Cos(st.H) * a, z = z0 + MathF.Sin(st.H) * a, g = TrackGeo.Ground0(x, z); low = TrackGeo.Water0(x, z).presence <= 0 && g > lvl + 0.8f && g < lvl + 3; } if (!low) continue; tried++;
+					st.Y = lvl - 1; List<Piece> One() => new() { new() { X0 = st.X, Z0 = st.Z, H0 = st.H, L = 40 } }; var pl = Planner.Make(st, One(), null, ProfileMode.Fixed, 0, true); if (pl.Ok) dug++; else msg = pl.Msg;
+					st.Y = TrackGeo.Ground0(st.X, st.Z) + TrackGeo.FormationDrop; pl = Planner.Make(st, One(), null, ProfileMode.Follow, 0); if (pl.Ok) { lifted++; foreach (var q in pl.Pieces) for (float t = 0; t <= q.L; t += 2) if (TrackGeo.Y(q, t) < lvl + 0.5f) { under++; break; } }
+				}
+				TrackGeo.T = lab; Check(tried >= 5 && dug == 0 && msg.Contains("sea") && lifted > 0 && under == 0, $"clear: a cutting below the sea on dry land: {dug} of {tried} dug ({msg}); {lifted} that follow the ground lie above it, {under} not");
+			}
 		}
 		finally { TrackGeo.T = T0; }
 		// ---- the route tool, aimed at a line: it joins it, and one undo takes the route and the junction away and gives the whole price back

@@ -915,7 +915,50 @@ public partial class Main
 					$"books: {tb?.Name} earned € {Money.F(tb?.Tot.GetValueOrDefault("inc") ?? 0)} carrying {tb?.Tot.GetValueOrDefault("pax"):0} passengers; company € {Money.F(co?.Tot.GetValueOrDefault("inc") ?? 0)} in, € {Money.F(co?.Tot.GetValueOrDefault("exp") ?? 0)} out; {L.Books.Count} books saved; the Beaver bought once");
 			}
 			}
+			if (Want("dressing")) {
+			// ground levelled beside a railway (an airstrip, a farm): its cuttings and banks are made again at once, not only with the next piece of track
+			{
+				var net = World.Net; var G = World.T.G; int u0 = net.UndoCount; var L = new NetLab(World.T, 9) { N = net }; Vector2? at = null; for (int i = 0; i < 400 && at == null; i++) at = L.Land(null, 0, 0.12f);
+				if (at is { } p)
+				{
+					var st = new BuildStart { X = p.X, Z = p.Y, Y = TrackGeo.Ground0(p.X, p.Y) + TrackGeo.FormationDrop + 1 }; net.AddPieces(null, new List<Piece> { new() { X0 = st.X, Z0 = st.Z, L = 40, Y0 = st.Y, Y1 = st.Y } }); int i0 = G.Cell(p.X), i1 = G.Cell(p.X + 40), j0 = G.Cell(p.Y - 16), j1 = G.Cell(p.Y + 16); var had = new List<(int, int, float)>();
+					for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) { had.Add((i, j, G.H0(i, j))); G.SetH0(i, j, G.H0(i, j) + 2); } var r = new Rect2I(i0, j0, i1 - i0 + 1, j1 - j0 + 1); float Off() { float w = 0; var now = had.Select(q => G.H(q.Item1, q.Item2)).ToList(); net.Carve(World.T); for (int k = 0; k < had.Count; k++) w = Math.Max(w, MathF.Abs(now[k] - G.H(had[k].Item1, had[k].Item2))); return w; }
+					World.Air.Levelled(r); float air = Off(); foreach (var (i, j, h) in had) G.SetH0(i, j, h); World.Farms.Levelled(r); float farm = Off(); while (net.UndoCount > u0) net.Undo(); Check(air < 0.02f && farm < 0.02f, $"dressing: ground levelled beside a railway leaves its earthworks {air:0.00} m off (an airstrip), {farm:0.00} m (a farm)");
+				}
+				else Check(false, "dressing: no level ground for the earthworks check");
+			}
+			// rocks and bushes round tunnel mouths and on the slopes: some at every mouth, none in the way of a train or floating, the same again after undo and redo, none left without the track
+			{
+				var net = World.Net; var D = World.Dress; int u0 = net.UndoCount; var cash = World.Money.Cash; World.Money.Cash = 1e9; async System.Threading.Tasks.Task Grown() { await Frames(3); for (int i = 0; i < 900 && D.Busy; i++) await Frames(1); } await Grown(); int before = D.Spots.Count; var L = new NetLab(World.T, 5) { N = net }; Plan plan = null;
+				for (int i = 0; i < 40 && plan == null; i++) { if (L.Land() is not { } a || L.Land(a, 1500) is not { } b || a.DistanceTo(b) < 600) continue; var p = L.RouteTo(new BuildStart { X = a.X, Z = a.Y, Y = TrackGeo.Ground0(a.X, a.Y) + TrackGeo.FormationDrop }, b, null, Route.Prefer.Scenic); if (p?.Ok == true && p.Tunnel > 60) plan = p; }
+				int inWay = 0, floating = 0, least = 99, all = 0, tris = 0, left = -1; float area = 0; bool same = false;
+				if (plan != null)
+				{
+					net.BuildPlan(plan); await Grown(); var l = D.Spots; all = l.Count; foreach (var p in net.Portals) least = Math.Min(least, l.Count(o => new Vector2(o.X - p.X, o.Z - p.Z).Length() < 18)); if (net.Portals.Count == 0) least = 0;
+					foreach (var o in l)
+					{
+						bool roof = net.Portals.Any(p => { var (la, f) = p.Local(o.X, o.Z); return f < 0 && f > -p.Back && la > -p.WL && la < p.WR; }); if (!roof && MathF.Abs(o.Y - World.T.SampleH(o.X, o.Z)) > 0.5f) floating++;
+						foreach (var g in net.Segs) { var (t, d) = TrackGeo.Nearest(g, o.X, o.Z); if (t < 0 || t > g.L || TrackGeo.SpanAt(g.Spans, t)?.Type == 't') continue; if (d - o.Size * 0.8f < 2.4f && o.Y < TrackGeo.Y(g, t) + 5 && o.Y + o.Size * 1.2f > TrackGeo.Y(g, t)) inWay++; }
+					}
+					foreach (var (n, k) in new[] { ("bush", l.Count(o => !o.Rock)), ("rock", l.Count(o => o.Rock)) }) { var m = Models.Get(n).Lods[2]; for (int i = 0; i < m.GetSurfaceCount(); i++) { var ix = m.SurfaceGetArrays(i)[(int)Mesh.ArrayType.Index].AsInt32Array(); tris += ix.Length / 3 * k; } }
+					area = l.Sum(o => { var b = Models.Get(o.Rock ? "rock" : "bush").Box.Size; float q = o.Size / (o.Rock ? 0.9f : 1.1f); return b.X * b.Z * q * q; });   // (the budget of repeated pieces: 300 a square metre)
+					string Print(List<DressView.Spot> q) => string.Join(";", q.Select(o => $"{o.X:0.0},{o.Z:0.0},{o.Size:0.00}").OrderBy(q => q)); string first = Print(l);
+					while (net.UndoCount > u0) net.Undo(); await Grown(); left = D.Spots.Count; net.BuildPlan(plan); await Grown(); same = Print(D.Spots) == first; while (net.UndoCount > u0) net.Undo(); await Grown();
+				}
+				World.Money.Cash = cash; Check(plan != null && all > 0 && least >= 5 && inWay == 0 && floating == 0 && left == before && same && tris < area * 300, $"dressing: {all} rocks and bushes ({tris} triangles from 90 m on, {tris / Math.Max(area, 1):0} a m²) along {plan?.Pieces.Sum(q => q.L) ?? 0:0} m with {plan?.Tunnel ?? 0:0} m of tunnel, {least} or more at each mouth; {inWay} in the way of a train, {floating} off the ground; without the track {left} (was {before}), built again {(same ? "the same" : "different")}");
+			}
+			}
 			if (Want("farms")) {
+			// fields lie on the ground, also after a railway in a cutting or on a bank has been laid through one: there is no crop on its bed
+			{
+				var FA = World.Farms; var FV = World.FarmView; var net = World.Net; async System.Threading.Tasks.Task Laid() { await Frames(3); for (int i = 0; i < 900 && FV.Coming > 0; i++) await Frames(1); } await Laid(); var had = FA.Fields.Select(q => FV.Lies(q)).ToList(); int bad = had.Count(q => q.over > 0.15f || q.tris == 0); float worst = had.Max(q => q.over); int u0 = net.UndoCount; int tris = had.Sum(q => q.tris);
+				string through = ""; bool good = true; int done = 0; foreach (float dy in new[] { 2.5f, -2.5f })
+				{
+					var (f, pl) = FieldLine(dy);
+					if (pl == null) continue; done++; net.BuildPlan(pl); await Laid(); var now = FV.Lies(f); int was = had[FA.Fields.IndexOf(f)].tris; good &= now.over < 0.15f && now.onRail == 0 && now.tris > 0 && now.tris != was; through += $"; {(dy > 0 ? "on a bank" : "in a cutting")}: {now.over:0.00} m over it, {now.onRail} of {now.tris} triangles on the railway"; while (net.UndoCount > u0) net.Undo(); await Laid(); good &= FV.Lies(f).tris == was;
+				}
+				Check(bad == 0 && good && done == 2, $"farms: {FA.Fields.Count} fields of {tris} triangles ({string.Join(" ", had.Select((q, i) => $"{FA.Fields[i].X:0},{FA.Fields[i].Z:0},{FA.Fields[i].HX:0}:{q.over:0.0}/{q.tris}"))}) lie on the ground, which stands {worst:0.00} m above them at most ({bad} worse than 0.15){through}");
+			}
 			// farmland: fields round the villages; a farm and a sawmill bought; what the stations beside them gather and take; saved and loaded
 			{
 				var FA = World.Farms; string e1 = "no village", e2 = e1; Village v = null;

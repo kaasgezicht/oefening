@@ -20,7 +20,24 @@ public partial class Main
 	/// a ridge: its height over the plain at d from its middle, the top this high, the sides 1 in this, and the foot rounded
 	static float Ridge(float d, float top, float side) => Math.Clamp(top * 1.15f - MathF.Abs(d) / side, 0, top) * Math.Clamp((top * 1.15f * side - MathF.Abs(d)) / 30, 0, 1);
 
-	/// --build=engineer [--steep=1 (a line that winds up) --viaduct=0..5 (one of that kind) --view=mouth|above --nth=0.. --prefer=0..3 --preset=green --size=4096]: a journey the route search found, looked at where its tunnel is
+	/// --build=fieldline: a railway in a cutting (--up=1: on a bank) through a field
+	async System.Threading.Tasks.Task FieldLineScene()
+	{
+		var net = World.Net; World.Money.Cash = 1e9; float dy = OS.GetCmdlineUserArgs().Contains("--up=1") ? 2.5f : -2.5f; if (FieldLine(dy) is not { plan: { } pl } r) { Log.Info("fieldline: no field to go through"); return; }
+		net.BuildPlan(pl); Builder.Close(); ui.Visible = false; await Frames(5); for (int i = 0; i < 900 && (World.FarmView.Coming > 0 || World.Dress.Busy); i++) await Frames(1); Cam.Goal = null; Cam.Target = new Vector3(r.f.X, World.T.SampleH(r.f.X, r.f.Z), r.f.Z); Cam.Yaw = -pl.Pieces[0].H0 + 0.7f; Cam.Pitch = 0.6f; Cam.Dist = 95;
+	}
+	/// a straight, level or evenly climbing line through a field, this much above (or under) the ground at its ends
+	(Farms.Field f, Plan plan) FieldLine(float dy)
+	{
+		foreach (var q in World.Farms.Fields) for (int k = 0; k < 8; k++)
+			{
+				float h = k * Mathf.Pi / 8, len = q.HX * 2 + 12; float G(float a) => TrackGeo.Ground0(q.X + MathF.Cos(h) * a, q.Z + MathF.Sin(h) * a); float a0 = G(-len / 2), a1 = G(len / 2); if (MathF.Abs(a1 - a0) / len > RailSettings.MaxGrade) continue;
+				var st = new BuildStart { X = q.X - MathF.Cos(h) * len / 2, Z = q.Z - MathF.Sin(h) * len / 2, H = h, Y = a0 + TrackGeo.FormationDrop + dy }; var p = Planner.Make(st, new List<Piece> { Planner.PieceGeom(st, 0, len) }, null, ProfileMode.Fixed, (a1 - a0) / len); if (p.Ok && p.Bridge + p.Tunnel == 0) return (q, p);
+			}
+		return default;
+	}
+
+	/// --build=engineer [--steep=1 (a line that winds up) --viaduct=0..5 (one of that kind) --view=mouth|above|cut --bare=1 (without the rocks and bushes) --nth=0.. --prefer=0..3 --preset=green --size=4096]: a journey the route search found, looked at where its tunnel is
 	async System.Threading.Tasks.Task EngineerScene()
 	{
 		string A(string n) => OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith($"--{n}=")) is { } a ? a[(n.Length + 3)..] : null; if (A("into") is { } folder) { await EngineerSheet(folder, int.Parse(A("row") ?? "0")); return; } var net = World.Net; var L = new NetLab(World.T, 5) { N = net }; World.Money.Cash = 1e9; int nth = int.Parse(A("nth") ?? "0"); var pr = (Route.Prefer)int.Parse(A("prefer") ?? "0"); Plan plan = null; float a0 = 0, a1 = 0;
@@ -30,6 +47,13 @@ public partial class Main
 		}
 		if (plan == null) { Log.Info("engineer: no journey with a tunnel"); return; } Log.Info($"engineer: lie {plan.Lie != null}, {plan.Msg}, tunnel {a0:0}-{a1:0}"); (float x, float z, float h) P(float s) { foreach (var q in plan.Pieces) { if (s <= q.L) return TrackGeo.Point(q, s); s -= q.L; } var l = plan.Pieces[^1]; return TrackGeo.Point(l, l.L); }
 		net.BuildPlan(plan); Builder.Close(); ui.ShowBuild(null); await Frames(20); string view = A("view"); Cam.Goal = null; var m = P(view == "mouth" ? a0 : (a0 + a1) / 2); Cam.Target = new Vector3(m.x, TrackGeo.Ground0(P(a0).x, P(a0).z), m.z); Cam.Yaw = view == "mouth" ? Mathf.Pi / 2 * 0 - m.h + Mathf.Pi / 2 + 0.5f + Mathf.Pi : -m.h + 0.6f; Cam.Pitch = view == "mouth" ? 0.25f : view == "above" ? 1.1f : 0.5f; Cam.Dist = view == "mouth" ? 90 : view == "above" ? 900 : 420;
+		if (view == "cut")   // its deepest cutting, from the train and from above
+		{
+			float best = 0, at = 0, sum = 0; foreach (var q in plan.Pieces) { for (float t = 4; t < q.L; t += 4) { var e = TrackGeo.Point(q, t); float d = TrackGeo.Ground0(e.x, e.z) - TrackGeo.Y(q, t); if (d > best && TrackGeo.SpanAt(q.Spans, t) == null) (best, at) = (d, sum + t); } sum += q.L; }
+			var c = P(at); ui.Visible = false; for (int i = 0; i < 300 && World.Dress.Busy; i++) await Frames(1); Cam.Target = new Vector3(c.x, TrackGeo.Ground0(c.x, c.z) - best + 2, c.z); Cam.Yaw = -c.h + Mathf.Pi * 1.5f + 0.25f; Cam.Pitch = 0.32f; Cam.Dist = 48; Log.Info($"cutting: {best:0.0} m deep");
+		}
+		if (A("bare") != null) World.Dress.Visible = false;
+		if (view == "mouth") { ui.Visible = false; if (A("dist") is { } di) Cam.Dist = int.Parse(di); for (int i = 0; i < 300 && World.Dress.Busy; i++) await Frames(1); Log.Info($"dressing: {World.Dress.Spots.Count} rocks and bushes, by mouth {string.Join(" ", net.Portals.Select(q => World.Dress.Spots.Count(o => new Vector2(o.X - q.X, o.Z - q.Z).Length() < 16)))}, walls {string.Join(" ", net.Portals.Select(q => $"{q.WL:0.0}/{q.WR:0.0}/{q.Front:0.0}/{q.Back:0.0}"))}"); }
 		if (A("viaduct") != null) { ui.Visible = false; float d = Math.Clamp((a1 - a0) * 0.75f, 45, 170); Cam.Target = new Vector3(m.x, TrackGeo.Ground0(m.x, m.z) + 10, m.z); Cam.Yaw = -m.h + 0.55f; Cam.Pitch = float.Parse(A("pitch") ?? "0.42", System.Globalization.CultureInfo.InvariantCulture); Cam.Dist = d; Log.Info($"viaduct: {a1 - a0:0} m, spans {string.Join(" ", net.Segs.SelectMany(s => s.Spans ?? new()).Where(q => q.Type == 'b').Select(q => $"{q.Style}:{q.T1 - q.T0:0}/{q.W:0.0}"))}"); var at = P(a0); var tr = World.Trains.Add(new Vector3(P(Math.Max(0, a0 - 120)).x, 0, P(Math.Max(0, a0 - 120)).z), 4); for (int i = 0; i < 6000 && tr != null && new Vector2(tr.Pose[0].Origin.X - m.x, tr.Pose[0].Origin.Z - m.z).Length() > 12; i++) World.Trains.Step(0.1); }
 		await Frames(20);
 	}

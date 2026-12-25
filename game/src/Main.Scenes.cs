@@ -469,6 +469,7 @@ public partial class Main
 		}
 		else if (kind == "crossing") await CrossingScene();
 		else if (kind == "engineer") await EngineerScene();
+		else if (kind == "fieldline") await FieldLineScene();
 		else if (kind == "joints") await JointsScene();
 		else if (kind == "flat") await FlatScene();
 		else if (kind == "sheet") await SheetScene();
