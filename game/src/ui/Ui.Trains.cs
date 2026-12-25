@@ -57,7 +57,7 @@ public partial class Ui
 	static string Consist(Train t)
 	{
 		int c = t.Veh.Count(v => v.Kind == "coach"), w = t.Veh.Count(v => v.Kind == "wagon");
-		return c > 0 && w > 0 ? $"{c} coaches, {w} wagons" : w > 0 ? $"{w} wagons" : $"{c} coaches";
+		return c > 0 && w > 0 ? $"{(c == 1 ? "1 coach" : $"{c} coaches")}, {Many(w, "wagon")}" : w > 0 ? Many(w, "wagon") : c == 1 ? "1 coach" : $"{c} coaches";
 	}
 
 	/// the leading vehicle's position (for following)
@@ -87,6 +87,7 @@ public partial class Ui
 		if ((trainsT -= delta) > 0) return; trainsT = 0.5;
 		if (sheet != null) LiveTick(); AlertsTick(); MapTick(); if (main.InGame && (mapSoon += 0.5) > 6) MapView.Prepare(main.World?.T);   // (the map's land is ready before it is asked for)
 		if (moneyPill != null && main.World?.Money != null) { var m = main.World.Money; moneyPill.Text = $"€ {Money.F(m.Cash)}" + (m.Loan > 0 ? $"  (loan {Money.F(m.Loan)})" : "") + (m.Free ? "  · free building" : ""); }
+		OrdersTick();
 		if (card != null && cardTrain != null)
 		{
 			if (main.World?.Trains?.List.Contains(cardTrain) != true) { CloseCard(); return; }
@@ -94,7 +95,7 @@ public partial class Ui
 			cardStatus.Text = Line(cardTrain) + (main.World.Trains.CurveWarning(cardTrain) is { } cw ? $" · {(cardTrain.Kmh > cw ? "⚠ too fast for the curve" : "curve")}: at most {MathF.Floor(cw):0} km/h" : "");
 			var wait = main.World.Trains.WaitOf(cardTrain); cardWhy.Visible = wait != null; if (wait != null) cardWhy.Text = wait.Text + (wait.Advice != null ? " " + wait.Advice : "");
 			var d = main.World.Trains.Dest(cardTrain);
-			cardInfo.Text = (d != null ? $"Next: {d.Name}" : "No stations yet") + (cardTrain.Orders.Count > 0 ? $" · {cardTrain.Orders.Count} stops in its orders" : " · calls everywhere")
+			cardInfo.Text = (d != null ? $"Next: {d.Name}" : "No stations yet") + (cardTrain.Orders.Count > 0 ? $" · {Many(cardTrain.Orders.Count, "stop")} in its orders" : " · calls everywhere")
 				+ (cardTrain.Interval > 0 ? $" · leaves every {cardTrain.Interval} min" : "") + $" · earned € {Money.F(cardTrain.Earned)}";
 		}
 	}
@@ -112,6 +113,7 @@ public partial class Ui
 			tapDown = false;
 			if (!main.Cam.Under && (Time.GetTicksMsec() - tapMs < 350 || Engine.GetProcessFrames() - tapFrame <= 4) && up.Value.DistanceTo(tapAt) < 14 * S && (main.Builder == null || !main.Builder.Active))
 			{
+				if (ordersTr != null) { if (PickStation(up.Value) is { } stop) AddOrder(stop); else Toast("Click a station to make it the next stop"); GetViewport().SetInputAsHandled(); return; }
 				var hit = PickRail(up.Value);
 				if (hit is Train tr) { SelectTrain(tr); GetViewport().SetInputAsHandled(); }
 				else if (hit is Station st) { ShowStation(st); GetViewport().SetInputAsHandled(); }
@@ -173,7 +175,7 @@ public partial class Ui
 		r.AddChild(Btn("Follow", () => { LeaveCab(); main.Cam.Follow = () => Lead(tr); if (main.Cam.Dist > 160) main.Cam.Dist = 70; }, small: true));
 		r.AddChild(Btn(inCab ? "Leave cab" : "Cab", () => { if (main.Cam.Cab != null) LeaveCab(); else EnterCab(tr); ShowCard(tr); }, small: true));
 		r.AddChild(Btn(tr.Auto ? "Driver: on" : "Driver: off", () => { tr.Auto = !tr.Auto; if (!tr.Auto) { tr.Throttle = 0; tr.Brake = MathF.Abs(tr.V) < 0.5f ? 1 : 0; } ShowCard(tr); }, small: true));
-		r.AddChild(Btn("Orders", () => ShowOrders(tr), small: true));
+		r.AddChild(Btn("Orders  " + Keymap.Tag("train.orders"), () => StartOrders(tr), small: true));
 		r.AddChild(Btn("Vehicles", () => ShowVehicles(tr), small: true));
 		r.AddChild(Btn("Name", () => ShowName("Name of this train", tr.Name, s => main.World.Trains.Rename(tr, s), now => main.World.Trains.Idea(tr, now), () => ShowCard(tr)), small: true));
 		if (!tr.Auto)
@@ -200,7 +202,7 @@ public partial class Ui
 		s.ValueChanged += v => set((float)v); h.AddChild(s); return h;
 	}
 
-	public void CloseCard() { if (card != null && IsInstanceValid(card)) card.QueueFree(); card = null; cardTrain = null; }
+	public void CloseCard() { if (card != null && IsInstanceValid(card)) card.QueueFree(); card = null; cardTrain = null; ordersTr = null; Marked = null; }
 
 	public void EnterCab(Train tr)
 	{
@@ -232,27 +234,6 @@ public partial class Ui
 		if (!T.Rerail(tr)) return false; if (cardTrain == tr) ShowCard(tr); return true;
 	}
 	public Train Selected => cardTrain; public Control CardNode => card; public string CardSays => card != null && cardWhy.Visible ? cardWhy.Text : null;
-
-	// ---- orders: which stations it calls at, and a timetable
-	void ShowOrders(Train tr, Action back = null)
-	{
-		var net = main.World.Net; void Again() => ShowOrders(tr, back);
-		var b = Sheet($"{tr.Name}: orders", true, back ?? (() => ShowCard(tr)));
-		b.AddChild(Text(tr.Orders.Count == 0 ? "No orders: it calls at every station in turn. Tick stations to call only there, in this order." : "It calls only at the ticked stations, in this order, and goes round again.", 14));
-		if (net.Stations.Count == 0) b.AddChild(Text("There are no stations yet.", 14));
-		foreach (var st in net.Stations)
-		{
-			var s = st; int i = tr.Orders.IndexOf(s.Id);
-			var row = new HBoxContainer(); b.AddChild(row);
-			var c = Check((i >= 0 ? $"{i + 1}. " : "") + s.Name, i >= 0, v => { if (v) tr.Orders.Add(s.Id); else tr.Orders.Remove(s.Id); tr.OrderIdx = 0; Again(); });
-			c.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; row.AddChild(c);
-			float w = main.World.Trains.Waiting.GetValueOrDefault(s.Id); row.AddChild(Val($"{w:0} waiting", 14));
-		}
-		b.AddChild(new HSeparator());
-		b.AddChild(Slider("Timetable: leave stations", 0, 120, 15, tr.Interval, v => v == 0 ? "when loaded (after the stop)" : $"on the clock, every {v:0} minutes", v => tr.Interval = (int)v));
-		b.AddChild(Slider("Line speed", 15, 120, 5, tr.AutoKmh, v => $"{v:0} km/h", v => tr.AutoKmh = v));
-		b.AddChild(Btn("Clear orders", () => { tr.Orders.Clear(); Again(); }, small: true));
-	}
 
 	// ---- vehicles: add and take off coaches and wagons; sell the train
 	void ShowVehicles(Train tr)

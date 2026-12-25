@@ -25,6 +25,7 @@ public partial class Ui
 		if (!main.InGame) return false; if (!k.MetaPressed && !k.CtrlPressed && MapKey(k.Keycode)) return true;
 		var b = main.Builder; bool building = b != null && b.Active, flying = Steering;
 		bool cmd = k.MetaPressed || k.CtrlPressed;
+		if (sheet == null && ordersTr != null) return !cmd && OrdersKey(k.Keycode);
 		if (sheet == null && !cmd && (BoatKey(k.Keycode) || SubKey(k.Keycode))) return true;
 		switch (k.Keycode)
 		{
@@ -48,6 +49,7 @@ public partial class Ui
 			case Key.N when flying && sheet == null && !cmd: NextGoal(k.ShiftPressed ? -1 : 1); break;
 			case Key.Backspace when main.World?.Plane?.On == true && sheet == null: AskLeave(); break;
 			case Key.H when !flying && sheet == null && !cmd: if (!GuideShow()) return false; break;
+			case Key.G when !building && !flying && sheet == null && !cmd: return OrdersNow();
 			case Key.O when !building && !flying && sheet == null && !cmd: ShowClock(); break;
 			case Key.U when !flying && sheet == null && !cmd: return ToggleUnder();
 			case Key.T when !flying && sheet == null && !cmd: ShowTrains(); break;

@@ -57,14 +57,14 @@ public partial class Ui
 		var W = main.World; if (W?.Net == null || W.StationsView == null) return; var vp = GetViewport(); bool pad = Pad.Active; var at = pad ? vp.GetVisibleRect().Size / 2 : held ?? pointer;
 		bool on = main.InGame && sheet == null && main.Builder?.Active != true && !InCab && !W.AtHelm && (pad || at.X >= 0 && !Input.IsMouseButtonPressed(MouseButton.Left) && !Input.IsMouseButtonPressed(MouseButton.Right) && (held != null || vp.GuiGetHoveredControl() == null));
 		if (on && (hoverT -= delta) > 0) { TipPlace(at, pad); return; } hoverT = 0.08;
-		var now = on ? PickRail(at) ?? PickStation(at) : null; if (now is Train q && q == cardTrain) now = null;
+		var now = !on ? null : ordersTr != null ? PickStation(at) : PickRail(at) ?? PickStation(at); if (now is Train q && q == cardTrain) now = null;
 		if (now != lit) { W.StationsView.Light(now as Station); W.TrainsView.Light(now as Train); lit = now; if (!pad) Input.SetDefaultCursorShape(now != null ? Input.CursorShape.PointingHand : Input.CursorShape.Arrow); }
 		if (hoverTip == null)
 		{
 			if (now == null) return; hoverTip = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; hoverText = Val("", 14); hoverText.MouseFilter = Control.MouseFilterEnum.Ignore; hoverTip.AddChild(hoverText); hud.AddChild(hoverTip);
 		}
 		hoverTip.Visible = now != null; if (now == null) return;
-		hoverText.Text = now is Station st ? $"{st.Name}\n{WaitLine(st)}" : now is Train tr ? $"{tr.Name}\n{tr.Status}" : ""; hoverTip.ResetSize(); TipPlace(at, pad);
+		hoverText.Text = now is Station so && ordersTr != null ? $"{so.Name}\n{(pad ? "A" : "Click")}: stop {ordersTr.Orders.Count + 1}" : now is Station st ? $"{st.Name}\n{WaitLine(st)}" : now is Train tr ? $"{tr.Name}\n{tr.Status}" : ""; hoverTip.ResetSize(); TipPlace(at, pad);
 	}
 	void TipPlace(Vector2 at, bool pad)
 	{
@@ -127,7 +127,7 @@ public partial class Ui
 		{
 			var r = new HBoxContainer(); b.AddChild(r); var c = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; c.AddThemeConstantOverride("separation", 0); r.AddChild(c);
 			c.AddChild(Text($"{t.Name}: {Consist(t)}", 14)); var w = Text("", 13); c.AddChild(w); live.Add(() => w.Text = Comes(t, st));
-			r.AddChild(Btn("Show", () => { CloseSheet(); SelectTrain(t); }, small: true, wrap: false)); r.AddChild(Btn("Orders", () => ShowOrders(t, Again), small: true, wrap: false));
+			r.AddChild(Btn("Show", () => { CloseSheet(); SelectTrain(t); }, small: true, wrap: false)); r.AddChild(Btn("Orders", () => StartOrders(t), small: true, wrap: false));
 		}, Again);
 		b.AddChild(Text("A new train at this platform", 15, true)); NewTrain(b, Again, (n, cars) => { var tr = T.AddAt(st, n, cars, out var why, newLoco); if (tr == null) Toast(why); return tr; }, tight: true);
 		LiveTick();

@@ -77,7 +77,7 @@ public partial class Ui
 		switch (i.Kind)
 		{
 			case "derailed": return ("Rerail", () => { T.Rerail(i.T); if (cardTrain == i.T) ShowCard(i.T); });
-			case "stands": case "noway": return ("Orders", () => ShowOrders(i.T));
+			case "stands": case "noway": return ("Orders", () => StartOrders(i.T));
 			case "crowded": return ("Station", () => ShowStation(i.St));
 			case "worn": return ($"Repair (€ {Money.F(T.WornCost())})", () => { int n = T.RepairAll(); Toast($"{n} pieces of track repaired"); });
 			case "money": return ("Money", ShowMoney);

@@ -46,7 +46,7 @@ public partial class Trains
 		var ids = Platforms(st).Select(s => s.Id).ToHashSet(); int last = tr.LastStation, oi = tr.OrderIdx, auto = Dest(tr)?.Id ?? 0; double sec = 0; float L = tr.Length, v = MathF.Max(3, tr.AutoKmh / 3.6f); var p = Lead(tr);
 		void Next(int sid)
 		{
-			last = sid; if (tr.Orders.Count > 0) { if (tr.Orders[oi % tr.Orders.Count] == sid) oi = (oi + 1) % tr.Orders.Count; }
+			last = OneStop(tr) ? 0 : sid; if (tr.Orders.Count > 0) { if (StopAt(tr, oi) == sid) oi = After(tr, oi, sid); }
 			else if (auto == sid) auto = net.Stations[(net.Stations.FindIndex(s => s.Id == sid) + 1) % net.Stations.Count].Id;
 		}
 		const double Slow = 14;   // what a stop costs in pulling away and braking
@@ -67,7 +67,7 @@ public partial class Trains
 		if (MathF.Abs(tr.V) < v / 2) sec += Slow / 2;
 		for (int stops = 0, ends = 0, g = 0; stops < 60 && g < 2000; g++)
 		{
-			var s = net.SegById(p.Sid); if (s == null) return null; int to = tr.Orders.Count > 0 ? tr.Orders[oi % tr.Orders.Count] : auto;
+			var s = net.SegById(p.Sid); if (s == null) return null; int to = tr.Orders.Count > 0 ? StopAt(tr, oi) : auto;
 			Station at = null; float ad = 1e9f;   // the first stop ahead on this piece
 			foreach (var q in net.Stations) { if (q.Seg != s.Id || q.Id == last || tr.Orders.Count > 0 && q.Id != to) continue; float d = (q.T - p.T) * p.Dir; if (d > -1 && d < ad) { ad = d; at = q; } }
 			if (at != null)

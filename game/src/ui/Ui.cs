@@ -256,6 +256,7 @@ public partial class Ui : CanvasLayer
 	{
 		if (sheet != null) { if (sheetBack == null) return true; sheetBack(); return true; }
 		if (InCab) { LeaveCab(); if (cardTrain != null) ShowCard(cardTrain); return true; }
+		if (ordersTr != null) { EndOrders(); return true; }
 		if (card != null) { DismissCard(); return true; }
 		if (main.Builder != null && main.Builder.Active) { main.CloseBuild(); return true; }
 		if (main.Cam.Under) return ToggleUnder();

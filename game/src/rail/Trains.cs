@@ -66,7 +66,7 @@ public class Train
 	public float V, Throttle, Brake, Dist; public int Rev = 1;
 	public List<Veh> Veh = new();
 	public bool Auto = true; public float AutoKmh = 45;
-	public List<int> Orders = new(); public int OrderIdx, AutoDest;
+	public List<int> Orders = new(); public int OrderIdx, AutoDest; public bool Back;   // Back: there and back over its orders (rail/Orders.cs)
 	public int Interval;             // timetable: leave stations on the next whole multiple of this many minutes (0: after the dwell)
 	public List<Pax> Pax = new();
 	public double Earned, Today;     // € since it was bought, € today
@@ -348,8 +348,8 @@ public partial class Trains
 		if (tr.Orders.Count > 0)
 		{
 			tr.Orders.RemoveAll(id => !net.Stations.Any(s => s.Id == id)); if (tr.Orders.Count == 0) return Dest(tr);
-			tr.OrderIdx = ((tr.OrderIdx % tr.Orders.Count) + tr.Orders.Count) % tr.Orders.Count;
-			return net.Stations.First(s => s.Id == tr.Orders[tr.OrderIdx]);
+			int n = Turn(tr); tr.OrderIdx = ((tr.OrderIdx % n) + n) % n; if (!tr.Arrived && StopAt(tr, tr.OrderIdx) == tr.LastStation && !OneStop(tr)) tr.OrderIdx = After(tr, tr.OrderIdx, tr.LastStation);
+			int to = StopAt(tr, tr.OrderIdx); return net.Stations.First(s => s.Id == to);
 		}
 		var st = net.Stations.FirstOrDefault(s => s.Id == tr.AutoDest);
 		if (st == null) { st = net.Stations.FirstOrDefault(s => s.Id != tr.LastStation) ?? net.Stations[0]; tr.AutoDest = st.Id; }
@@ -361,7 +361,7 @@ public partial class Trains
 
 	void Done(Train tr, int sid)
 	{
-		if (tr.Orders.Count > 0) { if (tr.Orders[tr.OrderIdx % tr.Orders.Count] == sid) tr.OrderIdx = (tr.OrderIdx + 1) % tr.Orders.Count; }
+		if (tr.Orders.Count > 0) { if (StopAt(tr, tr.OrderIdx) == sid) tr.OrderIdx = After(tr, tr.OrderIdx, sid); }
 		else if (tr.AutoDest == sid && net.Stations.Count > 0) { int i = net.Stations.FindIndex(s => s.Id == sid); tr.AutoDest = net.Stations[(i + 1) % net.Stations.Count].Id; }
 	}
 
@@ -606,6 +606,7 @@ public partial class Trains
 			if (why == "signal") tr.RedT += dt;
 			return;
 		}
+		if (tr.LastStation != 0 && OneStop(tr) && StationUnder(tr) == null) tr.LastStation = 0;   // clear of its only stop: the next time round it calls there again
 		tr.Dwell = 0; tr.Arrived = false; if (v > 1 || why != "signal") tr.RedT = 0;
 		tr.Status = why == "signal" ? dark ? "Slowing: the track ahead is taken" : "Slowing for a red signal" : why == "station" ? Txt("Arriving at ", tr.NextStation?.Name) : dest != null ? Txt("Running to ", dest.Name) : "Running";
 		float vn = MathF.Abs(tr.V), err = vt - vn;
@@ -674,12 +675,12 @@ public partial class Trains
 		public string Loco { get; set; }   // (null: the black one, as in every older save)
 		public TPos Head { get; set; } public int Coaches { get; set; } public int Livery { get; set; } public List<string> Cars { get; set; } public List<float> Loads { get; set; }
 		public bool Auto { get; set; } = true; public float AutoKmh { get; set; } = 45; public string Name { get; set; } public int Rev { get; set; } = 1; public int LastStation { get; set; }
-		public List<int> Orders { get; set; } public int OrderIdx { get; set; } public int Interval { get; set; } public List<Pax> Pax { get; set; } public double Earned { get; set; } public double Today { get; set; } public int Derailed { get; set; }
+		public List<int> Orders { get; set; } public int OrderIdx { get; set; } public bool Back { get; set; } public int Interval { get; set; } public List<Pax> Pax { get; set; } public double Earned { get; set; } public double Today { get; set; } public int Derailed { get; set; }
 	}
 	public List<Saved> Save() => List.Select(t => new Saved
 	{
 		Loco = t.Veh[0].Id, Head = t.Head, Cars = t.Veh.Skip(2).Select(v => v.Code).ToList(), Loads = t.Veh.Skip(2).Select(v => v.Load).ToList(),
-		Auto = t.Auto, AutoKmh = t.AutoKmh, Name = t.Name, Rev = t.Rev, LastStation = t.LastStation, Orders = t.Orders.ToList(), OrderIdx = t.OrderIdx, Interval = t.Interval, Pax = t.Pax.ToList(), Earned = t.Earned, Today = t.Today, Derailed = t.Derailed,
+		Auto = t.Auto, AutoKmh = t.AutoKmh, Name = t.Name, Rev = t.Rev, LastStation = t.LastStation, Orders = t.Orders.ToList(), OrderIdx = t.OrderIdx, Back = t.Back, Interval = t.Interval, Pax = t.Pax.ToList(), Earned = t.Earned, Today = t.Today, Derailed = t.Derailed,
 	}).ToList();
 	public void Load(List<Saved> d)
 	{
@@ -691,7 +692,7 @@ public partial class Trains
 			if (o.Cars != null) for (int i = 0; i < o.Cars.Count; i++) { var v = Veh.Of(o.Cars[i]); if (o.Loads != null && i < o.Loads.Count) v.Load = o.Loads[i]; veh.Add(v); }
 			else for (int i = 0; i < o.Coaches; i++) veh.Add(Veh.Coach(o.Livery));
 			var tr = new Train { Id = NextId++, Head = o.Head, Veh = veh, Auto = o.Auto, AutoKmh = o.AutoKmh, Name = o.Name ?? $"Train {List.Count + 1}", Rev = o.Rev == 0 ? 1 : o.Rev, LastStation = o.LastStation,
-				Orders = o.Orders ?? new(), OrderIdx = o.OrderIdx, Interval = o.Interval, Pax = o.Pax ?? new(), Earned = o.Earned, Today = o.Today, Derailed = Math.Sign(o.Derailed), DerailT = o.Derailed != 0 ? 1 : 0 };
+				Orders = o.Orders ?? new(), OrderIdx = o.OrderIdx, Back = o.Back, Interval = o.Interval, Pax = o.Pax ?? new(), Earned = o.Earned, Today = o.Today, Derailed = Math.Sign(o.Derailed), DerailT = o.Derailed != 0 ? 1 : 0 };
 			List.Add(tr); Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length);
 		}
 	}

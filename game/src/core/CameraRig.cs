@@ -65,6 +65,13 @@ public partial class CameraRig : Camera3D
 		if (mv != Vector2.Zero) Pan(new Vector2(-mv.X, -mv.Y) * dt * 650);
 	}
 
+	/// a button or finger let go counts wherever it happens: a click that picked something is handled by the interface and never comes to _UnhandledInput (the view then kept turning with the mouse)
+	public override void _Input(InputEvent e)
+	{
+		if (e is InputEventMouseButton { Pressed: false } b) { if (b.ButtonIndex == MouseButton.Left) lmb = false; if (b.ButtonIndex == MouseButton.Right) rmb = false; }
+		else if (e is InputEventScreenTouch { Pressed: false } t && touches.Remove(t.Index)) ResetMulti();
+	}
+
 	public override void _UnhandledInput(InputEvent e)
 	{
 		float S = Math.Max(1f, DisplayServer.ScreenGetScale());

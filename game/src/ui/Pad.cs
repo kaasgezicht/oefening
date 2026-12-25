@@ -55,6 +55,7 @@ public partial class Pad : CanvasLayer
 		if (j == JoyButton.Start) { if (!Sheet) ui.ShowGameMenu(); else ui.Back(); return true; }
 		if (ui.MapPad(j)) return true;
 		if (Sheet) { if (j == JoyButton.B) { ui.Back(); return true; } return j is JoyButton.LeftShoulder or JoyButton.RightShoulder && ui.SheetPage(right ? 1 : -1); }
+		if (ui.OrdersPad(j) is { } did) return did;
 		if (ui.BoatPad(j) || ui.SubPad(j)) return true;
 		if (Flying) { if (j is JoyButton.DpadLeft or JoyButton.DpadRight) { ui.NextGoal(right ? 1 : -1); return true; } if (j == JoyButton.Back) { ui.AskLeave(); return true; } return j == JoyButton.LeftStick && ui.ShowMap(); }
 		switch (j)
@@ -62,7 +63,7 @@ public partial class Pad : CanvasLayer
 			case JoyButton.A: aDown = true; Click(true); return true;
 			case JoyButton.B: if (!ui.CancelBuild() && !(B.Active && B.TakeLast())) ui.Back(); return true;
 			case JoyButton.Back: if (B.Active) main.CloseBuild(); else main.OpenBuild(); return true;
-			case JoyButton.X: if (!B.Active) return main.Cam.Under ? ui.ToggleUnder() : ui.RerailNow() || ui.ToggleUnder(); B.Confirm(); return true;
+			case JoyButton.X: if (!B.Active) return main.Cam.Under ? ui.ToggleUnder() : ui.RerailNow() || ui.OrdersNow() || ui.ToggleUnder(); B.Confirm(); return true;
 			case JoyButton.Y: if (B.Active) B.UndoLast(); else ui.ShowTrains(); return true;
 			case JoyButton.LeftStick: case JoyButton.RightStick: return ui.BuildTurn(right ? 1 : -1) || (right ? ui.ShowMap() : ui.GuideShow() || ui.ShowClock());
 			case JoyButton.LeftShoulder: case JoyButton.RightShoulder:

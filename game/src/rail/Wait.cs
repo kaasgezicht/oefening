@@ -17,16 +17,23 @@ public partial class Trains
 	public List<Stretch> WayOf(Train tr, float max = 30000)
 	{
 		var r = new List<Stretch>(); if (tr.Pose.Length == 0 || tr.Derailed != 0) return r; var st = tr.Auto ? Dest(tr) : null; if (!tr.Auto) max = 1000; else if (st == null) return r;
-		var D = st == null ? null : net.DistMap(st); var p = Lead(tr); var s = net.SegById(p.Sid); int dir = p.Dir, turns = 0; float t = p.T, d = 0;
+		var p = Lead(tr); Walk(ref p, st, tr, r, max, true); return r;
+	}
+
+	/// from p to the platform (or, st null, as the points lie); now: over the tracks that are free at this moment. False: it doesn't get there
+	bool Walk(ref TPos p, Station st, Train tr, List<Stretch> r, float max, bool now)
+	{
+		var D = st == null ? null : net.DistMap(st); var s = net.SegById(p.Sid); int dir = p.Dir, turns = 0; float t = p.T, d = 0;
 		for (int g = 0; s != null && d < max && g < 600; g++)
 		{
-			if (st != null && s.Id == st.Seg && (st.T - t) * dir > -1) { float to = Math.Clamp(st.T + dir * MathF.Min(st.Len / 2 - 3, tr.Length / 2), 0, s.L); if ((to - t) * dir > 0) r.Add(new(s, t, to)); return r; }
+			if (st != null && s.Id == st.Seg && (st.T - t) * dir > -1) { float to = Math.Clamp(st.T + dir * MathF.Min(st.Len / 2 - 3, tr.Length / 2), 0, s.L); if ((to - t) * dir > 0) r.Add(new(s, t, to)); p = new TPos { Sid = s.Id, T = (to - t) * dir > 0 ? to : t, Dir = dir }; return true; }
+			if (D != null && !D.ContainsKey(TrackNet.K(s, dir))) return false;
 			float e = dir > 0 ? s.L : 0; r.Add(new(s, t, e)); d += MathF.Abs(e - t); int node = dir > 0 ? s.B : s.A; var J = net.Junction(node); Seg n = net.Next(s, node, false);
-			if (D != null && J != null && s == J.Trunk && (d < 1500 ? Pick(tr, J, node, D).i : Shortest(J, node)) is >= 0 and int bi) n = J.Branches[bi];   // (further on the tracks taken now will be free again)
-			if (n == null) { if (D == null || ++turns > 5) return r; dir = -dir; t = e; continue; }
+			if (D != null && J != null && s == J.Trunk && (now && d < 1500 ? Pick(tr, J, node, D).i : Shortest(J, node)) is >= 0 and int bi) n = J.Branches[bi];   // (further on the tracks taken now will be free again)
+			if (n == null) { if (D == null || ++turns > 5) return false; dir = -dir; t = e; continue; }
 			dir = n.A == node ? 1 : -1; t = dir > 0 ? 0 : n.L; s = n;
 		}
-		return r;
+		return false;
 		int Shortest(TrackNet.Junc J, int node) { int k = -1; float v = float.MaxValue; for (int i = 0; i < J.Branches.Length; i++) if (D.TryGetValue(TrackNet.K(J.Branches[i], J.Branches[i].A == node ? 1 : -1), out float q) && q < v) { v = q; k = i; } return k; }
 	}
 

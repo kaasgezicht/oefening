@@ -1137,6 +1137,7 @@ public partial class Main
 			if (Want("engineer")) TestEngineer(Check);
 			if (Want("traffic")) await TestTraffic(Check);
 			if (Want("waiting")) await TestWaiting(Check);
+			if (Want("orders")) await TestOrders(Check);
 			if (Want("routes")) await TestRoutes(Check);
 			if (Want("riddles")) await TestRiddles(Check);
 			if (Want("station-sheet")) await TestStations(Check);
@@ -1468,7 +1469,8 @@ public partial class Main
 				var at = SidingSpots().flat; float gy = World.T.SampleH(at.X, at.Y) + 60; void Lay() { TR.List.Clear(); (net.Nodes, net.Segs, net.NextId, net.Stations, net.Signals) = (keep.Item1.ToList(), keep.Item2.ToList(), keep.Item3, keep.Item4.ToList(), keep.Item5.ToList()); net.AddPieces(null, new List<Piece> { new() { X0 = at.X + 300, Z0 = at.Y, L = 200, Y0 = gy, Y1 = gy } }); }
 				Lay(); Train Fallen() { TR.List.Clear(); var t = TR.Add(new Vector3(at.X + 400, gy, at.Y), 1, false); if (t != null) { t.Derailed = 1; t.DerailT = 1; t.V = 0; } return t; }
 				Guide = true; await Frames(60);
-				await Both("map", new[] { "map", "train" }, new Func<System.Threading.Tasks.Task>[] { async () => { if (Builder.Active) CloseBuild(); ui.CloseSheet(); ui.DismissCard(); Cam.ComeUp(); Fallen(); if (ui.GuideCard == null) await Frames(3); } });
+				await Both("map", new[] { "map", "train" }, new Func<System.Threading.Tasks.Task>[] { async () => { if (Builder.Active) CloseBuild(); ui.CloseSheet(); ui.DismissCard(); Cam.ComeUp(); Fallen(); if (ui.GuideCard == null) await Frames(3); }, async () => { ui.CloseSheet(); ui.CloseCard(); if (Builder.Active) CloseBuild(); Cam.ComeUp(); var t = Fallen(); t.Derailed = 0; ui.ShowCard(t); if (ui.GuideCard == null) await Frames(3); } });
+				await Both("orders", new[] { "orders" }, new Func<System.Threading.Tasks.Task>[] { async () => { if (Builder.Active) CloseBuild(); ui.CloseSheet(); var t = Fallen(); t.Derailed = 0; ui.StartOrders(t); if (ui.GuideCard == null) await Frames(1); } }); ui.CloseCard();
 				if (World.Coast?.On == true) { var sp = SeaSpot(12); await Both("under water", new[] { "map", "dive" }, new Func<System.Threading.Tasks.Task>[] { async () => { if (Builder.Active) CloseBuild(); ui.CloseSheet(); ui.DismissCard(); TR.List.Clear(); if (!Cam.Under) { Cam.Follow = null; Cam.Goal = null; Cam.Target = new Vector3(sp.X, World.T.Sea.Value, sp.Y); Cam.Dive(); await Frames(1); } if (ui.GuideCard == null) await Frames(3); } }); Cam.ComeUp(); }
 				TR.List.Clear();
 				// building: each tool, with something to work on
