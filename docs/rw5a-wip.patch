@@ -1,9 +1,43 @@
+diff --git a/game/src/Main.Test.Engineer.cs b/game/src/Main.Test.Engineer.cs
+index 939a892..f5b6f5c 100644
+--- a/game/src/Main.Test.Engineer.cs
++++ b/game/src/Main.Test.Engineer.cs
+@@ -88,6 +88,17 @@ public partial class Main
+ 			string w0 = BuildTool.WhyTunnel(sp, Route.Prefer.Surface, null); bool right1 = more >= 100 ? w1.Contains("saves") : w1.Contains("needs no such tunnel");
+ 			Shape(W, mid, hd, y0, (a, c) => Ridge(a, 100, 1.5f)); var d2 = Look(Route.Prefer.Direct, 600).plan; var s2 = Look(Route.Prefer.Surface, 600).plan; string w2 = BuildTool.WhyTunnel(d2, Route.Prefer.Direct, s2), w3 = BuildTool.WhyTunnel(s2, Route.Prefer.Surface, null);
+ 			Check(right1 && w0 == "" && w2.StartsWith("No way round") && (s2 == null || w3.StartsWith("Needs the tunnel")), $"engineer: why a tunnel: broad hill \"{w1}\" ({more:0} m more round it); endless ridge \"{w2}\", Surface \"{w3}\"");
++			// a wiggly line over a plain is drawn again in long straights and wide curves, with the same ends, close to where it lay; on a hillside it keeps to its height, at a tunnel to its mouths
++			foreach (var (land, hole) in new[] { ("a plain", false), ("a hillside", false), ("a plain with a tunnel", true) })
++			{
++				Shape(W, mid, hd, y0, (a, c) => land == "a hillside" ? Math.Clamp(c * 0.5f + 200, 0, 400) : 0); var A = At(-400, 0); var old = new List<Piece>(); float x = A.X, z = A.Y, h = hd - 0.1f; for (int i = 0; i < 24; i++) { var q = new Piece { X0 = x, Z0 = z, H0 = h, K = (i % 4 is 1 or 2 ? -1 : 1) / 170f, L = 32 }; old.Add(q); (x, z, h) = TrackGeo.Point(q, q.L); }
++				(float x, float z, float h) On(List<Piece> l, float s) { foreach (var q in l) { if (s <= q.L) return TrackGeo.Point(q, s); s -= q.L; } return TrackGeo.Point(l[^1], l[^1].L); }
++				float Snakes(List<Piece> l) { int sign = 0, n = 0; float since = 0; foreach (var q in l) { int k = MathF.Abs(q.K) < 1e-4f ? 0 : Math.Sign(q.K); if (k == 0) { since += q.L; continue; } if (sign != 0 && k != sign && since < 23.9f) n++; sign = k; since = 0; } return n; }
++				float Off(List<Piece> l, float from, float to) { float w = 0, L = l.Sum(q => q.L); for (float s = from; s <= to; s += 4) { var p = On(old, s); float d = 1e9f; for (float t = Math.Max(0, s - 60); t <= Math.Min(L, s + 60); t += 1) { var q = On(l, t); d = Math.Min(d, MathF.Sqrt((q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z))); } w = Math.Max(w, d); } return w; }
++				var holes = hole ? new[] { (300f, 500f) } : Array.Empty<(float, float)>(); var line = Flow.Draw(old, true, true, 12, 2, 150, holes, () => false); float join = 0, tight = 0; if (line != null) { for (int i = 1; i < line.Count; i++) { var e = TrackGeo.Point(line[i - 1], line[i - 1].L); join = Math.Max(join, MathF.Sqrt((e.x - line[i].X0) * (e.x - line[i].X0) + (e.z - line[i].Z0) * (e.z - line[i].Z0)) + 20 * MathF.Abs(TrackGeo.WrapPi(e.h - line[i].H0))); } tight = line.Max(q => MathF.Abs(q.K)); }
++				float gap = 1e9f; if (line != null) { var e = On(line, 1e9f); gap = MathF.Sqrt((e.x - x) * (e.x - x) + (e.z - z) * (e.z - z)) + 20 * MathF.Abs(TrackGeo.WrapPi(e.h - h)) + MathF.Abs(TrackGeo.WrapPi(line[0].H0 - old[0].H0)) * 20; } float off = line == null ? 1e9f : Off(line, 0, 768), mouth = line == null || !hole ? 0 : Math.Max(Off(line, 280, 320), Off(line, 480, 520));
++				Check(line != null && Snakes(old) >= 10 && Snakes(line) <= (land == "a plain" ? 0 : 2) && join < 0.1f && gap < 0.1f && tight <= 1 / 149f && off < (land == "a hillside" ? 6 : 14) && mouth < 4.5f, $"engineer: a wiggly line over {land}: {Snakes(old)} snakes become {(line == null ? -1 : Snakes(line))}, {old.Count} pieces {line?.Count}, at most {off:0.0} m aside{(hole ? $", {mouth:0.0} at the mouths" : "")}; joins {join:0.000}, ends {gap:0.000}");
++			}
+ 			// down a long steep slope: the line may be dear, but it says why and what helps
+ 			Shape(W, mid, hd, y0, (a, c) => Math.Clamp((a + 300) / 600, 0, 1) * 130); { var A = At(-500, 0); var B = At(500, 0); var ea = new Route.End { X = A.X, Z = A.Y, Y = TrackGeo.Ground0(A.X, A.Y) + TrackGeo.FormationDrop }; var eb = new Route.End { X = B.X, Z = B.Y }; var res = Route.Plan(ea, eb, Route.Prefer.Scenic, () => false); var p = res == null ? null : Planner.FromRoute(new TrackNet(), res, ea, eb, Route.Prefer.Scenic);
+ 				string note = p?.Ok == true ? BuildTool.RouteNote(res, p) : BuildTool.NoRoute(ea, eb, Route.Prefer.Scenic); Check(p?.Ok == true ? p.Steep <= 0.0405f && note.Contains("takes long bridges or tunnels") : note.Contains("higher"), $"engineer: 130 m up a slope of 1 in 5: {p?.Msg}{note}"); }
+diff --git a/game/src/Main.Test.Network.cs b/game/src/Main.Test.Network.cs
+index 5c5d098..5d0495d 100644
+--- a/game/src/Main.Test.Network.cs
++++ b/game/src/Main.Test.Network.cs
+@@ -256,6 +256,7 @@ var (off, up) = MouthOf(c, q, o > 0); square.Add(off); rise.Add(up); }
+ 		Log.Info($"routes ({pr}): {found} of {asked} found, {way / Math.Max(1, crow):0.00} × as long as the crow flies, € {cost / Math.Max(1, found):0} each, {ms / asked:0} ms a search"); Log.Info($"routes: {tun.Count} tunnels in {withT} routes; length least / middle / most {Q(tun.Select(q => q.L))} m, deepest cover {Q(tun.Select(q => q.deep))} m; shorter than 60 m: {tun.Count(q => q.L < 60)}, never 12 m deep: {tun.Count(q => q.deep < 12)}, one or the other: {tun.Count(q => q.L < 60 || q.deep < 12)}; slope of the ground at the {mouth.Count} portals {Q(mouth)}, below 0.25: {mouth.Count(q => q < 0.25f)}"); Log.Info($"routes: {bri.Count} bridges, {Q(bri)} m, shorter than 12 m: {bri.Count(q => q < 12)}; gaps under 60 m between two tunnels {holes}, between two bridges {gaps}"); Log.Info($"routes: portals against the way straight up the slope {Q(square)} degrees, more than 45: {square.Count(q => q > 45)}, more than 60: {square.Count(q => q > 60)}; the ground behind them rises {Q(rise)}, less than 0.25: {rise.Count(q => q < 0.25f)}; tunnels with a dip inside {dips}; opposite curves with less than 24 m of straight between {snakes} of {turns}; deepest cutting {Q(cuts)} m, over 12 m: {cuts.Count(q => q > 12)}; highest bank {Q(banks)} m, over 9 m: {banks.Count(q => q > 9)}");
+ 		// the targets of docs/railway-style.md; the mouths are for Scenic; a few more are allowed when only a few journeys are asked
+ 		bool Few(int k, int of, float part) => k <= of * part + (of < 100 ? 2 : 0); int over60 = square.Count(q => q > 60), over45 = square.Count(q => q > 45), weak = rise.Count(q => q < 0.25f), M = square.Count; if (pr != Route.Prefer.Tunnel) Check(scraps == 0 && holes <= asked / 50 && dips <= Math.Max(1, asked / 50) && (pr != Route.Prefer.Scenic || Few(over60, M, 0.05f) && Few(over45, M, 0.15f) && Few(weak, M, 0.15f)), $"routes: of {tun.Count} tunnels {scraps} are a scrap though better heights were found, {tun.Count(q => q.L < 60 || q.deep < 11)} at all, {dips} with a dip, {holes} scraps of daylight; of {M} mouths {over60} more than 60 degrees off square, {over45} more than 45, {weak} without a hill behind them");
++		Check(Few(snakes, turns, pr == Route.Prefer.Scenic ? 0.05f : 0.08f), $"routes ({pr}): {snakes} of {turns} times one curve follows on another the wrong way with less than 24 m of straight between");
+ 		Check(silent == 0, $"routes: {tun.Count(q => q.L < 60)} tunnels under 60 m, {silent} of them without a word to the player"); Check(found >= asked * 0.8f, $"routes: {found} of {asked} journeys of 700 to 2600 m in five worlds get a line ({(Time.GetTicksMsec() - t0) / 1000.0:0} s)");
+ 	}
+ 	/// the land from above with its routes: white open, orange bridge, red tunnel
 diff --git a/game/src/rail/Flow.cs b/game/src/rail/Flow.cs
 new file mode 100644
-index 0000000..49f072c
+index 0000000..4067891
 --- /dev/null
 +++ b/game/src/rail/Flow.cs
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,70 @@
 +using Godot;
 +using System;
 +using System.Collections.Generic;
@@ -19,12 +53,16 @@ index 0000000..49f072c
 +	struct Pose { public int I, J; public float X0, Z0, X1, Z1, H, L, Off; }   // a straight along the found line from sample I to J, or (L = 0) just its direction at I
 +	static readonly int[] Longs = { 2, 3, 4, 6, 8, 11, 15, 20, 27 }, Gaps = { 1, 2, 3, 4, 5, 6, 8, 10, 13, 16, 20, 25 };
 +
-+	/// the same way in fewer, wider pieces, at most tol metres aside, and hardly at all where it must hold (distances along it: the mouths of its tunnels); null when there is none
-+	public static List<Piece> Draw(List<Piece> old, bool fixStart, bool fixEnd, float tol, float Rmin, IEnumerable<float> hold, Func<bool> cancelled)
++	/// the same way in fewer, wider pieces, at most tol metres aside, and hardly at all where it must hold (the mouths of its tunnels); outside them no further than the ground beside it lies high metres higher or lower; null when there is none
++	public static List<Piece> Draw(List<Piece> old, bool fixStart, bool fixEnd, float tol, float high, float Rmin, IEnumerable<(float a, float b)> tunnels, Func<bool> cancelled)
 +	{
 +		float Lt = old.Sum(p => p.L); int n = (int)MathF.Round(Lt / 16); if (n < 4) return null; float step = Lt / n;
 +		var P = new (float x, float z, float h)[n + 1]; { int i = 0; float s0 = 0; for (int k = 0; k <= n; k++) { float s = k * step; while (i < old.Count - 1 && s > s0 + old[i].L) s0 += old[i++].L; P[k] = TrackGeo.Point(old[i], Math.Min(s - s0, old[i].L)); } }
-+		var room = new float[n + 1]; Array.Fill(room, tol); foreach (float s in hold) for (int k = 0; k <= n; k++) if (MathF.Abs(k * step - s) < 28) room[k] = Math.Min(tol, 2.5f);
++		var room = new float[n + 1]; Array.Fill(room, tol); var holes = tunnels.ToList(); float near = high < 1.5f ? 64 : high < 3 ? 44 : 28, held = high < 1.5f ? 1 : 2.5f; for (int k = 0; k <= n; k++)
++		{
++			float s = k * step, sx = -MathF.Sin(P[k].h) * 10, sz = MathF.Cos(P[k].h) * 10; if (holes.Exists(t => MathF.Abs(s - t.a) < near || MathF.Abs(s - t.b) < near)) { room[k] = Math.Min(tol, held); continue; }
++			if (holes.Exists(t => s > t.a && s < t.b)) continue; float over = MathF.Abs(TrackGeo.Ground0(P[k].x + sx, P[k].z + sz) - TrackGeo.Ground0(P[k].x - sx, P[k].z - sz)) / 20; room[k] = Math.Clamp(high / Math.Max(over, 0.01f), Math.Min(tol, 1.5f), tol);
++		}
 +		// how far a place lies from the found line, near samples a to b, as a part of the room there is
 +		float Aside(float x, float z, int a, int b) { float best = 1e9f; int at = a; for (int k = Math.Max(0, a - 2); k < Math.Min(n, b + 2); k++) { float dx = P[k + 1].x - P[k].x, dz = P[k + 1].z - P[k].z, t = Math.Clamp(((x - P[k].x) * dx + (z - P[k].z) * dz) / (dx * dx + dz * dz), 0, 1), ex = P[k].x + dx * t - x, ez = P[k].z + dz * t - z; float d = ex * ex + ez * ez; if (d < best) { best = d; at = t > 0.5f ? k + 1 : k; } } return MathF.Sqrt(best) / room[at]; }
 +		var poses = new List<Pose>(); var starts = new List<int>[n + 1]; for (int i = 0; i <= n; i++)
@@ -71,7 +109,7 @@ index 0000000..49f072c
 +	}
 +}
 diff --git a/game/src/rail/Route.cs b/game/src/rail/Route.cs
-index 482c7bf..8c6a2f6 100644
+index 482c7bf..5292a1d 100644
 --- a/game/src/rail/Route.cs
 +++ b/game/src/rail/Route.cs
 @@ -56,7 +56,7 @@ public static class Route
@@ -97,10 +135,10 @@ index 482c7bf..8c6a2f6 100644
 +	/// the found line in long straights and wide curves (Flow.cs), as far aside as costs hardly more to build; else as it was found
 +	static Result Flowing(Result res, Plan plan, End a, End b, float gy, Opt opt, Prefer prefer, TrackNet.Near near, Func<bool> cancelled)
 +	{
-+		if (!RailSettings.FollowProfile) return res; float bad = Mouths(res); foreach (float tol in new[] { 22f, 14, 9, 5 })
++		if (!RailSettings.FollowProfile) return res; float bad = Mouths(res); foreach (var (tol, high) in new[] { (22f, 4f), (18, 2), (14, 1), (8, 0.5f) })
 +		{
-+			var p = Flow.Draw(res.Pieces, a.Node != null || a.JuncSeg != null, b.Node != null || b.JuncSeg != null, tol, Math.Max(RailSettings.MinRadius, 20), res.Lie.Tunnels.SelectMany(t => new[] { t.a, t.b }), cancelled); if (cancelled()) return null; if (p == null) continue;
-+			var n = new Result { Pieces = p, H0 = p[0].H0, Steep = res.Steep, SteepWarn = res.SteepWarn, Steps = res.Steps, Used = res.Used }; Lay(n, a, gy, opt, prefer, near, cancelled); if (n.Lie == null || n.Lie.Cost > res.Lie.Cost * 1.07f + 25 || Mouths(n) > bad + 0.25f) continue;
++			var p = Flow.Draw(res.Pieces, a.Node != null || a.JuncSeg != null, b.Node != null || b.JuncSeg != null, tol, high, Math.Max(RailSettings.MinRadius, 20), res.Lie.Tunnels.Select(t => (t.a, t.b)), cancelled); if (cancelled()) return null; if (p == null) continue;
++			var n = new Result { Pieces = p, H0 = p[0].H0, Steep = res.Steep, SteepWarn = res.SteepWarn, Steps = res.Steps, Used = res.Used }; Lay(n, a, gy, opt, prefer, near, cancelled); if (n.Lie == null || n.Lie.Cost > res.Lie.Cost * 1.04f + 15 || Mouths(n) > bad + 0.25f) continue;
 +			if (near != null && !Planner.FromRoute(near, n, a, b, prefer).Ok) continue; return n;
 +		}
 +		return res;
