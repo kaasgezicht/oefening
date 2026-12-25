@@ -35,6 +35,16 @@ public partial class TrackNet
 	/// what the lines ask of the ground, per page of the grid: at least Lo, at most Hi (and beside a cutting Side, which a tunnel's cover may pass); over a tunnel up to Cov, by weight W, and on its tube (Tube) where another line crosses with little room
 	sealed class Wish { public float[] Lo = Fill(-1e9f), Hi = Fill(1e9f), Side = Fill(1e9f), Cov = Fill(-1e9f), Tube = Fill(-1e9f), W = new float[Grid.P * Grid.P]; static float[] Fill(float v) { var a = new float[Grid.P * Grid.P]; Array.Fill(a, v); return a; } }
 
+	/// would the ground dug away before this mouth lay another tunnel bare (a side track that ends inside the tunnel it came from)
+	bool IntoTunnel(Portal p)
+	{
+		foreach (var x in Segs) if (x.Id != p.Seg && x.Spans != null) for (float f = 2; f <= p.Front + 4; f += 4)
+				{
+					float px = p.X + p.Dx * f, pz = p.Z + p.Dz * f; var (t, d) = TrackGeo.Nearest(x, px, pz); if (d < Portal.Half + 2 && t > 0 && t < x.L && MathF.Abs(TrackGeo.Y(x, t) - p.Y) < 7 && TrackGeo.SpanAt(x.Spans, t)?.Type == 't') return true;
+				}
+		return false;
+	}
+
 	/// the mouths of all tunnels. None where a tunnel's loose end is still deep in the hill (it is not dug through yet)
 	List<Portal> FindPortals(float cs)
 	{
@@ -44,7 +54,7 @@ public partial class TrackNet
 							bool b = e == 1; float t = b ? sp.T1 : sp.T0; bool end = b ? t > s.L - 0.01f : t < 0.01f; if (end && TunnelContinues(s, b)) continue;
 							var q = TrackGeo.Point(s, t); int o = b ? 1 : -1; var p = new Portal { Seg = s.Id, Out = o, T = t, X = q.x, Z = q.z, Y = TrackGeo.Y(s, t), Dx = MathF.Cos(q.h) * o, Dz = MathF.Sin(q.h) * o, Front = cs * 1.5f, Back = cs * 1.5f };
 							int nid = b ? s.B : s.A; bool loose = end && !Segs.Any(x => x != s && (x.A == nid || x.B == nid));
-							if (loose) { float u = cs * 1.5f + 2; if (TrackGeo.Ground0(p.X + p.Dx * u, p.Z + p.Dz * u) > p.Y + Portal.Top) continue; }
+							if (loose) { float u = cs * 1.5f + 2; if (TrackGeo.Ground0(p.X + p.Dx * u, p.Z + p.Dz * u) > p.Y + Portal.Top || IntoTunnel(p)) continue; }
 							// a bridge right in front: the opening ends where it starts
 							foreach (var x in Segs) if (x.Spans != null && (x == s || end && (x.A == nid || x.B == nid))) foreach (var z in x.Spans) if (z.Type == 'b')
 										{ float d = x == s ? (b ? z.T0 - t : t - z.T1) : x.A == nid ? z.T0 : x.L - z.T1; if (d >= -0.1f) p.Front = Math.Min(p.Front, Math.Max(d, 0.05f)); }
@@ -120,7 +130,7 @@ public partial class TrackNet
 						if (d < TrackGeo.TunR + 1.45f * cs) { var a = At(i, j, out int k); a.Tube[k] = Math.Max(a.Tube[k], TrackGeo.Y(s, tc) + Portal.Crown + 0.05f); }
 						continue;
 					}
-					if (sp != null && sp.Type == 'b') { if (d < hw + 8) High(i, j, yF + Math.Max(0, d - hw) * cut); if (d < hw + 3 && G.Mask(i, j) < 25) G.SetMask(i, j, 25); continue; }   // (a low hump, or the bank of another line, is dug away under the deck)
+					if (sp != null && sp.Type == 'b') { if (d <= hw) High(i, j, yF); else if (d < hw + 8) { var w = At(i, j, out int k); w.Side[k] = Math.Min(w.Side[k], yF + (d - hw) * cut); } if (d < hw + 3 && G.Mask(i, j) < 25) G.SetMask(i, j, 25); continue; }   // (a low hump, or the bank of another line, is dug away under the deck; beside it a tunnel keeps its cover)
 					if (d <= hw) { Low(i, j, yF); High(i, j, yF); G.SetMask(i, j, 255); }
 					else
 					{

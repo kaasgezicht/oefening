@@ -44,16 +44,16 @@ public partial class TrackNet
 			const float r = 10; float bd = r * r; char? c = null; for (int i = (int)MathF.Floor((x - r) / C); i <= (int)MathF.Floor((x + r) / C); i++) for (int j = (int)MathF.Floor((z - r) / C); j <= (int)MathF.Floor((z + r) / C); j++) if (cells.TryGetValue(K(i, j), out var l)) foreach (var q in l) { float d = (q.x - x) * (q.x - x) + (q.z - z) * (q.z - z); if (d < bd && MathF.Abs(q.y - y) < 4 && !Own.Contains(q.seg)) { bd = d; c = q.c; } }
 			return c;
 		}
-		/// a line dug in here at height y lays bare a tunnel beside it that lies as high or higher ('t'); or a tunnel here would be laid bare by the cutting of a line beside it that lies as low or lower ('o').
+		/// a line dug in here at height y lays bare a tunnel beside it that lies as high or higher ('t'); or a tunnel here would be laid bare by the cutting of a line beside it, or by what is dug away under a low bridge ('o').
 		/// The ground knows only one height per cell: over so short a way it cannot stand up between them
 		public char? Dug(float x, float z, float h, float y)
 		{
 			float r = DigReach; for (int i = (int)MathF.Floor((x - r) / C); i <= (int)MathF.Floor((x + r) / C); i++) for (int j = (int)MathF.Floor((z - r) / C); j <= (int)MathF.Floor((z + r) / C); j++) if (cells.TryGetValue(K(i, j), out var l)) foreach (var q in l)
 						{
-							float dx = q.x - x, dz = q.z - z, d = MathF.Sqrt(dx * dx + dz * dz), up = q.y - y; if (d > (q.mouth || q.c == 'o' ? r : r - 2.6f) || MathF.Abs(up) > 22 || Own.Contains(q.seg)) continue;
+							float dx = q.x - x, dz = q.z - z, d = MathF.Sqrt(dx * dx + dz * dz), up = q.y - y; if (d > (q.mouth || q.c != 't' ? r : r - 2.6f) || MathF.Abs(up) > 22 || Own.Contains(q.seg)) continue;
 							if (MathF.Abs(dx * MathF.Cos(q.h) + dz * MathF.Sin(q.h)) > 2.6f) continue;   // (beside it, not in front of its mouth)
 							float over = TrackGeo.Ground0(x, z) - y + TrackGeo.FormationDrop; if (d < 10 && MathF.Abs(up) < 4 && (q.c == 't' ? over > 3 || q.mouth : over < RailSettings.TunnelMin + 3)) continue;   // (side by side they are both a tunnel or both open: Beside)
-							if (q.c == 't' && up > -5 && Bares(x, z, h, y, q.x, q.z, q.h, q.y, q.mouth)) return 't'; if (q.c == 'o' && up < 9 && Bares(q.x, q.z, q.h, q.y, x, z, h, y, true)) return 'o';
+							if (q.c == 't' && up > -5 && Bares(x, z, h, y, q.x, q.z, q.h, q.y, q.mouth)) return 't'; if (q.c != 't' && up < 9 && Bares(q.x, q.z, q.h, q.y, x, z, h, y, true)) return 'o';
 						}
 			return null;
 		}

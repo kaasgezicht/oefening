@@ -93,7 +93,7 @@ public static partial class TrackGeo
 			for (int k = 0; k <= n; k++)
 			{
 				float s = k == n ? p.L : p.L * k / n; var q = p.Pt(s); float gg = Ground0(q.x, q.z), v = p.Y(s) - FormationDrop - gg; var w = Water0(q.x, q.z); bool wt = w.presence > 0 && w.surface > gg - 0.2f && (!RailSettings.Tunnels || v > -RailSettings.TunnelMin);   // (deep under a lake or the sea it is a tunnel, no bridge)
-				var sp = p.S != null ? SpanAt(p.S.Spans, p.T(s)) : null; c.Add(sp?.Type ?? 'o'); sty.Add(sp?.Style ?? -1); f.Add(v); wet.Add(wt); char? by = v < -3 ? near?.Beside(q.x, q.z, p.Y(s)) : null; char? dg = v < 4 ? near?.Dug(q.x, q.z, q.h, p.Y(s)) : null; dug.Add(dg); bare.Add((by == 'o' || dg == 'o') && v > -RailSettings.TunnelMin - 3); with.Add(by == 't' || dg == 't' && v < -5.5f); part.Add(pi); at.Add(s); len.Add(s0 + s); if (p.P != null && wt) st.Deep = Math.Max(st.Deep, w.surface - gg);
+				var sp = p.S != null ? SpanAt(p.S.Spans, p.T(s)) : null; c.Add(sp?.Type ?? 'o'); sty.Add(sp?.Style ?? -1); f.Add(v); wet.Add(wt); char? by = v < -3 ? near?.Beside(q.x, q.z, p.Y(s)) : null; char? dg = near?.Dug(q.x, q.z, q.h, p.Y(s)); dug.Add(dg); bare.Add((by == 'o' || dg == 'o') && v > -RailSettings.TunnelMin - 3); with.Add(by == 't' || dg == 't' && v < -5.5f); part.Add(pi); at.Add(s); len.Add(s0 + s); if (p.P != null && wt) st.Deep = Math.Max(st.Deep, w.surface - gg);
 			}
 			s0 += p.L;
 		}
@@ -131,7 +131,7 @@ public static partial class TrackGeo
 				spans.Add(new Span { T0 = Math.Min(t0, t1), T1 = Math.Max(t0, t1), Type = c[a], Style = style });
 			}
 			spans.Sort((a, b) => a.T0.CompareTo(b.T0)); var o = spans.Count > 0 ? spans : null; if (p.S != null) { for (int k = a0; k < k1; k++) if (dug[k] == 'o' && c[k] == 't' && was[k] != 't') { st.Bares = true; if (st.BaresAt == null) { var z = p.Pt(at[k]); st.BaresAt = new(z.x, z.z); } } var q = p.S.Copy(); q.Spans = o; st.Mends.Add((p.S, q)); continue; }
-			p.P.Spans = o; for (int k = a0; k < k1; k++) if (dug[k] == 't' && c[k] == 'o' || dug[k] == 'o' && c[k] == 't' || dug[k] == 'o' && c[k] == 'o' && RailSettings.Tunnels && f[k] < -RailSettings.TunnelMin - 2.5f) { st.Bares = true; if (st.BaresAt == null) { var q = p.P != null ? Point(p.P, at[k]) : default; st.BaresAt = new(q.x, q.z); } } for (int k = a0; k < k1; k++) if (c[k] == 'o') { st.MaxCut = Math.Max(st.MaxCut, -f[k]); st.MaxFill = Math.Max(st.MaxFill, f[k]); } foreach (var s in spans) if (s.Type == 'b') st.Bridge += s.T1 - s.T0; else st.Tunnel += s.T1 - s.T0;
+			p.P.Spans = o; for (int k = a0; k < k1; k++) if (dug[k] == 't' && c[k] != 't' || dug[k] == 'o' && c[k] == 't' || dug[k] == 'o' && c[k] == 'o' && RailSettings.Tunnels && f[k] < -RailSettings.TunnelMin - 2.5f) { st.Bares = true; if (st.BaresAt == null) { var q = p.P != null ? Point(p.P, at[k]) : default; st.BaresAt = new(q.x, q.z); } } for (int k = a0; k < k1; k++) if (c[k] == 'o') { st.MaxCut = Math.Max(st.MaxCut, -f[k]); st.MaxFill = Math.Max(st.MaxFill, f[k]); } foreach (var s in spans) if (s.Type == 'b') st.Bridge += s.T1 - s.T0; else st.Tunnel += s.T1 - s.T0;
 		}
 		return st;
 	}

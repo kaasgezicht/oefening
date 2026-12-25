@@ -85,7 +85,29 @@ public partial class TrackNet
 	}
 
 	/// why a platform cannot be made level here within the grade limit (null: it can)
-	public string WhyNotLevel(Station st) => LevelPlan(st).why;
+	public string WhyNotLevel(Station st) => LevelChange(st).why;
+
+	/// the pieces a level platform changes, with their bridges and tunnels at the new heights where the old ones do not fit any more
+	(List<(Seg old, Seg neu)> change, float dev, float steep, string why) LevelChange(Station st)
+	{
+		var (L, y, dev, why) = LevelPlan(st); if (y == null) return (null, dev, 0, why); var ch = NewHeights(L, y); float steep = Steepest(y); if (!ch.Exists(c => !Fits(c.old, c.neu))) return (ch, dev, steep, null);
+		var ps = ch.Select(c => new Piece { X0 = c.neu.X0, Z0 = c.neu.Z0, H0 = c.neu.H0, K = c.neu.K, L = c.neu.L, Prof = c.neu.Prof, Y0 = c.neu.Y0, Y1 = c.neu.Y1 }).ToList(); var round = All().Without(new()); round.Own = L.On.Select(q => q.Item1.Id).ToHashSet();
+		var way = L.On.OrderBy(q => q.Item2(q.Item1.L / 2)).Select(q => { bool back = q.Item2(q.Item1.L) < q.Item2(0); int k = ch.FindIndex(c => c.old == q.Item1); return k >= 0 ? new TrackGeo.Part { P = ps[k], Back = back, Style = q.Item1.Spans?.Find(z => z.Type == 'b')?.Style ?? RailSettings.BridgeType } : new TrackGeo.Part { S = q.Item1, Back = back }; }).ToList();
+		var stt = TrackGeo.ClassifyLine(way, round); for (int i = 0; i < ps.Count; i++) ch[i].neu.Spans = ps[i].Spans; ch.AddRange(stt.Mends); if (stt.Bares) return (null, dev, steep, TrackGeo.BaresMsg);
+		foreach (var (sg, d) in L.On) { var s = ch.Find(c => c.old == sg).neu ?? sg; for (float t = 0; t <= s.L; t += 2) if (MathF.Abs(d(t)) < PlatformHalf(st) && TrackGeo.SpanAt(s.Spans, t) != null) return (null, dev, steep, "The platform would stand on a bridge or in a tunnel"); }
+		return (ch, dev, steep, null);
+	}
+	/// do the bridges and tunnels of a piece still suit it at its new heights (where they did at the old ones)
+	static bool Fits(Seg o, Seg s)
+	{
+		for (float t = 0; t <= s.L; t += 2)
+		{
+			float ya = TrackGeo.Y(o, t), yb = TrackGeo.Y(s, t); if (MathF.Abs(ya - yb) < 0.05f) continue; var q = TrackGeo.Point(s, t); float g = TrackGeo.Ground0(q.x, q.z) + TrackGeo.FormationDrop; var type = TrackGeo.SpanAt(s.Spans, t)?.Type;
+			bool Suits(float v) => type == null ? (v >= -RailSettings.TunnelMin - 2 || !RailSettings.Tunnels) && (v <= RailSettings.BridgeMin + 2 || !RailSettings.Bridges) : type == 't' ? v <= -5.5f : v >= 0.5f || TrackGeo.Water0(q.x, q.z).presence > 0;
+			if (!Suits(yb - g) && Suits(ya - g)) return false;
+		}
+		return true;
+	}
 
 	/// the pieces of the line that change with new heights, and their changed copies
 	static List<(Seg old, Seg neu)> NewHeights(Line L, float[][] y)
@@ -121,8 +143,8 @@ public partial class TrackNet
 	/// the platform stretch (centre ± half + 4 m) is made level at the centre's height
 	public bool LevelStation(Station st)
 	{
-		var (L, y, dev, why) = LevelPlan(st); if (y == null) { if (why != null) Log.Warn($"station {st.Name}: {why}"); return false; }
-		Swap(NewHeights(L, y)); Log.Info($"station {st.Name}: track levelled over {2 * (PlatformHalf(st) + 4):0} m (it was {dev:0.00} m off level), steepest beside it {Steepest(y) * 100:0.0} %");
+		var (ch, dev, steep, why) = LevelChange(st); if (ch == null) { if (why != null) Log.Warn($"station {st.Name}: {why}"); return false; }
+		Swap(ch); Log.Info($"station {st.Name}: track levelled over {2 * (PlatformHalf(st) + 4):0} m (it was {dev:0.00} m off level), steepest beside it {steep * 100:0.0} %");
 		return true;
 	}
 

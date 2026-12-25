@@ -56,12 +56,31 @@ public static class Route
 				spare ??= res; if (RailSettings.FollowProfile && shun.Count < 4 && ScrapAt(near, res, a, b, prefer) is { } at && at.DistanceTo(new(a.X, a.Z)) > 24 && at.DistanceTo(new(b.X, b.Z)) > 24 && !shun.Exists(q => q.DistanceTo(at) < 4)) { shun.Add(at); avoid = true; i--; } continue;
 			}
 			// near other track: what the rules for building would refuse is no way either, so look on
-			var plan = near == null || !RailSettings.FollowProfile ? null : Planner.FromRoute(near, res, a, b, prefer); if (plan?.Ok != false) return res;
+			var plan = near == null || !RailSettings.FollowProfile ? null : Planner.FromRoute(near, res, a, b, prefer); if (plan?.Ok != false) return Flowing(res, plan, a, b, gy, tries[i], prefer, near, cancelled);
 			// the heights the search itself had: beside a junction or a tunnel mouth they may fit where the best ones don't
 			var plain = new Result { Pieces = res.Pieces, H0 = res.H0, Target = easy, Steep = res.Steep, SteepWarn = res.SteepWarn, Steps = res.Steps, Used = res.Used }; if (Planner.FromRoute(near, plain, a, b, prefer).Ok) return plain; spare ??= res;
 			if (plan.FaultAt is { } bad && shun.Count < 4 && bad.DistanceTo(new(a.X, a.Z)) > 24 && bad.DistanceTo(new(b.X, b.Z)) > 24) { shun.Add(bad); i--; }
 		}
 		return Spare();
+	}
+
+	/// how poorly the mouths of its tunnels lie, together (Works.MouthAt)
+	static float Mouths(Result r)
+	{
+		(float x, float z, float h) At(float s) { foreach (var p in r.Pieces) { if (s <= p.L) return TrackGeo.Point(p, s); s -= p.L; } var l = r.Pieces[^1]; return TrackGeo.Point(l, l.L); }
+		float sum = 0; foreach (var (a, b) in r.Lie.Tunnels) { var p = At(a); var q = At(b); sum += Works.MouthAt(p.x, p.z, p.h) + Works.MouthAt(q.x, q.z, q.h + Mathf.Pi); } return sum;
+	}
+
+	/// the found line in long straights and wide curves (Flow.cs), as far aside as costs hardly more to build; else as it was found
+	static Result Flowing(Result res, Plan plan, End a, End b, float gy, Opt opt, Prefer prefer, TrackNet.Near near, Func<bool> cancelled)
+	{
+		if (!RailSettings.FollowProfile) return res; float bad = Mouths(res); foreach (var (tol, high) in new[] { (22f, 4f), (18, 2), (14, 1), (8, 0.5f), (5, 0.25f) })
+		{
+			var p = Flow.Draw(res.Pieces, a.Node != null || a.JuncSeg != null, b.Node != null || b.JuncSeg != null, tol, high, Math.Max(RailSettings.MinRadius, 20), res.Lie.Tunnels.Select(t => (t.a, t.b)), cancelled); if (cancelled()) return null; if (p == null) continue;
+			var n = new Result { Pieces = p, H0 = p[0].H0, Steep = res.Steep, SteepWarn = res.SteepWarn, Steps = res.Steps, Used = res.Used }; Lay(n, a, gy, opt, prefer, near, cancelled); if (n.Lie == null || n.Lie.Cost > res.Lie.Cost * 1.04f + 15 || Mouths(n) > bad + 0.25f * Math.Max(1, res.Lie.Tunnels.Count)) continue;
+			if (near != null && !Planner.FromRoute(near, n, a, b, prefer).Ok) continue; return n;
+		}
+		return res;
 	}
 
 	/// where a found line would get a tunnel shorter than any engineer would dig, or null
