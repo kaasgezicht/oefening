@@ -207,10 +207,10 @@ index 55ffec1..e8262a9 100644
  					else
  					{
 diff --git a/game/src/rail/Profile.cs b/game/src/rail/Profile.cs
-index 2d1d1fc..83680a3 100644
+index 2d1d1fc..cfde07b 100644
 --- a/game/src/rail/Profile.cs
 +++ b/game/src/rail/Profile.cs
-@@ -85,7 +85,28 @@ public partial class TrackNet
+@@ -85,7 +85,29 @@ public partial class TrackNet
  	}
  
  	/// why a platform cannot be made level here within the grade limit (null: it can)
@@ -227,20 +227,21 @@ index 2d1d1fc..83680a3 100644
 +		foreach (var (sg, d) in L.On) { var s = ch.Find(c => c.old == sg).neu ?? sg; for (float t = 0; t <= s.L; t += 2) if (MathF.Abs(d(t)) < PlatformHalf(st) && TrackGeo.SpanAt(s.Spans, t) != null) return (null, dev, steep, "The platform would stand on a bridge or in a tunnel"); }
 +		return (ch, dev, steep, null);
 +	}
-+	/// do the bridges and tunnels of a piece still suit it at its new heights
++	/// do the bridges and tunnels of a piece still suit it at its new heights (where they did at the old ones)
 +	static bool Fits(Seg o, Seg s)
 +	{
 +		for (float t = 0; t <= s.L; t += 2)
 +		{
-+			if (MathF.Abs(TrackGeo.Y(o, t) - TrackGeo.Y(s, t)) < 0.05f) continue; var q = TrackGeo.Point(s, t); float v = TrackGeo.Y(s, t) - TrackGeo.FormationDrop - TrackGeo.Ground0(q.x, q.z); var type = TrackGeo.SpanAt(s.Spans, t)?.Type;
-+			if (type == null ? v < -RailSettings.TunnelMin - 2 && RailSettings.Tunnels || v > RailSettings.BridgeMin + 2 && RailSettings.Bridges : type == 't' ? v > -5.5f : v < 0.5f && TrackGeo.Water0(q.x, q.z).presence <= 0) return false;
++			float ya = TrackGeo.Y(o, t), yb = TrackGeo.Y(s, t); if (MathF.Abs(ya - yb) < 0.05f) continue; var q = TrackGeo.Point(s, t); float g = TrackGeo.Ground0(q.x, q.z) + TrackGeo.FormationDrop; var type = TrackGeo.SpanAt(s.Spans, t)?.Type;
++			bool Suits(float v) => type == null ? (v >= -RailSettings.TunnelMin - 2 || !RailSettings.Tunnels) && (v <= RailSettings.BridgeMin + 2 || !RailSettings.Bridges) : type == 't' ? v <= -5.5f : v >= 0.5f || TrackGeo.Water0(q.x, q.z).presence > 0;
++			if (!Suits(yb - g) && Suits(ya - g)) return false;
 +		}
 +		return true;
 +	}
  
  	/// the pieces of the line that change with new heights, and their changed copies
  	static List<(Seg old, Seg neu)> NewHeights(Line L, float[][] y)
-@@ -121,8 +142,8 @@ public partial class TrackNet
+@@ -121,8 +143,8 @@ public partial class TrackNet
  	/// the platform stretch (centre ± half + 4 m) is made level at the centre's height
  	public bool LevelStation(Station st)
  	{
