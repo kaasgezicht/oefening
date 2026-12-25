@@ -11,7 +11,8 @@ namespace Trein;
 // where it runs on a bridge or in a tunnel.
 public class TNode { public int Id; public float X, Z, Y, H, G; public int Sw; }   // Sw: the branch a junction's points are set to (0, 1)
 
-public class Signal { public int Id, Seg; public float T; public Signal Clone() => (Signal)MemberwiseClone(); }
+public class Signal { public int Id, Seg; public float T; public int Dir;   // +1, -1: for trains running that way along the piece; 0: both ways (old saves, passing loops)
+	 public Signal Clone() => (Signal)MemberwiseClone(); }
 
 public class Span { public float T0, T1; public char Type; public int Style; }   // 'b' bridge (Style: bridge type), 't' tunnel
 

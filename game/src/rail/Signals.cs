@@ -134,7 +134,8 @@ public partial class TrackNet
 	public int BlockCount() { if (blocks == null) BuildBlocks(); var p = blocks.Value.parent; return p.Keys.Count(k => p[k] == k); }
 
 	// ---- editing signals
-	public Signal AddSignal(Seg s, float t) { PushUndo(); var g = new Signal { Id = NextId++, Seg = s.Id, T = Math.Clamp(t, 0.5f, s.L - 0.5f) }; Signals.Add(g); RaiseChanged(); return g; }
+	public Signal AddSignal(Seg s, float t) { PushUndo(); var g = new Signal { Id = NextId++, Seg = s.Id, T = Math.Clamp(t, 0.5f, s.L - 0.5f), Dir = 1 }; Signals.Add(g); RaiseChanged(); return g; }
+	public void TurnSignal(Signal g, int dir) { PushUndo(); var q = Signals.Find(x => x.Id == g.Id); if (q != null) q.Dir = dir; RaiseChanged(); }
 	/// signals for a new passing loop (its second track, joined at both ends): one at each end of both tracks, just clear of the points, so that trains
 	/// can pass each other there; part of the same undo step. None when signals stand there already or no train fits between them. How many were placed
 	public int LoopSignals(List<Seg> laid)

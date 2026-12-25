@@ -295,8 +295,8 @@ public partial class Trains
 	void AddOcc(string b, int id) { if (b == null) return; if (!occ.TryGetValue(b, out var s)) occ[b] = s = spare.Count > 0 ? spare.Pop() : new(); s.Add(id); }
 	bool RedFor(string b, int id) { if (b != null && occ.TryGetValue(b, out var s)) foreach (int q in s) if (q != id) return true; return false; }
 
-	/// is this signal showing red: what the train coming up to it sees, or with none coming: a train in the track on either side
-	public bool SignalRed(Signal g) => face.TryGetValue(g.Id, out var r) ? r : occ.ContainsKey(net.BlockAt(g.Seg, g.T - 0.2f) ?? "") || occ.ContainsKey(net.BlockAt(g.Seg, g.T + 0.2f) ?? "");
+	/// is this signal showing red: what the train coming up to it sees, or with none coming: a train in the track beyond it
+	public bool SignalRed(Signal g) => face.TryGetValue(g.Id, out var r) ? r : g.Dir != 0 ? occ.ContainsKey(net.BlockAt(g.Seg, g.T + g.Dir * 0.2f) ?? "") : occ.ContainsKey(net.BlockAt(g.Seg, g.T - 0.2f) ?? "") || occ.ContainsKey(net.BlockAt(g.Seg, g.T + 0.2f) ?? "");
 
 	public record Ev(string Type, float D, object O, int Sid, float T, int Dir);
 
@@ -310,7 +310,7 @@ public partial class Trains
 		var s = net.SegById(pos.Sid); float t = pos.T, d = 0; int dir = pos.Dir, guard = 0;
 		while (s != null && d < maxD && guard++ < 40)
 		{
-			foreach (var g in net.SignalsOn(s.Id, dir)) { float dd = dir > 0 ? g.T - t : t - g.T; if (dd > 0.5f) ev.Add(new("signal", d + dd, g, s.Id, g.T, dir)); }
+			foreach (var g in net.SignalsOn(s.Id, dir)) { float dd = dir > 0 ? g.T - t : t - g.T; if (dd > 0.5f && (g.Dir == 0 || g.Dir == dir)) ev.Add(new("signal", d + dd, g, s.Id, g.T, dir)); }
 			foreach (var st in net.Stations) if (st.Seg == s.Id) { float dd = dir > 0 ? st.T - t : t - st.T; if (dd > 0.5f) ev.Add(new("station", d + dd, st, s.Id, st.T, dir)); }
 			d += dir > 0 ? s.L - t : t; int node = dir > 0 ? s.B : s.A;
 			var n = net.Next(s, node, false); if (n == null) { ev.Add(new("end", d, null, s.Id, 0, dir)); break; }

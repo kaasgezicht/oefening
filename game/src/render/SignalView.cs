@@ -70,9 +70,9 @@ public partial class SignalView : Node3D
 		foreach (var g in net.Signals)
 		{
 			var s = net.SegById(g.Seg); if (s == null) continue;
-			var fr = At(s, g.T, false, -Side, 0);
+			bool back = g.Dir < 0; var fr = At(s, g.T, back, -Side, 0);
 			// a second track on that side: the post goes to the other one
-			bool Clear(Transform3D f) => net.NearestOnTrack(f.Origin.X, f.Origin.Z, 2.3f) == null; if (!Clear(fr)) { var f2 = At(s, g.T, false, Side, 0); if (Clear(f2)) { fr = f2; Moved++; } }
+			bool Clear(Transform3D f) => net.NearestOnTrack(f.Origin.X, f.Origin.Z, 2.3f) == null; if (!Clear(fr)) { var f2 = At(s, g.T, back, Side, 0); if (Clear(f2)) { fr = f2; Moved++; } }
 			if (m != null)
 				for (int l = 0; l < m.Lods.Length; l++)
 				{

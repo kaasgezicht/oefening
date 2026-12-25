@@ -106,6 +106,11 @@ public partial class Main
 				net.Stations.Remove(term);
 				// a signal between two trains: the one behind waits at it
 				TR.Remove(tr); net.Stations.Remove(sta); net.RaiseChanged();
+				// a signal has a direction: red for a train in the track beyond it, not for one behind it
+				var lone = TR.Add(new Vector3(q0.x, 0, q0.z), 1); if (lone != null) lone.Auto = false;
+				var one = net.AddSignal(s0, s0.L * 0.75f - 60); TR.Step(0.1); bool green = !TR.SignalRed(one); net.TurnSignal(one, -1); TR.Step(0.1); bool red = TR.SignalRed(net.Signals[^1]);
+				Check(lone != null && green && red, $"trains: a signal looks one way: green with a train behind it ({green}), turned round red ({red})");
+				net.RemoveSignal(net.Signals[^1]); TR.Remove(lone);
 				var front = TR.Add(new Vector3(TrackGeo.Point(s0, s0.L * 0.75f).x, 0, TrackGeo.Point(s0, s0.L * 0.75f).z), 1); if (front != null) front.Auto = false;
 				var sig = net.AddSignal(s0, s0.L * 0.75f - 60);
 				var behind = TR.Add(new Vector3(q0.x, 0, q0.z), 1);
@@ -1037,7 +1042,7 @@ public partial class Main
 					Check(bad.Count == 0, $"aim: {good} of {good + bad.Count} places lit as A takes them, {us / 1000f / looks:0.00} ms a look{(bad.Count > 0 ? ": " + string.Join("; ", bad) : "")}");
 					// and the click does take what was lit
 					{
-						Use(BuildTool.Mode.Signal); await Look(mx - 30, mz); int n1 = net.Signals.Count; b.Tap(GetViewport().GetVisibleRect().Size / 2); bool gone = net.Signals.Count == n1 - 1; await Look(lx - 10, mz); var w = b.AimNow.Value.P; b.Tap(GetViewport().GetVisibleRect().Size / 2); var ns = net.Signals.Last(); var np = TrackGeo.Point(net.SegById(ns.Seg), ns.T); bool put = new Vector2(np.x - w.X, np.z - w.Z).Length() < 0.5f;
+						Use(BuildTool.Mode.Signal); await Look(mx - 30, mz); int n1 = net.Signals.Count; b.Tap(GetViewport().GetVisibleRect().Size / 2); bool turned = net.Signals.Count == n1; await Look(mx - 30, mz); b.Tap(GetViewport().GetVisibleRect().Size / 2); bool gone = turned && net.Signals.Count == n1 - 1; await Look(lx - 10, mz); var w = b.AimNow.Value.P; b.Tap(GetViewport().GetVisibleRect().Size / 2); var ns = net.Signals.Last(); var np = TrackGeo.Point(net.SegById(ns.Seg), ns.T); bool put = new Vector2(np.x - w.X, np.z - w.Z).Length() < 0.5f;
 						Use(BuildTool.Mode.Pieces); b.ToggleRemove(); await Look(lx, mz); var seg = b.AimNow.Value.Seg; b.Tap(GetViewport().GetVisibleRect().Size / 2); bool took = !net.Segs.Contains(seg); await Frames(2); bool dark = b.AimNow?.Seg != seg; b.ToggleRemove();
 						ui.ShowGameMenu(); await Frames(2); bool off = !b.AimLit; ui.CloseSheet(); CloseBuild(); await Frames(2); off &= !b.AimLit; Check(gone && put && took && dark && off, $"aim: the red signal goes {gone}, a new one stands on the ring {put}, the red piece goes {took} and is no longer lit {dark}, nothing lit under a menu or outside building {off}"); OpenBuild();
 					}
