@@ -53,7 +53,7 @@ public partial class TrackNet
 							float dx = q.x - x, dz = q.z - z, d = MathF.Sqrt(dx * dx + dz * dz), up = q.y - y; if (d > (q.mouth || q.c == 'o' ? r : r - 2.6f) || MathF.Abs(up) > 22 || Own.Contains(q.seg)) continue;
 							if (MathF.Abs(dx * MathF.Cos(q.h) + dz * MathF.Sin(q.h)) > 2.6f) continue;   // (beside it, not in front of its mouth)
 							float over = TrackGeo.Ground0(x, z) - y + TrackGeo.FormationDrop; if (d < 10 && MathF.Abs(up) < 4 && (q.c == 't' ? over > 3 || q.mouth : over < RailSettings.TunnelMin + 3)) continue;   // (side by side they are both a tunnel or both open: Beside)
-							if (q.c == 't' && up > -5 && Bares(x, z, h, y, q.x, q.z, q.h, q.y, q.mouth)) return 't'; if (q.c == 'o' && up < HeadRoom && Bares(q.x, q.z, q.h, q.y, x, z, h, y, true)) return 'o';
+							if (q.c == 't' && up > -5 && Bares(x, z, h, y, q.x, q.z, q.h, q.y, q.mouth)) return 't'; if (q.c == 'o' && up < 9 && Bares(q.x, q.z, q.h, q.y, x, z, h, y, true)) return 'o';
 						}
 			return null;
 		}

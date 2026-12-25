@@ -23,13 +23,36 @@ public partial class Main
 	/// --build=engineer [--view=mouth|above --nth=0.. --prefer=0..3 --preset=green --size=4096]: a journey the route search found, looked at where its tunnel is
 	async System.Threading.Tasks.Task EngineerScene()
 	{
-		string A(string n) => OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith($"--{n}=")) is { } a ? a[(n.Length + 3)..] : null; var net = World.Net; var L = new NetLab(World.T, 5) { N = net }; World.Money.Cash = 1e9; int nth = int.Parse(A("nth") ?? "0"); var pr = (Route.Prefer)int.Parse(A("prefer") ?? "0"); Plan plan = null; float a0 = 0, a1 = 0;
+		string A(string n) => OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith($"--{n}=")) is { } a ? a[(n.Length + 3)..] : null; if (A("into") is { } folder) { await EngineerSheet(folder, int.Parse(A("row") ?? "0")); return; } var net = World.Net; var L = new NetLab(World.T, 5) { N = net }; World.Money.Cash = 1e9; int nth = int.Parse(A("nth") ?? "0"); var pr = (Route.Prefer)int.Parse(A("prefer") ?? "0"); Plan plan = null; float a0 = 0, a1 = 0;
 		for (int i = 0; i < 40 && plan == null; i++)
 		{
 			if (L.Land() is not { } a || L.Land(a, 1500) is not { } b || a.DistanceTo(b) < 600) continue; var p = L.RouteTo(new BuildStart { X = a.X, Z = a.Y, Y = TrackGeo.Ground0(a.X, a.Y) + TrackGeo.FormationDrop }, b, null, pr); if (p?.Ok != true || p.Lie == null || !p.Lie.Tunnels.Any(t => t.b - t.a is > 90 and < 420)) continue; if (nth-- > 0) continue; plan = p; (a0, a1) = p.Lie.Tunnels.First(t => t.b - t.a is > 90 and < 420);
 		}
 		if (plan == null) { Log.Info("engineer: no journey with a tunnel"); return; } Log.Info($"engineer: {plan.Msg}, tunnel {a0:0}-{a1:0}"); (float x, float z, float h) P(float s) { foreach (var q in plan.Pieces) { if (s <= q.L) return TrackGeo.Point(q, s); s -= q.L; } var l = plan.Pieces[^1]; return TrackGeo.Point(l, l.L); }
 		net.BuildPlan(plan); Builder.Close(); ui.ShowBuild(null); await Frames(20); string view = A("view"); Cam.Goal = null; var m = P(view == "mouth" ? a0 : (a0 + a1) / 2); Cam.Target = new Vector3(m.x, TrackGeo.Ground0(P(a0).x, P(a0).z), m.z); Cam.Yaw = view == "mouth" ? Mathf.Pi / 2 * 0 - m.h + Mathf.Pi / 2 + 0.5f + Mathf.Pi : -m.h + 0.6f; Cam.Pitch = view == "mouth" ? 0.25f : view == "above" ? 1.1f : 0.5f; Cam.Dist = view == "mouth" ? 90 : view == "above" ? 900 : 420; await Frames(20);
+	}
+
+	/// --build=engineer --into=<folder> [--row=0..3]: three journeys of every choice, each from above, close by its first tunnel (or bridge) and from the train going there
+	async System.Threading.Tasks.Task EngineerSheet(string into, int row)
+	{
+		var net = World.Net; var L = new NetLab(World.T, 5 + row) { N = net }; World.Money.Cash = 1e9; var pr = (Route.Prefer)row; int got = 0; Builder.Close(); ui.ShowBuild(null); ui.Visible = false; Cam.Goal = null;
+		for (int i = 0; i < 60 && got < 3; i++)
+		{
+			if (L.Land() is not { } a || L.Land(a, 1300) is not { } b || a.DistanceTo(b) < 600) continue; var p = L.RouteTo(new BuildStart { X = a.X, Z = a.Y, Y = TrackGeo.Ground0(a.X, a.Y) + TrackGeo.FormationDrop }, b, null, pr); if (p?.Ok != true) continue;
+			float s0 = 0, at = -1, len = 0; char kind = ' '; foreach (char want in "tb") { s0 = 0; foreach (var q in p.Pieces) { foreach (var sp in q.Spans ?? new()) if (at < 0 && sp.Type == want && s0 + sp.T0 > 70) { at = s0 + sp.T0; len = sp.T1 - sp.T0; kind = want; } s0 += q.L; } if (at >= 0) break; } if (at < 0) continue;
+			(float x, float y, float z, float h) P(float s) { foreach (var q in p.Pieces) { if (s <= q.L) { var e = TrackGeo.Point(q, s); return (e.x, TrackGeo.Y(q, s), e.z, e.h); } s -= q.L; } var l = p.Pieces[^1]; var z = TrackGeo.Point(l, l.L); return (z.x, TrackGeo.Y(l, l.L), z.z, z.h); }
+			int had = net.UndoCount; net.BuildPlan(p); await Frames(30); Log.Info($"sheet {pr} {got}: {p.Msg}; {(kind == 't' ? "tunnel" : "bridge")} at {at:0}, {a.X:0},{a.Y:0} to {b.X:0},{b.Y:0}");
+			foreach (var view in new[] { "above", "close", "train" })
+			{
+				var m = P(view == "above" ? s0 / 2 : view == "close" ? at : at - 25); float g = m.y;
+				if (view == "above") { Cam.Target = new Vector3(m.x, g, m.z); Cam.Yaw = -m.h; Cam.Pitch = 1.2f; Cam.Dist = a.DistanceTo(b) * 1.15f; }
+				else if (view == "close") { Cam.Target = new Vector3(m.x, g + 3, m.z); Cam.Yaw = -m.h + Mathf.Pi * 1.5f + 0.6f; Cam.Pitch = 0.3f; Cam.Dist = 85; }
+				else { Cam.Target = new Vector3(m.x, g + 3, m.z); Cam.Yaw = -m.h + Mathf.Pi * 1.5f; Cam.Pitch = 0.09f; Cam.Dist = 34; }
+				await Frames(26); GetViewport().GetTexture().GetImage().SavePng($"{into}/{row}{got}-{view}.png");
+			}
+			got++; while (net.UndoCount > had) net.Undo(); await Frames(10);
+		}
+		ui.Visible = true;
 	}
 
 	void TestEngineer(Action<bool, string> Check)
@@ -65,6 +88,9 @@ public partial class Main
 			string w0 = BuildTool.WhyTunnel(sp, Route.Prefer.Surface, null); bool right1 = more >= 100 ? w1.Contains("saves") : w1.Contains("needs no such tunnel");
 			Shape(W, mid, hd, y0, (a, c) => Ridge(a, 100, 1.5f)); var d2 = Look(Route.Prefer.Direct, 600).plan; var s2 = Look(Route.Prefer.Surface, 600).plan; string w2 = BuildTool.WhyTunnel(d2, Route.Prefer.Direct, s2), w3 = BuildTool.WhyTunnel(s2, Route.Prefer.Surface, null);
 			Check(right1 && w0 == "" && w2.StartsWith("No way round") && (s2 == null || w3.StartsWith("Needs the tunnel")), $"engineer: why a tunnel: broad hill \"{w1}\" ({more:0} m more round it); endless ridge \"{w2}\", Surface \"{w3}\"");
+			// down a long steep slope: the line may be dear, but it says why and what helps
+			Shape(W, mid, hd, y0, (a, c) => Math.Clamp((a + 300) / 600, 0, 1) * 130); { var A = At(-500, 0); var B = At(500, 0); var ea = new Route.End { X = A.X, Z = A.Y, Y = TrackGeo.Ground0(A.X, A.Y) + TrackGeo.FormationDrop }; var eb = new Route.End { X = B.X, Z = B.Y }; var res = Route.Plan(ea, eb, Route.Prefer.Scenic, () => false); var p = res == null ? null : Planner.FromRoute(new TrackNet(), res, ea, eb, Route.Prefer.Scenic);
+				string note = p?.Ok == true ? BuildTool.RouteNote(res, p) : BuildTool.NoRoute(ea, eb, Route.Prefer.Scenic); Check(p?.Ok == true ? p.Steep <= 0.0405f && note.Contains("takes long bridges or tunnels") : note.Contains("higher"), $"engineer: 130 m up a slope of 1 in 5: {p?.Msg}{note}"); }
 		}
 		finally { TrackGeo.T = T0; RailSettings.SetLimits(lim.MinRadius, lim.MaxGrade); RailSettings.FollowProfile = follow; }
 	}

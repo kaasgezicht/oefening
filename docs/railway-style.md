@@ -55,21 +55,21 @@ Scenic also has 51 of 145 tunnels that are under 60 m or never have 12 m of grou
 
 **Targets for RW4** (same 100 routes, Scenic): tunnels under 60 m or never 12 m deep: 51 → **0** · portals more than 60° off square: 24 % → **at most 5 %**, more than 45°: 42 % → **at most 15 %** · hill behind the portal under 1 in 4: 45 % → **at most 15 %** · dips and gaps under 60 m between tunnels: **0** · gaps between bridges: 32 → **at most 10** · found: at least 91, Surface clearly more than 41 or a clear word why not · search time at most 1.3 ×.
 
-## After RW4, part a (measured 24 Dec, before the last fixes near other track; same 100 routes, same grade and curves)
+## After RW4 (measured 26 Dec; same 100 routes, 4 % and 150 m; between brackets: before RW4)
 | | Scenic | Direct | Tunnels | Surface |
 |---|---|---|---|---|
-| found, of 100 (was) | 95 (91) | 92 (92) | 90 (87) | **93 (41)** |
-| length against the crow's flight | 1.25 | **1.17** | 1.16 | 1.27 |
-| tunnels, of which under 60 m or never 11 m deep | 86, 1 | 82, 1 | 91, 1 | 73, 1 |
-| length of the middle tunnel, m | 136 | 1228 | 1298 | 134 |
-| portals more than 45° / 60° off square | 11 % / 4 % | 13 % / 4 % | 12 % / 7 % | 19 % / 5 % |
-| hill behind the portal rises less than 1 in 4 | 15 % | 17 % | 27 % | 18 % |
-| tunnels with a dip; gaps under 60 m between tunnels | 0; 0 | 0; 0 | 0; 0 | 0; 0 |
-| gaps under 60 m between two bridges | 9 | 9 | 9 | 13 |
-| money each, million | 1.25 (1.55) | 2.02 | 2.33 | 1.17 |
+| found, of 100 | 97 (91) | 93 (92) | 92 (87) | 94 (41) |
+| length against the crow's flight | 1.28 | 1.16 | 1.16 | 1.31 |
+| tunnels, of which under 60 m | 97, 1 | 87, 1 | 92, 1 | 53, 1 |
+| portals more than 45° / 60° off square | 14 % / 4 % | 14 % / 7 % | 14 % / 7 % | 14 % / 4 % |
+| hill behind the portal rises less than 1 in 4 | 14 % | 17 % | 17 % | 20 % |
+| tunnels with a dip; gaps under 60 m between tunnels | 0; 0 | 1; 0 | 0; 0 | 0; 0 |
+| money each, million | 1.16 (1.55) | 1.93 | 2.20 | 1.20 |
+| a search, ms (4 at once, cloud machine) | 1255 (970) | 1962 | 1818 | 1842 |
 
 How: the prices of `Works.cs` in every choice; a coarse map of the cheapest way to the destination, with heights and headings (`Compass.cs`), that the search follows; in a hill or over a valley the line may also run level or go down; afterwards the best heights over the whole line (`Works.Heights`), with a least length for tunnels, daylight between them and no dips.
-Direct is tuned on purpose for the shortest line, so it takes long tunnels; Scenic winds and is cheapest after Surface. The one scrap in each column is the same journey (Big islands 19), for which no good heights exist.
+Direct is tuned on purpose for the shortest line, so it takes long tunnels; Scenic winds and is cheapest after Surface. The one short tunnel in each column is the same journey (Big islands 19), to a narrow spur where no line does without; the game says so.
+Steep journeys (26 Dec): the careful search drowned in lines that cost the same, and an old greedy one then drew viaducts over dry hillside. Now a second and third try follow the coarse map more eagerly, and the map looks wider when the height asks for a longer line.
 
 ## Sources (read 24 Dec 2026)
 1. H. J. Pragnell, *Early British Railway Tunnels*, thesis, University of York, 2016 (quotes F. Bond Head, 1849): https://etheses.whiterose.ac.uk/id/eprint/16826/

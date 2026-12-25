@@ -15,7 +15,7 @@ public static class Works
 	public static Prices For(Route.Prefer p) => p switch
 	{
 		Route.Prefer.Direct => new(9.5f, 0.7f, 40, 1.1f, 25, 0.6f, 0.4f),
-		Route.Prefer.Tunnel => new(8, 0.5f, 40, 2.6f, 30, 1.2f, 0.7f),
+		Route.Prefer.Tunnel => new(9.5f, 0.5f, 80, 2.6f, 30, 1.2f, 0.7f),
 		Route.Prefer.Surface => new(9.5f, 9, 90, 3.5f, 30, 0.8f, 0.3f),
 		_ => new(9.5f, 4.2f, 60, 3.4f, 28, 1, 0.6f),
 	};

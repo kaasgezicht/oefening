@@ -16,7 +16,7 @@ public static class Route
 	public static float RouteGrade = 0.04f, TunnelMax = 600;
 
 	public class End { public TNode Node; public Seg JuncSeg; public float JuncT; public float X, Z, Y, H; }   // JuncSeg: a point on a line (a junction is made there)
-	public class Result { public List<Piece> Pieces; public float H0; public Func<float, float> Target; public int Steep; public bool SteepWarn; public int Steps; public float Used; public Works.Best Lie; }   // Used: its steepest step; Lie: the heights worked out over the whole line
+	public class Result { public List<Piece> Pieces; public float H0; public Func<float, float> Target; public int Steep; public bool SteepWarn, Scrap; public int Steps; public float Used; public Works.Best Lie; }   // Scrap: it keeps a very short tunnel, there was no line without; Used: its steepest step; Lie: the heights worked out over the whole line
 
 	public static volatile float Progress;
 
@@ -29,10 +29,10 @@ public static class Route
 		var tries = new[]
 		{
 			// with care: the prices of Works, with a coarse map of the way (Compass.cs), so the line is the best one or close to it; the tries after it are quick and greedy
-			new Opt { Gc = rg, GwF = 1, TunX = 5, Fine = true, Lim = L0 },
+			new Opt { Gc = rg, GwF = 1, TunX = 5, Fine = true, Lim = strict && prefer != Prefer.Scenic ? L0 * 2 / 3 : L0 },
 			new Opt { Gc = rg * 2.25f, GwF = 0.7f, TunF = 0.6f, Lim = L0 },
-			strict ? new Opt { Gc = rg, GwF = 1, TunX = 10, TunF = 0.4f, Mouth = 0.5f, Fine = true, Lim = L0 } : new Opt { Gc = rg * 1.5f, Cap = 0.15f, GwF = 0.6f, Tun = true, TunX = 3, Lim = L0 },   // (steps and tunnels cheaper: another way through)
-			strict ? null : new Opt { Gc = rg * 1.5f, Cap = 0.12f, GwF = 0.6f, Tun = true, TunX = 10, TunF = 0.5f, Lim = L0 },
+			strict ? new Opt { Gc = rg, GwF = 1, TunX = 10, Fine = true, Eager = 2, Mouth = 2, Lim = L0 } : new Opt { Gc = rg * 1.5f, Cap = 0.15f, GwF = 0.6f, Tun = true, TunX = 3, Lim = L0 },   // (at the limit: straight after the coarse map, which nearly always knows a way; the first try may drown in lines that cost the same. Else steps and tunnels cheaper: another way through)
+			strict ? new Opt { Gc = rg, GwF = 1, TunX = 10, Fine = true, Eager = 4, Mouth = 3, Shift = 0.5f, Lim = L0 } : new Opt { Gc = rg * 1.5f, Cap = 0.12f, GwF = 0.6f, Tun = true, TunX = 10, TunF = 0.5f, Lim = L0 },
 			// the last try: a line that follows the ground steeply; where the limits forbid that, cheap tunnels and a longer search (it finds
 			// most of what the scenic tries miss: 10 → 23 of 24 random pairs at 4 % and 150 m on the default world)
 			strict ? new Opt { Gc = rg, Tun = true, TunX = 10, As = prefer == Prefer.Surface ? Prefer.Scenic : Prefer.Tunnel, Lim = L0 * 4 } : new Opt { Gc = 1e9f, Cap = 0.3f, GwF = 0, Lim = 90000 },
@@ -42,20 +42,37 @@ public static class Route
 		};
 		Result spare = null;   // a line whose heights break a rule somewhere (a scrap of tunnel, a cutting too deep): only when no other is found
 		var shun = new List<Vector2>();   // places where the building rules refused a line: the next search goes round them
+		bool avoid = false; Result Spare() { if (spare != null && spare.Lie == null && RailSettings.FollowProfile) spare.Scrap = ScrapAt(near, spare, a, b, prefer) != null; return spare; }
 		for (int i = 0; i < tries.Length; i++)
 		{
 			if (tries[i] == null || strict && i == 1) continue;   // the limit is the easy grade already: this would search the same lines again
 			int ii = i;
 			var res = Once(a, b, tries[i].As ?? prefer, tries[i], f => Progress = (ii + f) / tries.Length, cancelled, near, shun);
 			if (cancelled()) return null;
-			if (res == null) continue; var easy = res.Target; Lay(res, a, gy, tries[i], prefer, near, cancelled); res.Steep = i; res.SteepWarn = i == 4 && !strict; if (res.Lie == null) { spare ??= res; continue; }
+			if (res == null && avoid && Planner.FromRoute(near ?? new TrackNet.Near(), spare, a, b, prefer).Ok) return Spare();   // (no way round the place of that short tunnel: don't let the player wait for nothing)
+			if (res == null) continue; var easy = res.Target; Lay(res, a, gy, tries[i], prefer, near, cancelled); res.Steep = strict && i <= 3 ? 0 : i; res.SteepWarn = i == 4 && !strict; if (res.Lie == null)
+			{
+				// no good heights for this line: when that leaves a scrap of tunnel, look for a line that keeps away from there
+				spare ??= res; if (RailSettings.FollowProfile && shun.Count < 4 && ScrapAt(near, res, a, b, prefer) is { } at && at.DistanceTo(new(a.X, a.Z)) > 24 && at.DistanceTo(new(b.X, b.Z)) > 24 && !shun.Exists(q => q.DistanceTo(at) < 4)) { shun.Add(at); avoid = true; i--; } continue;
+			}
 			// near other track: what the rules for building would refuse is no way either, so look on
 			var plan = near == null || !RailSettings.FollowProfile ? null : Planner.FromRoute(near, res, a, b, prefer); if (plan?.Ok != false) return res;
 			// the heights the search itself had: beside a junction or a tunnel mouth they may fit where the best ones don't
 			var plain = new Result { Pieces = res.Pieces, H0 = res.H0, Target = easy, Steep = res.Steep, SteepWarn = res.SteepWarn, Steps = res.Steps, Used = res.Used }; if (Planner.FromRoute(near, plain, a, b, prefer).Ok) return plain; spare ??= res;
 			if (plan.FaultAt is { } bad && shun.Count < 4 && bad.DistanceTo(new(a.X, a.Z)) > 24 && bad.DistanceTo(new(b.X, b.Z)) > 24) { shun.Add(bad); i--; }
 		}
-		return spare;
+		return Spare();
+	}
+
+	/// where a found line would get a tunnel shorter than any engineer would dig, or null
+	static Vector2? ScrapAt(TrackNet.Near near, Result res, End a, End b, Prefer prefer)
+	{
+		float s0 = 0, from = -1, to = -1; foreach (var p in Planner.FromRoute(near ?? new TrackNet.Near(), res, a, b, prefer).Pieces)
+		{
+			foreach (var sp in p.Spans ?? new()) if (sp.Type == 't') { if (from >= 0 && s0 + sp.T0 - to > 1) { if (to - from < Works.LeastTunnel - 4) break; from = -1; } if (from < 0) from = s0 + sp.T0; to = s0 + sp.T1; }
+			s0 += p.L;
+		}
+		if (from < 0 || to - from >= Works.LeastTunnel - 4) return null; float m = (from + to) / 2; foreach (var p in res.Pieces) { if (m <= p.L) { var q = TrackGeo.Point(p, m); return new(q.x, q.z); } m -= p.L; } return null;
 	}
 
 	/// the search looks a step ahead; now that the line on the map is known, the best heights over the whole of it
@@ -65,7 +82,7 @@ public static class Route
 		foreach (float g in new[] { easy, Math.Min(most, Math.Max(easy, res.Used)), most }.Distinct()) if (Works.Heights(res.Pieces, a.Y, gy, g, w, near, cancelled) is { } l) { res.Lie = l; res.Target = l.Target; return; }
 	}
 
-	class Opt { public float Gc, GwF = 1, TunF = 0, Cap = 1, TunX = 1, Mouth = 1; public bool Tun, Fine; public int Lim; public float Shift; public Prefer? As; }
+	class Opt { public float Gc, GwF = 1, TunF = 0, Cap = 1, TunX = 1, Mouth = 1, Eager = 1.1f; public bool Tun, Fine; public int Lim; public float Shift; public Prefer? As; }
 	struct N { public float X, Z, H, Y, G, K, Tr, Br; public int P; public bool Closed; }
 
 	static Result Once(End a, End b, Prefer prefer, Opt opt, Action<float> progress, Func<bool> cancelled, TrackNet.Near near, List<Vector2> shun)
@@ -100,7 +117,7 @@ public static class Route
 		float Hd(float x, float z) => MathF.Sqrt((gx - x) * (gx - x) + (gz - z) * (gz - z));
 		float HY(float x, float z, float y) => Math.Max(Hd(x, z), Math.Abs(gy - y) / HG);
 		var map = fine ? new Compass(a.X, a.Z, a.Y, gx, gz, gy, GC, gmax, mw, 1.4f, bore, Rmin, a.Node != null ? a.H : null, ghs, cancelled) : null; if (map?.Reached == false) return null;   // (no way there at this grade)
-		void Push(N n) { nodes.Add(n); heap.Enqueue(nodes.Count - 1, n.G + (fine ? 1.1f * map.Left(n.X, n.Z, n.Y, n.H) : w.heur * HY(n.X, n.Z, n.Y))); }
+		void Push(N n) { nodes.Add(n); heap.Enqueue(nodes.Count - 1, n.G + (fine ? opt.Eager * map.Left(n.X, n.Z, n.Y, n.H) : w.heur * HY(n.X, n.Z, n.Y))); }
 		float G0(float x, float z) => TrackGeo.Ground0(x, z) + TrackGeo.FormationDrop;
 		float GWt(float x, float z) { float g = G0(x, z); var wt = TrackGeo.Water0(x, z); return wt.presence > 0 ? Math.Max(g, wt.surface + 3) : g; }   // over water the line keeps above it
 		if (a.Node != null) Push(new N { X = a.X, Z = a.Z, H = a.H, Y = a.Y, P = -1 });
@@ -120,7 +137,11 @@ public static class Route
 		bool Bares(float x, float z, float h, float y) { float v = y - TrackGeo.FormationDrop - TrackGeo.Ground0(x, z); return v < 4 && v > -5.5f && near.Dug(x, z, h, y) == 't'; }   // (a cutting beside a tunnel: Clear.cs)
 		bool Over(float x, float z, float y) => near != null && Hd(x, z) > 36 && (x - a.X) * (x - a.X) + (z - a.Z) * (z - a.Z) > 36 * 36 && (near.Hit(x, z, y, 1.6f, all: true) != null || near.Hit(x, z, y, 4.2f, 16, all: true) != null && near.Hit(x, z, y, 4.2f, 16) == null);   // (close to the junction not over or under that line either: it could not get level with it in time)
 		// the last curve, at an even grade to the end: clear of other track too
-		bool Free(List<Piece> bb, float y) { if (near == null) return true; float Lt = bb.Sum(q => q.L), s = 0; foreach (var q in bb) { for (float t = 0; t <= q.L; t += 4) { var p = TrackGeo.Point(q, t); float yy = Mathf.Lerp(y, gy, (s + t) / Lt); if (near.Hit(p.x, p.z, yy) != null || Lt - s - t > 40 && Over(p.x, p.z, yy)) return false; } s += q.L; } return true; }
+		bool Free(List<Piece> bb, float y)
+		{
+			foreach (var no in shun) foreach (var q in bb) for (float t = 0; t <= q.L; t += 4) { var p = TrackGeo.Point(q, t); if ((p.x - no.X) * (p.x - no.X) + (p.z - no.Y) * (p.z - no.Y) < 15 * 15) return false; }
+			if (near == null) return true; float Lt = bb.Sum(q => q.L), s = 0; foreach (var q in bb) { for (float t = 0; t <= q.L; t += 4) { var p = TrackGeo.Point(q, t); float yy = Mathf.Lerp(y, gy, (s + t) / Lt); if (near.Hit(p.x, p.z, yy) != null || Lt - s - t > 40 && Over(p.x, p.z, yy)) return false; } s += q.L; } return true;
+		}
 		while (heap.Count > 0 && exp < opt.Lim)
 		{
 			int id = heap.Dequeue(); var n = nodes[id]; if (n.Closed) continue; n.Closed = true; nodes[id] = n; exp++;

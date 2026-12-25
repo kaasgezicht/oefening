@@ -100,13 +100,20 @@ public partial class BuildTool : Node
 			foreach (var p in Plan.Pieces) for (float t = 0; t <= p.L; t += 8) { var q = TrackGeo.Point(p, t); x0 = Math.Min(x0, q.x); x1 = Math.Max(x1, q.x); z0 = Math.Min(z0, q.z); z1 = Math.Max(z1, q.z); }
 			Cam.Goal = new Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2); Cam.Dist = Math.Clamp(new Vector2(x1 - x0, z1 - z0).Length() * 1.1f, 120, 2200); Cam.Pitch = Math.Max(Cam.Pitch, 0.9f);
 			Info = Plan.Msg + (Plan.Ok ? $". Found in {(Time.GetTicksMsec() - t0) / 1000.0:0.0} s. ✓ builds it, ✕ throws it away, or try another way." +
-				(res.SteepWarn ? " No line within railway grades was found: this one climbs steeply. Tap a point part-way to route it in legs, or try Tunnels." :
-				 res.Steep >= 2 ? " The easy lines were blocked, so this one goes through in tunnels." : res.Steep == 1 ? " No line at the easy grade was found, so this one climbs a little more steeply." : "") : "");
+				RouteNote(res, Plan) + (res.Scrap ? ScrapText : "") : "");
 			Show();
 		});
 		Changed?.Invoke();
 	}
 
+	/// what the player should know of a route that was found but is no easy one, and what to do about it
+	public static string RouteNote(Route.Result res, Plan p)
+	{
+		if (res.SteepWarn) return " No line within railway grades was found: this one climbs steeply. Tap a point part-way to route it in legs, or try Tunnels.";
+		float dy = MathF.Abs(p.End.Y - p.Start.Y), work = p.Bridge + p.Tunnel; bool steep = dy / RailSettings.MaxGrade > 0.8f * new Vector2(p.End.X - p.Start.X, p.End.Z - p.Start.Z).Length(); if (dy > 40 && steep && work > p.Length * 0.4f) return $" The land is steep here: {dy:0} m of height within {RailSettings.LimitText} takes long bridges or tunnels. A point part-way, or steeper limits in Settings, make it cheaper.";
+		return res.Steep >= 2 ? " The easy lines were blocked, so this one takes more bridges and tunnels." : res.Steep == 1 ? " No line at the easy grade was found, so this one climbs a little more steeply." : "";
+	}
+	public const string ScrapText = " It needs a very short tunnel: no line keeps clear of it. An end a little further on may do without.";
 	/// why the search found nothing: too much height for the grade limit, or no line round the obstacles; and what to do about it
 	public static string NoRoute(Route.End a, Route.End b, Route.Prefer prefer)
 	{
