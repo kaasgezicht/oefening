@@ -15,7 +15,7 @@ public partial class Ui
 {
 	int newCoaches = 3; string newKind = "coach", newLoco;   // (newLoco: null the black one)
 	double trainsT;
-	Train cardTrain; Control card; Label cardStatus, cardInfo; Button moneyPill;
+	Train cardTrain; Control card; Label cardStatus, cardInfo, cardWhy; Button moneyPill;
 	Vector2 tapAt; ulong tapFrame; ulong tapMs; bool tapDown;
 
 	public void ShowTrains()
@@ -92,6 +92,7 @@ public partial class Ui
 			if (main.World?.Trains?.List.Contains(cardTrain) != true) { CloseCard(); return; }
 			if (cardDerailed != (cardTrain.Derailed != 0)) { ShowCard(cardTrain); return; }
 			cardStatus.Text = Line(cardTrain) + (main.World.Trains.CurveWarning(cardTrain) is { } cw ? $" · {(cardTrain.Kmh > cw ? "⚠ too fast for the curve" : "curve")}: at most {MathF.Floor(cw):0} km/h" : "");
+			var wait = main.World.Trains.WaitOf(cardTrain); cardWhy.Visible = wait != null; if (wait != null) cardWhy.Text = wait.Text + (wait.Advice != null ? " " + wait.Advice : "");
 			var d = main.World.Trains.Dest(cardTrain);
 			cardInfo.Text = (d != null ? $"Next: {d.Name}" : "No stations yet") + (cardTrain.Orders.Count > 0 ? $" · {cardTrain.Orders.Count} stops in its orders" : " · calls everywhere")
 				+ (cardTrain.Interval > 0 ? $" · leaves every {cardTrain.Interval} min" : "") + $" · earned € {Money.F(cardTrain.Earned)}";
@@ -165,7 +166,7 @@ public partial class Ui
 		var name = Text($"{tr.Name} · {Consist(tr)}", 16, true); name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; name.AutowrapMode = TextServer.AutowrapMode.Off; name.ClipText = true; head.AddChild(name);
 		head.AddChild(Btn("✕", DismissCard, small: true));
 		cardStatus = Text(Line(tr), 14); col.AddChild(cardStatus);
-		cardInfo = Text("", 14); col.AddChild(cardInfo);
+		cardWhy = Text("", 14, true); cardWhy.Visible = false; col.AddChild(cardWhy); cardInfo = Text("", 14); col.AddChild(cardInfo);
 		var r = Flow(col);
 		bool inCab = main.Cam.Cab != null;
 		cardDerailed = tr.Derailed != 0; if (cardDerailed) r.AddChild(Btn("Rerail  " + Keymap.Tag("train.rerail"), () => RerailNow(), primary: true, small: true));
@@ -230,7 +231,7 @@ public partial class Ui
 		var tr = cardTrain?.Derailed != 0 && cardTrain != null ? cardTrain : T.List.Where(q => q.Derailed != 0 && q.Pose.Length > 0).OrderBy(q => q.Pose[0].Origin.DistanceSquaredTo(main.Cam.Target)).FirstOrDefault();
 		if (!T.Rerail(tr)) return false; if (cardTrain == tr) ShowCard(tr); return true;
 	}
-	public Train Selected => cardTrain; public Control CardNode => card;
+	public Train Selected => cardTrain; public Control CardNode => card; public string CardSays => card != null && cardWhy.Visible ? cardWhy.Text : null;
 
 	// ---- orders: which stations it calls at, and a timetable
 	void ShowOrders(Train tr, Action back = null)

@@ -89,6 +89,7 @@ public partial class Ui
 				a.AddChild(Check("Frames per second in the bar", D.ShowFps, v => { D.ShowFps = v; Changed(false); }));
 				a.AddChild(Check("Performance measurements (with a copy button)", D.ShowPerf, v => { D.ShowPerf = v; Changed(false); ((Control)perf.GetMeta("row")).Visible = v; }));
 				a.AddChild(Check("Payments float up from the stations", D.PayFloat, v => { D.PayFloat = v; Settings.Save(); }));
+				a.AddChild(Check("Draw a train's way on the track while its card is open", D.TrainWay, v => { D.TrainWay = v; Changed(false); }));
 				b.AddChild(Text("Town badges", 15, true));
 				b.AddChild(Check("Town names", D.TownNames, v => { D.TownNames = v; Settings.Save(); }));
 				b.AddChild(Check("Station names", D.StationNames == true, v => { D.StationNames = v; Settings.Save(); main.World?.StationsView?.Names(); }));

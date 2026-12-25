@@ -19,7 +19,7 @@ public partial class GameWorld : Node3D
 	public Clouds Clouds;
 	public TrackNet Net = new();
 	public TrackView Rails;
-	public StationView StationsView; public PayView Pays; public Alerts Alerts = new(); Goals goals; public Goals Goals => goals ??= new Goals(this);
+	public StationView StationsView; public PayView Pays; public WayView Ways; public Alerts Alerts = new(); Goals goals; public Goals Goals => goals ??= new Goals(this);
 	public SignalView SignalsView;
 	public Trains Trains; public TrainView TrainsView; public Money Money = new();
 	readonly Main main;
@@ -73,7 +73,7 @@ public partial class GameWorld : Node3D
 			// ground levelled for an airstrip or a farm: where a railway's earthworks lie in it they are cut again (they had only been moved up or down with it)
 			void Levelled(Rect2I r) { Ground.Refresh(r); for (int j = r.Position.Y; j <= r.End.Y; j++) for (int i = r.Position.X; i <= r.End.X; i++) if (T.G.Mask(Math.Clamp(i, 0, T.N - 1), Math.Clamp(j, 0, T.N - 1)) > 0) { Works(); return; } }
 			Rails = new TrackView(); AddChild(Rails); Rails.Init(Net); StationsView = new StationView(); AddChild(StationsView); StationsView.Init(Net); SignalsView = new SignalView(); AddChild(SignalsView); SignalsView.Init(Net); Log.Info("track view ready");
-			Trains = new Trains(Net) { Fitted = id => Store?.Has(id) == true }; TrainsView = new TrainView(); AddChild(TrainsView); TrainsView.Init(main, Trains, SignalsView); Pays = new PayView(); AddChild(Pays); Pays.Init(main, Trains, Net);
+			Trains = new Trains(Net) { Fitted = id => Store?.Has(id) == true }; TrainsView = new TrainView(); AddChild(TrainsView); TrainsView.Init(main, Trains, SignalsView); Pays = new PayView(); AddChild(Pays); Pays.Init(main, Trains, Net); Ways = new WayView(); AddChild(Ways); Ways.Init(main);
 			Net.Changed += Trains.TrackChanged; Trains.Say += main.Toast; Trains.Money = Money; Net.PointsChanged += SignalsView.Sync;
 			// villages: the ground under new plots, trees off them, passengers from the houses, growth from the trains
 			VillagesView = new VillageView(); AddChild(VillagesView); VillagesView.Init(Villages, T);

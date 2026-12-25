@@ -377,7 +377,21 @@ public partial class Main
 				if (T.List.Count == 2) { var (a, c) = (T.List[0], T.List[1]); c.Rev = a.Pose[0].Basis.X.Dot(c.Pose[0].Basis.X) > 0 ? -1 : 1; for (int i = 0; i < 70; i++) T.Step(0.1); }
 				Log.Info("passing: " + string.Join(" | ", T.List.Select(t => $"{t.Name} {t.Status} {t.Kmh:0} km/h")) + $"; red: {n.Signals.Count(T.SignalRed)} of {n.Signals.Count}, posts moved {World.SignalsView.Moved}"); Clock.Speed = 0; Cam.Dist = 150; Cam.Pitch = 0.5f; await Frames(40);
 				// --view=tool|turn|away|back: with the Signals tool out, the crosshair beside the line, on a signal, on it once more; back: the posts from behind
-				if (OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith("--view="))?[7..] is { } vw)
+				// --view=waiting|way [--far]: the card of a train at a red, or of one that runs, with its way on the track
+				var vw = OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith("--view="))?[7..];
+				if (vw is "waiting" or "way")
+				{
+					var e2 = n.FreeEnds().OrderBy(q => q.X + q.Z).ToList(); foreach (var q in new[] { e2[0], e2[^1] }) { var sg = n.Linked(q.Id).First(); n.PlaceStation(new Station { Seg = sg.Id, T = sg.A == q.Id ? 40 : sg.L - 40, Len = 44 }); } if (vw == "way") T.List.RemoveRange(1, T.List.Count - 1); else foreach (var t in T.List) { t.Orders = new() { n.Stations[^1].Id }; t.Rev = T.List[0].Pose[0].Basis.X.Dot(t.Pose[0].Basis.X) > 0 == (t == T.List[0] || T.List[0].Rev > 0) ? 1 : -1; }
+					var o = T.List[0]; foreach (var q in n.Stations) { if (T.List.Count < 2) T.AddAt(q, 2, null, out _); } Train w = null; for (int i = 0; i < 9000 && w == null; i++) { T.Step(0.1); if (vw == "waiting" && o.Auto && T.List.Count > 1 && !n.Junctions().Any(q => n.Junction(q.Id).Branches.Any(x => x.Id == o.Head.Sid)) && o.Kmh > 30) { o.Auto = false; o.Throttle = 0; o.Brake = 1; } w = T.List.Find(t => vw == "way" ? t.WaitFor == null && t.Kmh > 40 : t.WaitFor != null && t.RedT > 25); }
+					w ??= o; ui.SelectTrain(w); await Frames(5); Cam.Follow = null; Cam.Dist = OS.GetCmdlineUserArgs().Contains("--far") ? 420 : 130; Cam.Pitch = 0.6f; await Frames(30); Log.Info($"waiting: {w.Status}; {ui.CardSays}; ring: {World.Ways.RingSays}; way {World.Ways.Way?.Sum(q => q.Len):0} m");
+				}
+				else if (vw == "advice")
+				{   // a long line over the hills, one train far ahead on it: the ring where a signal would help
+					World.Money.Free = true; T.List.Clear(); float ax = pm.x - 700, az = pm.z + 260, ay = 0; for (int i = 0; i <= 90; i++) ay = Math.Max(ay, TrackGeo.Ground0(ax + i * 10, az)); n.AddPieces(null, new List<Piece> { new() { X0 = ax, Z0 = az, L = 900, Y0 = ay + 4, Y1 = ay + 4 } }); var ls = n.Segs[^1];
+					n.PlaceStation(new Station { Seg = ls.Id, T = 860, Len = 44 }); n.AddSignal(ls, 250); var a1 = T.Add(new Vector3(ax + 560, 0, az), 1); var a2 = T.Add(new Vector3(ax + 120, 0, az), 1); a1.Auto = false; a1.Rev = a1.Head.Dir > 0 ? 1 : -1; a2.Rev = a2.Head.Dir > 0 ? 1 : -1; a2.Orders = new() { n.Stations[^1].Id }; for (int i = 0; i < 900; i++) T.Step(0.1);
+					ui.SelectTrain(a2); await Frames(5); Cam.Follow = null; Cam.Target = new Vector3(ax + 430, ay, az); Cam.Dist = 420; Cam.Pitch = 0.7f; await Frames(30); Log.Info($"waiting: {ui.CardSays}; ring: {World.Ways.RingSays}");
+				}
+				else if (vw != null)
 				{
 					if (OS.GetCmdlineUserArgs().Contains("--old")) { foreach (var g in n.Signals) g.Dir = 0; n.TouchSignals(); World.SignalsView.SetAspects(T.SignalRed); }
 					var g0 = n.Signals[0]; var gp = TrackGeo.Point(n.SegById(g0.Seg), g0.T); Vector3 aim0 = new(gp.x, TrackGeo.Y(n.SegById(g0.Seg), g0.T), gp.z); Cam.Goal = null; Cam.Dist = 90; if (vw == "back") { Cam.Dist = 60; Cam.Pitch = 0.3f; Cam.Target = aim0; await Frames(20); }
