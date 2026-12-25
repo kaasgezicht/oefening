@@ -32,9 +32,68 @@ index 5c5d098..5d0495d 100644
  		Check(silent == 0, $"routes: {tun.Count(q => q.L < 60)} tunnels under 60 m, {silent} of them without a word to the player"); Check(found >= asked * 0.8f, $"routes: {found} of {asked} journeys of 700 to 2600 m in five worlds get a line ({(Time.GetTicksMsec() - t0) / 1000.0:0} s)");
  	}
  	/// the land from above with its routes: white open, orange bridge, red tunnel
+diff --git a/game/src/Main.Test.Pairs.cs b/game/src/Main.Test.Pairs.cs
+index bda9bcc..47693df 100644
+--- a/game/src/Main.Test.Pairs.cs
++++ b/game/src/Main.Test.Pairs.cs
+@@ -148,6 +148,30 @@ public partial class Main
+ 						var K = new NetLab(W, 1) { Where = $"{d2:0} m beside an open line {low} m lower that ends {back} m earlier" }; LevelLine(K.N, Side(d2, 0), hd, y0 - low + TrackGeo.FormationDrop, joint - back); var p = LevelLine(K.N, Side(0, 0), hd, y0 + TrackGeo.FormationDrop, joint, 60); K.All(); foreach (var (f, v) in K.Faults) wrong += $" {v.n} x {f} ({v.ex.Split('|')[0]}, joint at {joint})"; if (!p.All(q => q.Ok)) no++; else if (K.N.Segs.Any(s => s.Spans?.Any(z => z.Type == 't') == true)) under++; else open++;
+ 					}
+ 			Check(wrong == "" && under > 0 && no > 0, $"pairs: level into a steep hillside, 8 to 30 m beside an open line at its foot: {under} with a tunnel, {open} open, {no} refused, none in a cutting deeper than a tunnel starts{(wrong.Length > 500 ? wrong[..500] : wrong)}");
++			// a side track that turns back inside its own tunnel and stops there: its end is not dug through into that tunnel (found in a random network, as the two below)
++			wrong = ""; under = no = 0; foreach (float roof in new[] { 6.2f, 7, 9 }) foreach (float len in new[] { 24f, 35, 50, 70 }) foreach (int dir in new[] { -1, 1 }) foreach (float t in new[] { 60f, 82 })
++					{
++						paint.Back(); var hill = new List<(float, float, float, float)>(); for (int i = 0; i < 100; i++) for (float d = -24; d <= 24; d += 4) { float u = i * 3, v = Math.Clamp((130 - MathF.Abs(u - 150)) / 20, 0, 1); var q = Side(d, u); hill.Add((q.X, q.Y, y0 + v * (roof + 5 * Math.Clamp((u - 130) / 50, 0, 1)), -1e9f)); } paint.Along(hill);
++						var K = new NetLab(W, 1) { Where = $"{roof} m over it, {len} m long, from {t} m in a curve {dir}" }; LevelLine(K.N, Side(0, 0), hd, y0 + TrackGeo.FormationDrop, 100); var bend = Planner.Pieces(K.N, BuildStart.Of(K.N.FreeEnds().Last()), dir, 90, ProfileMode.Fixed, 0); K.N.BuildPlan(Planner.Pieces(K.N, BuildStart.Of(K.N.BuildPlan(bend)), 0, 100, ProfileMode.Fixed, 0)); var main = K.N.Segs[1]; var at = TrackGeo.Point(main, t); var p = Planner.Pieces(K.N, new BuildStart { JuncSeg = main, JuncT = t, X = at.x, Z = at.z, Y = TrackGeo.Y(main, t), H = TrackGeo.WrapPi(at.h + Mathf.Pi) }, 0, len, ProfileMode.Fixed, 0);
++						if (p.Ok) K.N.BuildPlan(p); K.All(); foreach (var (f, v) in K.Faults) wrong += $" {v.n} x {f} ({v.ex.Split('|')[0]})"; if (!p.Ok) no++; else if (K.N.Segs.Count > 1 && K.N.Segs.All(s => s.Spans?.Any(z => z.Type == 't') == true)) under++;
++					}
++			Check(wrong == "" && under >= 12, $"pairs: a side track that turns back inside a tunnel and stops there: {under} lie in it, {no} refused{(wrong.Length > 500 ? wrong[..500] : wrong)}");
++			// a low bridge beside a tunnel, on the slope below it: the ground that is dug away under its deck is not the tunnel's cover
++			wrong = ""; under = no = 0; int decks = 0; foreach (float d2 in new[] { 12f, 14, 16, 18, 20 }) foreach (float low in new[] { 8f, 10, 12 }) foreach (float deep in new[] { 1f, 3, 7 }) foreach (bool first in new[] { true, false })
++						{
++							paint.Back(); var hill = new List<(float, float, float, float)>(); for (int i = 0; i < 100; i++) for (float d = -24; d <= 40; d += 4) { float u = i * 3, v = Math.Clamp((90 - MathF.Abs(u - 150)) / 20, 0, 1), w = Math.Clamp(d / d2, 0, 1.4f); var q = Side(d, u); hill.Add((q.X, q.Y, y0 + Mathf.Lerp(11 * v, -low - deep, w), -1e9f)); } paint.Along(hill);
++							var K = new NetLab(W, 1) { Where = $"{d2:0} m beside a bridge {low} m lower, {deep} over the ground" }; void Deck() { if (!LevelLine(K.N, Side(d2, 0), hd, y0 - low + TrackGeo.FormationDrop, 100, 100, 100).All(q => q.Ok)) no++; } void Hole() { if (!LevelLine(K.N, Side(0, 0), hd, y0 + TrackGeo.FormationDrop, 100, 100, 100).All(q => q.Ok)) no++; }
++							if (first) { Deck(); Hole(); } else { Hole(); Deck(); } K.All(); foreach (var (f, v) in K.Faults) wrong += $" {v.n} x {f} ({v.ex.Split('|')[0]})"; if (K.N.Segs.Any(s => s.Spans?.Any(z => z.Type == 't') == true)) under++; if (K.N.Segs.Any(s => s.Spans?.Any(z => z.Type == 'b') == true)) decks++;
++						}
++			Check(wrong == "" && under >= 30 && decks >= 24 && no > 0 && no < 30, $"pairs: a low bridge 12 to 20 m beside a tunnel, 8 to 12 m lower: {under} with a tunnel, {decks} with a bridge, {no} refused{(wrong.Length > 500 ? wrong[..500] : wrong)}");
++			// a station makes the line level: where that digs it deeper into a hill or lifts it over a valley, there comes a longer tunnel or a bridge
++			wrong = ""; under = no = open = 0; RailSettings.SetLimits(150, 0.2f); foreach (float hillAt in new[] { 50f, 60, 75, 90 }) foreach (float g in new[] { 0.06f, 0.1f, -0.06f, -0.1f }) foreach (float top in new[] { 8f, 14, -7, -12 })
++					{
++						paint.Back(); var land = new List<(float, float, float, float)>(); for (int i = 0; i < 100; i++) { float u = i * 3; var q = Side(0, u); land.Add((q.X, q.Y, y0 + g * u + top * Math.Clamp((u - 130 - hillAt) / 25, 0, 1), -1e9f)); } paint.Along(land);
++						var K = new NetLab(W, 1) { Where = $"hill of {top} m {hillAt} m on, {g * 100:0} %" }; var o1 = Side(0, 0); var st1 = new BuildStart { X = o1.X, Z = o1.Y, Y = y0 + TrackGeo.FormationDrop, H = hd, G = g }; for (int i = 0; i < 3; i++) { var p = Planner.Pieces(K.N, st1, 0, i == 0 ? 200 : 60, ProfileMode.Fixed, g); if (!p.Ok) break; st1 = BuildStart.Of(K.N.BuildPlan(p)); }
++						if (K.N.Segs.Count == 0) continue; K.All(); if (K.Faults.Count > 0) { K.Faults.Clear(); continue; } var st2 = new Station { Len = 92, Seg = K.N.Segs[0].Id, T = 130, Side = 1 }; if (!K.N.CheckStation(st2).ok) { no++; continue; } string was = K.Print(); K.N.PlaceStation(st2); open++; K.All(); foreach (var (f, v) in K.Faults) wrong += $" {v.n} x {f} ({v.ex.Split('|')[0]})"; K.N.Undo(); if (K.Print() != was) wrong += " undo gives another line";
++					}
++			Check(wrong == "" && open >= 12, $"pairs: a station just before a hill or a valley, on a slope of 6 or 10 %: {open} built, {no} refused{(wrong.Length > 500 ? wrong[..500] : wrong)}"); RailSettings.SetLimits(150, 0.04f);
+ 			// the parallel tool looks at it too: beside an open line 23 m from the tunnel, on the tunnel's side
+ 			paint.Back(); var slope = new List<(float, float, float, float)>(); for (int i = 0; i < 100; i++) for (float d = -16; d <= 40; d += 4) { float u = i * 3, v = Math.Clamp((130 - MathF.Abs(u - 150)) / 20, 0, 1), w = Math.Clamp(d / 14, 0, 1); var q = Side(d, u); slope.Add((q.X, q.Y, y0 + (d < 0 ? 11 - d * 0.9f : Mathf.Lerp(11, 2.7f, w)) * v, -1e9f)); } paint.Along(slope);
+ 			string said = ""; wrong = ""; for (int side = -1; side <= 1; side += 2) { var K = new NetLab(W, 1) { Where = "parallel" }; LevelLine(K.N, Side(0, 0), hd, y0 + TrackGeo.FormationDrop, 300); LevelLine(K.N, Side(23, 0), hd, y0 + TrackGeo.FormationDrop, 300); var e = K.N.Segs.Last(); var p = K.N.PlanParallel(e, 40, e, 260, side, 10, false, false); said += $" {(p.Bad == null ? "built" : p.Bad)};"; if (p.Bad == null) K.N.BuildParallel(p); K.All(); foreach (var (f, v) in K.Faults) wrong += $" {v.n} x {f} ({v.ex.Split('|')[0]})"; }
+diff --git a/game/src/rail/Clear.cs b/game/src/rail/Clear.cs
+index 641d531..e94f83f 100644
+--- a/game/src/rail/Clear.cs
++++ b/game/src/rail/Clear.cs
+@@ -44,16 +44,16 @@ public partial class TrackNet
+ 			const float r = 10; float bd = r * r; char? c = null; for (int i = (int)MathF.Floor((x - r) / C); i <= (int)MathF.Floor((x + r) / C); i++) for (int j = (int)MathF.Floor((z - r) / C); j <= (int)MathF.Floor((z + r) / C); j++) if (cells.TryGetValue(K(i, j), out var l)) foreach (var q in l) { float d = (q.x - x) * (q.x - x) + (q.z - z) * (q.z - z); if (d < bd && MathF.Abs(q.y - y) < 4 && !Own.Contains(q.seg)) { bd = d; c = q.c; } }
+ 			return c;
+ 		}
+-		/// a line dug in here at height y lays bare a tunnel beside it that lies as high or higher ('t'); or a tunnel here would be laid bare by the cutting of a line beside it that lies as low or lower ('o').
++		/// a line dug in here at height y lays bare a tunnel beside it that lies as high or higher ('t'); or a tunnel here would be laid bare by the cutting of a line beside it, or by what is dug away under a low bridge ('o').
+ 		/// The ground knows only one height per cell: over so short a way it cannot stand up between them
+ 		public char? Dug(float x, float z, float h, float y)
+ 		{
+ 			float r = DigReach; for (int i = (int)MathF.Floor((x - r) / C); i <= (int)MathF.Floor((x + r) / C); i++) for (int j = (int)MathF.Floor((z - r) / C); j <= (int)MathF.Floor((z + r) / C); j++) if (cells.TryGetValue(K(i, j), out var l)) foreach (var q in l)
+ 						{
+-							float dx = q.x - x, dz = q.z - z, d = MathF.Sqrt(dx * dx + dz * dz), up = q.y - y; if (d > (q.mouth || q.c == 'o' ? r : r - 2.6f) || MathF.Abs(up) > 22 || Own.Contains(q.seg)) continue;
++							float dx = q.x - x, dz = q.z - z, d = MathF.Sqrt(dx * dx + dz * dz), up = q.y - y; if (d > (q.mouth || q.c != 't' ? r : r - 2.6f) || MathF.Abs(up) > 22 || Own.Contains(q.seg)) continue;
+ 							if (MathF.Abs(dx * MathF.Cos(q.h) + dz * MathF.Sin(q.h)) > 2.6f) continue;   // (beside it, not in front of its mouth)
+ 							float over = TrackGeo.Ground0(x, z) - y + TrackGeo.FormationDrop; if (d < 10 && MathF.Abs(up) < 4 && (q.c == 't' ? over > 3 || q.mouth : over < RailSettings.TunnelMin + 3)) continue;   // (side by side they are both a tunnel or both open: Beside)
+-							if (q.c == 't' && up > -5 && Bares(x, z, h, y, q.x, q.z, q.h, q.y, q.mouth)) return 't'; if (q.c == 'o' && up < 9 && Bares(q.x, q.z, q.h, q.y, x, z, h, y, true)) return 'o';
++							if (q.c == 't' && up > -5 && Bares(x, z, h, y, q.x, q.z, q.h, q.y, q.mouth)) return 't'; if (q.c != 't' && up < 9 && Bares(q.x, q.z, q.h, q.y, x, z, h, y, true)) return 'o';
+ 						}
+ 			return null;
+ 		}
 diff --git a/game/src/rail/Flow.cs b/game/src/rail/Flow.cs
 new file mode 100644
-index 0000000..4067891
+index 0000000..42c8183
 --- /dev/null
 +++ b/game/src/rail/Flow.cs
 @@ -0,0 +1,70 @@
@@ -95,7 +154,7 @@ index 0000000..4067891
 +						var b = poses[e]; var arcs = TrackGeo.Biarc(a.X1, a.Z1, a.H, b.X0, b.Z0, b.H); if (arcs == null || arcs.Count == 0) continue; float c = 0; bool ok = true; int first = 0, last = 0; float len = 0;
 +						foreach (var q in arcs) { int sign = MathF.Abs(q.K) < 1e-4f ? 0 : Math.Sign(q.K); if (MathF.Abs(q.K) * Rmin > 1.001f || MathF.Abs(q.K * q.L) > 2.1f || last != 0 && sign != 0 && sign != last) { ok = false; break; } if (sign != 0) { if (first == 0) first = sign; last = sign; } float r = q.K * Rmin; c += q.L * (1 + 0.35f * r * r) + (sign != 0 ? 9 : 4); len += q.L; }
 +						if (!ok || len > g * step * 1.35f + 4) continue; float best = float.PositiveInfinity; int was = 0;
-+						for (int k = 0; k < 3; k++) { float v = cost[s * 3 + k]; if (k != 0 && first != 0 && (k == 1 ? -1 : 1) != first) v += 90; if (v < best) { best = v; was = k; } } if (float.IsInfinity(best)) continue;
++						for (int k = 0; k < 3; k++) { float v = cost[s * 3 + k]; if (k != 0 && first != 0 && (k == 1 ? -1 : 1) != first) v += 220; if (v < best) { best = v; was = k; } } if (float.IsInfinity(best)) continue;
 +						if (arcs.Count == 2 && first != 0) { float d = MathF.Abs(arcs[0].K - arcs[1].K) * Rmin; c += 10 * d; } int st = b.L > 0 || last == 0 ? 0 : last < 0 ? 1 : 2; c += best + Straight(b); if (c >= cost[e * 3 + st]) continue;
 +						float aside = 0; foreach (var q in arcs) for (float t = 8; t < q.L && ok; t += 16) { var x = TrackGeo.Point(q, t); aside = Math.Max(aside, Aside(x.x, x.z, i, to)); if (aside > 1) ok = false; } if (!ok) continue; c += aside * len * 0.05f; if (c >= cost[e * 3 + st]) continue;
 +						cost[e * 3 + st] = c; from[e * 3 + st] = s * 3 + was; arc[e * 3 + st] = arcs;
@@ -108,8 +167,92 @@ index 0000000..4067891
 +		o.Reverse(); return o.Count == 0 ? null : o;
 +	}
 +}
+diff --git a/game/src/rail/Ground.cs b/game/src/rail/Ground.cs
+index 55ffec1..e8262a9 100644
+--- a/game/src/rail/Ground.cs
++++ b/game/src/rail/Ground.cs
+@@ -35,6 +35,16 @@ public partial class TrackNet
+ 	/// what the lines ask of the ground, per page of the grid: at least Lo, at most Hi (and beside a cutting Side, which a tunnel's cover may pass); over a tunnel up to Cov, by weight W, and on its tube (Tube) where another line crosses with little room
+ 	sealed class Wish { public float[] Lo = Fill(-1e9f), Hi = Fill(1e9f), Side = Fill(1e9f), Cov = Fill(-1e9f), Tube = Fill(-1e9f), W = new float[Grid.P * Grid.P]; static float[] Fill(float v) { var a = new float[Grid.P * Grid.P]; Array.Fill(a, v); return a; } }
+ 
++	/// would the ground dug away before this mouth lay another tunnel bare (a side track that ends inside the tunnel it came from)
++	bool IntoTunnel(Portal p)
++	{
++		foreach (var x in Segs) if (x.Id != p.Seg && x.Spans != null) for (float f = 2; f <= p.Front + 4; f += 4)
++				{
++					float px = p.X + p.Dx * f, pz = p.Z + p.Dz * f; var (t, d) = TrackGeo.Nearest(x, px, pz); if (d < Portal.Half + 2 && t > 0 && t < x.L && MathF.Abs(TrackGeo.Y(x, t) - p.Y) < 7 && TrackGeo.SpanAt(x.Spans, t)?.Type == 't') return true;
++				}
++		return false;
++	}
++
+ 	/// the mouths of all tunnels. None where a tunnel's loose end is still deep in the hill (it is not dug through yet)
+ 	List<Portal> FindPortals(float cs)
+ 	{
+@@ -44,7 +54,7 @@ public partial class TrackNet
+ 							bool b = e == 1; float t = b ? sp.T1 : sp.T0; bool end = b ? t > s.L - 0.01f : t < 0.01f; if (end && TunnelContinues(s, b)) continue;
+ 							var q = TrackGeo.Point(s, t); int o = b ? 1 : -1; var p = new Portal { Seg = s.Id, Out = o, T = t, X = q.x, Z = q.z, Y = TrackGeo.Y(s, t), Dx = MathF.Cos(q.h) * o, Dz = MathF.Sin(q.h) * o, Front = cs * 1.5f, Back = cs * 1.5f };
+ 							int nid = b ? s.B : s.A; bool loose = end && !Segs.Any(x => x != s && (x.A == nid || x.B == nid));
+-							if (loose) { float u = cs * 1.5f + 2; if (TrackGeo.Ground0(p.X + p.Dx * u, p.Z + p.Dz * u) > p.Y + Portal.Top) continue; }
++							if (loose) { float u = cs * 1.5f + 2; if (TrackGeo.Ground0(p.X + p.Dx * u, p.Z + p.Dz * u) > p.Y + Portal.Top || IntoTunnel(p)) continue; }
+ 							// a bridge right in front: the opening ends where it starts
+ 							foreach (var x in Segs) if (x.Spans != null && (x == s || end && (x.A == nid || x.B == nid))) foreach (var z in x.Spans) if (z.Type == 'b')
+ 										{ float d = x == s ? (b ? z.T0 - t : t - z.T1) : x.A == nid ? z.T0 : x.L - z.T1; if (d >= -0.1f) p.Front = Math.Min(p.Front, Math.Max(d, 0.05f)); }
+@@ -120,7 +130,7 @@ public partial class TrackNet
+ 						if (d < TrackGeo.TunR + 1.45f * cs) { var a = At(i, j, out int k); a.Tube[k] = Math.Max(a.Tube[k], TrackGeo.Y(s, tc) + Portal.Crown + 0.05f); }
+ 						continue;
+ 					}
+-					if (sp != null && sp.Type == 'b') { if (d < hw + 8) High(i, j, yF + Math.Max(0, d - hw) * cut); if (d < hw + 3 && G.Mask(i, j) < 25) G.SetMask(i, j, 25); continue; }   // (a low hump, or the bank of another line, is dug away under the deck)
++					if (sp != null && sp.Type == 'b') { if (d <= hw) High(i, j, yF); else if (d < hw + 8) { var w = At(i, j, out int k); w.Side[k] = Math.Min(w.Side[k], yF + (d - hw) * cut); } if (d < hw + 3 && G.Mask(i, j) < 25) G.SetMask(i, j, 25); continue; }   // (a low hump, or the bank of another line, is dug away under the deck; beside it a tunnel keeps its cover)
+ 					if (d <= hw) { Low(i, j, yF); High(i, j, yF); G.SetMask(i, j, 255); }
+ 					else
+ 					{
+diff --git a/game/src/rail/Profile.cs b/game/src/rail/Profile.cs
+index 2d1d1fc..83680a3 100644
+--- a/game/src/rail/Profile.cs
++++ b/game/src/rail/Profile.cs
+@@ -85,7 +85,28 @@ public partial class TrackNet
+ 	}
+ 
+ 	/// why a platform cannot be made level here within the grade limit (null: it can)
+-	public string WhyNotLevel(Station st) => LevelPlan(st).why;
++	public string WhyNotLevel(Station st) => LevelChange(st).why;
++
++	/// the pieces a level platform changes, with their bridges and tunnels at the new heights where the old ones do not fit any more
++	(List<(Seg old, Seg neu)> change, float dev, float steep, string why) LevelChange(Station st)
++	{
++		var (L, y, dev, why) = LevelPlan(st); if (y == null) return (null, dev, 0, why); var ch = NewHeights(L, y); float steep = Steepest(y); if (!ch.Exists(c => !Fits(c.old, c.neu))) return (ch, dev, steep, null);
++		var ps = ch.Select(c => new Piece { X0 = c.neu.X0, Z0 = c.neu.Z0, H0 = c.neu.H0, K = c.neu.K, L = c.neu.L, Prof = c.neu.Prof, Y0 = c.neu.Y0, Y1 = c.neu.Y1 }).ToList(); var round = All().Without(new()); round.Own = L.On.Select(q => q.Item1.Id).ToHashSet();
++		var way = L.On.OrderBy(q => q.Item2(q.Item1.L / 2)).Select(q => { bool back = q.Item2(q.Item1.L) < q.Item2(0); int k = ch.FindIndex(c => c.old == q.Item1); return k >= 0 ? new TrackGeo.Part { P = ps[k], Back = back, Style = q.Item1.Spans?.Find(z => z.Type == 'b')?.Style ?? RailSettings.BridgeType } : new TrackGeo.Part { S = q.Item1, Back = back }; }).ToList();
++		var stt = TrackGeo.ClassifyLine(way, round); for (int i = 0; i < ps.Count; i++) ch[i].neu.Spans = ps[i].Spans; ch.AddRange(stt.Mends); if (stt.Bares) return (null, dev, steep, TrackGeo.BaresMsg);
++		foreach (var (sg, d) in L.On) { var s = ch.Find(c => c.old == sg).neu ?? sg; for (float t = 0; t <= s.L; t += 2) if (MathF.Abs(d(t)) < PlatformHalf(st) && TrackGeo.SpanAt(s.Spans, t) != null) return (null, dev, steep, "The platform would stand on a bridge or in a tunnel"); }
++		return (ch, dev, steep, null);
++	}
++	/// do the bridges and tunnels of a piece still suit it at its new heights
++	static bool Fits(Seg o, Seg s)
++	{
++		for (float t = 0; t <= s.L; t += 2)
++		{
++			if (MathF.Abs(TrackGeo.Y(o, t) - TrackGeo.Y(s, t)) < 0.05f) continue; var q = TrackGeo.Point(s, t); float v = TrackGeo.Y(s, t) - TrackGeo.FormationDrop - TrackGeo.Ground0(q.x, q.z); var type = TrackGeo.SpanAt(s.Spans, t)?.Type;
++			if (type == null ? v < -RailSettings.TunnelMin - 2 && RailSettings.Tunnels || v > RailSettings.BridgeMin + 2 && RailSettings.Bridges : type == 't' ? v > -5.5f : v < 0.5f && TrackGeo.Water0(q.x, q.z).presence <= 0) return false;
++		}
++		return true;
++	}
+ 
+ 	/// the pieces of the line that change with new heights, and their changed copies
+ 	static List<(Seg old, Seg neu)> NewHeights(Line L, float[][] y)
+@@ -121,8 +142,8 @@ public partial class TrackNet
+ 	/// the platform stretch (centre ± half + 4 m) is made level at the centre's height
+ 	public bool LevelStation(Station st)
+ 	{
+-		var (L, y, dev, why) = LevelPlan(st); if (y == null) { if (why != null) Log.Warn($"station {st.Name}: {why}"); return false; }
+-		Swap(NewHeights(L, y)); Log.Info($"station {st.Name}: track levelled over {2 * (PlatformHalf(st) + 4):0} m (it was {dev:0.00} m off level), steepest beside it {Steepest(y) * 100:0.0} %");
++		var (ch, dev, steep, why) = LevelChange(st); if (ch == null) { if (why != null) Log.Warn($"station {st.Name}: {why}"); return false; }
++		Swap(ch); Log.Info($"station {st.Name}: track levelled over {2 * (PlatformHalf(st) + 4):0} m (it was {dev:0.00} m off level), steepest beside it {steep * 100:0.0} %");
+ 		return true;
+ 	}
+ 
 diff --git a/game/src/rail/Route.cs b/game/src/rail/Route.cs
-index 482c7bf..5292a1d 100644
+index 482c7bf..84e5d5c 100644
 --- a/game/src/rail/Route.cs
 +++ b/game/src/rail/Route.cs
 @@ -56,7 +56,7 @@ public static class Route
@@ -135,10 +278,10 @@ index 482c7bf..5292a1d 100644
 +	/// the found line in long straights and wide curves (Flow.cs), as far aside as costs hardly more to build; else as it was found
 +	static Result Flowing(Result res, Plan plan, End a, End b, float gy, Opt opt, Prefer prefer, TrackNet.Near near, Func<bool> cancelled)
 +	{
-+		if (!RailSettings.FollowProfile) return res; float bad = Mouths(res); foreach (var (tol, high) in new[] { (22f, 4f), (18, 2), (14, 1), (8, 0.5f) })
++		if (!RailSettings.FollowProfile) return res; float bad = Mouths(res); foreach (var (tol, high) in new[] { (22f, 4f), (18, 2), (14, 1), (8, 0.5f), (5, 0.25f) })
 +		{
 +			var p = Flow.Draw(res.Pieces, a.Node != null || a.JuncSeg != null, b.Node != null || b.JuncSeg != null, tol, high, Math.Max(RailSettings.MinRadius, 20), res.Lie.Tunnels.Select(t => (t.a, t.b)), cancelled); if (cancelled()) return null; if (p == null) continue;
-+			var n = new Result { Pieces = p, H0 = p[0].H0, Steep = res.Steep, SteepWarn = res.SteepWarn, Steps = res.Steps, Used = res.Used }; Lay(n, a, gy, opt, prefer, near, cancelled); if (n.Lie == null || n.Lie.Cost > res.Lie.Cost * 1.04f + 15 || Mouths(n) > bad + 0.25f) continue;
++			var n = new Result { Pieces = p, H0 = p[0].H0, Steep = res.Steep, SteepWarn = res.SteepWarn, Steps = res.Steps, Used = res.Used }; Lay(n, a, gy, opt, prefer, near, cancelled); if (n.Lie == null || n.Lie.Cost > res.Lie.Cost * 1.04f + 15 || Mouths(n) > bad + 0.25f * Math.Max(1, res.Lie.Tunnels.Count)) continue;
 +			if (near != null && !Planner.FromRoute(near, n, a, b, prefer).Ok) continue; return n;
 +		}
 +		return res;
@@ -147,3 +290,25 @@ index 482c7bf..5292a1d 100644
  	/// where a found line would get a tunnel shorter than any engineer would dig, or null
  	static Vector2? ScrapAt(TrackNet.Near near, Result res, End a, End b, Prefer prefer)
  	{
+diff --git a/game/src/rail/Shape.cs b/game/src/rail/Shape.cs
+index 4b666f3..4858525 100644
+--- a/game/src/rail/Shape.cs
++++ b/game/src/rail/Shape.cs
+@@ -93,7 +93,7 @@ public static partial class TrackGeo
+ 			for (int k = 0; k <= n; k++)
+ 			{
+ 				float s = k == n ? p.L : p.L * k / n; var q = p.Pt(s); float gg = Ground0(q.x, q.z), v = p.Y(s) - FormationDrop - gg; var w = Water0(q.x, q.z); bool wt = w.presence > 0 && w.surface > gg - 0.2f && (!RailSettings.Tunnels || v > -RailSettings.TunnelMin);   // (deep under a lake or the sea it is a tunnel, no bridge)
+-				var sp = p.S != null ? SpanAt(p.S.Spans, p.T(s)) : null; c.Add(sp?.Type ?? 'o'); sty.Add(sp?.Style ?? -1); f.Add(v); wet.Add(wt); char? by = v < -3 ? near?.Beside(q.x, q.z, p.Y(s)) : null; char? dg = v < 4 ? near?.Dug(q.x, q.z, q.h, p.Y(s)) : null; dug.Add(dg); bare.Add((by == 'o' || dg == 'o') && v > -RailSettings.TunnelMin - 3); with.Add(by == 't' || dg == 't' && v < -5.5f); part.Add(pi); at.Add(s); len.Add(s0 + s); if (p.P != null && wt) st.Deep = Math.Max(st.Deep, w.surface - gg);
++				var sp = p.S != null ? SpanAt(p.S.Spans, p.T(s)) : null; c.Add(sp?.Type ?? 'o'); sty.Add(sp?.Style ?? -1); f.Add(v); wet.Add(wt); char? by = v < -3 ? near?.Beside(q.x, q.z, p.Y(s)) : null; char? dg = near?.Dug(q.x, q.z, q.h, p.Y(s)); dug.Add(dg); bare.Add((by == 'o' || dg == 'o') && v > -RailSettings.TunnelMin - 3); with.Add(by == 't' || dg == 't' && v < -5.5f); part.Add(pi); at.Add(s); len.Add(s0 + s); if (p.P != null && wt) st.Deep = Math.Max(st.Deep, w.surface - gg);
+ 			}
+ 			s0 += p.L;
+ 		}
+@@ -131,7 +131,7 @@ public static partial class TrackGeo
+ 				spans.Add(new Span { T0 = Math.Min(t0, t1), T1 = Math.Max(t0, t1), Type = c[a], Style = style });
+ 			}
+ 			spans.Sort((a, b) => a.T0.CompareTo(b.T0)); var o = spans.Count > 0 ? spans : null; if (p.S != null) { for (int k = a0; k < k1; k++) if (dug[k] == 'o' && c[k] == 't' && was[k] != 't') { st.Bares = true; if (st.BaresAt == null) { var z = p.Pt(at[k]); st.BaresAt = new(z.x, z.z); } } var q = p.S.Copy(); q.Spans = o; st.Mends.Add((p.S, q)); continue; }
+-			p.P.Spans = o; for (int k = a0; k < k1; k++) if (dug[k] == 't' && c[k] == 'o' || dug[k] == 'o' && c[k] == 't' || dug[k] == 'o' && c[k] == 'o' && RailSettings.Tunnels && f[k] < -RailSettings.TunnelMin - 2.5f) { st.Bares = true; if (st.BaresAt == null) { var q = p.P != null ? Point(p.P, at[k]) : default; st.BaresAt = new(q.x, q.z); } } for (int k = a0; k < k1; k++) if (c[k] == 'o') { st.MaxCut = Math.Max(st.MaxCut, -f[k]); st.MaxFill = Math.Max(st.MaxFill, f[k]); } foreach (var s in spans) if (s.Type == 'b') st.Bridge += s.T1 - s.T0; else st.Tunnel += s.T1 - s.T0;
++			p.P.Spans = o; for (int k = a0; k < k1; k++) if (dug[k] == 't' && c[k] != 't' || dug[k] == 'o' && c[k] == 't' || dug[k] == 'o' && c[k] == 'o' && RailSettings.Tunnels && f[k] < -RailSettings.TunnelMin - 2.5f) { st.Bares = true; if (st.BaresAt == null) { var q = p.P != null ? Point(p.P, at[k]) : default; st.BaresAt = new(q.x, q.z); } } for (int k = a0; k < k1; k++) if (c[k] == 'o') { st.MaxCut = Math.Max(st.MaxCut, -f[k]); st.MaxFill = Math.Max(st.MaxFill, f[k]); } foreach (var s in spans) if (s.Type == 'b') st.Bridge += s.T1 - s.T0; else st.Tunnel += s.T1 - s.T0;
+ 		}
+ 		return st;
+ 	}
