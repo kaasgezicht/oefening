@@ -316,7 +316,7 @@ public partial class BuildTool : Node
 		if (!p.Ok) return "Cannot build\n" + p.Msg;
 		var M = main.World?.Money; double c = Money.PlanCost(p);
 		string price = M?.Free == true ? "Free" : "€ " + Money.F(c) + (M != null && !M.Has(c) ? " (on loan)" : "");
-		return price + "\n" + p.Msg.Replace(", ", " · ") + DearLine(p);
+		return price + "\n" + p.Msg.Replace(", ", " · ") + WhyLine(p) + DearLine(p);
 	}
 	Sfx S_ => main.World?.TrainsView?.Sfx;
 	void Fx(Func<Sfx, AudioStream> f) { var s = S_; if (s != null) s.PlayUi(f(s)); }

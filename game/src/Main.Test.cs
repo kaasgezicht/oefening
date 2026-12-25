@@ -1276,7 +1276,7 @@ public partial class Main
 				// through a mountain by tunnel: over € 1 million or a kilometre of tunnel, said in amber, with the price of the cheaper way once that is found
 				b.RouteClear(); bool dearOk = await DearRoute(); string dl = b.LabelFor(b.Plan); var mt = System.Text.RegularExpressions.Regex.Match(dl, "Cheaper: (\\w+), € ([0-9.]+)");
 				bool named = mt.Success && double.Parse(mt.Groups[2].Value.Replace(".", "")) < Money.PlanCost(b.Plan) || dl.Contains("No cheaper way");
-				Check(dearOk && BuildTool.Dear(b.Plan) && b.Plan.Warn && named, $"expensive route: {dearOk}, {dl.Replace("\n", " | ")}"); b.RouteClear();
+				Check(dearOk && BuildTool.Dear(b.Plan) && b.Plan.Warn && named && (b.Plan.Tunnel < BuildTool.WhyFrom || dl.Contains("\nThe tunnel saves ") || dl.Contains("\nNo way round") || dl.Contains("\nSurface needs no") || dl.Contains("\nNeeds the tunnel")), $"expensive route: {dearOk}, {dl.Replace("\n", " | ")}"); b.RouteClear();
 				Pad.Active = false; World.Money.Cash = cash; CloseBuild(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
 			}
 			}

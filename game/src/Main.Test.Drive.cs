@@ -90,6 +90,17 @@ public partial class Main
 			var L = new NetLab(W, 1) { Where = "passing loop" }; LevelLine(L.N, At(-240, 0), hd, y, 160, 160, 160); var a = On(L, -120, 0); var b = On(L, 120, 0); var p = L.N.PlanParallel(a.JuncSeg, a.JuncT, b.JuncSeg, b.JuncT, 1, 4.5f, true, true); if (p.Bad != null) L.Fault("refused: " + p.Bad, L.Where); else L.N.BuildParallel(p); int j = L.N.Nodes.Count(q => L.N.Junction(q.Id) != null); L.All(); DriveAll(L, At(-240, 0), false); Saved(L);
 			Check(j == 2 && L.Faults.Count == 0, $"drive: a passing loop ({j} junctions): a train comes there and back over both tracks{Bad(L)}");
 		}
+		// a route onto a line may join it either way round, and takes the shorter one: against a search that must arrive the one way, and one that must arrive the other
+		{
+			var L = new NetLab(W, 1); LevelLine(L.N, At(-280, 0), hd, y, 200, 160, 200); string text = "", wrong = ""; int back = 0, n = 0;
+			foreach (float turn in new[] { 0f, 1.2f, 2.4f, 3.5f, 4.7f }) foreach (float along in new[] { -60f, 60 })
+				{
+					var p = At(along, 170); var a = new Route.End { Node = new TNode { Id = -7, X = p.X, Z = p.Y, Y = y, H = TrackGeo.WrapPi(hd + turn) }, X = p.X, Z = p.Y, Y = y, H = TrackGeo.WrapPi(hd + turn) }; var j = On(L, 0, 0);
+					float Len(Route.End b) => Route.Plan(a, b, Route.Prefer.Scenic, () => false)?.Pieces.Sum(q => q.L) ?? 1e9f; Route.End Via(float h) => new() { Node = new TNode { Id = -8, X = j.X, Z = j.Z, Y = j.Y, H = h }, X = j.X, Z = j.Z, Y = j.Y, H = h };
+					float free = Len(j), on = Len(Via(TrackGeo.WrapPi(j.H + Mathf.Pi))), against = Len(Via(j.H)), least = Math.Min(on, against); n++; if (against < on) back++; text += $" {free:0}/{least:0}"; if (free > least * 1.1f + 5) wrong += $" from {along:0} m turned {turn}: {free:0} m, not {least:0}";
+				}
+			Check(wrong == "" && back >= 3 && n - back >= 3, $"drive: joining a line, {n} ways, {back} of them shortest against its direction: found/least{text}{wrong}");
+		}
 		// a turning loop: the end of the line comes round to the line itself; the train comes back nose first
 		{
 			var L = new NetLab(W, 1) { Where = "turning loop" }; LevelLine(L.N, At(-280, 0), hd, y, 160, 160); bool built = Way(L, End(L, 40, 0), new Route.End { X = At(110, 110).X, Z = At(110, 110).Y, Y = y }) && Way(L, End(L, 110, 110), On(L, -120, 0)); L.All(); int j = L.N.Nodes.Count(q => L.N.Junction(q.Id) != null); var r = Drive(L, At(-280, 0), 1, 300); Saved(L);

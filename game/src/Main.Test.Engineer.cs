@@ -60,6 +60,11 @@ public partial class Main
 			Shape(W, mid, hd, y0, (a, c) => Ridge(MathF.Sqrt(a * a + c * c * 0.12f), 70, 2));
 			Case("a broad hill: straight on is a tunnel", new[] { Route.Prefer.Direct, Route.Prefer.Tunnel }, 600, (r, p) => r.Count == 1 && r[0].c == 't' && p.Length < 1300);
 			Case("a broad hill on the surface: round it", new[] { Route.Prefer.Surface }, 600, (r, p) => !r.Any(q => q.c == 't'));
+			// the label says what a tunnel is for (BuildTool.WhyTunnel): against the way along the ground
+			var dp = Look(Route.Prefer.Direct, 600).plan; var sp = Look(Route.Prefer.Surface, 600).plan; string w1 = BuildTool.WhyTunnel(dp, Route.Prefer.Direct, sp); float more = sp.Length - dp.Length;
+			string w0 = BuildTool.WhyTunnel(sp, Route.Prefer.Surface, null); bool right1 = more >= 100 ? w1.Contains("saves") : w1.Contains("needs no such tunnel");
+			Shape(W, mid, hd, y0, (a, c) => Ridge(a, 100, 1.5f)); var d2 = Look(Route.Prefer.Direct, 600).plan; var s2 = Look(Route.Prefer.Surface, 600).plan; string w2 = BuildTool.WhyTunnel(d2, Route.Prefer.Direct, s2), w3 = BuildTool.WhyTunnel(s2, Route.Prefer.Surface, null);
+			Check(right1 && w0 == "" && w2.StartsWith("No way round") && (s2 == null || w3.StartsWith("Needs the tunnel")), $"engineer: why a tunnel: broad hill \"{w1}\" ({more:0} m more round it); endless ridge \"{w2}\", Surface \"{w3}\"");
 		}
 		finally { TrackGeo.T = T0; RailSettings.SetLimits(lim.MinRadius, lim.MaxGrade); RailSettings.FollowProfile = follow; }
 	}
