@@ -60,3 +60,8 @@ exceeded, tighten the densities of whatever is drawn most often first.
 `cyl`: no rounded ends below r 0.08 · `tube(verts, res)`: verts = sides, res = rings between points (it used to ignore verts:
 16 sides × 12 rings) · `tile_row`: 3 strips per tile, 1 bevel step · station roofs: one sheet per slope, no courses ·
 pattern sizes are chunky on purpose (bricks 30×10 cm, shingles 20–35 cm in 20 cm rows, stone courses 36 cm): real sizes vanish.
+
+## Rolling stock (26 Dec 2026): `art/trains.py`, not Blender
+Engines and wagons have moving parts and glass, which the vehicle format carries per vertex (`art/lib/veh.py`: shapes, wheels, buffers, soft shadow by ray casting).
+One function per vehicle with a level 0–3: a part's **name** decides at which level it is left out (`S1`–`S3`), rounds get fewer sides by themselves.
+`--count`, `--flicker` (same plane, other colour) and `--check` (outline over the drawing in `docs/ref`) before the real run. Budgets: plan, TR2.
