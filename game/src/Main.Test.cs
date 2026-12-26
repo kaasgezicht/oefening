@@ -1138,6 +1138,7 @@ public partial class Main
 			if (Want("traffic")) await TestTraffic(Check);
 			if (Want("waiting")) await TestWaiting(Check);
 			if (Want("orders")) await TestOrders(Check);
+			if (Want("lines")) await TestLines(Check);
 			if (Want("routes")) await TestRoutes(Check);
 			if (Want("riddles")) await TestRiddles(Check);
 			if (Want("station-sheet")) await TestStations(Check);

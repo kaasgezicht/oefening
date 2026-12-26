@@ -44,6 +44,7 @@ public partial class TrackNet
 	/// the piece that ends in this free end (null: none, or the line goes on)
 	public Seg LastPiece(TNode n) { Seg r = null; foreach (var s in Segs) if (s.A == n.Id || s.B == n.Id) { if (r != null) return null; r = s; } return r; }
 	public float Length() => Segs.Where(s => !s.Pend).Sum(s => s.L);
+	public int Version => ver;
 	public void RaiseChanged() { ver++; ClearRouting(); Changed?.Invoke(); }
 	public int UndoCount => undo.Count;
 

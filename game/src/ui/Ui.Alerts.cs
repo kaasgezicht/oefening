@@ -121,6 +121,7 @@ public partial class Ui
 		var h = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; h.SetAnchorsPreset(Control.LayoutPreset.FullRect); h.OffsetLeft = 10 * S; h.OffsetRight = -10 * S; b.AddChild(h);
 		var dot = new Panel { CustomMinimumSize = new Vector2(12, 12) * S, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore }; h.AddChild(dot);
 		Label C(float share, bool right = false) { var l = Val("", 13); l.MouseFilter = Control.MouseFilterEnum.Ignore; l.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; l.CustomMinimumSize = new Vector2(10, 0); l.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; l.SizeFlagsStretchRatio = share; if (right) l.HorizontalAlignment = HorizontalAlignment.Right; h.AddChild(l); return l; }
+		if (t.Line is { } ln) { var tag = Val($"{ln.No}", 12); tag.MouseFilter = Control.MouseFilterEnum.Ignore; tag.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter; tag.AddThemeStyleboxOverride("normal", Box(ln.Color, 8, 6, 0)); tag.AddThemeColorOverride("font_color", Colors.White); h.AddChild(tag); }
 		var name = C(3); name.Text = t.Name; var load = C(2.4f); var dest = C(3.2f); var pay = C(1.7f, true); int was = -1;
 		if (t.Derailed != 0) { var f = Btn("Rerail", () => { T.Rerail(t); Al.Step(0); ShowTrains(); }, small: true, wrap: false); SlimButton(f, true, null); line.AddChild(f); }
 		live.Add(() =>

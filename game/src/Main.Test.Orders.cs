@@ -8,7 +8,7 @@ namespace Trein;
 // The self-test "orders" (plan step RW7): the rules (rail/Orders.cs) on made-up lines, then a new player's run in the game (ui/Ui.Orders.cs) by mouse, keys and pad.
 public partial class Main
 {
-	/// --build=orders [--view=empty|list|bad|times|help|card|map]: a train, four stations, the stops being chosen
+	/// --build=orders [--view=empty|list|bad|times|help|card|map|line|linetimes|linemap|linelist]: a train, four stations, the stops being chosen
 	async System.Threading.Tasks.Task OrdersScene(Seg s1, Seg s2)
 	{
 		var view = OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith("--view="))?[7..] ?? "list"; var n = World.Net; var T = World.Trains; CloseBuild(); var L = new List<Station>();
@@ -17,6 +17,7 @@ public partial class Main
 		T.AddAt(L[0], 2, null, out _); T.AddAt(L[1], 1, null, out _); for (int i = 0; i < 100; i++) T.Step(0.1); Clock.Speed = 0; ui.ShowHud(true); await Frames(20); var tr = T.List[0];
 		if (view != "empty") foreach (int i in new[] { 0, 2, 1, 3, 1 }) if (i < L.Count) T.AddStop(tr, L[i]);
 		if (view == "bad") { n.AddPieces(null, new List<Piece> { new() { X0 = Cam.Target.X + 150, Z0 = Cam.Target.Z + 250, L = 200, Y0 = World.T.SampleH(Cam.Target.X, Cam.Target.Z) + 4, Y1 = World.T.SampleH(Cam.Target.X, Cam.Target.Z) + 4 } }); var f = n.PlaceStation(new Station { Seg = n.Segs[^1].Id, T = 100, Len = 44 }); T.AddStop(tr, f); }
+		if (view.StartsWith("line")) { T.NewLine(tr); if (T.List.Count > 1) { var t2 = T.List[1]; T.AddStop(t2, L[1]); T.AddStop(t2, L[0]); T.NewLine(t2); } if (view == "linemap") { ui.Toast(""); ui.ShowMap(); var mid = n.StationFrame(L[0]).Value.Origin.Lerp(n.StationFrame(L[1]).Value.Origin, 0.5f); ui.MapNow.Show(new Vector2(mid.X, mid.Z), 1.2f); await Frames(60); return; } if (view == "linelist") { ui.ShowTrains(); await Frames(20); return; } ui.StartOrders(tr); if (view == "linetimes") ui.PressCard("Times"); await Frames(40); return; }
 		ui.StartOrders(tr); if (view == "times") ui.PressCard("Times"); if (view == "map") { ui.ShowMap(); await Frames(60); } if (view == "help") ui.ShowHelp(); if (view == "card") ui.OnKey(new InputEventKey { Keycode = Key.Escape, Pressed = true }); await Frames(40); Log.Info($"orders scene: {ui.OrdersSay}; {string.Join(" / ", World.Ways.StopSays)}; way {ui.OrdersWay.line.Sum(q => q.Len):0} m");
 	}
 

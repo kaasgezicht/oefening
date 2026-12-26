@@ -95,7 +95,7 @@ public partial class Ui
 			cardStatus.Text = Line(cardTrain) + (main.World.Trains.CurveWarning(cardTrain) is { } cw ? $" · {(cardTrain.Kmh > cw ? "⚠ too fast for the curve" : "curve")}: at most {MathF.Floor(cw):0} km/h" : "");
 			var wait = main.World.Trains.WaitOf(cardTrain); cardWhy.Visible = wait != null; if (wait != null) cardWhy.Text = wait.Text + (wait.Advice != null ? " " + wait.Advice : "");
 			var d = main.World.Trains.Dest(cardTrain);
-			cardInfo.Text = (d != null ? $"Next: {d.Name}" : "No stations yet") + (cardTrain.Orders.Count > 0 ? $" · {Many(cardTrain.Orders.Count, "stop")} in its orders" : " · calls everywhere")
+			cardInfo.Text = (cardTrain.Line is { } ln ? $"{ln.Name} · " : "") + (d != null ? $"Next: {d.Name}" : "No stations yet") + (cardTrain.Orders.Count > 0 ? $" · {Many(cardTrain.Orders.Count, "stop")} in its orders" : " · calls everywhere")
 				+ (cardTrain.Interval > 0 ? $" · leaves every {cardTrain.Interval} min" : "") + $" · earned € {Money.F(cardTrain.Earned)}";
 		}
 	}

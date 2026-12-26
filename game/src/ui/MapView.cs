@@ -62,7 +62,7 @@ public partial class MapView : Control
 		if (zm != 0) Zoom(MathF.Exp(-zm * dt * 2.2f), Size / 2, true);
 		if (MathF.Abs(KTo / K - 1) > 0.002f) { K *= MathF.Pow(KTo / K, MathF.Min(1, dt * 14)); Keep(); } else if (K != KTo) { K = KTo; Keep(); hold = null; }
 		if (K == KTo && MathF.Abs(K / rails.K0 - 1) > 0.01f) { rails.K0 = K; rails.Scale = Vector2.One; rails.QueueRedraw(); }
-		if ((itemT -= delta) <= 0) { itemT = 0.1; QueueRedraw(); }
+		if ((itemT -= delta) <= 0) { if (W.Trains != null && (!ReferenceEquals(linesWas, W.Trains.LineWays()) || (Orders != null) != ordersWas)) { ordersWas = Orders != null; linesWas = W.Trains.LineWays(); rails.QueueRedraw(); } itemT = 0.1; QueueRedraw(); }
 	}
 
 	public override void _GuiInput(InputEvent e)
@@ -97,7 +97,7 @@ public partial class MapView : Control
 	public Station StopAt(Vector2 p) => Shown.Where(q => q.I.Ref is Station).Select(q => (q, d: q.Label is { } r && r.HasPoint(p) ? 0 : q.P.DistanceTo(p))).Where(q => q.d < 22 * S).OrderBy(q => q.d).Select(q => (Station)q.q.I.Ref).FirstOrDefault();
 	void DrawOrders()
 	{
-		var U = Main.UiNode; foreach (var (c, w) in new[] { (new Color(0.35f, 0.2f, 0.02f, 0.9f), 6.5f), (new Color(1f, 0.76f, 0.2f), 4f) }) foreach (var q in U.OrdersWay.line)
+		var U = Main.UiNode; foreach (var (c, w) in new[] { (new Color(0.35f, 0.2f, 0.02f, 0.9f), 6.5f), (Orders.Line?.Color ?? new Color(1f, 0.76f, 0.2f), 4f) }) foreach (var q in U.OrdersWay.line)
 		{
 			if (q.Len < 0.2f) continue; int n = q.S.K == 0 ? 1 : Math.Max(1, (int)MathF.Ceiling(q.Len / 15)); var pts = new Vector2[n + 1]; for (int i = 0; i <= n; i++) { var e = TrackGeo.Point(q.S, Mathf.Lerp(q.A, q.B, i / (float)n)); pts[i] = ToScreen(new Vector2(e.x, e.z)); }
 			DrawPolyline(pts, c, w * S, true);
@@ -279,6 +279,26 @@ public partial class MapView : Control
 	/// the lines, drawn once per zoom and moved along while you pan
 	partial class Rails : Node2D
 	{
+		/// the lines like on a metro map: each in its colour, side by side where they share the track, with its number halfway
+		void Lines(List<(Line l, List<Trains.Stretch> way)> L)
+		{
+			float S = V.S, w = 4 * S; var on = new Dictionary<int, (int dir, List<Line> who)>(); foreach (var (l, way) in L) foreach (var q in way) { if (q.Len < 1) continue; if (!on.TryGetValue(q.S.Id, out var e)) on[q.S.Id] = e = (q.Dir, new()); if (!e.who.Contains(l)) e.who.Add(l); }
+			V.LinesBeside = on.Values.Count(e => e.who.Count > 1); Vector2? Tag = null; var tags = new List<Vector2>(); var font = V.GetThemeDefaultFont(); int fs = (int)(12 * S);
+			foreach (var (l, way) in L)
+			{
+				// every piece once, over its whole run
+				var parts = way.Where(q => q.Len >= 1).GroupBy(q => q.S).Select(g => new Trains.Stretch(g.Key, g.Min(q => MathF.Min(q.A, q.B)), g.Max(q => MathF.Max(q.A, q.B)))).ToList(); float all = parts.Sum(q => q.Len), half = 0, want = all * (0.35f + 0.13f * (l.No % 3)); Tag = null; if (parts.Count == 0) continue; V.LinesDrawn++;
+				foreach (var (c, ww) in new[] { (new Color(1, 0.98f, 0.92f), w + 2 * S), (l.Color, w) }) foreach (var q in parts)
+				{
+					var (dir, who) = on[q.S.Id]; float off = (who.IndexOf(l) - (who.Count - 1) / 2f) * (w + 1.2f * S) * dir; int n = q.S.K == 0 ? 1 : Math.Clamp((int)MathF.Ceiling(q.Len * MathF.Abs(q.S.K) / 0.12f), 2, 60); var p = new Vector2[n + 1];
+					for (int i = 0; i <= n; i++) { var e = TrackGeo.Point(q.S, Mathf.Lerp(q.A, q.B, i / (float)n)); p[i] = new Vector2(e.x, e.z) * K0 + new Vector2(-MathF.Sin(e.h), MathF.Cos(e.h)) * off; } DrawPolyline(p, c, ww, true);
+				}
+				foreach (var q in parts) { if (half + q.Len >= want) { var e = TrackGeo.Point(q.S, q.A + want - half); Tag = new Vector2(e.x, e.z) * K0; break; } half += q.Len; }
+				if (Tag is { } at && all * K0 > 60 * S) { for (int g = 0; g < 6 && tags.Any(o => o.DistanceTo(at) < 20 * S); g++) at += new Vector2(20 * S, 0); tags.Add(at); }
+				else tags.Add(new Vector2(float.NaN, 0));
+			}
+			int k = 0; foreach (var (l, way) in L) { if (!way.Any(q => q.Len >= 1)) continue; var at = tags[k++]; if (float.IsNaN(at.X)) continue; DrawCircle(at, 10 * S, new Color(1, 0.98f, 0.92f), antialiased: true); DrawCircle(at, 8.5f * S, l.Color, antialiased: true); string s = l.No.ToString(); var z = font.GetStringSize(s, HorizontalAlignment.Left, -1, fs); DrawString(font, at + new Vector2(-z.X / 2, font.GetAscent(fs) - z.Y / 2), s, HorizontalAlignment.Left, -1, fs, Colors.White); }
+		}
 		public MapView V; public float K0 = 0.05f; public bool Fresh; readonly List<Vector2[]> ways = new();
 		public override void _Draw()
 		{
@@ -290,7 +310,9 @@ public partial class MapView : Control
 			}
 			var scr = ways.Select(p => p.Select(q => q * K0).ToArray()).ToList(); float w = Math.Clamp(3 * K0, 2.2f, 4) * V.S;
 			foreach (var p in scr) DrawPolyline(p, new Color(1, 0.97f, 0.88f, 0.9f), w + 2.5f * V.S, true); foreach (var p in scr) DrawPolyline(p, new Color(0.3f, 0.2f, 0.16f), w, true);
+			V.LinesDrawn = V.LinesBeside = 0; if (V.Orders == null && V.W.Trains?.LineWays() is { Count: > 0 } L) Lines(L);
 		}
 	}
+	object linesWas; bool ordersWas; public int LinesDrawn, LinesBeside;
 	public void Relayer() { rails.QueueRedraw(); QueueRedraw(); }
 }

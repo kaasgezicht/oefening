@@ -66,7 +66,8 @@ public class Train
 	public float V, Throttle, Brake, Dist; public int Rev = 1;
 	public List<Veh> Veh = new();
 	public bool Auto = true; public float AutoKmh = 45;
-	public List<int> Orders = new(); public int OrderIdx, AutoDest; public bool Back;   // Back: there and back over its orders (rail/Orders.cs)
+	public List<int> Orders = new(); public int OrderIdx, AutoDest; public Line Line; public int TurnK = -1; public double TurnAt, HoldSum; public float HoldT;   // its line (rail/Lines.cs), and the turn being measured
+	public bool Back;   // Back: there and back over its orders (rail/Orders.cs)
 	public int Interval;             // timetable: leave stations on the next whole multiple of this many minutes (0: after the dwell)
 	public List<Pax> Pax = new();
 	public double Earned, Today;     // € since it was bought, € today
@@ -631,6 +632,7 @@ public partial class Trains
 		tr.Status = tr.DepAt < 0 ? Txt("At ", st.Name) : $"At {st.Name} · departs {(int)(tr.DepAt / 60) % 24:00}:{(int)(tr.DepAt % 60):00}";
 		if (tr.Dwell > DwellTime && (tr.DepAt < 0 || until <= 0 || tr.Dwell > 600))
 		{
+			if (Spreads(tr, dt)) { tr.Status = $"At {st.Name}, spreading {tr.Line.Name}"; return; } Leaves(tr, tr.OrderIdx);
 			tr.LastStation = st.Id; tr.Dwell = 0; tr.StopRem = null; tr.DepAt = -1; Done(tr, st.Id);
 			Toot?.Invoke(tr); Log.Info($"{tr.Name} leaves {st.Name}");
 		}
@@ -670,8 +672,10 @@ public partial class Trains
 	}
 
 	// ---- saving
+	public class SavedLine { public int No { get; set; } public int Col { get; set; } public string Name { get; set; } public bool Spread { get; set; } = true; }
 	public class Saved
 	{
+		public SavedLine Line { get; set; }   // (its trains each carry it; null: none, as in every older save)
 		public string Loco { get; set; }   // (null: the black one, as in every older save)
 		public TPos Head { get; set; } public int Coaches { get; set; } public int Livery { get; set; } public List<string> Cars { get; set; } public List<float> Loads { get; set; }
 		public bool Auto { get; set; } = true; public float AutoKmh { get; set; } = 45; public string Name { get; set; } public int Rev { get; set; } = 1; public int LastStation { get; set; }
@@ -680,7 +684,7 @@ public partial class Trains
 	public List<Saved> Save() => List.Select(t => new Saved
 	{
 		Loco = t.Veh[0].Id, Head = t.Head, Cars = t.Veh.Skip(2).Select(v => v.Code).ToList(), Loads = t.Veh.Skip(2).Select(v => v.Load).ToList(),
-		Auto = t.Auto, AutoKmh = t.AutoKmh, Name = t.Name, Rev = t.Rev, LastStation = t.LastStation, Orders = t.Orders.ToList(), OrderIdx = t.OrderIdx, Back = t.Back, Interval = t.Interval, Pax = t.Pax.ToList(), Earned = t.Earned, Today = t.Today, Derailed = t.Derailed,
+		Auto = t.Auto, AutoKmh = t.AutoKmh, Name = t.Name, Rev = t.Rev, LastStation = t.LastStation, Orders = t.Orders.ToList(), OrderIdx = t.OrderIdx, Back = t.Back, Line = t.Line is { } l ? new SavedLine { No = l.No, Col = l.Col, Name = l.Name, Spread = l.Spread } : null, Interval = t.Interval, Pax = t.Pax.ToList(), Earned = t.Earned, Today = t.Today, Derailed = t.Derailed,
 	}).ToList();
 	public void Load(List<Saved> d)
 	{
@@ -693,6 +697,7 @@ public partial class Trains
 			else for (int i = 0; i < o.Coaches; i++) veh.Add(Veh.Coach(o.Livery));
 			var tr = new Train { Id = NextId++, Head = o.Head, Veh = veh, Auto = o.Auto, AutoKmh = o.AutoKmh, Name = o.Name ?? $"Train {List.Count + 1}", Rev = o.Rev == 0 ? 1 : o.Rev, LastStation = o.LastStation,
 				Orders = o.Orders ?? new(), OrderIdx = o.OrderIdx, Back = o.Back, Interval = o.Interval, Pax = o.Pax ?? new(), Earned = o.Earned, Today = o.Today, Derailed = Math.Sign(o.Derailed), DerailT = o.Derailed != 0 ? 1 : 0 };
+			if (o.Line is { } sl) { if (List.Find(t => t.Line?.No == sl.No) is { } mate) { tr.Line = mate.Line; tr.Orders = mate.Orders; tr.Back = mate.Back; } else tr.Line = new Line { No = sl.No, Col = sl.Col, Name = sl.Name ?? $"Line {sl.No}", Spread = sl.Spread }; }
 			List.Add(tr); Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length);
 		}
 	}
