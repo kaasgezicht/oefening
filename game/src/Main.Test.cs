@@ -1126,6 +1126,7 @@ public partial class Main
 			if (Want("motion")) await TestMotion(Check);
 			if (Want("trainsound")) await TestTrainSound(Check);
 			if (Want("linesound")) await TestLineSound(Check);
+			if (Want("music")) await TestMusic(Check);
 			if (Want("motors")) await TestMotors(Check);
 			if (Want("standsound")) await TestStandSound(Check);
 			if (Want("service")) await TestService(Check);
@@ -1469,7 +1470,7 @@ public partial class Main
 			{
 				var win = GetWindow().Size; GetWindow().Size = new Vector2I(1280, 800); await Frames(3); ui.Visible = true; ui.ShowHud(true); ui.CloseSheet(); CloseBuild(); Pad.Active = false; var net = World.Net; var TR = World.Trains; var PL = World.Plane; var FI = World.Fishing; bool g0 = Guide, seen0 = Settings.D.GuideSeen, foll0 = Settings.D.EvenTrack; string hints0 = Settings.D.HintsSeen; int sp0 = Clock.Speed; var cam0 = (Cam.Target, Cam.Dist, Cam.Pitch, Cam.Yaw); double cash0 = World.Money.Cash; World.Money.Cash = 5e7; Settings.D.HintsSeen = "boat,plane,heli";
 				var keep = (net.Nodes.ToList(), net.Segs.ToList(), net.NextId, net.Stations.ToList(), net.Signals.ToList()); var had = TR.List.ToList(); TR.List.Clear(); var owned = World.Store.Owned.ToList(); if (!World.Store.Owned.Contains("sonar")) World.Store.Owned.Add("sonar");
-				var universe = Enumerable.Range((int)Key.A, 26).Concat(Enumerable.Range((int)Key.Key0, 10)).Select(i => (Key)i).Concat(new[] { Key.Enter, Key.F11, Key.KpEnter, Key.Backspace, Key.Escape, Key.Tab, Key.Space, Key.Bracketleft, Key.Bracketright, Key.Pageup, Key.Pagedown, Key.Comma, Key.Period, Key.Slash, Key.Semicolon, Key.Apostrophe, Key.Minus, Key.Equal, Key.Insert, Key.Delete, Key.Home, Key.End, Key.Left, Key.Right, Key.Up, Key.Down, Key.F1 }).ToList(); var buttons = Enumerable.Range(0, 15).Select(i => (JoyButton)i).Where(j => j != JoyButton.Guide).ToList();
+				var universe = Enumerable.Range((int)Key.A, 26).Concat(Enumerable.Range((int)Key.Key0, 10)).Select(i => (Key)i).Concat(new[] { Key.Enter, Key.F11, Key.KpEnter, Key.Backspace, Key.Escape, Key.Tab, Key.Space, Key.Bracketleft, Key.Bracketright, Key.Pageup, Key.Pagedown, Key.Comma, Key.Period, Key.Slash, Key.Semicolon, Key.Apostrophe, Key.Minus, Key.Equal, Key.Insert, Key.Delete, Key.Home, Key.End, Key.Left, Key.Right, Key.Up, Key.Down, Key.F1, Key.Mediaplay, Key.Mediastop, Key.Medianext, Key.Mediaprevious }).ToList(); var buttons = Enumerable.Range(0, 15).Select(i => (JoyButton)i).Where(j => j != JoyButton.Guide).ToList();
 				bool Held(Keymap.Row r) => r.Id.StartsWith("cam.") || r.Id.StartsWith("dive.") || r.Id is "sub.helm" or "sub.rise" or "sub.blow" || r.Id == "boat.helm" || r.Id.StartsWith("fly.") && r.Id != "fly.leave" || r.Id is "sheet.move" or "sheet.press" or "chart.pan" or "chart.zoom";   // read every frame (checked below), or Godot's own
 				var bad = new List<string>(); int pressed = 0;
 				async System.Threading.Tasks.Task Both(string name, string[] sits, Func<System.Threading.Tasks.Task>[] states)

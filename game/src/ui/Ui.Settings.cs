@@ -80,9 +80,10 @@ public partial class Ui
 				a.AddChild(Check("Train sounds", D.SoundFx, v => { D.SoundFx = v; Changed(false); }));
 				a.AddChild(Check("A soft coin when a station near you earns", D.PayCoin, v => { D.PayCoin = v; Settings.Save(); }));
 				a.AddChild(Slider("Sounds of the world (birds, wind, rain, water)", 0, 1, 0.01f, D.AmbVolume, v => $"{v * 100:0} %", v => { D.AmbVolume = v; Settings.Save(); }));
-				b.AddChild(Check("Music (Chopin)", D.MusicOn, v => { D.MusicOn = v; Settings.Save(); }));
+				b.AddChild(Check("Music", D.MusicOn, v => { D.MusicOn = v; Settings.Save(); }));
 				b.AddChild(Slider("Music volume", 0, 1, 0.01f, D.MusicVolume, v => $"{v * 100:0} %", v => { D.MusicVolume = v; Settings.Save(); }));
-				b.AddChild(Text("Recordings: Musopen, keithpeter, ralph.whitehead, gadzooks and others (free of rights); KandiKlover, amabok, LG (CC BY 4.0). The whole list: audio/SOURCES.md.", 13));
+				b.AddChild(Btn("Songs and your own music", () => ShowMusic(() => ShowSettings(back)), small: true));
+				b.AddChild(Text("Recordings: Musopen, RandomMind, troubadour, keithpeter, ralph.whitehead, gadzooks and others (free of rights); KandiKlover, amabok, LG (CC BY 4.0). The whole list: audio/SOURCES.md.", 13));
 				break;
 			}
 			case "screen":

@@ -13,25 +13,16 @@ namespace Trein;
 public partial class Audio : Node
 {
 	Main main;
-	AudioStreamPlayer music; string mood = "", next; double pauseT = 8; readonly List<string> recent = new();
 	readonly Dictionary<string, AudioStreamPlayer> amb = new(); readonly Dictionary<string, float> level = new();
 	AudioStream[] thunder, gulls; double gullT = 8; readonly List<(double t, float vol)> thunderQ = new();
 	public static AudioStream Whistle;
-	public string NowPlaying { get; private set; } = "";
-	string[] pieces = Array.Empty<string>();
 	public static readonly string[] Loops = { "birds_day", "forest_evening", "wind", "storm_wind", "rain", "rain_light", "sea_shore", "river", "stream" };
 
 	static AudioStream Load(string path) => ResourceLoader.Exists(path) ? GD.Load<AudioStream>(path) : null;
-	static string[] List(string dir)
-	{
-		try { return ResourceLoader.ListDirectory(dir).Where(f => f.EndsWith(".ogg")).Select(f => dir + "/" + f).ToArray(); }
-		catch { return Array.Empty<string>(); }
-	}
 
 	public void Init(Main m)
 	{
-		main = m; pieces = List("res://audio/music");
-		music = new AudioStreamPlayer { Bus = "Master" }; AddChild(music); music.Finished += () => { pauseT = 25 + Random.Shared.NextDouble() * 45; NowPlaying = ""; };
+		main = m; MusicInit();
 		foreach (var n in Loops)
 		{
 			if (Load($"res://audio/amb/{n}.ogg") is not AudioStreamOggVorbis s) continue;
@@ -67,26 +58,9 @@ public partial class Audio : Node
 		var W = main.World; var T = W?.T; var we = W?.Weather; bool inGame = main.InGame && T != null;
 		float hour = main.Clock.ShownTime, night = main.Sky.Night, day = main.Sky.DayF;
 		var e = we?.Eff() ?? (0f, 0f, 0f, 0f, 0f, 0f, 0.3f, 0f, 0f);
-		// ---- music: a piece for the mood, a pause, the next (not one of the last four)
-		string want = e.rain > 0.4f && pieces.Any(f => f.Contains("/rain_")) && Random.Shared.NextDouble() < 0.5 ? "rain" : night > 0.5f || hour < 6.5f || hour > 20.5f ? "night" : "day";
-		music.VolumeDb = Mathf.LinearToDb(Math.Max(1e-4f, D.MusicOn ? D.MusicVolume * master * (1 - (inGame ? W.Monsters?.Hush ?? 0 : 0)) : 0));
-		if (!D.MusicOn) { if (music.Playing) music.Stop(); }
-		else if (!music.Playing && (pauseT -= delta) <= 3 && next == null)   // chosen and read from disk a little ahead, in the background (at once it held the picture for 20–35 ms)
-		{
-			var pool = pieces.Where(f => f.Contains("/" + want + "_")).ToList();
-			if (want == "rain") pool.AddRange(pieces.Where(f => f.Contains("/night_")));
-			var pick = pool.Where(f => !recent.Contains(f)).DefaultIfEmpty(pool.FirstOrDefault()).OrderBy(_ => Random.Shared.Next()).FirstOrDefault();
-			if (pick != null && ResourceLoader.LoadThreadedRequest(pick) == Error.Ok) { next = pick; mood = want; } else pauseT = 30;
-		}
-		else if (next != null && !music.Playing && pauseT <= 0 && ResourceLoader.LoadThreadedGetStatus(next) is var got && got != ResourceLoader.ThreadLoadStatus.InProgress)
-		{
-			if (got == ResourceLoader.ThreadLoadStatus.Loaded && ResourceLoader.LoadThreadedGet(next) is AudioStream st)
-			{
-				music.Stream = st; music.Play(); recent.Add(next); if (recent.Count > 4) recent.RemoveAt(0);
-				NowPlaying = System.IO.Path.GetFileNameWithoutExtension(next); Log.Info($"music: {NowPlaying}");
-			}
-			next = null; pauseT = 30;
-		}
+		// ---- music: a piece for the moment (Audio.Music.cs)
+		bool deep = inGame && (W.UnderView?.On == true || W.Sub?.On == true && W.Sub.Under), atSea = inGame && (W.Fishing?.Drv != null || W.Sub?.On == true || LevelOf("sea_shore") > 0.35f);
+		MusicStep(delta, master, deep ? "deep" : e.rain > 0.4f && Random.Shared.NextDouble() < 0.7 ? "rain" : atSea && Random.Shared.NextDouble() < 0.6 ? "sea" : night > 0.5f || hour < 6.5f || hour > 20.5f ? "night" : "day");
 		// ---- ambience: what is near the camera's target, the time and the weather; quieter higher up
 		var target = main.Cam.Target; var camP = main.Cam.World;
 		float above = inGame ? camP.Y - T.LookSurface(camP.X, camP.Z) : 200, nearG = 1 - Mathf.SmoothStep(60, 700, above);

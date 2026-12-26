@@ -11,6 +11,21 @@ https://archive.org/details/musopen-chopin (licence: http://creativecommons.org/
 - `night_*`: Nocturnes Op. 9 no. 2, Op. 15 no. 1, Op. 32 no. 1, Op. 55 no. 2; Preludes Op. 28 no. 13 and no. 17
 - `rain_*`: Prelude Op. 28 no. 15 ("Raindrop")
 
+## Fantasy music (`music/fantasy_*`), CC0 1.0, from OpenGameArt.org; made equally loud by `tools/audio/music.py`. Licences read on each page, 26 Dec 2026
+| File | Maker | Page |
+|---|---|---|
+| bards_tale | RandomMind | https://opengameart.org/content/medieval-the-bards-tale |
+| harvest_season | RandomMind | https://opengameart.org/content/medieval-harvest-season |
+| exploration | RandomMind | https://opengameart.org/content/medieval-exploration |
+| minstrel_dance | RandomMind | https://opengameart.org/content/medieval-minstrel-dance |
+| market_day | RandomMind | https://opengameart.org/content/medieval-market-day |
+| old_tower_inn | RandomMind | https://opengameart.org/content/medieval-the-old-tower-inn |
+| rising_moon | RandomMind | https://opengameart.org/content/fantasy-rising-moon |
+| homestead, back_to_nature, wandering_woodlands, fairy_lights, bells_of_winter | troubadour | https://opengameart.org/content/fantasy-song-pack-volume-1 |
+| field_of_dreams | pauliuw | https://opengameart.org/content/the-field-of-dreams |
+| grip_of_nature | Sindwiller | https://opengameart.org/content/grip-nature |
+| first_light | Yoiyami | https://opengameart.org/content/first-light-particles-%E2%80%93-cc0-atmospheric-pianoambient-track |
+
 ## Ambience (`amb/`)
 | file | source | licence |
 |---|---|---|

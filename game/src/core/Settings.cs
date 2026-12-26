@@ -34,7 +34,9 @@ public class SettingsData
 	public bool ShowPerf { get; set; } = false;          // the performance line under the top bar
 	public bool Music { get; set; } = false;
 	public float Volume { get; set; } = 0.8f;
-	public bool MusicOn { get; set; } = true;          // Chopin (audio/music)
+	public bool MusicOn { get; set; } = true;          // the music player (core/Audio.Music.cs)
+	public bool MusicList { get; set; } = false;       // just the list, one after another (else what fits the moment, with pauses)
+	public bool MusicShuffle { get; set; } = true; public System.Collections.Generic.List<string> MusicOff { get; set; } = new();   // the songs that are never played
 	public float MusicVolume { get; set; } = 0.55f;
 	public float AmbVolume { get; set; } = 0.8f;       // the sound of the world (birds, wind, rain, water)
 	public bool Tides { get; set; } = false;             // the sea rises and falls twice a day

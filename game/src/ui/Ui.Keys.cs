@@ -22,6 +22,7 @@ public partial class Ui
 	{
 		if (k.Echo && k.Keycode is not (Key.Pageup or Key.Pagedown)) return false;
 		if (k.Keycode == Key.F1 || k.Unicode == '?') { ToggleHelp(); return true; }
+		if (k.Keycode is Key.Mediaplay or Key.Mediastop or Key.Medianext or Key.Mediaprevious) { var A = main.Audio; if (k.Keycode == Key.Medianext) A.Next(); else if (k.Keycode == Key.Mediaprevious) A.Previous(); else A.Toggle(); Toast(MusicSays()); return true; }
 		if (k.Keycode == Key.F11) { main.FullScreen = !main.FullScreen; return true; }
 		if (sheet != null && k.Keycode is Key.Comma or Key.Period && GetViewport().GuiGetFocusOwner() is not LineEdit && SheetPage(k.Keycode == Key.Period ? 1 : -1)) return true;
 		if (!main.InGame) return false; if (OrdersOn && !k.MetaPressed && !k.CtrlPressed && OrdersKey(k.Keycode)) return true; if (!k.MetaPressed && !k.CtrlPressed && MapKey(k.Keycode)) return true;

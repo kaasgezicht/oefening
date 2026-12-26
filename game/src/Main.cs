@@ -57,7 +57,7 @@ public partial class Main : Node3D
 		Cam.Free = () => InGame && ui != null && !ui.SheetOpen && World?.AtHelm != true;
 		Props = new Props(); AddChild(Props);
 		Origin.Moved += OnOriginMoved;   // (static: removed again in _ExitTree, or a reloaded scene's old handler touches freed nodes)
-		ui = new Ui(this); AddChild(ui);
+		ui = new Ui(this); AddChild(ui); Audio.Tell = Toast;
 		Builder = new BuildTool(this); AddChild(Builder);
 		pad = new Pad(); AddChild(pad); pad.Init(this);   // gamepad play (Steam Deck)   // after the camera: it sees taps and strokes first
 		Builder.Changed = () => ui.ShowBuild(Builder);

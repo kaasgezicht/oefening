@@ -37,6 +37,7 @@ public static class Keymap
 		new() { Id = "map.next", Sit = new[] { "map", "train" }, What = "Follow the next train (Shift: the one before)", K = K(Key.Tab) },
 		new() { Id = "map.pause", Sit = new[] { "map", "dive", "train" }, What = "Pause", K = K(Key.Space, Key.P), P = P(JoyButton.DpadDown), PadText = Dpad + "▼" },
 		new() { Id = "map.speed", Sit = new[] { "map", "dive", "build", "train" }, What = "Time slower, faster", K = K(Key.Comma, Key.Period), P = P(JoyButton.LeftShoulder, JoyButton.RightShoulder) },
+		new() { Id = "music.keys", Sit = Situations.Select(q => q.id).ToArray(), What = "Music: play or pause, next, previous", Mouse = "Menu, Music", K = K(Key.Mediaplay, Key.Medianext, Key.Mediaprevious), Alt = K(Key.Mediastop), KeyText = "Media keys", PadText = "Start, then Music" },
 		new() { Id = "map.clock", Sit = new[] { "map", "dive", "train" }, What = "Time of day, season and weather", Mouse = "Click the clock", K = K(Key.O), P = P(JoyButton.LeftStick) },
 		new() { Id = "map.under", Sit = new[] { "map", "dive" }, What = "Look under water, and come up again", Mouse = "Its button, close to the sea", K = K(Key.U), P = P(JoyButton.X) },
 		new() { Id = "map.guide", Sit = new[] { "map" }, What = "During the first steps: show me where", K = K(Key.H), P = P(JoyButton.LeftStick) },
