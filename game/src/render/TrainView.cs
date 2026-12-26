@@ -13,8 +13,8 @@ public partial class TrainView : Node3D
 {
 	Trains trains; Main main; SignalView signals;
 	/// what a train's nodes show now: asked or set only when it changes (every call into the engine costs, and most trains stand still or only roll)
-	sealed class Shown { public List<MultiMesh> Mm = new(); public Transform3D[] X = Array.Empty<Transform3D>(); public Color[] C = Array.Empty<Color>(); public float Ratio = -1, Run = -1; public bool Spark, Drain, Blow; public Train T; public LocoKind Loco; public int Royal; public readonly List<string> Names = new(); public List<MultiMeshInstance3D> Cars = new(); public GpuParticles3D Smoke, Sparks, DrainL, DrainR, Whistle; public float WhistleT;
-		public void Free() { foreach (var c in Cars) c?.QueueFree(); foreach (var p in new[] { Smoke, Sparks, DrainL, DrainR, Whistle }) p?.QueueFree(); } }
+	sealed class Shown { public List<MultiMesh> Mm = new(); public List<MultiMeshInstance3D> Dark = new(); public int[] Lv = Array.Empty<int>(); public Transform3D[] X = Array.Empty<Transform3D>(); public Color[] C = Array.Empty<Color>(); public float Ratio = -1, Run = -1; public bool Spark, Drain, Blow; public Train T; public LocoKind Loco; public int Royal; public readonly List<string> Names = new(); public List<MultiMeshInstance3D> Cars = new(); public GpuParticles3D Smoke, Sparks, DrainL, DrainR, Whistle; public float WhistleT;
+		public void Free() { foreach (var c in Cars.Concat(Dark)) c?.QueueFree(); foreach (var p in new[] { Smoke, Sparks, DrainL, DrainR, Whistle }) p?.QueueFree(); } }
 	readonly Dictionary<Train, Shown> shown = new();
 	double aspectT;
 	ParticleProcessMaterial smokeProc, sparkProc; QuadMesh smokeQuad, sparkQuad;
@@ -25,7 +25,7 @@ public partial class TrainView : Node3D
 	public void Light(Train tr) { lit = tr; litMat ??= StationView.Shine(); foreach (var s in shown.Values) foreach (var c in s.Cars) if (c != null) c.MaterialOverlay = s.T == lit ? litMat : null; }
 	public Vector3 ChimneyAt(Train tr) => shown.TryGetValue(tr, out var s) ? s.Smoke.Position : Vector3.Zero; public string ModelOf(Train tr) => shown.TryGetValue(tr, out var s) ? s.Loco.Model : null; public string ModelOf(Train tr, int car) => shown.TryGetValue(tr, out var s) && car < s.Names.Count ? s.Names[car] : null;
 	public bool IsLit(Train tr) => shown.TryGetValue(tr, out var s) && s.Cars.Exists(c => c?.MaterialOverlay != null);
-	public Vector3 CarAt(Train tr, int i) => shown.TryGetValue(tr, out var s) && s.Cars[i] is { } c ? c.Position : new Vector3(1e6f, 0, 0);   // where its node stands
+	public Vector3 CarAt(Train tr, int i) => shown.TryGetValue(tr, out var s) && s.Cars[i] is { } c ? c.Visible ? c.Position : s.X[i].Origin : new Vector3(1e6f, 0, 0);   // where its node stands
 
 	public void Init(Main m, Trains t, SignalView sv)
 	{
@@ -75,8 +75,8 @@ public partial class TrainView : Node3D
 	Shown Make(Train tr)
 	{
 		var s = new Shown { T = tr, Loco = LocoKind.Of(tr), Royal = tr.Veh.Count(v => v.Royal) };
-		foreach (var v in tr.Veh) { var mi = WebModels.Place(v.Model, Transform3D.Identity, new Color(0, 0, 0.5f, 0), moves: true); if (mi != null) AddChild(mi); s.Names.Add(v.Model); s.Cars.Add(mi); s.Mm.Add(mi?.Multimesh); }
-		s.X = new Transform3D[s.Cars.Count]; s.C = new Color[s.Cars.Count]; Array.Fill(s.C, new Color(-1, 0, 0, 0));
+		foreach (var v in tr.Veh) { var mi = WebModels.Place(v.Model, Transform3D.Identity, new Color(0, 0, 0.5f, 0), moves: true); if (mi != null) AddChild(mi); s.Names.Add(v.Model); s.Dark.Add(DarkOf(v.Model, mi)); s.Cars.Add(mi); s.Mm.Add(mi?.Multimesh); }
+		s.X = new Transform3D[s.Cars.Count]; s.C = new Color[s.Cars.Count]; s.Lv = new int[s.Cars.Count]; Array.Fill(s.C, new Color(-1, 0, 0, 0));
 		s.Smoke = new GpuParticles3D { Amount = 90, Lifetime = 4.5, ProcessMaterial = smokeProc, DrawPass1 = smokeQuad, LocalCoords = false, Emitting = true,
 			VisibilityAabb = new Aabb(new Vector3(-40, -10, -40), new Vector3(80, 60, 80)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 		AddChild(Speed.Fx(s.Smoke));
@@ -99,7 +99,7 @@ public partial class TrainView : Node3D
 		if (trains == null) return;
 		Sync();
 		float a = Math.Clamp(main.Clock.Alpha, 0, 1), tod = main.Clock.ShownTime; float lamps = tod < 6.5f || tod > 19.5f ? 1 : tod < 7.5f ? 7.5f - tod : tod > 18.5f ? tod - 18.5f : 0;
-		int nv = 0;
+		int nv = 0; FarStart();
 		foreach (var s in shown.Values)
 		{
 			var tr = s.T; float dist = Mathf.Lerp(tr.PrevDist, tr.Dist, a);
@@ -110,8 +110,9 @@ public partial class TrainView : Node3D
 				if (tr.Shake > 0) x.Origin += new Vector3(0, MathF.Sin((float)Time.GetTicksMsec() * 0.06f) * 0.05f * tr.Shake, 0);
 				var col = new Color(dist, lamps, tr.Veh[i].Kind == "coach" ? 0.55f : 0, 0); nv++;
 				if (i == 0) SteamStep(s, x, (float)delta);
-				if (s.X[i] != x) { s.X[i] = x; mi.Transform = x; if (i == 0) s.Smoke.Position = x * LocoKind.Of(tr).Chim; }
-				if (s.C[i] != col) { s.C[i] = col; s.Mm[i].SetInstanceCustomData(0, col); }
+				if (Level(s, i, x, col)) { if (s.X[i] != x) { s.X[i] = x; if (i == 0) s.Smoke.Position = x * LocoKind.Of(tr).Chim; } continue; }
+				if (s.X[i] != x) { s.X[i] = x; mi.Transform = x; if (s.Dark[i] != null) s.Dark[i].Transform = x; if (i == 0) s.Smoke.Position = x * LocoKind.Of(tr).Chim; }
+				if (s.C[i] != col) { s.C[i] = col; s.Mm[i].SetInstanceCustomData(0, col); s.Dark[i]?.Multimesh.SetInstanceCustomData(0, col); }
 			}
 			// steam: a wisp when standing, a plume when working hard
 			float ratio = Math.Clamp(0.12f + tr.Throttle * 0.88f * (1.2f - MathF.Min(MathF.Abs(tr.V) / 30f, 0.7f)), 0.05f, 1f), go = main.Clock.Speed == 0 ? 0 : 1;
@@ -121,7 +122,7 @@ public partial class TrainView : Node3D
 			bool sp = main.Clock.Speed > 0 && MathF.Abs(tr.V) > 3 && (tr.Brake > 0.6f || tr.WearCap != null); if (sp != s.Spark) { s.Spark = sp; s.Sparks.Emitting = sp; }
 			if (sp && s.X.Length > 0) s.Sparks.Position = s.X[0] * new Vector3(1.2f, 0.15f, 0);   // under the driving wheels (they flew at the corner of the world)
 		}
-		Vehicles = nv;
+		Vehicles = nv; FarEnd();
 		if ((aspectT -= delta) < 0) { aspectT = 0.5; if (main.World.Net.Signals.Count > 0) signals?.SetAspects(trains.SignalRed); }
 	}
 }

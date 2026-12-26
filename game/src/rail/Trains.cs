@@ -24,8 +24,8 @@ public class Veh
 	public const int Seats = 48; public const float WagonCap = 20;
 	public float Mass => M + Load * 1000;
 	public string Id => Kind == "loco" && Model == LocoKind.Green.Model ? "green" : null;
-	public static Veh Loco01() => new() { Kind = "loco", Model = "loco01", Len = 15.2f, Pf = 4.95f, Pr = -4.3f, M = 108000, Drive = true };
-	public static Veh Tender01() => new() { Kind = "tender", Model = "tender01", Len = 8.0f, Pf = 2.45f, Pr = -2.45f, M = 70000 };
+	public static Veh Loco01() => new() { Kind = "loco", Model = "loco01", Len = 15.2f, Pf = 4.4f, Pr = -4.3f, M = 108000, Drive = true };
+	public static Veh Tender01() => new() { Kind = "tender", Model = "tender01", Len = 8.0f, Pf = 2.23f, Pr = -1.57f, M = 70000 };
 	/// restored from the last wreck (world/Dive.Ferry.cs): as long and as heavy as another coach, and a ticket in it brings 25 % more
 	public static Veh RoyalCoach() { var v = Coach(0); v.Model = "coachRoyal"; return v; } public bool Royal => Model == "coachRoyal"; public const float RoyalFare = 0.25f;
 	public static Veh Coach(int livery) => new() { Kind = "coach", Model = livery % 2 == 0 ? "coachRed" : "coachGreen", Len = 15, Pf = 4.9f, Pr = -4.9f, M = 27000 };
@@ -46,7 +46,7 @@ public class Veh
 /// Chim, Drain, WhistleAt, Eye: chimney, right drain cock, whistle and the driver's eyes in the locomotive's frame; Te: pull against the standard engine; R: driving wheels
 public record LocoKind(string Id, string Name, string Text, string Model, string Tender, Vector3 Chim, Vector3 Drain, Vector3 WhistleAt, Vector3 Eye, float Te, float R, Func<Veh> Loco, Func<Veh> Tend)
 {
-	public static readonly LocoKind Black = new("01", "Black Pacific", "Big and strong: long trains, steep lines", "loco01", "tender01", new(5.9f, 4.62f, 0), new(5.6f, 0.6f, 1.3f), new(-2.0f, 4.58f, 0), new(-5.9f, 3.62f, 0.9f), 1.35f, 1, Veh.Loco01, Veh.Tender01);
+	public static readonly LocoKind Black = new("01", "Black Pacific", "Big and strong: long trains, steep lines", "loco01", "tender01", new(4.3f, 4.55f, 0), new(4.8f, 0.45f, 1.25f), new(-5.4f, 4.46f, -0.35f), new(-6.42f, 3.34f, 1.24f), 1.35f, 1, Veh.Loco01, Veh.Tender01);
 	// (both a little shorter than in the web version, where the tender rolled more than two metres behind the cab)
 	public static readonly LocoKind Green = new("green", "Green engine", "Small, light and loved: tickets bring 10 % more", "loco", "tender", new(4.55f, 3.95f, 0), new(3.9f, 0.9f, 1.3f), new(-0.9f, 3.75f, 0), new(-1.5f, 3.35f, 0.95f), 1, 0.8f,
 		() => new Veh { Kind = "loco", Model = "loco", Len = 9.6f, Nose = 5.6f, Pf = 3.4f, Pr = -1.6f, M = 72000, Drive = true }, () => new Veh { Kind = "tender", Model = "tender", Len = 7.4f, Nose = 3.6f, Pf = 2.2f, Pr = -2.2f, M = 38000 });

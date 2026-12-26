@@ -22,6 +22,7 @@ VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json timeout 500 xvfb-run -a -s
   --rendering-driver vulkan --rendering-method mobile --resolution 1100x700 -- --uiscale=1.3 --build=<kind> --shot=<png>,<yaw|keep>,<pitch>,<dist>
 # ultra lighting: --rendering-method forward_plus ... -- --quality=ultra (slow on the software GPU: run it in the background)
 python3 art/build.py <model ...> --samples 16      # from the repo root; build only the models you changed
+python3 art/trains.py [loco01 ...] [--count|--flicker|--check]   # rolling stock → game/trains (committed; four levels; --check: over the drawing)
 ```
 
 ## Mac (M1, the user's machine)

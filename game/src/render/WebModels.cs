@@ -47,7 +47,9 @@ public static class WebModels
 			return names;
 		}
 	}
-	public static bool Has(string name) => Godot.FileAccess.FileExists(Dir + FileOf(name));
+	public static bool Has(string name) => Godot.FileAccess.FileExists(PathOf(name));
+	/// the game's own rolling stock (art/trains.py → res://trains, in the same format, with levels @1..@3) goes before the web version's
+	static string PathOf(string name) { string f = FileOf(name), own = "res://trains/" + f; return Godot.FileAccess.FileExists(own) ? own : Dir + f; }
 	// same rule as tools/export-models.js: other characters → '_', an uppercase letter → '+' + lowercase (case-safe on macOS disks)
 	public static string FileOf(string name) {
 		var sb = new System.Text.StringBuilder(name.Length + 8);
@@ -102,7 +104,7 @@ public static class WebModels
 	static Model Load(string name)
 	{
 		Model m = null;
-		try { var bytes = Godot.FileAccess.GetFileAsBytes(Dir + FileOf(name)); if (bytes != null && bytes.Length > 0) m = Decode(name, bytes); }
+		try { var bytes = Godot.FileAccess.GetFileAsBytes(PathOf(name)); if (bytes != null && bytes.Length > 0) m = Decode(name, bytes); }
 		catch (Exception e) { Log.Warn($"web model {name}: {e.Message}"); }
 		if (m == null) Log.Warn($"web model {name}: missing");
 		return m;
@@ -145,7 +147,7 @@ public static class WebModels
 			if (c1 != null) arr[(int)Mesh.ArrayType.Custom1] = c1;
 			if (uv != null) arr[(int)Mesh.ArrayType.TexUV] = uv;
 			// (a node that shows a crowd of it: Detail.Whole)
-			if (idx.Length > 1800) Detail.AddSurface(mesh, arr, v, idx, fmt, name + (mesh.GetSurfaceCount() > 0 ? "_glass" : "")); else mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr, null, null, fmt);
+			if (idx.Length > 1800 && !(kind == Kind.Veh && name.Contains('@'))) Detail.AddSurface(mesh, arr, v, idx, fmt, name + (mesh.GetSurfaceCount() > 0 ? "_glass" : "")); else mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr, null, null, fmt);
 			mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, m);
 		}
 		if (kind == Kind.Veh)

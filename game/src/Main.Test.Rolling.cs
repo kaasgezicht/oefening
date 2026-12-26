@@ -1,0 +1,68 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Trein;
+
+// Plan step 13C: the rolling stock of art/trains.py (self-test "rolling"; pictures: --build=loco-green --black --view=close|front|zoom|cab): the sizes of the real
+// engine (docs/trains.md), lamps, smoke and driver where the model has them, levels of detail without a jump, and many trains for no more than before
+public partial class Main
+{
+	/// trains that only stand to be looked at: engine and tender (and cars), one every `at`
+	List<Train> Fleet(int n, Func<int, Vector3> at, string loco = null, int coaches = 0)
+	{
+		var o = new List<Train>();
+		for (int i = 0; i < n; i++)
+		{
+			var t = new Train { Id = 900000 + i, Name = "Fleet" }; t.Veh.AddRange(LocoKind.Of(loco).Pair()); for (int k = 0; k < coaches; k++) t.Veh.Add(Veh.Coach(k)); float off = 0; var p = at(i);
+			t.Pose = t.Veh.Select(v => { float c = off + v.Front; off += v.Len + Trains.Couple; return new Transform3D(Basis.Identity, p - new Vector3(c, 0, 0)); }).ToArray(); t.Prev = t.Pose.ToArray(); t.Grade = new float[t.Veh.Count]; o.Add(t);
+		}
+		return o;
+	}
+	static List<Vector3> PointsOf(ArrayMesh m) => Enumerable.Range(0, m.GetSurfaceCount()).SelectMany(k => m.SurfaceGetArrays(k)[(int)Mesh.ArrayType.Vertex].AsVector3Array()).ToList();
+
+	async System.Threading.Tasks.Task TestRolling(Action<bool, string> Check)
+	{
+		var V = World.TrainsView; var L = World.Trains.List; var list0 = L.ToList(); int sp0 = Clock.Speed; var cam0 = (Cam.Target, Cam.Dist, Cam.Yaw, Cam.Pitch); var win = GetWindow(); var size0 = win.Size; win.Size = new Vector2I(1280, 800); Clock.Speed = 0; Cam.Follow = null; Cam.Goal = null; await Frames(2);
+		// ---- the real sizes, within 2 %
+		{
+			var k = LocoKind.Black; var e = WebModels.Get(k.Model); var t = WebModels.Get(k.Tender); float gap = k.Loco().Len / 2 + Trains.Couple + k.Tend().Len / 2; var pe = PointsOf(e.Mesh); var pt = PointsOf(t.Mesh);
+			float front = e.Box.End.X, rear = -gap + t.Box.Position.X, len = front - rear, high = e.Box.End.Y, tank = pt.Where(q => MathF.Abs(q.X) < 2 && MathF.Abs(q.Z) < 1.3f && MathF.Abs(q.Z) > 1.1f).Max(q => q.Y); bool Near(float a, float b) => MathF.Abs(a - b) <= b * 0.02f;
+			Check(Near(len, 23.75f) && Near(high, 4.55f) && Near(tank, 3.95f), $"rolling: the 01 with its tender is {len:0.00} m over buffers (23.75), its chimney {high:0.00} m high (4.55), the coal space {tank:0.00} m (3.93-3.97)");
+			// what hangs on the model: smoke from the chimney's top, the whistle on a pipe, water out of the cocks, the driver inside the cab with nothing in the face, lamps in front
+			float top = pe.Where(q => new Vector2(q.X - k.Chim.X, q.Z).Length() < 0.4f).Max(q => q.Y), wh = pe.Min(q => q.DistanceTo(k.WhistleAt)), dr = pe.Min(q => q.DistanceTo(k.Drain)), eye = pe.Min(q => q.DistanceTo(k.Eye)); bool roof = pe.Any(q => q.Y > k.Eye.Y + 0.3f && MathF.Abs(q.X - k.Eye.X) < 1.4f && MathF.Abs(q.Z) < 1.6f);
+			float coach = -gap - k.Tend().Len / 2 - Trains.Couple - Veh.Coach(0).Len / 2 + WebModels.Get("coachRed").Box.End.X, touch = rear - coach;
+			Check(MathF.Abs(top - k.Chim.Y) < 0.05f && wh < 0.15f && dr < 0.25f && eye > 0.2f && roof && touch is > -0.05f and < 0.3f, $"rolling: chimney {top:0.00}, whistle {wh:0.00} m off, cocks {dr:0.00}, the driver has {eye:0.00} m of room under a roof ({roof}); between tender and coach {touch:0.00} m");
+		}
+		// ---- four levels, each much lighter; what is left has the same outline
+		foreach (var name in new[] { "loco01", "tender01" })
+		{
+			var lv = V.LevelsOf(name); var tris = lv?.Select(m => m.Tris).ToArray(); if (tris == null) { Check(false, $"rolling: {name} has no levels"); continue; }
+			float Off(int l) { var (a, b) = (lv[0].Box, lv[l].Box); return MathF.Max((a.Position - b.Position).Abs()[(int)(a.Position - b.Position).Abs().MaxAxisIndex()], (a.End - b.End).Abs()[(int)(a.End - b.End).Abs().MaxAxisIndex()]); }
+			Check(tris[0] is > 20000 and < 60000 && tris[1] < tris[0] * 0.5f && tris[2] < tris[0] * 0.2f && tris[3] < tris[0] * 0.05f && Off(1) < 0.1f && Off(2) < 0.4f && Off(3) < 0.8f, $"rolling: {name} in four levels: {string.Join(", ", tris)} triangles, the outline {Off(1):0.00}, {Off(2):0.00}, {Off(3):0.00} m off");
+		}
+		// ---- the level goes with the distance, one at a time, and does not flutter on a border
+		{
+			int now = 0, steps = 0, back = 0; bool one = true; for (float d = 1; d < 4000; d *= 1.01f) { int l = TrainView.LevelAt(d, now); if (l != now) { one &= l == now + 1; steps++; } now = l; }
+			for (int b = 1; b <= 3; b++) { float d = 1; while (TrainView.LevelAt(d, 0) < b) d *= 1.005f; int was = b, turns = 0; for (int i = 0; i < 40; i++) { int l = TrainView.LevelAt(d * (1 + 0.02f * MathF.Sin(i * 2.4f)), was); if (l != was) turns++; was = l; } back = Math.Max(back, turns); }
+			Check(one && steps == 3 && back <= 1, $"rolling: three changes from 1 m to 4 km ({steps}), shaking on a border turns it {back} times");
+		}
+		// ---- 1, 10 and 50 trains seen from playing height: triangles and draws. Before (the web version's engine with automatic levels): the second numbers
+		{
+			var c = Cam.Target; var said = new List<string>(); bool fewer = true, all = true; var old = new Dictionary<int, (long pic, long shadow, int nodes)> { [1] = (34000, 34000, 2), [10] = (170000, 341000, 20), [50] = (1492000, 741000, 100) };
+			foreach (int n in new[] { 1, 10, 50 })
+			{
+				L.Clear(); L.AddRange(Fleet(n, i => new Vector3(c.X + 12 - i % 5 * 40, 60, c.Z - 20 - i / 5 * 45))); Cam.Target = new Vector3(c.X, 60, c.Z); Cam.Dist = 60; Cam.Pitch = 0.35f; Cam.Yaw = 0; await Frames(12);
+				var t = CountTris()["TrainView"]; int nodes = V.GetChildren().OfType<MultiMeshInstance3D>().Count(q => q.Visible && q.Multimesh.InstanceCount > 0 && !q.IsQueuedForDeletion()), near = L.Sum(q => Enumerable.Range(0, 2).Count(i => V.LevelOf(q, i) is 0 or 1)); said.Add($"{n}: {t.pic / 1000}k + {t.shadow / 1000}k shadow, {nodes} nodes (before {old[n].pic / 1000}k + {old[n].shadow / 1000}k, {old[n].nodes})");
+				if (n == 50) fewer = t.pic + t.shadow <= old[n].pic + old[n].shadow && nodes <= old[n].nodes; all &= V.Far.vehicles + near == n * 2 && V.Vehicles == n * 2;
+			}
+			Check(fewer && all, $"rolling: engines with tender {string.Join(" · ", said)}; every vehicle drawn once ({all})");
+			// one far off stands where it is, turns its wheels, and shines when pointed at
+			L.Clear(); L.AddRange(Fleet(2, i => new Vector3(c.X, 60, c.Z - 400 - i * 60))); Cam.Dist = 60; await Frames(4); var far = V.FindChildren("*", "MultiMeshInstance3D", true, false).OfType<MultiMeshInstance3D>().FirstOrDefault(q => q.Visible && ((string)q.Name).StartsWith("loco01_far")); bool place = false, run = false, shine = false;
+			if (far != null) { L[0].Dist = L[0].PrevDist = 7; await Frames(3); var b = far.Multimesh.Buffer; var o = new Vector3(b[3], b[7], b[11]) + Origin.Shift; place = b.Length == 32 && L.Any(q => q.Pose[0].Origin.DistanceTo(o) < 0.02f); run = b[12] == 7 || b[28] == 7; V.Light(L[0]); await Frames(3); shine = V.IsLit(L[0]) && V.CarAt(L[0], 0).DistanceTo(L[0].Pose[0].Origin) < 0.01f && far.Multimesh.InstanceCount == 1; V.Light(null); await Frames(2); shine &= far.Multimesh.InstanceCount == 2; }
+			Check(far != null && place && run && shine, $"rolling: a train far off is drawn with the others ({far != null}) in its place ({place}), its wheels turn ({run}), and pointed at it gets its own nodes back ({shine})");
+		}
+		L.Clear(); L.AddRange(list0); win.Size = size0; Clock.Speed = sp0; (Cam.Target, Cam.Dist, Cam.Yaw, Cam.Pitch) = cam0; await Frames(3);
+	}
+}
