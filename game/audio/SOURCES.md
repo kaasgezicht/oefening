@@ -42,6 +42,7 @@ https://archive.org/details/musopen-chopin (licence: http://creativecommons.org/
 | clank_1, clank_2, squeal | Freesound 640448, **KandiKlover**: Train - Loud Metal Slamming.wav, 2.0, 9.4 and 12.9–15.5 s, cut, filtered and levelled https://freesound.org/s/640448/ | **CC BY 4.0** https://creativecommons.org/licenses/by/4.0/ |
 | door_1, door_2 | Freesound 640448, KandiKlover (above), shortened and dulled | **CC BY 4.0** |
 | guard | Freesound 41347, **amabok**: DouroLineDepartureHeadingRegua.wav, 1.1–3.4 s, the whistle filtered out https://freesound.org/s/41347/ | **CC BY 4.0** https://creativecommons.org/licenses/by/4.0/ |
+| hammer_1, hammer_2 | Freesound 535513, Mead815: hammer and anvil, two strokes https://freesound.org/s/535513/ | CC0 |
 | pump, injector | put together from 125211 and 470646 (above): no recording of them alone was found free of rights | CC0 |
 | toot, toot_green | the first second of `whistle` and of `sfx/steam_whistle` | CC0 |
 | whistle | Freesound 188240, gadzooks: steam-train-whistle.wav https://freesound.org/s/188240/ | CC0 |

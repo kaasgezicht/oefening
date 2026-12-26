@@ -74,7 +74,7 @@ public partial class GameWorld : Node3D
 			// ground levelled for an airstrip or a farm: where a railway's earthworks lie in it they are cut again (they had only been moved up or down with it)
 			void Levelled(Rect2I r) { Ground.Refresh(r); if (T.G.AnyMask(r)) Works(); }
 			Rails = new TrackView(); AddChild(Rails); Rails.Init(Net); StationsView = new StationView(); AddChild(StationsView); StationsView.Init(Net); SignalsView = new SignalView(); AddChild(SignalsView); SignalsView.Init(Net); Log.Info("track view ready");
-			Trains = new Trains(Net) { Fitted = id => Store?.Has(id) == true }; TrainsView = new TrainView(); AddChild(TrainsView); TrainsView.Init(main, Trains, SignalsView); Pays = new PayView(); AddChild(Pays); Pays.Init(main, Trains, Net); Ways = new WayView(); AddChild(Ways); Ways.Init(main);
+			Trains = new Trains(Net) { Fitted = id => Store?.Has(id) == true }; StationsView.Trains = Trains; TrainsView = new TrainView(); AddChild(TrainsView); TrainsView.Init(main, Trains, SignalsView); Pays = new PayView(); AddChild(Pays); Pays.Init(main, Trains, Net); Ways = new WayView(); AddChild(Ways); Ways.Init(main);
 			Net.Changed += Trains.TrackChanged; Trains.Say += main.Toast; Trains.Money = Money; Net.PointsChanged += SignalsView.Sync;
 			// villages: the ground under new plots, trees off them, passengers from the houses, growth from the trains
 			VillagesView = new VillageView(); AddChild(VillagesView); VillagesView.Init(Villages, T);

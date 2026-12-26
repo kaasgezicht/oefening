@@ -418,12 +418,17 @@ public partial class Main
 		}
 		else if (kind == "depot")
 		{
-			// a depot on open ground with its own track (13F): the ghost; --built: built, with a train bought there; --sheet: its sheet; --station: a station's sheet beside it
+			// a depot on open ground with its own track (13F): the ghost; --built: built, with a train bought there; --sheet: its sheet; --service: a train in the shed; --station: a station's sheet beside it
 			var opt = OS.GetCmdlineUserArgs(); var at = SidingSpots().flat; World.Money.Cash = 3e5; Cam.Target = new Vector3(at.X, TrackGeo.Ground0(at.X, at.Y), at.Y); Cam.Goal = null; Cam.Dist = 150; Cam.Pitch = 0.6f; await Frames(30);
 			b.SetTool(BuildTool.Mode.Station); await Frames(2); b.Tap(mid); b.StationDepot(); b.StationTurn(2);
 			if (opt.Contains("--built") || opt.Contains("--sheet"))
 			{
-				b.Confirm(); await Frames(20); b.Close(); await Frames(4); var dp = World.Net.Depots[0]; Clock.Speed = 0; if (opt.Contains("--built")) World.Trains.AddAtDepot(dp, 2, null, out _, "green"); else ui.ShowDepot(dp);
+				b.Confirm(); await Frames(20); b.Close(); await Frames(4); var dp = World.Net.Depots[0]; Clock.Speed = 0; if (opt.Contains("--built")) World.Trains.AddAtDepot(dp, 2, null, out _, "green"); else if (!opt.Contains("--service")) ui.ShowDepot(dp);
+				if (opt.Contains("--service"))   // (13F2: an engine being looked after, the forge alight)
+				{
+					Trains.EngineWear = Settings.D.EngineWear = true; var t = World.Trains.List.FirstOrDefault() ?? World.Trains.AddAtDepot(dp, 2, null, out _, null); t.Wear = 0.62f; Clock.Speed = 1; string no = World.Trains.SendToDepot(t, dp);
+					for (int i = 0; i < 3000 && t.ShopT < 4; i++) World.Trains.Step(0.1); Clock.Speed = opt.Contains("--sheet") ? 0 : 1; if (opt.Contains("--sheet")) ui.ShowDepot(dp); Log.Info($"service: {no ?? "sent"}, {t.Status}"); if (opt.Contains("--dusk")) Clock.TimeOfDay = 21.3f;
+				}
 				var f = World.Net.StationFrame(dp).Value; Cam.Target = f * new Vector3(1, 3, 3); Cam.Goal = null; Cam.Dist = 42; Cam.Pitch = 0.3f; var look = f.Basis * new Vector3(0.75f, 0, -1); Cam.Yaw = MathF.Atan2(look.X, look.Z); if (opt.Contains("--back")) Cam.Yaw += Mathf.Pi; await Frames(20);
 			}
 			Log.Info($"depot: {b.Info}");

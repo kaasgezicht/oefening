@@ -22,11 +22,20 @@ public partial class StationView : Node3D
 		net.Changed += Sync; Sync();
 	}
 
+	readonly List<(Station dp, OmniLight3D fire)> fires = new(); public int Burning { get; private set; }
+	public Trains Trains; double forgeT;
+	/// the forge glows as long as an engine is being looked after, brighter for a moment now and then
+	public void Forge(Trains T, double t)
+	{
+		Burning = 0; if (fires.Count == 0) return;
+		foreach (var (dp, fire) in fires) { bool on = false; foreach (var tr in T.List) on |= tr.ShopT >= 0 && tr.Shop == dp.Id; fire.Visible = on; if (on) { Burning++; fire.LightEnergy = 3.4f + 0.8f * MathF.Sin((float)t * 7.3f) * MathF.Sin((float)t * 3.1f + 1); } }
+	}
+
 	public int Count => built.GetChildCount();
 
 	public void Sync()
 	{
-		foreach (var c in built.GetChildren()) { built.RemoveChild(c); c.QueueFree(); } roots.Clear(); names.Clear();
+		foreach (var c in built.GetChildren()) { built.RemoveChild(c); c.QueueFree(); } roots.Clear(); fires.Clear(); names.Clear();
 		foreach (var st in net.Stands) { var n = Make(st, null); if (n == null) continue; built.AddChild(n); roots[st] = n; if (st.TwinOf == 0) Board(st, n); }
 		Names(); Light(lit);
 	}
@@ -51,7 +60,7 @@ public partial class StationView : Node3D
 	/// the boards say what the stations are called now
 	public void Names() { foreach (var (st, lb) in names) { lb.Visible = Settings.D.StationNames == true; if (lb.Text != st.Name) lb.Text = st.Name; } }
 	double nameT;
-	public override void _Process(double delta) { if ((nameT -= delta) > 0) return; nameT = 0.5; if (net != null) Names(); }
+	public override void _Process(double delta) { if (Trains != null && fires.Count > 0) Forge(Trains, forgeT += delta); if ((nameT -= delta) > 0) return; nameT = 0.5; if (net != null) Names(); }
 	public string BoardOf(Station st) => names.TryGetValue(st, out var lb) && lb.Visible ? lb.Text : null;
 	public Vector3 BoardAt(Station st) => names[st].Position;
 	/// the station whose name board lies under the screen point
@@ -105,7 +114,12 @@ public partial class StationView : Node3D
 				root.AddChild(Detail.Whole(mi));   // (three levels of its own; an automatic one drops the white corner stones)
 			}
 		}
-		if (st.Depot) { Add("depot", fr.Value, BuildingEnds); return root; }
+		if (st.Depot)
+		{
+			Add("depot", fr.Value, BuildingEnds);
+			if (ghostMat == null) { var fire = new OmniLight3D { Position = fr.Value * new Vector3(1, 4.3f, -3.1f), OmniRange = 12, LightColor = new Color(1, 0.62f, 0.28f), LightEnergy = 0, Visible = false, ShadowEnabled = false, DistanceFadeEnabled = true, DistanceFadeBegin = 220, DistanceFadeLength = 80 }; root.AddChild(fire); fires.Add((st, fire)); }
+			return root;
+		}
 		if (st.TwinOf == 0) Add(st.Town ? "stationT" : "station", fr.Value, BuildingEnds);
 		var xs = TrackNet.PlatformXs(st);
 		for (int k = 0; k < xs.Length; k++) { var pf = net.PlatformFrame(st, xs[k]); if (pf != null) Add(PieceAt(st, xs[k], Math.Min(k, xs.Length - 1 - k)), pf.Value, PieceEnds); }

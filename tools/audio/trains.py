@@ -63,6 +63,11 @@ def stand():
     n = int(4.2 * SR); h = hiss[:n]; t = np.arange(n) / SR   # injector: steam that drags the water along, singing
     s = band(h, 700, 2600, 1) + 5 * band(band(h, 1150, 1300, 8), 1150, 1300, 8) * (1 + .3 * np.sin(2 * np.pi * 5.3 * t)); wav(level(fade(s, .35, .5), -22), 'train/injector.wav')
 
+def smith():
+    """in the depot: two strokes of a hammer on iron, silence first"""
+    for i, (a, b) in enumerate([(.2, 1.3), (2.53, 3.6)]):
+        x = band(take('535513', a, b), 180, 0, 2); o = onset(x, int(.1 * SR)); s = fade(x[o - 90:], .002, .5); wav(level(s, -18), f'train/hammer_{i + 1}.wav')
+
 def loop(x, name, xf, to):
     """x: length + xf seconds; its end runs into its start"""
     X = int(xf * SR); b = x[:-X].copy(); t = np.linspace(0, 1, X); b[:X] = b[:X] * np.sqrt(t) + x[-X:] * np.sqrt(1 - t); r = np.sqrt(np.mean(b * b)); b *= db(to) / r; wav(b, name); return b
@@ -74,5 +79,5 @@ if __name__ == '__main__':
     P.RAW, P.OUT = sys.argv[1], sys.argv[2]; beats()
     loop(even(band(take('125211', 6.5, 13), 250, 5200, 1)), 'train/simmer.wav', 1.5, -26)          # the same engine at the platform: steam from every joint
     loop(even(band(take('470646', 70.2, 74.6), 700, 9000, 2), .12), 'train/hiss.wav', 1.2, -22)     # steam blowing off close by
-    line(); stand()
+    line(); stand(); smith()
     w = band(take('188240', .1, 4.9), 280, 0, 6); n = len(w); w *= np.clip(np.arange(n) / (.03 * SR), 0, 1); f = int(1.6 * SR); w[-f:] *= np.linspace(1, 0, f) ** 2; wav(level(w, -14), 'train/whistle.wav')

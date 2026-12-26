@@ -20,6 +20,14 @@ public partial class Main
 			int acts = P.Acts; if (built) { var h = N.StationFrame(N.Depots[0]).Value * new Vector3(0, 3, 5); await P.At(h, 120); } bool open = ui.SheetStation?.Depot == true; var bt = P.Find("+ New train here");
 			if (pad) { for (int i = 0; i < 20 && bt != null && !bt.HasFocus(); i++) { foreach (bool d in new[] { true, false }) Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.DpadDown, Pressed = d }); await Frames(2); } if (bt?.HasFocus() == true) await P.Btn(JoyButton.A); } else if (bt != null) await P.Click(bt.GetGlobalRect().GetCenter(), "New train here"); await Frames(3);
 			Check(is1 && built && open && T.List.Count == 1 && P.Mute.Count == 0, $"depot: by {(pad ? "pad" : "mouse")}: chosen ({is1}), built ({built}: {info}), opened ({open}), {T.List.Count} train bought {P.Acts - acts} presses later; without a sign: {(P.Mute.Count == 0 ? "nothing" : string.Join(", ", P.Mute))}");
+			// the same hands send it in for service (setting "Engines wear"): on the depot's sheet, or with the mouse on the train's card too
+			if (T.List.Count == 1)
+			{
+				bool ew = Trains.EngineWear; Trains.EngineWear = Settings.D.EngineWear = true; var t1 = T.List[0]; t1.Wear = 0.5f; if (ui.SheetOpen) ui.CloseSheet(); ui.CloseCard(); int m0 = P.Mute.Count, says0 = ui.Messages.Count; ui.ShowDepot(N.Depots[0]); await Frames(4); var sv = P.Find("Service");
+				if (pad) { for (int i = 0; i < 30 && sv != null && !sv.HasFocus(); i++) { var j = i < 1 ? JoyButton.DpadRight : JoyButton.DpadUp; foreach (bool d in new[] { true, false }) Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = j, Pressed = d }); await Frames(2); } if (sv?.HasFocus() == true) await P.Btn(JoyButton.A); } else if (sv != null) await P.Click(sv.GetGlobalRect().GetCenter(), "Service"); await Frames(3);
+				bool sent = t1.Shop == N.Depots[0].Id, back = P.Find("Call back") != null; T.CallBack(t1); ui.CloseSheet(); ui.SelectTrain(t1); await Frames(3); var cs = P.Find("Service"); if (!pad && cs != null) { await P.Click(cs.GetGlobalRect().GetCenter(), "Service on the card"); sent &= t1.Shop != 0; }
+				Check(sent && back && cs != null && P.Mute.Count == m0 && ui.Messages.Count > says0, $"depot: by {(pad ? "pad" : "mouse")}: sent in for service ({sent}), the button then calls it back ({back}), the train's card has it too ({cs != null}); it says \"{ui.Messages.LastOrDefault().Item2}\""); Trains.EngineWear = Settings.D.EngineWear = ew; T.CallBack(t1);
+			}
 			if (ui.SheetOpen) ui.CloseSheet(); ui.CloseCard(); T.List.Clear(); b.Close(); Clear(); N.RaiseChanged(); M.Baseline(N, T); M.Cash = 400000; Pad.Active = pad0; await Frames(2);
 		}
 		// ---- placed with the Station tool, by key and by the bar's button; the price; undone and laid again

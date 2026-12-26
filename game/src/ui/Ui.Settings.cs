@@ -57,11 +57,13 @@ public partial class Ui
 				a.AddChild(Check("Tides (the sea rises and falls twice a day)", D.Tides, v => { D.Tides = v; Changed(false); }));
 				a.AddChild(Choice("Sea monsters", new[] { "Only swim by", "Hunt under water", "Under water and while fishing" }, Math.Clamp(D.SeaMonsters, 0, 2), i => { D.SeaMonsters = i; Changed(false); }));
 				a.AddChild(Choice("Fright", new[] { "Gentle: more warning, half the harm", "Normal" }, Math.Clamp(D.Fright, 0, 1), i => { D.Fright = i; Changed(false); }));
-				a.AddChild(Check("Track wear (worn track slows trains until repaired)", D.TrackWear, v => { D.TrackWear = v; Trains.WearOn = v; Changed(false); }));
 				a.AddChild(Check("Derail when driven too fast through a curve (the driver never does)", D.Derail, v => { D.Derail = v; Changed(false); }));
 				a.AddChild(Slider("Curve speed tolerance", 1, 8, 0.1f, D.DerailAccel, v => $"{v:0.0} m/s² ({MathF.Sqrt(v * 150) * 3.6f:0} km/h at 150 m)", v => { D.DerailAccel = v; Changed(false); }));
 				a.AddChild(Check("Sonar points in the water (the sonar screen always has them)", D.SonarWater, v => { D.SonarWater = v; Changed(false); }));
 				a.AddChild(Slider("Boat's bridge sways with the waves", 0, 1, 0.1f, D.BoatSway, v => v < 0.05f ? "steady" : $"{v * 100:0} %", v => { D.BoatSway = v; Changed(false); }));
+				b.AddChild(Text("Wear", 15, true));
+				b.AddChild(Check("Engines wear (a depot makes them as new)", D.EngineWear, v => { D.EngineWear = v; Trains.EngineWear = v; Changed(false); }));
+				b.AddChild(Check("Track wear (worn track slows trains until repaired)", D.TrackWear, v => { D.TrackWear = v; Trains.WearOn = v; Changed(false); }));
 				if (!main.InGame) { b.AddChild(Text("In a game you also find here: the steepest grade and tightest curve of new track, the time of day, the season and the weather.", 13)); break; }
 				b.AddChild(Text("New track (this game)", 15, true));
 				int Near(float[] q, float v) => Enumerable.Range(0, q.Length).MinBy(i => Math.Abs(q[i] - v));

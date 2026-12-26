@@ -43,7 +43,7 @@ public partial class Trains
 	public double? NextCall(Train tr, Station st)
 	{
 		if (!tr.Auto || tr.Derailed != 0 || !CallsAt(tr, st)) return null;
-		var ids = Platforms(st).Select(s => s.Id).ToHashSet(); int last = tr.LastStation, oi = tr.OrderIdx, auto = Dest(tr)?.Id ?? 0; double sec = 0; float L = tr.Length, v = MathF.Max(3, tr.AutoKmh / 3.6f); var p = Lead(tr);
+		var ids = Platforms(st).Select(s => s.Id).ToHashSet(); int last = tr.LastStation, oi = tr.OrderIdx, auto = Goal(tr)?.Id ?? 0; double sec = 0; float L = tr.Length, v = MathF.Max(3, tr.AutoKmh / 3.6f); var p = Lead(tr);
 		void Next(int sid)
 		{
 			last = OneStop(tr) ? 0 : sid; if (tr.Orders.Count > 0) { if (StopAt(tr, oi) == sid) oi = After(tr, oi, sid); }

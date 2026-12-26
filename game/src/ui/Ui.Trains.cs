@@ -15,7 +15,7 @@ public partial class Ui
 {
 	int newCoaches = 3; string newKind = "coach", newLoco;   // (newLoco: null the black one)
 	double trainsT;
-	Train cardTrain; Control card; Label cardStatus, cardInfo, cardWhy; Button moneyPill;
+	Train cardTrain; Control card; Label cardStatus, cardInfo, cardWhy; Button cardShop; Button moneyPill;
 	Vector2 tapAt; ulong tapFrame; ulong tapMs; bool tapDown;
 
 	public void ShowTrains()
@@ -25,7 +25,7 @@ public partial class Ui
 		if (T.List.Count > 0) right.AddChild(Text("A new train where you look", 15, true));
 		if (DepotFor(main.Cam.Target) is { } depot) { right.AddChild(Text("Trains are bought at the depot now.", 13)); right.AddChild(Btn($"Buy a train at {depot.Name}", () => ShowDepot(depot), primary: true, small: true)); }
 		else NewTrain(right, ShowTrains, (n, cars) => T.Add(main.Cam.Target, n, true, cars, newLoco, careful: true));
-		if (T.List.Count == 0) { b.AddChild(Text("No trains yet. Look at a piece of track and tap \"New train here\": the steam train drives itself, calls at every station and turns back at the end of the line. Tap a train to see it, ride along or drive it yourself.", 14)); return; }
+		if (T.List.Count == 0) { b.AddChild(Text("No trains yet. " + (main.World.Net.Depots.Count > 0 ? "Buy one at the depot" : "Look at a piece of track and tap \"New train here\"") + ": the steam train drives itself, calls at every station and turns back at the end of the line. Tap a train to see it, ride along or drive it yourself.", 14)); return; }
 		Al.Step(0); var so = Flow(b); so.AddChild(Text($"{Many(T.List.Count, "train")}, in order of", 13)); so.GetChild<Label>(0).AutowrapMode = TextServer.AutowrapMode.Off; so.GetChild<Label>(0).SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
 		foreach (bool m in new[] { false, true }) { bool mm = m; var o = Btn(m ? "Today's money" : "Name", () => { byMoney = mm; listAt["trains"] = 0; ShowTrains(); }, small: true, wrap: false); SlimButton(o, byMoney == m, null); so.AddChild(o); }
 		Paged(b, "trains", TrainOrder(), 10, t => TrainRow(b, t), ShowTrains);
@@ -95,9 +95,9 @@ public partial class Ui
 			if (cardDerailed != (cardTrain.Derailed != 0)) { ShowCard(cardTrain); return; }
 			cardStatus.Text = Line(cardTrain) + (main.World.Trains.CurveWarning(cardTrain) is { } cw ? $" · {(cardTrain.Kmh > cw ? "⚠ too fast for the curve" : "curve")}: at most {MathF.Floor(cw):0} km/h" : "");
 			var wait = main.World.Trains.WaitOf(cardTrain); cardWhy.Visible = wait != null; if (wait != null) cardWhy.Text = wait.Text + (wait.Advice != null ? " " + wait.Advice : "");
-			var d = main.World.Trains.Dest(cardTrain);
+			var d = main.World.Trains.Dest(cardTrain); if (cardShop != null && IsInstanceValid(cardShop)) cardShop.Text = cardTrain.Shop != 0 ? "Call back" : "Service";
 			cardInfo.Text = (cardTrain.Line is { } ln ? $"{ln.Name} · " : "") + (d != null ? $"Next: {d.Name}" : "No stations yet") + (cardTrain.Orders.Count > 0 ? $" · {Many(cardTrain.Orders.Count, "stop")} in its orders" : " · calls everywhere")
-				+ (cardTrain.Interval > 0 ? $" · leaves every {cardTrain.Interval} min" : "") + $" · earned € {Money.F(cardTrain.Earned)}";
+				+ (Trains.EngineWear ? $" · engine {Trains.WearWords(cardTrain.Wear)}" : "") + (cardTrain.Interval > 0 ? $" · leaves every {cardTrain.Interval} min" : "") + $" · earned € {Money.F(cardTrain.Earned)}";
 		}
 	}
 
@@ -178,6 +178,7 @@ public partial class Ui
 		r.AddChild(Btn(tr.Auto ? "Driver: on" : "Driver: off", () => { tr.Auto = !tr.Auto; if (!tr.Auto) { tr.Throttle = 0; tr.Brake = MathF.Abs(tr.V) < 0.5f ? 1 : 0; } ShowCard(tr); }, small: true));
 		r.AddChild(Btn("Orders  " + Keymap.Tag("train.orders"), () => StartOrders(tr), small: true));
 		r.AddChild(Btn("Vehicles", () => ShowVehicles(tr), small: true));
+		if (Trains.EngineWear && main.World.Net.Depots.Count > 0) r.AddChild(cardShop = Btn(tr.Shop != 0 ? "Call back" : "Service", () => { SendTrain(tr, null); ShowCard(tr); }, small: true)); else cardShop = null;
 		r.AddChild(Btn("Name", () => ShowName("Name of this train", tr.Name, s => main.World.Trains.Rename(tr, s), now => main.World.Trains.Idea(tr, now), () => ShowCard(tr)), small: true));
 		if (!tr.Auto)
 		{
