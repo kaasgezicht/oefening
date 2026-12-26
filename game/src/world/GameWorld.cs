@@ -60,7 +60,10 @@ public partial class GameWorld : Node3D
 			Log.Info("world: " + string.Join(", ", T.Stats.Select(kv => $"{kv.Key} {kv.Value:0}")));
 			Ground = new TerrainView(); AddChild(Ground); Ground.Build(T, P); Log.Info($"ground built ({T.N}² cells)");
 			Water = new WaterView(); AddChild(Water); Water.Build(T, P); Ground.Changed = Water.GroundMoved; Ground.Changed += _ => { FarmView?.GroundMoved(); Dress?.GroundMoved(); }; Log.Info("water built");
-			Clouds = new Clouds { SunDir = () => main.Sky.SunState().sun, Flying = () => Plane?.On == true }; AddChild(Clouds); Clouds.Build(T.W, Math.Max(1300f, 900f + 0.5f * (P.mapStyle == "peaks" ? P.bigMtnHeight : P.maxHeight)), P.seed);   // cumulus base 1.3–1.8 km: over the peaks, and the map view stays clear Log.Info("clouds built");
+			Clouds = new Clouds { SunDir = () => main.Sky.SunState().sun, Flying = () => Plane?.On == true }; AddChild(Clouds); Clouds.Land = (x, z) => T.SampleH(x, z); Clouds.SeaY = T.Sea ?? 0; Net.Changed += () => Clouds.LandAgain();
+			Clouds.Air = () => { var w = Weather; if (w == null) return (0, 0); var e = w.Eff(); float h = main.Clock.ShownTime, dawn = Mathf.SmoothStep(3.5f, 5.5f, h) * (1 - Mathf.SmoothStep(8, 10.5f, h)); return (w.Cur.Low, Math.Clamp(Math.Max(dawn * (0.75f + Math.Min(0.25f, w.Cur.Low)), w.Wet * 0.75f * (1 - Math.Min(1, e.rain * 1.6f))) * (1 - 0.35f * Math.Min(1, e.wind)), 0, 1)); };
+			Clouds.Clear = () => { bool b = main.Builder?.Active == true; return (main.Cam.Target, b ? Math.Max(700, main.Cam.Dist * 1.5f) : Math.Clamp(main.Cam.Dist * 1.3f, 150, 450), b ? 0.06f : 0.16f); };
+			Clouds.Build(T.W, Math.Max(1300f, 900f + 0.5f * (P.mapStyle == "peaks" ? P.bigMtnHeight : P.maxHeight)), P.seed);   // cumulus base 1.3–1.8 km: over the peaks, and the map view stays clear Log.Info("clouds built");
 			Veg = new Vegetation(T, P); main.Props.Kinds = PlantModels; main.Props.Source = PlantsOf; main.Props.Cleared += r => Veg.ForgetIn(r);   // plants per tile, made as the camera comes near
 			TrackGeo.T = T; Net.Settle = () => { if (Trains != null) Money.Check(Net, Trains); }; Net.Undone = (c, st) => Money.Undone(Net, c, st);
 			void Works()

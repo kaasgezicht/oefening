@@ -65,7 +65,7 @@ public partial class Clouds : Node3D
 	void StepReal(float dt)
 	{
 		evo = (evo + dt * 1.6) % 200100; var S = Shape; S.Off = -drift;   // (the noise is read at place + offs: this way it goes along with the wind, as rain and smoke do)
-		SkyStep(dt); S.Storm = Mathf.SmoothStep(0, 1, Storm); S.Coverage = Coverage - 0.24f * S.Storm; S.Deck = Mathf.SmoothStep(0.72f, 0.95f, Coverage) * (1 - S.Storm); S.Evo = (float)evo; S.Lean = Wind.Normalized() * 0.42f;
+		SkyStep(dt); LowStep(dt); S.Storm = Mathf.SmoothStep(0, 1, Storm); S.Coverage = Coverage - 0.24f * S.Storm; S.Deck = Mathf.SmoothStep(0.72f, 0.95f, Coverage) * (1 - S.Storm); S.Evo = (float)evo; S.Lean = Wind.Normalized() * 0.42f;
 		Set("storm", S.Storm); Set("deck", S.Deck); Set("lean", S.Lean); Set("evo", (float)evo); Set("bolt", Bolt); Set("thick", S.Tallest); Bolt.W = Math.Max(0, Bolt.W - dt * 5);
 	}
 	// ---- weather that travels: a coarse map of it round the camera, made on a worker once a second, and what falls under the clouds is seen from afar
@@ -84,6 +84,32 @@ public partial class Clouds : Node3D
 			Shape.Sky = r.f; Shape.SkyAt = new Vector3(x0, z0, SkySpan); Shape.SkyStorm = r.storm; Falls = r.falls; MapAt = t; Set("sky_at", Shape.SkyAt); Set("falls", r.falls);
 		});
 	}
+	// ---- clouds over the land (LowCloud.cs, plan step 13K): only with the realistic ones
+	public bool Low; public Func<float, float, float> Land; public float SeaY; public Func<(float low, float damp)> Air = () => (0, 0); public Func<(Vector3 at, float r, float thin)> Clear = () => (default, 1, 1);
+	double lowT; bool lowBusy; ImageTexture lowTex; float[] lowLand; Vector2 lowFrom = new(1e9f, 0); float peak = -1; public (float[] map, float x0, float z0, float top, float most) LowNow { get; private set; }
+	void LowStep(float dt)
+	{
+		if (!Low || !realNow || Land == null) { if (LowNow.map != null) { LowNow = default; Set("low_at", Vector4.Zero); lowT = 0; } return; }
+		if (LowNow.map != null) { var (at, r, thin) = Clear(); Set("low_clear", new Vector4(at.X, at.Y, at.Z, r)); Set("low_thin", thin); }
+		if ((lowT -= dt) > 0 || lowBusy) return; lowT = 1; lowBusy = true; var cam = GetViewport().GetCamera3D().GlobalPosition + Origin.Shift; const float snap = 1000; float x0 = MathF.Round(cam.X / snap) * snap - LowCloud.Span / 2, z0 = MathF.Round(cam.Z / snap) * snap - LowCloud.Span / 2;
+		var land = Land; float sea = SeaY, size = W, pk = peak; float H(float x, float z) => x < 0 || z < 0 || x > size || z > size ? 0 : land(x, z) - sea; var had = lowFrom == new Vector2(x0, z0) ? lowLand : null; var (low, damp) = Air(); var S = Sky; double t = S?.T ?? 0; var M = S?.Map; var se = S == null ? null : (float[])S.SeasonW.Clone(); var wind = Wind;
+		Jobs.Run(() =>
+		{
+			if (pk < 0) for (int j = 0; j < 160; j++) for (int i = 0; i < 160; i++) pk = Math.Max(pk, H((i + 0.5f) * size / 160, (j + 0.5f) * size / 160));
+			var g = had ?? LowCloud.Ground(x0, z0, H); var st = new Weather.State(); float[] lows = null; const int C = 8, K = LowCloud.N / C + 1; if (M != null) { lows = new float[K * K]; for (int j = 0; j < K; j++) for (int i = 0; i < K; i++) { M.Get(x0 + i * C * LowCloud.Cell, z0 + j * C * LowCloud.Cell, t, se, 1, st); lows[j * K + i] = st.Low; } }
+			float LowAt(int i, int j) { if (lows == null) return low; int a = i / C, b = j / C; float f = i % C / (float)C, v = j % C / (float)C; return (lows[b * K + a] * (1 - f) + lows[b * K + a + 1] * f) * (1 - v) + (lows[(b + 1) * K + a] * (1 - f) + lows[(b + 1) * K + a + 1] * f) * v; }
+			var r = LowCloud.Make(g, wind, pk, LowAt, damp); var by = new byte[r.map.Length * 4]; Buffer.BlockCopy(r.map, 0, by, 0, by.Length); return (g, r, by, pk);
+		}, q =>
+		{
+			lowBusy = false; if (!IsInstanceValid(this)) return; peak = q.pk; lowLand = q.g; lowFrom = new Vector2(x0, z0); if (!Low || !realNow) return;
+			var im = Image.CreateFromData(LowCloud.N, LowCloud.N, false, Image.Format.Rgbaf, q.by); im.Convert(Image.Format.Rgbah); if (lowTex == null) { lowTex = ImageTexture.CreateFromImage(im); Set("low_map", lowTex); } else lowTex.Update(im);
+			LowNow = (q.r.map, x0, z0, q.r.top, q.r.most); Set("sea_y", sea); Set("low_at", new Vector4(x0, z0, q.r.most > 0.02f ? LowCloud.Span : 0, q.r.top + 5));
+		});
+	}
+	/// so many seconds further (pictures)
+	public void Push(float s) { drift += Wind * s; evo += s * 1.6; }
+	/// the ground has changed (earthworks): look again
+	public void LandAgain() { lowFrom = new(1e9f, 0); lowT = 0; }
 	/// how much high thin cloud the sky shows: most in fair weather and before rain, none under a closed deck
 	public float Cirrus => !realNow || !Visible || !Volumetric ? 0 : Math.Clamp(1.1f - Shape.Deck - Shape.Storm - MathF.Abs(Coverage - 0.45f) * 1.2f, 0, 1); public Vector2 Drift => -drift; public Texture2D WeatherTex { get; private set; }
 	int seed0;
@@ -214,7 +240,7 @@ public partial class Clouds : Node3D
 		if (Volumetric && vol != null)
 		{
 			near.Visible = false; far.Visible = false;
-			float y0 = Math.Min(cp.Y, Base) - 60, y1 = Math.Max(cp.Y, Base + (realNow ? CloudShape.Most : Thick)) + 60; SetKind(Realistic); if (realNow) StepReal(dt);
+			float y0 = Math.Min(cp.Y, Base) - 60, y1 = Math.Max(cp.Y, Base + (realNow ? CloudShape.Most : Thick)) + 60; if (realNow && Low) y0 = Math.Min(y0, SeaY - 60); SetKind(Realistic); if (realNow) StepReal(dt);
 			vol.Transform = new Transform3D(Basis.Identity.Scaled(new Vector3(Wide, y1 - y0, Wide)), new Vector3(cp.X, (y0 + y1) / 2, cp.Z));
 			Set("offs", realNow ? -drift : drift); Set("coverage", realNow ? Shape.Coverage : Coverage); Set("steps", Steps);
 			Set("map_fade", Flying() ? 1f : 0.45f);

@@ -81,7 +81,11 @@ void fragment() {
 	t1 = min(t1, max_dist); bool whole = scene >= t1; t1 = min(t1, scene);
 #ifdef REAL
 	if (rainy) { whole = whole && scene >= r1; r1 = min(r1, scene); }
+#ifdef NO_SCENE
 	if (t1 <= t0 && r1 <= r0) discard;
+#else
+	if (t1 <= t0 && r1 <= r0 && low_at.z <= 0.0) discard;
+#endif
 #else
 	if (t1 <= t0) discard;
 #endif
@@ -90,8 +94,14 @@ void fragment() {
 	vec4 at = PROJECTION_MATRIX * vec4(normalize(VERTEX) * max(t0, 1.0), 1.0); DEPTH = clamp(at.z / at.w, 0.0, 1.0);
 #ifdef HALF
 	// nothing stands in this ray's way: the clouds of the small picture. Only where a mountain (or a plane) is in the layer it is worked out here
+#ifdef REAL
+	bool ready = whole; vec4 small = whole ? texture(half_tex, SCREEN_UV) : vec4(0.0);
+#else
 	if (whole) { vec4 c = texture(half_tex, SCREEN_UV); if (c.a < 0.004) discard; ALBEDO = c.rgb / c.a; ALPHA = c.a; }
 	else {
+#endif
+#elif defined(REAL)
+	const bool ready = false; const vec4 small = vec4(0.0);
 #endif
 	// steps grow with the distance: fine near the camera, coarse far off (fixed steps along grazing rays drew pillars and streaks)
 	float L = t1 - t0, s0 = clamp(L / float(steps), 18.0, 110.0), t = t0 + s0 * ign(FRAGCOORD.xy), dt = s0;
@@ -100,11 +110,12 @@ void fragment() {
 	float phase = mix(0.09, 1.0, pow(max(mu, 0.0), 8.0)) * 1.4 + 0.35;   // forward scattering: bright edges toward the sun
 	vec3 col = vec3(0.0); float T = 1.0;
 #ifdef REAL
-	bool inside = false;
+	bool inside = false; col = small.rgb; T = 1.0 - small.a;
 #endif
 	for (int i = 0; i < 160; i++) {
 		if (i >= min(steps * 4, MOST) || T < 0.03 || t > t1) break;
 #ifdef REAL
+		if (ready) break;
 		dt = clamp(s0 * 0.8 + t * 0.6 / float(steps), s0 * 0.8, 450.0);
 #else
 		dt = clamp(s0 + (t - t0) * 0.035, s0, 450.0);
@@ -152,8 +163,8 @@ void fragment() {
 		t += dt;
 	}
 #ifdef REAL
-	{ float gone = smoothstep(max_dist * 0.8, max_dist, t0); T = mix(T, 1.0, gone); col *= 1.0 - gone; }
-	if (rainy && r1 > r0) {
+	if (!ready) { float gone = smoothstep(max_dist * 0.8, max_dist, t0); T = mix(T, 1.0, gone); col *= 1.0 - gone; }
+	if (rainy && !ready && r1 > r0) {
 		// ten steps, wider ones further off; near the player the rain is drops and fog (WeatherView)
 		float Tr = 1.0, u0 = sqrt(r0), u1 = sqrt(r1), jit = 0.3 + 0.4 * ign(FRAGCOORD.xy); vec3 rc = vec3(0.0); float mean = 0.0;
 		for (int i = 0; i < 10; i++) {
@@ -165,6 +176,26 @@ void fragment() {
 		if (Tr < 0.999) { float m = mean / (1.0 - Tr); if (T < 0.99) m = min(m, t0); vec4 q = PROJECTION_MATRIX * vec4(normalize(VERTEX) * max(m, 1.0), 1.0); DEPTH = clamp(q.z / q.w, 0.0, 1.0); }
 		if (cam.y < base) { col = rc + Tr * col; } else col += T * rc; T *= Tr;
 	}
+#ifndef NO_SCENE
+	if (low_at.z > 0.0) {
+		// a second, short march near the ground; the scene's depth ends it, so it lies softly against land, trees and water
+		float a = (sea_y - cam.y) / (abs(rd.y) < 1e-4 ? 1e-4 : rd.y), b = (sea_y + low_at.w - cam.y) / (abs(rd.y) < 1e-4 ? 1e-4 : rd.y), l0 = max(min(a, b), 0.0), l1 = min(min(max(a, b), 13000.0), scene);
+		float grow = 0.5 / float(steps), lt = l0 + (14.0 + l0 * grow) * ign(FRAGCOORD.xy), Tl = 1.0, mean = 0.0, last = l0; bool in_low = false; vec3 lc = vec3(0.0);
+		for (int i = 0; i < 130; i++) {
+			if (lt > l1 || Tl < 0.03) break; float dl = 14.0 + lt * grow, under, over; vec3 p = cam + rd * lt; float d = low_dens(p, under, over) * smoothstep(4.0, 70.0, lt); dl = over > 0.0 ? max(dl, over * 0.8) : dl * 0.6;
+			// just gone in: back to its skin (as with the clouds above)
+			if (d > 0.0 && !in_low) { float lo = last, hi = lt; for (int k = 0; k < 4; k++) { float m = (lo + hi) * 0.5, u, o; if (low_dens(cam + rd * m, u, o) > 0.0) hi = m; else lo = m; } lt = hi; dl *= 0.4; d = max(low_dens(cam + rd * (lt + dl * 0.5), under, over), d * 0.2) * smoothstep(4.0, 70.0, lt); }
+			in_low = d > 0.0; last = lt;
+			if (d > 0.0) {
+				float tau = under * 0.011 / max(sd.y, 0.25), ls = exp(-tau * 0.8) * 0.75 + exp(-tau * 0.15) * 0.25; vec3 lit = sun_col * ls * phase * 1.25 * (1.0 - night * 0.85) + mix(sky_low, sky_top, 0.45) * (0.78 - night * 0.55);
+				lit = mix(lit, fog_col, smoothstep(3000.0, 15000.0, lt) * 0.8); float al = 1.0 - exp(-d * min(dl, l1 - lt + 1.0)); lc += Tl * al * lit; mean += Tl * al * lt; Tl *= 1.0 - al;
+			}
+			lt += dl;
+		}
+		if (Tl < 0.999) { float m = mean / (1.0 - Tl); if (T < 0.99) m = min(m, max(t0, 1.0)); vec4 q = PROJECTION_MATRIX * vec4(normalize(VERTEX) * max(m, 1.0), 1.0); DEPTH = clamp(q.z / q.w, 0.0, 1.0); }
+		if (cam.y < base) col = lc + Tl * col; else col += T * lc; T *= Tl;
+	}
+#endif
 #endif
 	float alpha = 1.0 - T;
 	if (alpha < 0.004) discard;
@@ -174,7 +205,7 @@ void fragment() {
 #else
 	ALPHA = alpha * (1.0 - smoothstep(max_dist * 0.8, max_dist, t0));
 #endif
-#ifdef HALF
+#if defined(HALF) && !defined(REAL)
 	}
 #endif
 }

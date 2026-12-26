@@ -38,3 +38,18 @@ float thickness(float s) { s = clamp(s * 3.0, 0.0, 1.0); return s * s * (3.0 - 2
 float real_dens(vec3 p, vec4 c, float fine) { return thickness(inside_by(p, c, fine)); }
 // curtains of rain and snow under the clouds, seen from afar: how much falls at a place (0..1.3)
 float falling(vec2 xz) { vec2 m = texture(sky_map, (xz - sky_at.xy) / sky_at.z).ba; return (m.x * 1.3 + m.y * 0.9) * (0.55 + 0.9 * texture(weather_tex, (xz + offs) / 5200.0).r); }
+// ---- low clouds over the land (render/LowCloud.cs, plan step 13K): how much, from and to which height, the ground
+uniform sampler2D low_map : filter_linear, repeat_disable;
+uniform vec4 low_at = vec4(0.0);        // the map's corner, its size (0: none), the highest top
+uniform vec4 low_clear = vec4(0.0);     // where it is thinner: round what the player looks at or builds
+uniform float low_thin = 0.4;
+uniform float sea_y = 0.0;
+// over: how far the place is above the cloud's highest lumps or below its foot (quick steps there)
+float low_dens(vec3 p, out float under, out float over) {
+	vec4 m = texture(low_map, (p.xz - low_at.xy) / low_at.z); float y = p.y - sea_y; over = m.x < 0.01 ? 60.0 : max(y - m.z - 90.0, m.y - 60.0 - y); under = 0.0;
+	if (m.x < 0.01 || over > 0.0) return 0.0;
+	vec3 q = vec3(p.x + offs.x * 1.6, y - m.w * 0.5 - evo * 0.7, p.z + offs.y * 1.6);   // (it goes along with the slope, half)
+	float n = texture(shape_tex, q / 1300.0).g * 0.65 + texture(shape_tex, q / 370.0).g * 0.35, top = m.z + (n - 0.6) * 330.0 * (0.35 + 0.65 * m.x); under = max(top - y, 0.0);
+	float f = m.x * smoothstep(m.y - 60.0, m.y + 20.0, y) * smoothstep(0.0, 70.0, top - y), s = f * 1.3 - (1.0 - n) * 0.8; if (s <= 0.0) return 0.0;
+	return smoothstep(0.0, 0.3, s) * 0.02 * mix(1.0, low_thin, smoothstep(1.0, 0.55, distance(p, low_clear.xyz) / max(low_clear.w, 1.0)));
+}

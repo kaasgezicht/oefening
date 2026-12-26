@@ -1128,6 +1128,7 @@ public partial class Main
 			if (Want("linesound")) await TestLineSound(Check);
 			if (Want("clouds")) await TestClouds(Check);
 			if (Want("travelweather")) await TestTravelWeather(Check);
+			if (Want("lowcloud")) await TestLowCloud(Check);
 			if (Want("music")) await TestMusic(Check);
 			if (Want("motors")) await TestMotors(Check);
 			if (Want("standsound")) await TestStandSound(Check);
