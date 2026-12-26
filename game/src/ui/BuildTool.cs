@@ -38,7 +38,7 @@ public partial class BuildTool : Node
 	public bool SGOk; bool sgSideSet; int sgFinger = -2; bool sgMouse;
 	int routeRun;                      // a newer search (or leaving) makes the running one stop
 
-	Ghost ghost;
+	Ghost ghost; public Ghost GhostNow => ghost;
 	public void Ghosts(Vector3 at) { if (ghost != null) ghost.Position = at; }   // the floating origin moved
 	List<Vector2> stroke; BuildStart strokeStart; TNode strokeSnap; double lastMake; int strokeFinger = -1;
 	readonly Dictionary<int, Vector2> downAt = new(); readonly Dictionary<int, ulong> downT = new(); int maxTouches;
@@ -462,18 +462,18 @@ public partial class BuildTool : Node
 		float reach = Math.Max(8, Cam.Dist * 0.03f);
 		var j = Net.JunctionNear(h.X, h.Z, reach * 0.8f);
 		if (j != null) { turnedId = 0; Net.Flip(j); Info = $"Points set to the {(j.Sw == 0 ? "left" : "right")} track."; Show(); return; }
-		var g = Net.SignalNear(h.X, h.Z, reach);
+		var g = SignalAt(h, reach);
 		if (g != null)
 		{
 			// tap a signal: turn it round, tap again: take it away (the arrow under the crosshair shows which)
 			if (Goes(g)) { Net.RemoveSignal(g); turnedId = 0; Info = $"Signal taken away. {Net.Signals.Count} on the network."; }
-			else { bool both = g.Dir == 0; Net.TurnSignal(g, NextWay(g)); turnedId = both ? 0 : g.Id; Info = both ? "The signal looks one way now, for trains that follow the arrow. Tap again to turn it round." : "Signal turned: for trains that follow the arrow. Tap again to take it away."; }
+			else { bool both = g.Dir == 0, moved1 = Net.TurnSignalClear(g, NextWay(g)); turnedId = both ? 0 : g.Id; turnedAt = moved1 ? h : null; Info = moved1 ? "Signal turned, and a little further on: a train at the platform would have stood over it. Tap again to take it away." : both ? "The signal looks one way now, for trains that follow the arrow. Tap again to turn it round." : "Signal turned: for trains that follow the arrow. Tap again to take it away."; }
 			Show(); return;
 		}
 		var q = Net.NearestOnTrack(h.X, h.Z, reach);
 		if (q == null) { Nope("Tap closer to the track"); return; }
-		Net.AddSignal(q.Value.seg, q.Value.t, SideWay(q.Value.seg, q.Value.t, h)); turnedId = 0;
-		Info = "Signal placed, for trains that follow the arrow. Tap it to turn it round."; Show();
+		var (ps, pt, pd) = Net.PastPlatform(q.Value.seg, q.Value.t, SideWay(q.Value.seg, q.Value.t, h)); bool moved = ps != q.Value.seg || MathF.Abs(pt - q.Value.t) > 0.5f; Net.AddSignal(ps, pt, pd); turnedId = 0;
+		Info = moved ? "Signal placed a little further on: a train at the platform would have stood over it." : "Signal placed, for trains that follow the arrow. Tap it to turn it round."; Show();
 	}
 
 	public void Tap(Vector2 sp)

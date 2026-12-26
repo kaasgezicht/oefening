@@ -12,6 +12,7 @@ public partial class BuildTool
 	public readonly record struct Aim(string Kind, Vector3 P, Seg Seg, bool Bad, int Way = 0, float T = 0, int Id = 0);   // Kind: ring, line, switch, signal, station, piece, ground; Way: the trains the signal is for after the tap, at T on Seg
 	public Aim? AimNow { get; private set; }
 	(Vector2, Vector3, Vector3, Mode, bool, bool, bool, object, object, int, int, int, int) aimKey;
+	Vector3? turnedAt;   // (where it was tapped, when it moved on from there: a tap there still means this signal)
 	int turnedId;   // the signal the last tap turned round: the next tap on it takes it away
 
 	public bool AimLit => ghost.AimShown || AimNow?.Kind == "ring" && ghost.Hover != null || AimNow is { Kind: "piece" } p && p.Seg == LastSeg;
@@ -44,8 +45,9 @@ public partial class BuildTool
 		if (Tool == Mode.Signal && !Remove)
 		{
 			if (Net.JunctionNear(h.X, h.Z, reach * 0.8f) is { } j) return Switch(j);
-			if (Net.SignalNear(h.X, h.Z, reach) is { } g && Line((Net.SegById(g.Seg), g.T, 0)) is { } at) return at with { Kind = "signal", Bad = Goes(g), Way = Goes(g) ? g.Dir : NextWay(g), T = g.T, Id = g.Id };
-			return Net.NearestOnTrack(h.X, h.Z, reach) is { } q && Line(q) is { } on ? on with { Way = SideWay(q.seg, q.t, h), T = q.t } : null;
+			if (SignalAt(h, reach) is { } g && Line((Net.SegById(g.Seg), g.T, 0)) is { } at) return at with { Kind = "signal", Bad = Goes(g), Way = Goes(g) ? g.Dir : NextWay(g), T = g.T, Id = g.Id };
+			// (beside a platform the ring shows the place further on where it will stand)
+			if (Net.NearestOnTrack(h.X, h.Z, reach) is not { } q) return null; var (ps, pt, pd) = Net.PastPlatform(q.seg, q.t, SideWay(q.seg, q.t, h)); return Line((ps, pt, 0)) is { } on ? on with { Way = pd, T = pt } : null;
 		}
 		if (Remove) return Line(Net.NearestOnTrack(h.X, h.Z, Math.Max(6, d * 0.03f))) is { } r ? r with { Kind = "piece", Bad = true } : null;
 		if (Tool == Mode.Route)
@@ -63,6 +65,9 @@ public partial class BuildTool
 		if (!NewLine && Net.JunctionNear(h.X, h.Z, reach * 0.8f) is { } jn) return Switch(jn);
 		return NewLine || Cur == null && Net.Segs.Count == 0 ? Ground() : null;
 	}
+
+	/// the signal you point at, also at the place it has just moved on from
+	Signal SignalAt(Vector3 h, float reach) => Net.SignalNear(h.X, h.Z, reach) ?? (turnedId != 0 && turnedAt is { } old && new Vector2(old.X - h.X, old.Z - h.Z).Length() < reach ? Net.Signals.Find(x => x.Id == turnedId) : null);
 
 	/// what a tap does to a signal: turn it round, or (just turned) take it away
 	bool Goes(Signal g) => g.Dir != 0 && g.Id == turnedId; static int NextWay(Signal g) => g.Dir == 0 ? 1 : -g.Dir;

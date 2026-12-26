@@ -91,6 +91,18 @@ public partial class Trains
 		UpdateOcc(); return occ.TryGetValue(b, out var h) && h.Count > 0 ? ById(h.First()) : null;
 	}
 
+	/// the train that has one of the stretches between signals where a new train of this length would stand (null: none, or there are no signals there to keep trains apart)
+	Train Holder(TPos head, float L)
+	{
+		if (net.Signals.Count == 0) return null; UpdateOcc();
+		for (float d = 0; d <= L; d += 5)
+		{
+			var p = Advance(head, -d).pos; if (net.BlockAt(p.Sid, p.T) is not { } b || !occ.TryGetValue(b, out var h) || h.Count == 0) continue;
+			if (net.Stations.Count(o => o.TwinOf == 0 && net.BlockAt(o.Seg, o.T) == b) < 2) return ById(h.First());
+		}
+		return null;
+	}
+
 	/// a new train standing at the platform, doors open (either track of a grand station). Says why it can't
 	public Train AddAt(Station st, int coaches, IList<Veh> cars, out string why, string loco = null)
 	{

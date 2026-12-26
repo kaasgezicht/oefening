@@ -32,9 +32,9 @@ public sealed class TrafficLab
 	void Stop(Tip t, float along, float side, string name) { float c = MathF.Cos(t.H), s = MathF.Sin(t.H); var w = N.NearestOnTrack(t.X + c * along - s * side, t.Z + s * along + c * side, 2).Value; N.Stations.Add(new Station { Id = N.NextId++, Seg = w.seg.Id, T = w.t, Len = 66, Name = name + (N.Stations.Count + 1) }); }
 
 	/// a passing loop with signals at both ends of both tracks; cross: a crossover from one track to the other in the middle, with signals round it too
-	Tip Loop(Tip t, bool cross)
+	Tip Loop(Tip t, bool cross, float half0 = 0)
 	{
-		const float gap = 5; var (th, arc, run) = Side(gap); float half = U(150, 220), side = R.Next(2) * 2 - 1; Loops++; Room++; Tip a = t, b, c = null, d = null;
+		const float gap = 5; var (th, arc, run) = Side(gap); float half = half0 > 0 ? half0 : U(150, 220), side = R.Next(2) * 2 - 1; Loops++; Room++; Tip a = t, b, c = null, d = null;
 		if (cross) { c = Go(t, new[] { (0f, run + half) }); d = Go(c, new[] { (0f, run) }); b = Go(d, new[] { (0f, half + run) }); } else b = Go(t, new[] { (0f, run * 2 + half * 2) });
 		float k = side / Rs, len = cross ? 3 * run + 2 * half : 2 * run + 2 * half;
 		if (cross) { var e = Go(a, new[] { (k, arc), (-k, arc), (0f, half + run) }); Go(e, new[] { (0f, half), (-k, arc), (k, arc) }, b.Node); Go(c, new[] { (k, arc), (-k, arc) }, e.Node); }
@@ -62,6 +62,14 @@ public sealed class TrafficLab
 	}
 	bool Apart() { var far = new Dictionary<(int, int), List<(float x, float z, int part)>>(); foreach (var p in pts) { var c = ((int)MathF.Floor(p.x / 40), (int)MathF.Floor(p.z / 40)); if (!far.TryGetValue(c, out var l)) far[c] = l = new(); l.Add(p); } foreach (var p in pts) for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) if (far.TryGetValue(((int)MathF.Floor(p.x / 40) + i, (int)MathF.Floor(p.z / 40) + j), out var l)) foreach (var q in l) if (Math.Abs(q.part - p.part) > 1 && !near.Contains((Math.Min(q.part, p.part), Math.Max(q.part, p.part))) && (q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z) < 20 * 20) return false; return true; }
 	readonly HashSet<(int, int)> near = new();   // parts that touch: they are joined
+
+	/// what a new player builds first: a short line between two villages, a branch from it to a third with two loops, a signal on each side of the junction; trains turn on the trunk to go from one end to the branch
+	public static TrafficLab First(int seed, float legA = 139, float trunk = 370)
+	{
+		var L = new TrafficLab(seed); var o = new Tip { H = Mathf.Pi }; L.Go(o, new[] { (0f, trunk) }); Tip At() => new() { Node = o.Node }; L.Go(At(), new[] { (0f, legA) });
+		var b = L.Go(At(), new[] { (1f / 200, 60f), (-1f / 200, 60f), (0f, 60f) }); b = L.Loop(b, false, 55); b = L.Go(b, new[] { (0f, 100f) }); b = L.Loop(b, false, 55); var end = L.Go(b, new[] { (0f, 700f) });
+		L.Stop(At(), legA - 27, 0, "Heide "); L.Stop(o, trunk - 27, 0, "Bos "); L.Stop(b, 550, 0, "Meer "); L.Sig(At(), 60, 0); L.Sig(o, 60, 0); L.Sig(At(), 75, 14); L.N.ClearRouting(); L.OneWay(); foreach (var g in L.N.Signals.ToList()) { var (gs, gt, gd) = L.N.PastPlatform(L.N.SegById(g.Seg), g.T, g.Dir); (g.Seg, g.T, g.Dir) = (gs.Id, gt, gd); } L.N.ClearRouting(); return L;
+	}
 
 	/// a network of this many parts; null: it came to lie across itself (another seed)
 	public static TrafficLab Make(int seed, int parts)
@@ -142,6 +150,24 @@ public partial class Main
 		{
 			if (A("nets") == null && jog == 0) { seeds.Add((4009, 1)); seeds.Add((2004, 4)); seeds.Add((9002, 2)); }   // the ones that were hard: a train that never got its turn, eight trains, two full termini
 			for (int s = 1000 * jog + 1; seeds.Count < want && s < 1000 * jog + 900; s++) { int p = 1 + seeds.Count % 4; if (TrafficLab.Make(s, p) != null) seeds.Add((s, p)); }
+		}
+		if (A("only") == null) for (int k = 0; k < 8; k++)
+		{
+			// two trains, each where the other one wants to be, at every start a little different
+			var L = TrafficLab.First(k, k < 4 ? 139 : 122); L.T.Add(new Vector3(100 - k * 3, 0, 0), 3); var a = L.T.List[0]; for (int i = 0; i < k * 150; i++) L.T.Step(0.1); string why = null; for (int i = 0; i < 6000 && L.T.List.Count < 2; i++) { L.T.AddAt(L.N.Stations[k % 2], 3, null, out why); if (L.T.List.Count < 2) L.T.Step(0.1); } if (A("tell") != null) L.Tell = true;
+			L.Run(60); Check(L.T.List.Count == 2 && L.Faults.Count == 0 && L.Calls.All(c => c >= 6) && L.Stand < 600, $"traffic: a first line with a branch, start {k}{(k < 4 ? "" : ", a signal under the platform")}: {L.T.List.Count} trains, calls {string.Join(" ", L.Calls)} in an hour, longest stand {L.Stand:0} s ({L.StandWhy}), {L.Backs} times one made room{string.Join("", L.Faults.Select(f => $"; {f.Value.n} × {f.Key}: {f.Value.ex}"))}");
+		}
+		if (A("only") == null)
+		{
+			// a train bought in the Trains menu, on the track one looks at, while another one drives there: never in a stretch that one uses (then it says so), elsewhere it may
+			int put = 0, no = 0, silent = 0; string bad = "";
+			for (int k = 0; k < 24; k++)
+			{
+				var L = TrafficLab.First(1); L.T.Add(new Vector3(100, 0, 0), 3); for (int i = 0; i < 900 + k * 130; i++) L.T.Step(0.1); string said = null; void Hear(string m) => said = m; L.T.Say += Hear;
+				var at = k % 3 == 0 ? new Vector3(-250, 0, 0) : k % 3 == 1 ? new Vector3(95, 0, 0) : TrackGeo.Point(L.N.SegById(L.N.Stations[2].Seg), 350) is var q ? new Vector3(q.x, 0, q.z) : default; var t = L.T.Add(at, 3, careful: true); L.T.Say -= Hear;
+				if (t == null) { no++; if (said == null) silent++; continue; } put++; L.Run(5); if (L.Faults.TryGetValue("collision", out var c)) bad += $"; {k}: {c.ex}";
+			}
+			Check(put >= 6 && no >= 3 && silent == 0 && bad == "", $"traffic: a second train bought anywhere on a line in use: {put} times it drives without touching, {no} times refused, {silent} without a word{bad}");
 		}
 		foreach (bool one in A("signals") switch { "one" => new[] { true }, "both" => new[] { false }, _ => new[] { true, false } }) foreach (var (seed, parts, cut) in seeds.Select(q => (q.seed, q.parts, A("cut") != null)).Concat(A("nets") == null && A("only") == null && jog == 0 && one ? new[] { (1002, 2, true) } : Array.Empty<(int, int, bool)>()).ToList())
 		{

@@ -27,6 +27,8 @@ public partial class BuildTool
 	{
 		if (ParA == null || ParB == null) return; if (!Net.Segs.Contains(ParA.Value.seg) || !Net.Segs.Contains(ParB.Value.seg)) { ParClear(); Show(); Hint(); return; }
 		Par = Net.PlanParallel(ParA.Value.seg, ParA.Value.t, ParB.Value.seg, ParB.Value.t, ParSide, ParGaps[ParGapI], (ParJoins & 1) != 0, (ParJoins & 2) != 0); Plan = Par.Plan;
+		// a loop that is too short for a train there is: it may be built, but it says so
+		if (Plan?.Ok == true && Par.Fits >= 0 && main.World?.Trains?.List.OrderByDescending(t => t.Length).FirstOrDefault() is { } lt && lt.Length > Par.Fits) { Plan.Warn = true; Plan.Msg = $"Too short for {lt.Name} ({lt.Length:0} m) to pass another train: make it {MathF.Ceiling((lt.Length - Par.Fits) / 5) * 5 + 5:0} m longer. " + Plan.Msg; }
 		string ok = Pad.Active ? Keymap.Tag("build.ok") : "✓";
 		Info = Par.Bad != null ? Par.Bad + "." : Plan.Msg + (ParSet ? $". {ok} builds it; click elsewhere on the line to move the end." : $". Click where it should end; {ok} builds it.");
 		Show();

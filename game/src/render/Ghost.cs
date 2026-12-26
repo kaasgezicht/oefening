@@ -55,6 +55,24 @@ public partial class Ghost : Node3D
 		AddChild(label);
 	}
 
+	/// where the label is on the screen, as it would stand and as it stands now: it never runs off the sides, under the top row or behind the bar below
+	public (Rect2 free, Rect2 now, bool ahead) LabelRect(Camera3D cam)
+	{
+		var v = cam.GetViewport().GetVisibleRect().Size; float k = label.PixelSize * v.Y / (2 * MathF.Tan(Mathf.DegToRad(cam.Fov) / 2)); if (labelFor != label.Text) { labelFor = label.Text; labelSize = (label.Font ?? ThemeDB.FallbackFont).GetMultilineStringSize(label.Text, HorizontalAlignment.Center, label.Width, label.FontSize); }
+		var size = labelSize * k; var at = cam.UnprojectPosition(label.GlobalPosition); var free = new Rect2(at - new Vector2(size.X / 2, size.Y), size); return (free, new Rect2(free.Position + new Vector2(label.Offset.X, -label.Offset.Y) * k, size), !cam.IsPositionBehind(label.GlobalPosition));
+	}
+	string labelFor; Vector2 labelSize;
+	public override void _Process(double delta)
+	{
+		if (label?.Visible != true || GetViewport().GetCamera3D() is not { } cam) return; var (r, _, ahead) = LabelRect(cam); var v = cam.GetViewport().GetVisibleRect().Size; var off = Vector2.Zero;
+		// only while its place is in the picture: a plan that is out of sight keeps its label there
+		if (ahead && new Rect2(Vector2.Zero, v).HasPoint(new Vector2(r.GetCenter().X, r.End.Y)))
+		{
+			float k = r.Size.Y / Math.Max(1, labelSize.Y), top = v.Y * 0.1f, low = v.Y * 0.8f; off.X = Math.Clamp(r.Position.X, 10, Math.Max(10, v.X - 10 - r.Size.X)) - r.Position.X; off.Y = r.Position.Y - Math.Clamp(r.Position.Y, top, Math.Max(top, low - r.Size.Y)); off /= k;
+		}
+		if (label.Offset.DistanceSquaredTo(off) > 0.05f) label.Offset = off;
+	}
+
 	/// the label over the plan's end (null or empty hides it)
 	public void ShowLabel(string text, Plan p)
 	{

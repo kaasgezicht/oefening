@@ -13,6 +13,7 @@ public partial class TrackNet
 	public const float ParGap = 4.5f, ParBridge = 6, ParTunnel = 8.5f;   // apart: in the open, on bridges (two decks), in tunnels (two bores)
 	public class Parallel
 	{
+		public float Fits = -1;   // (a passing loop: how long a train may be to stand between its signals, metres)
 		public Plan Plan; public float Gap; public (Seg seg, float t) A, B; public bool JoinA, JoinB; public string Bad;
 		public List<Way> Path; public (Seg seg, float t, float dy)? OnA, OnB;   // OnA, OnB: it starts or ends on the track that lies beside the line there (a double junction), or goes on from its end
 	}
@@ -144,6 +145,12 @@ public partial class TrackNet
 			float minR = pieces.Min(p => MathF.Abs(p.K) > 1e-7f ? 1 / MathF.Abs(p.K) : 1e9f), L = pieces.Sum(p => p.L);
 			string s = FormattableString.Invariant($"{L:0} m, {P.Gap:0.0} m apart") + (why != "" ? $" ({why})" : "") + (P.OnA != null || P.OnB != null ? ", runs on from the track beside it" + (joinB || joinA ? ", joined at the other end" : "") : joinA && joinB ? ", joined at both ends" : joinA ? ", joined at the start" : joinB ? ", joined at the end" : ", both ends loose");
 			if (minR < 1e8f) s += $", curves {minR:0} m radius"; if (stt.Bridge > 0) s += $", bridge {stt.Bridge:0} m"; if (stt.Tunnel > 0) s += $", tunnel {stt.Tunnel:0} m";
+			if (P.Bad == null && joinA && joinB && ja.p?.Count > 0 && jb.p?.Count > 0 && P.OnA == null && P.OnB == null)
+			{
+				// where LoopSignals puts them: 4 m past the place where the tracks are 4.2 m apart
+				float Clear(IEnumerable<Piece> join) { float s = join.Sum(p => p.L), r = MathF.Max(1, join.Min(p => MathF.Abs(p.K) > 1e-7f ? 1 / MathF.Abs(p.K) : 1e9f)); return s - MathF.Sqrt(Math.Max(0, 2 * r * (P.Gap - 4.2f))) + 4; }
+				P.Fits = Math.Max(0, L - Clear(pieces.Take(ja.p.Count)) - Clear(pieces.TakeLast(jb.p.Count))); s += $", trains up to {MathF.Floor(P.Fits):0} m pass here";
+			}
 			P.Plan = new Plan { Pieces = pieces, Ok = P.Bad == null, Msg = P.Bad ?? s, MinR = minR, Bridge = stt.Bridge, Tunnel = stt.Tunnel, End = new Vector3(end.x, TrackGeo.Y(pieces[^1], pieces[^1].L), end.z), EndH = end.h };
 			break;
 		}

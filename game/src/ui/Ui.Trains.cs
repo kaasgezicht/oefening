@@ -23,7 +23,7 @@ public partial class Ui
 		var T = main.World?.Trains; if (T == null) return;
 		bool slim = guideCard != null; var page = Sheet("Trains", wide: slim ? 560 : 980); var (b, right) = slim ? (page, page) : Cols(page, 1.9f);   // (beside the card with the first steps)
 		if (T.List.Count > 0) right.AddChild(Text("A new train where you look", 15, true));
-		NewTrain(right, ShowTrains, (n, cars) => T.Add(main.Cam.Target, n, true, cars, newLoco));
+		NewTrain(right, ShowTrains, (n, cars) => T.Add(main.Cam.Target, n, true, cars, newLoco, careful: true));
 		if (T.List.Count == 0) { b.AddChild(Text("No trains yet. Look at a piece of track and tap \"New train here\": the steam train drives itself, calls at every station and turns back at the end of the line. Tap a train to see it, ride along or drive it yourself.", 14)); return; }
 		Al.Step(0); var so = Flow(b); so.AddChild(Text($"{Many(T.List.Count, "train")}, in order of", 13)); so.GetChild<Label>(0).AutowrapMode = TextServer.AutowrapMode.Off; so.GetChild<Label>(0).SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
 		foreach (bool m in new[] { false, true }) { bool mm = m; var o = Btn(m ? "Today's money" : "Name", () => { byMoney = mm; listAt["trains"] = 0; ShowTrains(); }, small: true, wrap: false); SlimButton(o, byMoney == m, null); so.AddChild(o); }

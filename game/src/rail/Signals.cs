@@ -134,7 +134,24 @@ public partial class TrackNet
 	public int BlockCount() { if (blocks == null) BuildBlocks(); var p = blocks.Value.parent; return p.Keys.Count(k => p[k] == k); }
 
 	// ---- editing signals
+	/// where a signal beside a platform had better stand: just past where a train stops, when there is room for that before the points (else a train at the platform stands over it, with its nose on the line behind it)
+	public (Seg seg, float t, int dir) PastPlatform(Seg s, float t, int dir)
+	{
+		// the way on, as far as the next points
+		float room = 0; { var q = s; float at = t; int d = dir; for (int g = 0; g < 100 && room < 300; g++) { room += d > 0 ? q.L - at : at; int node = d > 0 ? q.B : q.A; if (Junction(node) != null) break; var n = Next(q, node, false); if (n == null) return (s, t, dir); d = n.A == node ? 1 : -1; at = d > 0 ? 0 : n.L; q = n; } }
+		foreach (var st in Stations)
+			for (float back = 0; back < 95; back += 2)
+			{
+				var p = Advance(s, t, -dir, back); if (p.blocked) break; if (p.seg.Id != st.Seg || MathF.Abs(p.t - st.T) > 1.05f) continue;
+				float move = Math.Max(62, st.Len / 2 + 10) - back;   // (an engine and three coaches that ran in as far as the buffers stands 53 m past the marker)
+				 if (move <= 0 || room - move < 22) break; var to = Advance(s, t, dir, move); return to.blocked ? (s, t, dir) : (to.seg, to.t, to.dir);
+			}
+		return (s, t, dir);
+	}
+
 	public Signal AddSignal(Seg s, float t, int dir = 1) { PushUndo(); foreach (var x in DiamondsOn(s.Id)) { float d = t - x.T(s), r = x.R + 1; if (MathF.Abs(d) < r) t = d < 0 && x.T(s) > r || x.T(s) + r > s.L ? x.T(s) - r : x.T(s) + r; } var g = new Signal { Id = NextId++, Seg = s.Id, T = Math.Clamp(t, 0.5f, s.L - 0.5f), Dir = dir }; Signals.Add(g); RaiseChanged(); return g; }
+	/// turn it round, and out of the way of a platform it now stands beside (true: it moved)
+	public bool TurnSignalClear(Signal g, int dir) { var s = SegById(g.Seg); var (ps, pt, pd) = PastPlatform(s, g.T, dir); if (ps == s && MathF.Abs(pt - g.T) < 0.5f) { TurnSignal(g, dir); return false; } PushUndo(); var q = Signals.Find(x => x.Id == g.Id); (q.Seg, q.T, q.Dir) = (ps.Id, pt, pd); RaiseChanged(); return true; }
 	public void TurnSignal(Signal g, int dir) { PushUndo(); var q = Signals.Find(x => x.Id == g.Id); if (q != null) q.Dir = dir; RaiseChanged(); }
 	/// signals for a new passing loop (its second track, joined at both ends): one at each end of both tracks, just clear of the points, so that trains
 	/// can pass each other there; part of the same undo step. None when signals stand there already or no train fits between them. How many were placed

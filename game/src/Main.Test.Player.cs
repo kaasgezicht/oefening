@@ -26,6 +26,35 @@ public partial class Main
 			var M = World.Money; var net = World.Net; var b = Builder; var was = (M.Cash, M.Loan, M.Free); int n0 = net.Segs.Count, u0 = net.UndoCount; M.Free = false; var tool0 = b.Tool; if (!b.Active) b.Open(); b.SetTool(BuildTool.Mode.Route); await Frames(2);
 			Plan Pl(float len) { var st = new BuildStart { X = 400, Z = 400, Y = TrackGeo.Ground0(400, 400) + 1, H = 0 }; return new Plan { Ok = true, Msg = "test", Start = st, End = new(400 + len, st.Y, 400), Pieces = new() { new Piece { X0 = 400, Z0 = 400, L = len, Y0 = st.Y, Y1 = st.Y } } }; }
 			M.Cash = 5000; M.Loan = Money.MaxLoan - 10000; ui.Messages.Clear(); b.Plan = Pl(500); string label = b.LabelFor(b.Plan); b.Confirm(); await Frames(2); bool kept = net.Segs.Count == n0 && b.Plan != null; string msg = ui.Messages.LastOrDefault().Item2 ?? ""; b.Plan = Pl(100); b.Confirm(); bool cheap = net.Segs.Count > n0; while (net.UndoCount > u0) net.Undo(); b.RouteClear(); b.SetTool(tool0); CloseBuild(); (M.Cash, M.Loan, M.Free) = was;
+			bool loopTold = false; for (int k = 0; k < 20 && !loopTold; k++) if (CrossSpot(new NetLab(World.T, 11 + k), 210, 60, out float hq) is { } sp)
+		{
+			// a passing loop that is too short for a train there is says so before it is built, with how much longer it must be; made that much longer, it is fine
+			var nw = World.Net; var TR = World.Trains; var bt = Builder; int uw = nw.UndoCount, tw = TR.List.Count; float yh = TrackGeo.Ground0(sp.X, sp.Y) + TrackGeo.FormationDrop, cx = MathF.Cos(hq), sz = MathF.Sin(hq); if (!bt.Active) bt.Open();
+			nw.AddPieces(null, new List<Piece> { new() { X0 = sp.X - cx * 200, Z0 = sp.Y - sz * 200, H0 = hq, L = 400, Y0 = yh, Y1 = yh } }); var sg = nw.Segs[^1]; var tr = TR.Add(new Vector3(sp.X - cx * 100, 0, sp.Y - sz * 100), 3); float most = TR.List.Max(t => t.Length); bt.SetTool(BuildTool.Mode.Parallel);
+			string Try(float len) { bt.ParA = (sg, 90); bt.ParB = (sg, 90 + len); bt.ParSet = true; bt.ParMake(); return bt.Plan?.Ok == true ? (bt.Plan.Warn ? "!" : "") + bt.Plan.Msg : "no: " + bt.Info; }
+			string small = Try(150); var mt = System.Text.RegularExpressions.Regex.Match(small, @"make it (\d+) m longer"); string big = mt.Success ? Try(150 + int.Parse(mt.Groups[1].Value)) : "-";
+			loopTold = !small.StartsWith("no") && !big.StartsWith("no"); if (loopTold) Check(tr != null && small.StartsWith("!Too short for ") && !big.Contains("Too short") && big.Contains("m pass here") && !big.StartsWith("no") && big != "-", $"player: a loop too short for the {most:0} m train: \"{small}\"; that much longer: \"{big}\"");
+			bt.ParClear(); bt.SetTool(BuildTool.Mode.Pieces); TR.List.RemoveRange(tw, TR.List.Count - tw); while (nw.UndoCount > uw) nw.Undo(); await Frames(2);
+		}
+		if (!loopTold) Check(false, "player: no place for a loop");
+		{
+			// a signal beside a platform goes past the place where a train stops, also when it is turned round there; a tap where it was still means that signal, and undo brings it back
+			var T0 = TrackGeo.T; var land = new NetLab(World.T, 11); if (CrossSpot(land, 160, 160, out float hd) is { } o)
+			{
+				var n = land.N; float y = TrackGeo.Ground0(o.X, o.Y) + TrackGeo.FormationDrop; n.AddPieces(null, new List<Piece> { new() { X0 = o.X - MathF.Cos(hd) * 150, Z0 = o.Y - MathF.Sin(hd) * 150, H0 = hd, L = 300, Y0 = y, Y1 = y } }); var s = n.Segs[0]; var js = TrackGeo.Point(s, 220);
+				n.AddPieces(n.Split(s, 220, false), new List<Piece> { new() { X0 = js.x, Z0 = js.z, H0 = hd, L = 80, K = 1 / 200f, Y0 = y, Y1 = y } }); s = n.Segs.OrderByDescending(q => q.L).First(); n.Stations.Add(new Station { Id = 900, Seg = s.Id, T = 60, Len = 44, Name = "P" });
+				n.AddSignal(s, 100, -1); var g = n.Signals[^1]; bool same = MathF.Abs(g.T - 100) < 0.1f; bool moved = n.TurnSignalClear(g, 1); g = n.Signals.Find(q => q.Id == g.Id); float at = g.T; int way = g.Dir; bool far = n.TurnSignalClear(g, -1); n.Undo(); n.Undo(); g = n.Signals.Find(q => q.Id == g.Id);
+				var (_, t2, _) = n.PastPlatform(n.SegById(g.Seg), 100, 1); var (_, t3, _) = n.PastPlatform(n.SegById(g.Seg), 205, 1);
+				Check(same && moved && way == 1 && MathF.Abs(at - 122) < 1 && !far && g.Dir == -1 && MathF.Abs(g.T - 100) < 0.1f && MathF.Abs(t2 - 122) < 1 && t3 == 205, $"player: a signal 40 m past the middle of a platform goes to {at - 60:0} m when it is turned to the trains from there ({t2 - 60:0} m when placed so), undo puts it back at {g.T - 60:0} m; one that is far enough stays");
+			}
+			else Check(false, "player: no place for a platform"); TrackGeo.T = T0;
+		}
+		{
+				// the label of a plan stays in the picture, wherever the plan's end lies in it
+				var win0 = GetWindow().Size; GetWindow().Size = new Vector2I(1280, 800); await Frames(3); if (!b.Active) b.Open(); b.SetTool(BuildTool.Mode.Route); b.Plan = Pl(100); b.Plan.Msg = "477 m, curves 150 m radius, up to 1.9 %"; b.Refresh(); var g = b.GhostNow; var e = b.Plan.End; var vs = GetViewport().GetVisibleRect(); int inside = 0, fit = 0, seen = 0;
+				foreach (float yaw in new[] { 0f, 1.6f, 3.1f, 4.7f }) foreach (float side in new[] { 0f, 60, 90, 110 }) { Cam.Goal = null; Cam.Follow = null; Cam.Target = e + new Vector3(MathF.Cos(yaw), 0, MathF.Sin(yaw)) * side; Cam.Dist = 200; Cam.Pitch = 0.9f; await Frames(4); var (fr, now, ahead) = g.LabelRect(GetViewport().GetCamera3D()); if (!ahead || !vs.HasPoint(new Vector2(fr.GetCenter().X, fr.End.Y))) continue; seen++; if (vs.Encloses(fr)) fit++; if (vs.Encloses(now)) inside++; }
+				Check(seen >= 6 && inside == seen && fit < seen, $"player: the label of a plan is inside the picture {inside} of {seen} times (without help {fit})"); b.Discard(); GetWindow().Size = win0; await Frames(2);
+			}
 			// the pad reaches every choice in the bar
 			bool open0 = b.Active; if (!open0) b.Open(); b.Discard(); bool vis0 = ui.Visible, hud0 = ui.HudShown; ui.Visible = true; ui.ShowHud(true); bool pad0 = Pad.Active; Pad.Active = true; async System.Threading.Tasks.Task J(JoyButton j) { foreach (bool d in new[] { true, false }) { Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = j, Pressed = d }); await Frames(3); } }
 			b.SetTool(BuildTool.Mode.Route); b.SetPrefer(Route.Prefer.Scenic); ui.ShowBuild(b); await Frames(3); await J(JoyButton.DpadUp); bool in0 = ui.InBar && ui.BarNow?.Text == "Scenic"; await J(JoyButton.DpadRight); await J(JoyButton.DpadRight); string on = ui.BarNow?.Text; bool lit = ui.BarNow?.HasFocus() == true; await J(JoyButton.A); bool tun = b.Prefer == Route.Prefer.Tunnel && ui.BarNow?.Text == "Tunnels"; await J(JoyButton.B); bool out0 = !ui.InBar && b.Active;

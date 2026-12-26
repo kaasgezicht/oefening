@@ -182,8 +182,9 @@ public partial class Trains
 	}
 
 	// ---- adding and removing
-	public Train Add(Vector3 near, int coaches = 3, bool auto = true, IList<Veh> cars = null, string loco = null)
+	public Train Add(Vector3 near, int coaches = 3, bool auto = true, IList<Veh> cars = null, string loco = null, bool careful = false)
 	{
+		// (careful: bought in the game, so not in a stretch between signals where another train drives or is on its way in)
 		// the nearest point of track to `near`, then a way round that has room for the whole train behind the head
 		(Seg s, float t, float d)? best = null;
 		foreach (var s in net.Segs)
@@ -205,6 +206,7 @@ public partial class Trains
 		}
 		if (head == null) { Say?.Invoke($"Not enough track here: this train needs {L:0} m"); return null; }
 		if (Overlaps(head, L, null)) { Say?.Invoke("Another train stands there"); return null; }
+		if (careful && Holder(head, L) is { } who) { Say?.Invoke($"{who.Name} is using the track here: look at another stretch, or wait until it has gone"); return null; }
 		return Put(head, veh, auto);
 	}
 	/// a new train with its front there
