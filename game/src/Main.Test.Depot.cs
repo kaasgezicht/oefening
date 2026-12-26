@@ -23,10 +23,11 @@ public partial class Main
 			// the same hands send it in for service (setting "Engines wear"): on the depot's sheet, or with the mouse on the train's card too
 			if (T.List.Count == 1)
 			{
-				bool ew = Trains.EngineWear; Trains.EngineWear = Settings.D.EngineWear = true; var t1 = T.List[0]; t1.Wear = 0.5f; if (ui.SheetOpen) ui.CloseSheet(); ui.CloseCard(); int m0 = P.Mute.Count, says0 = ui.Messages.Count; ui.ShowDepot(N.Depots[0]); await Frames(4); var sv = P.Find("Service");
+				bool ew = Trains.EngineWear; Trains.EngineWear = Settings.D.EngineWear = true; var t1 = T.List[0]; t1.Wear = 0.5f; if (ui.SheetOpen) ui.CloseSheet(); ui.CloseCard(); int m0 = P.Mute.Count; var log0 = ui.Messages.ToList(); while (ui.Messages.Count < 200) ui.Messages.Add(("", "before")); ui.Toast("before"); var says0 = ui.Messages.LastOrDefault();   // (a full list, as after hours of play: it no longer grows)
+			 ui.ShowDepot(N.Depots[0]); await Frames(4); var sv = P.Find("Service");
 				if (pad) { for (int i = 0; i < 30 && sv != null && !sv.HasFocus(); i++) { var j = i < 1 ? JoyButton.DpadRight : JoyButton.DpadUp; foreach (bool d in new[] { true, false }) Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = j, Pressed = d }); await Frames(2); } if (sv?.HasFocus() == true) await P.Btn(JoyButton.A); } else if (sv != null) await P.Click(sv.GetGlobalRect().GetCenter(), "Service"); await Frames(3);
 				bool sent = t1.Shop == N.Depots[0].Id, back = P.Find("Call back") != null; T.CallBack(t1); ui.CloseSheet(); ui.SelectTrain(t1); await Frames(3); var cs = P.Find("Service"); if (!pad && cs != null) { await P.Click(cs.GetGlobalRect().GetCenter(), "Service on the card"); sent &= t1.Shop != 0; }
-				Check(sent && back && cs != null && P.Mute.Count == m0 && ui.Messages.Count > says0, $"depot: by {(pad ? "pad" : "mouse")}: sent in for service ({sent}), the button then calls it back ({back}), the train's card has it too ({cs != null}); it says \"{ui.Messages.LastOrDefault().Item2}\""); Trains.EngineWear = Settings.D.EngineWear = ew; T.CallBack(t1);
+				Check(sent && back && cs != null && P.Mute.Count == m0 && ui.Messages.LastOrDefault() is var said && said.Item2 != null && said.Item2.StartsWith($"{t1.Name} goes to") && !Equals(said, says0), $"depot: by {(pad ? "pad" : "mouse")}: sent in for service ({sent}), the button then calls it back ({back}), the train's card has it too ({cs != null}); it says \"{ui.Messages.LastOrDefault().Item2}\""); Trains.EngineWear = Settings.D.EngineWear = ew; T.CallBack(t1); ui.Messages.Clear(); ui.Messages.AddRange(log0);
 			}
 			if (ui.SheetOpen) ui.CloseSheet(); ui.CloseCard(); T.List.Clear(); b.Close(); Clear(); N.RaiseChanged(); M.Baseline(N, T); M.Cash = 400000; Pad.Active = pad0; await Frames(2);
 		}
