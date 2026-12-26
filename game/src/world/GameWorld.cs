@@ -15,7 +15,7 @@ public partial class GameWorld : Node3D
 		if (Coast.TideOn && !was) main.Props.RemoveWhere(new Rect2(0, 0, T.W, T.W), q => q.Y < TideTop, n => !n.StartsWith("rock"));   // no trees or bushes where high water comes (rocks may stand in it)
 		Ground.SetTide(Coast.Tide, Coast.TideAmp * Coast.TideMix); }
 	public TerrainView Ground;
-	public WaterView Water; public UnderView UnderView; public MotorSound Motors;
+	public WaterView Water; public UnderView UnderView; public MistView Mist; public static MistView MistNow; public MotorSound Motors;
 	public Clouds Clouds;
 	public TrackNet Net = new();
 	public TrackView Rails;
@@ -61,7 +61,7 @@ public partial class GameWorld : Node3D
 			Ground = new TerrainView(); AddChild(Ground); Ground.Build(T, P); Log.Info($"ground built ({T.N}² cells)");
 			Water = new WaterView(); AddChild(Water); Water.Build(T, P); Ground.Changed = Water.GroundMoved; Ground.Changed += _ => { FarmView?.GroundMoved(); Dress?.GroundMoved(); }; Log.Info("water built");
 			Clouds = new Clouds { SunDir = () => main.Sky.SunState().sun, Flying = () => Plane?.On == true }; AddChild(Clouds); Clouds.Land = (x, z) => T.SampleH(x, z); Clouds.SeaY = T.Sea ?? 0; Net.Changed += () => Clouds.LandAgain();
-			Clouds.Air = () => { var w = Weather; if (w == null) return (0, 0); var e = w.Eff(); float h = main.Clock.ShownTime, dawn = Mathf.SmoothStep(3.5f, 5.5f, h) * (1 - Mathf.SmoothStep(8, 10.5f, h)); return (w.Cur.Low, Math.Clamp(Math.Max(dawn * (0.75f + Math.Min(0.25f, w.Cur.Low)), w.Wet * 0.75f * (1 - Math.Min(1, e.rain * 1.6f))) * (1 - 0.35f * Math.Min(1, e.wind)), 0, 1)); };
+			Clouds.Air = () => { var w = Weather; if (w == null) return (0, 0); var e = w.Eff(); float h = main.Clock.ShownTime, dawn = Mathf.SmoothStep(3.5f, 5.5f, h) * (1 - Mathf.SmoothStep(8, 10.5f, h)); return (w.Cur.Low * (1 - 0.8f * Math.Min(1, w.Cur.Mist)), Math.Clamp(Math.Max(dawn * (0.75f + Math.Min(0.25f, w.Cur.Low)), w.Wet * 0.75f * (1 - Math.Min(1, e.rain * 1.6f))) * (1 - 0.35f * Math.Min(1, e.wind)), 0, 1)); };
 			Clouds.Clear = () => { bool b = main.Builder?.Active == true; return (main.Cam.Target, b ? Math.Max(700, main.Cam.Dist * 1.5f) : Math.Clamp(main.Cam.Dist * 1.3f, 150, 450), b ? 0.06f : 0.16f); };
 			Clouds.Build(T.W, Math.Max(1300f, 900f + 0.5f * (P.mapStyle == "peaks" ? P.bigMtnHeight : P.maxHeight)), P.seed);   // cumulus base 1.3–1.8 km: over the peaks, and the map view stays clear Log.Info("clouds built");
 			Veg = new Vegetation(T, P); main.Props.Kinds = PlantModels; main.Props.Source = PlantsOf; main.Props.Cleared += r => Veg.ForgetIn(r);   // plants per tile, made as the camera comes near
@@ -171,6 +171,7 @@ public partial class GameWorld : Node3D
 			Veg.Keep = KeepPlant; var swp = System.Diagnostics.Stopwatch.StartNew(); main.Props.Prefill(main.Cam.World); Log.Info($"plants placed ({main.Props.Count} props in {main.Props.Tiles} tiles, {swp.ElapsedMilliseconds} ms)");
 			main.Cam.Bed = (x, z) => T.LookH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W), true);   // (a jump over the map doesn't wait for the land there)
 			main.Cam.Sea = (x, z) => Coast?.On != true || x < 20 || z < 20 || x > T.W - 20 || z > T.W - 20 || T.SampleWater(x, z, plan: true) is var w && !(w.presence > 0 && MathF.Abs(w.surface - T.Sea.Value) < 0.6f) ? null : Coast.Height(x, z, Coast.ShaderTime);
+			Mist = new MistView { Strength = Settings.D.Mist }; AddChild(Mist); Mist.Init(main); MistNow = Mist; Net.Changed += () => Mist.Again();
 			UnderView = new UnderView(); AddChild(UnderView); UnderView.Init(main, this); Motors = new MotorSound(); AddChild(Motors); Motors.Init(main);
 			Sub = new Sub { T = T, C = Coast, Money = Money, Gear = Store, Say = main.Toast }; SubView = new SubView(); AddChild(SubView); SubView.Init(main, Sub); PingView = new PingView(); AddChild(PingView); PingView.Init(main, Sub); SubFx = new SubFx(); AddChild(SubFx); SubFx.Init(main, Sub);
 			Dive = new Dive { T = T, C = Coast, S = Sub, Money = Money, Say = main.Toast, Seed = P.seed, Seen = w => { if (Fishing?.G.Find(g => Fishing.IsWreck(g) && g.X == w.X && g.Z == w.Z) is { } g) Fishing.Known.Add(g); } }; Dive.StormNow = () => Weather?.Cur.Storm ?? 0; Dive.Init(); Sub.Solid = Dive.Solid; Sub.Hold = Dive.InHold; DiveView = new DiveView(); AddChild(DiveView); DiveView.Init(main, Dive);

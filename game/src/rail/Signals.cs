@@ -11,29 +11,31 @@ namespace Trein;
 public partial class TrackNet
 {
 	public sealed class Junc { public Seg Trunk; public Seg[] Branches; }
-	readonly Dictionary<int, Junc> jc = new();
+	// (the drawing asks for points and links on worker threads: the lists are replaced, never emptied or filled while another reads them)
+	volatile System.Collections.Concurrent.ConcurrentDictionary<int, Junc> jc = new();
 	readonly Dictionary<(int, int, float), Dictionary<int, float>> dms = new();
 	(Dictionary<int, float[]> sig, Dictionary<string, string> parent)? blocks; readonly Dictionary<int, Signal[]> sigsOn = new(); readonly Dictionary<int, string[]> names = new();
 
 	/// forget everything worked out from the layout (called on every change)
-	public void ClearRouting() { jc.Clear(); dms.Clear(); blocks = null; links.Clear(); diamonds = null; }
+	public void ClearRouting() { jc = new(); dms.Clear(); blocks = null; linked = null; diamonds = null; }
 
-	readonly Dictionary<int, List<Seg>> links = new(); (List<Seg> of, int n) linksOf;   // the pieces at each node, until the track changes
+	sealed record AtNodes(Dictionary<int, List<Seg>> At, List<Seg> Of, int N); volatile AtNodes linked;   // the pieces at each node, until the track changes
 	/// the pieces that meet at a node (a kept list: do not change it)
 	public List<Seg> Linked(int nid)
 	{
-		if (links.Count == 0 || linksOf.of != Segs || linksOf.n != Segs.Count)
+		var now = linked; if (now == null || now.Of != Segs || now.N != Segs.Count)
 		{
-			links.Clear(); linksOf = (Segs, Segs.Count);
+			var links = new Dictionary<int, List<Seg>>(); int n = Segs.Count;
 			foreach (var s in Segs) { if (s.Pend) continue; foreach (int k in s.A == s.B ? new[] { s.A } : new[] { s.A, s.B }) { if (!links.TryGetValue(k, out var l)) links[k] = l = new(); l.Add(s); } }
+			linked = now = new AtNodes(links, Segs, n);
 		}
-		return links.TryGetValue(nid, out var r) ? r : none;
+		return now.At.TryGetValue(nid, out var r) ? r : none;
 	}
 	static readonly List<Seg> none = new();
 
 	public Junc Junction(int nid)
 	{
-		if (jc.TryGetValue(nid, out var J)) return J;
+		var had = jc; if (had.TryGetValue(nid, out var J)) return J;
 		var ss = Linked(nid); J = null;
 		if (ss.Count == 3)
 		{
@@ -43,7 +45,7 @@ public partial class TrackNet
 			var br = new[] { ss[bi], ss[bj] }.OrderByDescending(s => TrackGeo.WrapPi(LeaveDir(s, nid) - bas)).ToArray();
 			J = new Junc { Trunk = ss[ti], Branches = br };
 		}
-		jc[nid] = J; return J;
+		had[nid] = J; return J;
 	}
 
 	public IEnumerable<TNode> Junctions() => Nodes.Where(n => Linked(n.Id).Count == 3);

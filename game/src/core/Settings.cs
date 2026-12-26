@@ -15,6 +15,7 @@ public class SettingsData
 	public float TreeDistance { get; set; } = 3000f;     // trees and rocks drawn up to
 	public float Detail { get; set; } = 1f;              // detailed models further away (×)
 	public bool Clouds { get; set; } = true;
+	public float Mist { get; set; } = 0;                 // mist low over land and water, 0..1.5 (a file from before 13L: none)
 	public bool LowClouds { get; set; } = false;         // clouds round the peaks and in the valleys (with the realistic ones)
 	public bool RealClouds { get; set; } = false;        // shapes from 3D noise (a file from before 13I: the clouds stay as they were)
 	public bool VolClouds { get; set; } = true;   // raymarched clouds (else the simple puffs)
@@ -107,7 +108,7 @@ public static class Settings
 		bool deck = q == Deck; if (D.Quality == Deck && !deck) { if (D.FpsCap == 40) D.FpsCap = 0; if (D.AutoRes == 40) D.AutoRes = 0; }   // what the Deck's choice brought goes with it
 		D.Quality = q; LightPreset(deck ? 1 : Math.Max(0, Array.IndexOf(Qualities, q)));
 		// the full picture; the Deck: what hardly shows on 800 rows is left out (a guess until tools/bench-options.sh has run on one)
-		D.CloudSteps = deck ? 12 : StepsOf(q); D.CloudHalf = deck; D.VolClouds = true; D.RealClouds = D.LowClouds = q is "high" or "ultra"; D.WaterSimple = false; D.PlantShadows = 2; D.HouseDetail = deck ? 0.8f : 1; D.Life = 2; D.FxHalf = false; D.Msaa = 2;
+		D.CloudSteps = deck ? 12 : StepsOf(q); D.CloudHalf = deck; D.VolClouds = true; D.RealClouds = D.LowClouds = q is "high" or "ultra"; D.Mist = q == "low" ? 0 : 0.8f; D.WaterSimple = false; D.PlantShadows = 2; D.HouseDetail = deck ? 0.8f : 1; D.Life = 2; D.FxHalf = false; D.Msaa = 2;
 		switch (q)
 		{
 			case Deck: D.FpsCap = 40; D.AutoRes = 40; D.RenderScale = 0.67f; D.Shadows = true; D.ShadowDistance = 260; D.TreeDistance = 3000; D.Detail = 1f; D.Clouds = true; break;
@@ -191,6 +192,7 @@ public static class Settings
 		if (sky?.Sun != null) { sky.Sun.ShadowEnabled = D.Shadows; sky.Sun.DirectionalShadowMaxDistance = Math.Clamp(D.ShadowDistance, 80, 1000); }
 		if (props != null) { props.ViewDistance = Math.Clamp(D.TreeDistance, 600, 8000); props.DetailScale = Math.Clamp(D.Detail, 0.4f, 2f); props.Shadows = Math.Clamp(D.PlantShadows, 0, 2); }
 		if (clouds != null) { clouds.Visible = D.Clouds; clouds.Volumetric = D.VolClouds; clouds.Realistic = D.RealClouds; clouds.Low = D.LowClouds; clouds.Steps = Math.Clamp(D.CloudSteps, 6, 60); clouds.Half = D.CloudHalf; }
+		if (GameWorld.MistNow is { } mi) mi.Strength = Math.Clamp(D.Mist, 0, 1.5f);
 		if (WaterView.Current is { } wv) wv.Simple = D.WaterSimple;
 	}
 }

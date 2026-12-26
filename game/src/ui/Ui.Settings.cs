@@ -117,6 +117,7 @@ public partial class Ui
 				b.AddChild(Check("Shadows", D.Shadows, v => { D.Shadows = v; Changed(true); }));
 				b.AddChild(Slider("Shadow distance", 80, 1000, 10, D.ShadowDistance, v => $"{v:0} m", v => { D.ShadowDistance = v; Changed(true); }));
 				b.AddChild(Slider("Trees and rocks drawn up to", 600, 8000, 50, D.TreeDistance, v => $"{v / 1000:0.0} km", v => { D.TreeDistance = v; Changed(true); }));
+				b.AddChild(Slider("Mist over land and water", 0, 1.5f, 0.05f, D.Mist, v => v < 0.03f ? "off" : $"{v * 100:0} %", v => { D.Mist = v < 0.03f ? 0 : v; Changed(false); }));
 				b.AddChild(Slider("Model detail", 0.4f, 2f, 0.05f, D.Detail, v => $"{v:0.00}×", v => { D.Detail = v; Changed(true); }));
 				b.AddChild(Choice("Tall grass", new[] { "Off", "Low", "Medium", "High" }, D.TallGrass, i => { D.TallGrass = i; Changed(true); if (main.World?.Grass != null) { main.World.Grass.Level = i; main.World.Grass.Reset(); } }));
 				break;

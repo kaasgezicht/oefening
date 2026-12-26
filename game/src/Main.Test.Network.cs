@@ -208,6 +208,13 @@ public partial class Main
 {
 	async System.Threading.Tasks.Task TestNetwork(Action<bool, string> Check)
 	{
+		// ---- the points asked for by the drawing on worker threads while the track changes on the main thread (13L: this crashed)
+		{
+			var N0 = World.Net; var ids = N0.Nodes.Select(n => n.Id).Concat(Enumerable.Range(100000, 3000)).ToArray(); int wrong = 0; string first = null; bool stop = false; var was = N0.Junctions().Select(n => n.Id).ToHashSet();
+			var ts = Enumerable.Range(0, 3).Select(w => System.Threading.Tasks.Task.Run(() => { try { while (!System.Threading.Volatile.Read(ref stop)) foreach (int id in ids) if (N0.Junction(id) != null != was.Contains(id)) System.Threading.Interlocked.Increment(ref wrong); } catch (Exception ex) { first = ex.GetType().Name; } })).ToArray();
+			for (var t = System.Diagnostics.Stopwatch.StartNew(); t.ElapsedMilliseconds < 1200 && first == null;) { N0.ClearRouting(); foreach (int id in ids) N0.Junction(id); } System.Threading.Volatile.Write(ref stop, true); System.Threading.Tasks.Task.WaitAll(ts);
+			Check(first == null && wrong == 0, $"network: points asked for from four threads at once: {first ?? "no fault"}, {wrong} wrong answers");
+		}
 		var args = OS.GetCmdlineUserArgs(); int Arg(string n, int d) => args.FirstOrDefault(q => q.StartsWith($"--{n}=")) is { } a ? int.Parse(a[(n.Length + 3)..]) : d; int only = Arg("world", -1), nets = Arg("nets", 4); NetLab.Jog = Arg("jog", 0) * 1e-3f; var T0 = TrackGeo.T; var lim = (RailSettings.MinRadius, RailSettings.MaxGrade); var all = new SortedDictionary<string, (int n, string ex)>(); var did = new SortedDictionary<string, int>(); ulong t0 = Time.GetTicksMsec(); int built = 0, metres = 0;
 		var worlds = await System.Threading.Tasks.Task.Run(() => Enumerable.Range(0, NetLab.Worlds.Length).AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(i => only >= 0 && i != only ? null : NetLab.World(i, 700 + i)).ToList()); Log.Info($"network: worlds made in {(Time.GetTicksMsec() - t0) / 1000.0:0.0} s");
 		for (int w = 0; w < worlds.Count; w++)

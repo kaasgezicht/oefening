@@ -105,7 +105,7 @@ public partial class WeatherView : Node3D
 		var env = sky.Env?.Environment;
 		if (env != null)
 		{
-			float thick = Math.Clamp(Math.Max(e.mist, e.rain * 0.55f + e.snow * 0.6f), 0, 1.4f);
+			float thick = Math.Clamp(Math.Max(e.mist * (1 - 0.5f * Math.Min(1, main.World.Mist?.Strength ?? 0)), e.rain * 0.55f + e.snow * 0.6f), 0, 1.4f);
 			env.FogDepthBegin = Mathf.Lerp(600f, 8f, Math.Min(1, thick)); env.FogDepthEnd = Mathf.Lerp(6000f, 170f, Math.Min(1, thick * 0.9f)); env.FogDepthCurve = Mathf.Lerp(1.4f, 0.7f, Math.Min(1, thick));
 			env.AdjustmentBrightness = 1f + W.Flash * 0.5f;
 			env.AdjustmentEnabled = true;

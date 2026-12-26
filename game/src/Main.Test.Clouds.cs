@@ -51,6 +51,7 @@ public partial class Main
 			("ground", "fair", 11, new(t.X, gy + 40, t.Z), 0.6f, 0.35f), ("cloudy", "cloudy", 14, new(t.X, gy + 40, t.Z), 2.2f, 0.3f), ("above", "cloudy", 11, new(t.X, b + 2600, t.Z), 0.6f, -0.5f), ("among", "cloudy", 16, new(t.X, b + 500, t.Z), 0.6f, 0.05f),
 			("level", "fair", 9, new(t.X, b - 250, t.Z), 1.2f, 0.06f), ("dusk", "cloudy", 20.2f, new(t.X, gy + 40, t.Z), -1.2f, 0.2f), ("storm", "storm", 15, new(t.X, b + 1500, t.Z), -1.3f, -0.02f), ("deck", "overcast", 12, new(t.X, b + 1200, t.Z), 0.9f, -0.25f), ("under", "overcast", 12, new(t.X, gy + 60, t.Z), 0.9f, 0.25f), ("stormlow", "storm", 15, new(t.X, gy + 40, t.Z), 2.2f, 0.25f), ("high", "fair", 13, new(t.X, 9000, t.Z), 0.6f, -1.1f),
 		};
+		if (args.Contains("--mist")) { await MistPictures(dir, c0); Quit(0); return; }
 		if (args.Contains("--low")) { await LowPictures(dir, c0); Quit(0); return; }
 		if (args.Contains("--travel")) { await TravelPictures(dir, c0); Quit(0); return; }
 		if (args.Contains("--move"))   // a slow flight through the sky, 24 pictures: does anything flicker, crawl or jump

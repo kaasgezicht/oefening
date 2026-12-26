@@ -96,7 +96,7 @@ public partial class Clouds : Node3D
 		Jobs.Run(() =>
 		{
 			if (pk < 0) for (int j = 0; j < 160; j++) for (int i = 0; i < 160; i++) pk = Math.Max(pk, H((i + 0.5f) * size / 160, (j + 0.5f) * size / 160));
-			var g = had ?? LowCloud.Ground(x0, z0, H); var st = new Weather.State(); float[] lows = null; const int C = 8, K = LowCloud.N / C + 1; if (M != null) { lows = new float[K * K]; for (int j = 0; j < K; j++) for (int i = 0; i < K; i++) { M.Get(x0 + i * C * LowCloud.Cell, z0 + j * C * LowCloud.Cell, t, se, 1, st); lows[j * K + i] = st.Low; } }
+			var g = had ?? LowCloud.Ground(x0, z0, H); var st = new Weather.State(); float[] lows = null; const int C = 8, K = LowCloud.N / C + 1; if (M != null) { lows = new float[K * K]; for (int j = 0; j < K; j++) for (int i = 0; i < K; i++) { M.Get(x0 + i * C * LowCloud.Cell, z0 + j * C * LowCloud.Cell, t, se, 1, st); lows[j * K + i] = st.Low * (1 - 0.8f * Math.Min(1, st.Mist)); } }
 			float LowAt(int i, int j) { if (lows == null) return low; int a = i / C, b = j / C; float f = i % C / (float)C, v = j % C / (float)C; return (lows[b * K + a] * (1 - f) + lows[b * K + a + 1] * f) * (1 - v) + (lows[(b + 1) * K + a] * (1 - f) + lows[(b + 1) * K + a + 1] * f) * v; }
 			var r = LowCloud.Make(g, wind, pk, LowAt, damp); var by = new byte[r.map.Length * 4]; Buffer.BlockCopy(r.map, 0, by, 0, by.Length); return (g, r, by, pk);
 		}, q =>
