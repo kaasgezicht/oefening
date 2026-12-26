@@ -29,6 +29,7 @@ public sealed class Vegetation
 		float gx = (G.Sample(fx + e, fz) - G.Sample(fx - e, fz)) / (2 * e), gz = (G.Sample(fx, fz + e) - G.Sample(fx, fz - e)) / (2 * e);
 		double slope = Math.Atan(Math.Sqrt(gx * gx + gz * gz)) * 57.3;
 		int k = (Math.Clamp((int)(z / T.cs), 0, T.N - 1) * T.N + Math.Clamp((int)(x / T.cs), 0, T.N - 1)) * 4; var d = T.Data;
+		if (T.Cover != null) { var s = T.Cover.Soil(fx, fz, h); var w = T.Rivers.At(fx, fz); return (h, slope, s.wet, s.sed, s.shore, w.presence > 0 && w.surface > h - margin || T.Sea is float sl && h - margin < sl); }
 		var wt = T.SampleWater(fx, fz); bool water = wt.presence > 0 && wt.surface > h - margin;
 		return (h, slope, d[k] / 255.0, d[k + 1] / 255.0, d[k + 2] / 255.0, water);
 	}

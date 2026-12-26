@@ -26,6 +26,12 @@ public partial class Main
 		if (T.Land == null) GD.Print(LandLine(T, 5));   // (made in regions: --land=numbers measures it)
 		var want = q.Skip(1).ToHashSet(); string dir = q[0]; DirAccess.MakeDirRecursiveAbsolute(dir); var vp = GetViewport(); ui.Visible = false; Clock.Speed = 0; Coast.Still = 1000; Settings.D.Clouds = false; ApplySettings(); var ranges = new (string n, float d, float p)[] { ("near", 160, 0.28f), ("play", 900, 0.6f), ("high", 3000, 0.95f) };
 		var mine = (OS.GetCmdlineUserArgs().FirstOrDefault(o => o.StartsWith("--places="))?[9..] ?? "").Split(',', System.StringSplitOptions.RemoveEmptyEntries).Select(o => o.Split(':')).Select(o => (name: o[0], x: float.Parse(o[1]), z: float.Parse(o[2]))).ToList();   // (--places=<name>:<x>:<z>,…: only those)
+		if (want.Contains("fly") && mine.Count > 0)   // a flight: down from 6 km to the ground at the first place, then 1.5 km past it
+		{
+			var (_, fx, fz) = mine[0]; vp.Disable3D = true; await ViewAt(new Vector3(fx, T.Surface(fx, fz) + 2, fz), 6000, 1.0f, 0.7f); await Frames(40);
+			for (int k = 0; k < 40; k++) { float u = System.Math.Min(1, k / 27f), v = System.Math.Max(0, k - 27) / 12f, px = fx - v * 1100, pz = fz + v * 1000; vp.Disable3D = true; await ViewAt(new Vector3(px, T.Surface(px, pz) + 2, pz), 6000 * Mathf.Pow(200 / 6000f, u), Mathf.Lerp(1.0f, 0.4f, u), 0.7f); await Frames(12); vp.Disable3D = false; await Frames(3); vp.GetTexture().GetImage().SavePng($"{dir}/fly-{k:00}.png"); }
+			GD.Print($"land picture fly ({sw.ElapsedMilliseconds / 1000} s)"); return;
+		}
 		foreach (var (n, x, z) in mine.Count > 0 ? mine : LandLook.Places(T)) foreach (var (r, d, p) in ranges)
 			{
 				if (mine.Count == 0 && want.Count > 0 && (!want.Overlaps(new[] { n, "all" }) && want.Overlaps(new[] { "mountain", "valley", "plain", "coast", "river", "lake" }) || !want.Contains(r) && want.Overlaps(new[] { "near", "play", "high" }))) continue;
@@ -107,6 +113,15 @@ public partial class Main
 			// beaches in the bays, cliffs on the capes: how high the ground gets within 70 m of the water
 			var shr = LandLook.Shores(B); float RiseOf(System.Func<float, bool> f) { var l = shr.Where(q => f(q.open)).ToList(); var t = Enumerable.Range(0, 30).Select(k => l[k * l.Count / 30]).ToList(); var r = new float[30]; Jobs.For(30, k => r[k] = LandLook.Rise(B, t[k].x, t[k].z, L.Height)); System.Array.Sort(r); return r[15]; }
 			float inBay = RiseOf(q => q is > 0.2f and < 0.36f), atCape = RiseOf(q => q > 0.62f); Check(inBay < 5 && atCape > 11, $"bigland: 70 m from the sea the land is {inBay:0.0} m high in a bay and {atCape:0.0} m on a cape (the middle of 30 each)");
+			// what lies on the ground: the same from near (per point) and from afar (the coarse map), sand only by the water, and no tree in it
+			{
+				var C = B.Cover; var vg = new Vegetation(B, wp); var at = Enumerable.Range(0, 12).Select(k => shr[k * shr.Count / 12]).ToList(); var wood = new int[12]; var wetT = new int[12]; var high = new int[12]; var sandy = new int[12];
+				Jobs.For(12, k => { int ti = (int)(at[k].x / Vegetation.TS), tj = (int)(at[k].z / Vegetation.TS); var t = vg.Tile(ti, tj); foreach (var l in t.Trees) for (int q = 0; q + 7 < l.Count; q += 8) { wood[k]++; var w = B.SampleWater(l[q], l[q + 2]); if (w.presence > 0 && w.surface > L.Height(l[q], l[q + 2]) + 0.05f) wetT[k]++; }
+					for (int q = 0; q < 1024; q++) { float x = at[k].x + (q % 32 - 16) * 16, z = at[k].z + (q / 32 - 16) * 16, h = L.Height(x, z); if (h < B.Sea + 6 || Rv.Outside(x, z, 0) < 45) continue; high[k]++; if (C.Shore(x, z, h) > 0.3f) sandy[k]++; } });
+				Check(wood.Sum() > 60 && wetT.Sum() == 0 && high.Sum() > 1000 && sandy.Sum() == 0, $"bigland: on 12 coasts {wetT.Sum()} of {wood.Sum()} trees stand in water; {sandy.Sum()} of {high.Sum()} places more than 6 m up are sand");
+				double nearF = 0, farF = 0, worstF = 0; foreach (var (i, j) in picks) { double a1 = 0, b1 = 0; for (int q = 0; q < 1024; q++) { float x = i * 2048 + (q % 32) * 64 + 32, z = j * 2048 + (q / 32) * 64 + 32, h = L.Height(x, z), gx = (L.Height(x + 8, z) - L.Height(x - 8, z)) / 16, gz = (L.Height(x, z + 8) - L.Height(x, z - 8)) / 16; var so = C.Soil(x, z, h); a1 += C.Forest(x, z, h, Mathf.RadToDeg(Mathf.Atan(Mathf.Sqrt(gx * gx + gz * gz))), so.wet, so.shore, so.depth) / 1024; b1 += B.Data[((int)(z / B.cs) * B.N + (int)(x / B.cs)) * 4 + 3] / 255.0 / 1024; } nearF += a1 / picks.Count; farF += b1 / picks.Count; worstF = System.Math.Max(worstF, System.Math.Abs(a1 - b1)); }
+				Check(nearF > 0.05 && worstF < 0.12, $"bigland: forest over 6 regions {nearF:P0} from near and {farF:P0} on the coarse map (at most {worstF:P0} apart)");
+			}
 			// a river that reaches the sea in a narrow inlet goes on to where there is water all round
 			var mouths = Rv.Segs.Where((g, k) => k % 4 == 3 && g.S1 < B.Sea + 0.01f && !ends.Contains((g.X1, g.Z1))).ToList(); var tryM = Enumerable.Range(0, System.Math.Min(40, mouths.Count)).Select(k => mouths[k * mouths.Count / System.Math.Min(40, mouths.Count)]).ToList(); int shut = 0;
 			Jobs.For(tryM.Count, k => { var g = tryM[k]; int wetR = 0; for (int a = 0; a < 16; a++) if (L.Height(g.X1 + Mathf.Cos(a * Mathf.Tau / 16) * 40, g.Z1 + Mathf.Sin(a * Mathf.Tau / 16) * 40) < B.Sea) wetR++; if (wetR < 7 || L.Height(g.X1, g.Z1) > B.Sea) System.Threading.Interlocked.Increment(ref shut); });
@@ -134,6 +149,7 @@ public partial class Main
 		var bed = LandLook.Piece(T, 0, 0, (x, z) => 50 + 0.02f * z + System.Math.Min(20, 0.1f * System.MathF.Abs(x - 1024))); Check(bed.Streams is > 0.3 and < 0.7 && bed.Sunk == 0, $"land: one valley over 2 km has one stream bed (0.49 km per km²): {bed.Streams:0.00}");
 		var w = new Terrain { N = 64, W = 4096, cs = 64, H = new float[64 * 64], Water = new float[64 * 64 * 4] }; for (int j = 0; j < 64; j++) for (int i = 0; i < 64; i++) { int k = (j * 64 + i) * 4; w.Water[k] = 5; w.Water[k + 3] = i > j ? 1 : 0; }
 		var steps = LandLook.Piece(w, 0, 0, (x, z) => 0); Check(steps.Straight is > 60 and < 68, $"land: water in squares of 64 m has an edge that is straight for {steps.Straight:0} m");
+		{ string sh = FileAccess.GetFileAsString("res://shaders/terrain.gdshaderinc"); int v0 = sh.IndexOf("void vertex()"), v1 = sh.IndexOf("vec3 srgb("); string vx = v0 >= 0 && v1 > v0 ? sh[v0..v1] : ""; Check(vx.Contains("MAIN_CAM_INV_VIEW_MATRIX[3].xyz + world_origin") && !vx.Contains("distance(CAMERA_POSITION_WORLD"), "land: the ground has the same shape in its shadow as in the picture (or it throws shadows on itself)"); }
 		var p = LandLook.Places(World.T).Select(q => q.name).ToList(); Check(p.Contains("mountain") && p.Contains("plain") && p.Contains("coast"), $"land: places to look at in this world: {string.Join(", ", p)}");
 	}
 }

@@ -22,7 +22,7 @@ public partial class TerrainView : Node3D
 	Terrain T; ShaderMaterial mat, matOpen; ArrayMesh grid; void Set(string k, Variant v) { mat.SetShaderParameter(k, v); matOpen.SetShaderParameter(k, v); }
 	public float DetailScale = 1f;
 	public ImageTexture MapTex, WaterTex, MtnTex, NrmTex;
-	Texture2DArray hts, msk; Rid htsRid, mskRid;
+	Texture2DArray hts, msk, cov; Rid htsRid, mskRid, covRid;
 	float leaf; int levels; float[] range;
 	class Node { public int L, X, Z, Layer = -1, Want; public bool Pending; public float Min, Max; public long Used, MadeF; public MeshInstance3D Mi; public List<Portal> Open; public int OpenVer = -1; }
 	/// the tunnel mouths of the track now (after each Carve), at most MaxOpen in one node: a node that has some is drawn with the shader that leaves them out
@@ -70,13 +70,14 @@ public partial class TerrainView : Node3D
 		var h0 = Image.CreateEmpty(TN, TN, false, Image.Format.Rf); var m0 = Image.CreateEmpty(TN, TN, false, Image.Format.R8);
 		for (int i = 0; i < Layers; i++) { hl.Add(h0); ml.Add(m0); }
 		hts = new Texture2DArray(); hts.CreateFromImages(hl); msk = new Texture2DArray(); msk.CreateFromImages(ml); htsRid = hts.GetRid(); mskRid = msk.GetRid();
+		{ var cl = new Godot.Collections.Array<Image>(); var c0 = Image.CreateEmpty(TN, TN, false, Image.Format.Rgba8); for (int i = 0; i < (T.Cover != null ? Layers : 1); i++) cl.Add(c0); cov = new Texture2DArray(); cov.CreateFromImages(cl); covRid = cov.GetRid(); }   // (what lies on the ground, per node: only in a big world made in regions)
 		for (int i = Layers - 1; i >= 0; i--) freeLayers.Push(i);
 		mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain.gdshader") }; matOpen = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain_open.gdshader") };
 		Set("map_tex", MapTex); Set("water_tex", WaterTex); Set("mtn_tex", MtnTex); Set("nrm_tex", NrmTex);
-		Set("hts", hts); Set("msk", msk); Set("coarse_cs", T.cs); Set("half_cell", T.G.cs * 0.5f);
+		Set("hts", hts); Set("msk", msk); Set("cov", cov); Set("coarse_cs", T.cs); Set("half_cell", T.G.cs * 0.5f);
 		Set("world_size", T.W); Set("sea_level", T.Sea ?? -1000f); Set("fine_land", T.Land != null ? 1f : 0f);
 		Set("snow_height", p.snowLine * Math.Max(p.maxHeight, p.mapStyle == "peaks" ? p.bigMtnHeight * 0.8f : p.maxHeight));
-		Set("detail_tex", DetailNoise());
+		Set("tree_height", p.treeLine * p.maxHeight); Set("detail_tex", DetailNoise());
 		grid = GridMesh();
 		// the quadtree: leaves of 32 fine cells; levels until one node covers the world
 		leaf = Q * T.G.cs; levels = 1; while (leaf * (1 << (levels - 1)) < T.W) levels++;
@@ -128,9 +129,10 @@ public partial class TerrainView : Node3D
 		n.Used = frame; return n;
 	}
 
+	public const float CovStep = 32;   // nodes with points this far apart or closer have their own map of the ground; further off the coarse map does
 	static readonly System.Collections.Concurrent.ConcurrentBag<float[]> spare = new(); static readonly byte[] noMask = new byte[TN * TN];
 	/// a node's heights and track mask (worker thread): near nodes from the fine grid (earthworks and all), far ones from the height function
-	(float[] h, byte[] m, float mn, float mx) Make(int l, int x, int z)
+	(float[] h, byte[] m, byte[] c, float mn, float mx) Make(int l, int x, int z)
 	{
 		float s = Size(l), sp = s / Q, x0 = x * s, z0 = z * s; if (!spare.TryTake(out var h)) h = new float[TN * TN]; byte[] m = null; float mn = 1e9f, mx = -1e9f;
 		bool fine = sp <= 4 * T.G.cs + 0.01f; var G = T.G;
@@ -143,7 +145,7 @@ public partial class TerrainView : Node3D
 				if (a >= 1 && b >= 1 && a <= Q + 1 && b <= Q + 1) { mn = Math.Min(mn, v); mx = Math.Max(mx, v); }
 				if (fine) { byte k = G.MaskAt(px, pz); if (k > 0) (m ??= new byte[TN * TN])[b * TN + a] = k; }
 			}
-		return (h, m, mn, mx);
+		return (h, m, T.Cover != null && sp < CovStep * 1.5f ? T.Cover.Map(x0 + G.cs * 0.5f - sp, z0 + G.cs * 0.5f - sp, sp, TN, h) : null, mn, mx);
 	}
 	/// the lowest ground of the track bed (mask ≥ 128) within a coarse sample's cell, or +∞: points 8–16 m apart miss a cutting
 	/// (the hill closed over the line in the distance and where the near ground morphs into its parent)
@@ -154,11 +156,12 @@ public partial class TerrainView : Node3D
 			if (G.MaskAt(px + dx, pz + dz) >= 128) low = Math.Min(low, G.Sample(px + dx, pz + dz));
 		return low;
 	}
-	void Fill(Node n, (float[] h, byte[] m, float mn, float mx) d)
+	void Fill(Node n, (float[] h, byte[] m, byte[] c, float mn, float mx) d)
 	{
 		if (n.Layer < 0) { if (freeLayers.Count == 0) Evict(); if (freeLayers.Count == 0) return; n.Layer = freeLayers.Pop(); }
 		using (var im = Image.CreateFromData(TN, TN, false, Image.Format.Rf, System.Runtime.InteropServices.MemoryMarshal.AsBytes(d.h.AsSpan()))) RenderingServer.Texture2DUpdate(htsRid, im, n.Layer);
 		using (var im = Image.CreateFromData(TN, TN, false, Image.Format.R8, d.m ?? noMask)) RenderingServer.Texture2DUpdate(mskRid, im, n.Layer);
+		if (d.c != null) using (var im = Image.CreateFromData(TN, TN, false, Image.Format.Rgba8, d.c)) RenderingServer.Texture2DUpdate(covRid, im, n.Layer);
 		if (spare.Count < 64) spare.Add(d.h);
 		n.Min = d.mn; n.Max = d.mx; Made++;
 	}

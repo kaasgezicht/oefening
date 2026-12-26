@@ -36,6 +36,7 @@ public static partial class WorldGen
 			data[n * 4 + 1] = (byte)Math.Round(Clamp(depo != null ? depo[n] / dmax : 0, 0, 1) * 255);
 			data[n * 4 + 2] = (byte)Math.Round(Clamp(T.Shore != null ? T.Shore[n] : 0, 0, 1) * 255);
 		}
+		if (T.Cover != null) Jobs.For(N, j => { for (int i = 0; i < N; i++) data[(j * N + i) * 4 + 2] = (byte)(T.Cover.Shore((i + 0.5f) * T.cs, (j + 0.5f) * T.cs, T.H[j * N + i], T.cs) * 255); });   // (the shores as the fine ground has them)
 		T.Data = data;
 	}
 
@@ -50,7 +51,7 @@ public static partial class WorldGen
 			for (int i = 0; i < N; i++)
 			{
 				int n = j * N + i; double x = (i + 0.5) * cs, z = (j + 0.5) * cs, ny = nrm[n * 4 + 1] / 127.5 - 1, slope = Math.Acos(Clamp(ny, 0, 1)) * 57.3;
-				float h = T.H[n]; bool water = T.Water[n * 4 + 3] > 0 && T.Water[n * 4] > h - 1.2f;
+				float h = T.H[n]; bool water = T.Water[n * 4 + 3] > 0 && T.Water[n * 4] > h - 1.2f; if (T.Cover != null) { var w = T.Rivers.At((float)x, (float)z); water = w.presence > 0 && w.surface > h || h < T.Sea + 1.2f; }
 				fm[n] = water ? 0 : (float)veg.Chance(x, z, h / p.maxHeight, slope, data[n * 4] / 255.0, data[n * 4 + 2] / 255.0);
 			}
 		});

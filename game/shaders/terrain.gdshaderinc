@@ -5,6 +5,7 @@ uniform sampler2D mtn_tex : filter_linear, repeat_disable;     // mountain mask
 uniform sampler2D nrm_tex : filter_linear_mipmap, repeat_disable; // ground normal x, z
 uniform sampler2DArray hts : filter_linear, repeat_disable;  // per terrain node: heights (35 × 35, a border of one all round)
 uniform sampler2DArray msk : filter_linear, repeat_disable;  // per terrain node: track bed and its cut/fill slopes
+uniform sampler2DArray cov : filter_linear, repeat_disable;  // per terrain node, big worlds made in regions: wetness and depth of the water, sediment, shore, forest (LandCover.Map)
 uniform float coarse_cs = 8.0;
 uniform float half_cell = 2.0;                                // node grids sit on the fine cells' centres (where the ground's values are)                                // the coarse map's cell (its normals are used where nodes are coarser)
 instance uniform vec4 node;    // x0, z0, size, texture layer
@@ -26,6 +27,7 @@ uniform float sea_level = -1000.0;
 uniform float tide = 0.0;       // the sea now, above or below sea_level (Coast.Tide)
 uniform float tide_amp = 0.0;   // high water above sea_level; 0 without tides
 uniform float snow_height = 900.0;
+uniform float tree_height = 400.0;   // where the woods end
 uniform float fine_land = 0.0;   // 1: a big world made in regions (its map of shores is coarse: cliffs are not sand)
 uniform float caustics = 0.0;   // light patterns on the sea floor; only while the eye is under water (UnderView)
 global uniform vec4 season;    // spring, summer, autumn, winter weights (WeatherView)
@@ -42,7 +44,8 @@ void vertex() {
 	// the node's grid (x, z in 0..32; y = 1 on the skirts), turned into its parent's grid toward the end of its range (CDLOD morph)
 	vec2 g = VERTEX.xz; float sp = node.z / 32.0;
 	vec2 wp = node.xy + half_cell + g * sp; float h = hgt(g);
-	float d = distance(CAMERA_POSITION_WORLD + world_origin, vec3(wp.x, h, wp.y));
+	// (the player's camera, in the shadow pass too: there CAMERA_POSITION_WORLD is the light, the ground turned into its coarser grid and threw shadows on itself)
+	float d = distance(MAIN_CAM_INV_VIEW_MATRIX[3].xyz + world_origin, vec3(wp.x, h, wp.y));
 	float m = clamp((d - morph.x) / max(morph.y - morph.x, 1.0), 0.0, 1.0);
 	g -= fract(g * 0.5) * 2.0 * m;
 	wp = node.xy + half_cell + g * sp; h = hgt(g) - VERTEX.y * sp * 2.0;
@@ -64,13 +67,19 @@ void fragment() {
 #endif
 	vec2 uv = wpos.xz / world_size;
 	vec4 m = texture(map_tex, uv);
-	float wet = m.r, sed = m.g, shore = m.b, forest = m.a;
 	float mtn = texture(mtn_tex, uv).r;
 	vec2 wt = texture(water_tex, uv).rg;
 	wt.x += tide * step(-900.0, sea_level) * (1.0 - smoothstep(0.0, 2.5, wt.x - sea_level));   // the sea and the river mouths go up and down
 	// the normal: from the node's own heights where they are finer than the coarse map, else from the coarse map's normals
 	float sp = node.z / 32.0; vec2 gg = (wpos.xz - node.xy - half_cell) / sp;
 	vec3 nn0 = normalize(vec3(hgt(gg - vec2(1.0, 0.0)) - hgt(gg + vec2(1.0, 0.0)), 2.0 * sp, hgt(gg - vec2(0.0, 1.0)) - hgt(gg + vec2(0.0, 1.0))));
+	if (fine_land > 0.5) {
+		// near: the node's own map; nodes with points 32 m apart turn into the coarse map as they turn into their parent
+		float cd = distance(CAMERA_POSITION_WORLD + world_origin, wpos), far = sp > 48.0 ? 1.0 : sp > 24.0 ? clamp((cd - morph.x) / max(morph.y - morph.x, 1.0), 0.0, 1.0) : 0.0;
+		vec4 f = texture(cov, vec3((gg + 1.5) / 35.0, node.w)); vec2 fw = vec2(wpos.y + max(f.r * 2.0 - 1.0, 0.0) * 12.0, step(0.502, f.r)); f.r = min(f.r * 2.0, 1.0);
+		if (far < 1.0) { m = mix(f, m, far); wt = far > 0.5 ? wt : fw; }
+	}
+	float wet = m.r, sed = m.g, shore = m.b, forest = m.a;
 	vec2 nxz = texture(nrm_tex, uv).rg * 2.0 - 1.0;
 	vec3 nc = normalize(vec3(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.0)), nxz.y));
 	vec3 n = normalize(mix(nn0, nc, smoothstep(coarse_cs, coarse_cs * 2.0, sp)));
@@ -100,6 +109,12 @@ void fragment() {
 	float rockAmt = smoothstep(0.30, 0.48, slope + mtn * 0.12 + (mid - 0.5) * 0.12);
 	rockAmt = max(rockAmt, smoothstep(0.6, 0.95, mtn) * smoothstep(0.12, 0.3, slope));
 	float ba = wpos.y * 0.9 + mid * 6.0;
+	if (fine_land > 0.5) {
+		// over the tree line of the high mountains of a big world: duller, thinner grass, then scree and bare rock below the snow, in patches and tongues
+		float up = (wpos.y - tree_height) / max(snow_height - tree_height, 50.0), rag = (big - 0.5) * 0.7 + (mid - 0.5) * 0.35 + (fine - 0.5) * 0.2;
+		c = mix(c, srgb(vec3(0.56, 0.57, 0.36)) * (0.88 + 0.24 * fine), smoothstep(0.0, 0.4, up + rag * 0.5) * 0.75);
+		rockAmt = max(rockAmt, smoothstep(0.3, 0.75, up + rag * 0.8 + slope * 1.6 - 0.1) * 0.95);
+	}
 	float bands = mix(0.5 + 0.5 * sin(ba), 0.5, smoothstep(0.6, 2.0, fwidth(ba)));   // layers fade out where they would shimmer
 	vec3 rock = mix(srgb(vec3(0.58, 0.54, 0.50)), srgb(vec3(0.72, 0.66, 0.58)), bands * 0.6 + fine * 0.4);
 	rock = mix(rock, srgb(vec3(0.46, 0.44, 0.42)), smoothstep(0.6, 0.9, mtn) * 0.5);
