@@ -66,6 +66,8 @@ varying vec3 wpos;
 varying float surf;      // the water surface before the swell moved it
 varying vec2 flowv;
 varying float fallf;
+varying float outf;      // how far outside a river or lake of a big world (m)
+varying float brookf;   // a brook of a big world: shallow
 varying vec3 sw;         // swell slope x, z and crest 0..1
 varying float glintVar;  // normal variation inside the pixel (fragment → light)
 varying vec3 flatN;      // straight up, in view space (the body is lit as a flat surface)
@@ -131,10 +133,12 @@ float hull_half(float u, float y) {
 
 void vertex() {
 	if (!is_sea) VERTEX.y += tide * COLOR.a;
+	// far away the ground is drawn with fewer points and would cover narrow water: it comes up a little with the distance, and is cut off at its own edge (fragment)
+	if (!is_sea && fine_ground > 0.5) VERTEX.y += clamp(distance((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD) - 400.0, 0.0, 6000.0) * 0.004;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz + world_origin;
 	surf = wpos.y;
 	flowv = is_sea ? vec2(0.0) : (COLOR.rg * 2.0 - 1.0) / flow_scale;
-	fallf = is_sea ? 0.0 : COLOR.b;
+	fallf = is_sea ? 0.0 : COLOR.b; brookf = is_sea ? 0.0 : UV.x; outf = is_sea ? -9.0 : UV.y;
 	sw = vec3(0.0);
 	wp0 = wpos.xz; wH = 0.0;
 	float dc = length(wp0 - (CAMERA_POSITION_WORLD + world_origin).xz), dep = surf - groundH(wp0);
@@ -159,6 +163,7 @@ void fragment() {
 	vec3 W = wpos;
 	vec3 V = normalize((CAMERA_POSITION_WORLD + world_origin) - W);
 	float dist = length((CAMERA_POSITION_WORLD + world_origin) - W);
+	if (outf > 1.5 && dist > 500.0) discard;
 	float hullF = 0.0;   // foam along the hulls under way
 	if (is_sea && dist < 700.0) for (int i = 0; i < 4; i++) {
 		if (hull_p[i].w < 0.5) continue; vec3 q = W - hull_p[i].xyz; if (dot(q.xz, q.xz) > 81.0) continue;
@@ -168,7 +173,7 @@ void fragment() {
 		hullF = max(hullF, (1.0 - smoothstep(0.1, 0.25 + 0.9 * sp * smoothstep(-6.0, 5.0, u), off)) * (0.35 + 0.65 * sp));
 	}
 	// depth: from the smooth ground height (decides where there is water); near the camera the depth buffer refines it where both agree
-	float depthT = max(surf - groundH(W.xz), 0.0);
+	float depthT = max(surf - groundH(W.xz), 0.0); if (brookf > 0.5) depthT = min(depthT, 0.7);
 	vec2 ob = max(max(-W.xz, W.xz - world_size), 0.0); float od = max(ob.x, ob.y);
 	if (od > 0.0) depthT = max(depthT, min(70.0, 40.0 + od * 0.03));                       // the open sea past the map's edge
 	else if (is_sea && min(min(W.x, W.z), world_size - max(W.x, W.z)) < cell * 2.5) depthT = max(depthT, 30.0);
@@ -190,7 +195,7 @@ void fragment() {
 		ag = max(ag, fine_ground);   // big worlds: the coarse ground misses the fine detail, the depth buffer has the real ground
 		depth = mix(depthT, db, max(nw * ag, fine_ground * (1.0 - smoothstep(1.0, 3.0, depthT))));   // (where the coarse ground knows of no bed, the real one at any distance)
 	}
-	else if (fine_ground > 0.5) depth = max(depth, 1.5);   // no depth buffer (some renderers): the coarse ground takes a river bed for dry land, and all its water for a shoreline
+	else if (fine_ground > 0.5) depth = max(depth, brookf > 0.5 ? 0.9 : 1.5);   // no depth buffer (some renderers): the coarse ground takes a river bed for dry land, and all its water for a shoreline
 	// the bottom's slope from the ground half a cell either way (screen derivatives of the bilinear height spiked at every texel
 	// edge and drew a grid of dashed foam lines on deep water)
 	float eh = cell * 0.5;

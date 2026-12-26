@@ -206,7 +206,7 @@ public sealed class RegionSet
 	public float Height(float x, float z)
 	{
 		float fx = x / 8 - 0.5f, fz = z / 8 - 0.5f; int i = (int)MathF.Floor(fx), j = (int)MathF.Floor(fz); float u = fx - i, v = fz - j;
-		float R(int b) => Cub(Cell(i - 1, b), Cell(i, b), Cell(i + 1, b), Cell(i + 2, b), u); return Cub(R(j - 1), R(j), R(j + 1), R(j + 2), v);
+		float R(int b) => Cub(Cell(i - 1, b), Cell(i, b), Cell(i + 1, b), Cell(i + 2, b), u); float h = Cub(R(j - 1), R(j), R(j + 1), R(j + 2), v); return T?.Rivers != null ? T.Rivers.Beds(h, x, z) : h;
 	}
 	/// a page of the fine ground: n × n cells of cs metres from (x0, z0) on (as Height, every cell of the land read once)
 	public float[] Page(float x0, float z0, int n, float cs)
@@ -216,7 +216,7 @@ public sealed class RegionSet
 		for (int j = 0; j < n; j++)
 		{
 			float f = (z0 + (j + 0.5f) * cs) / 8 - 0.5f - j0; int b = (int)f; f -= b; for (int i = 0; i < m; i++) row[i] = Cub(a[(b - 1) * m + i], a[b * m + i], a[(b + 1) * m + i], a[(b + 2) * m + i], f);
-			for (int i = 0; i < n; i++) { float g = (x0 + (i + 0.5f) * cs) / 8 - 0.5f - i0; int c = (int)g; g -= c; o[j * n + i] = Cub(row[c - 1], row[c], row[c + 1], row[c + 2], g); }
+			for (int i = 0; i < n; i++) { float g = (x0 + (i + 0.5f) * cs) / 8 - 0.5f - i0; int c = (int)g; g -= c; o[j * n + i] = Cub(row[c - 1], row[c], row[c + 1], row[c + 2], g); if (T?.Rivers != null) o[j * n + i] = T.Rivers.Beds(o[j * n + i], x0 + (i + 0.5f) * cs, z0 + (j + 0.5f) * cs); }
 		}
 		return o;
 	}

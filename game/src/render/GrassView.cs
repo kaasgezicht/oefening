@@ -52,7 +52,7 @@ public partial class GrassView : Node3D
 		var G = T.G; float cs = G.cs; int i = G.Cell(x), j = G.Cell(z); rough &= T.Land != null; bool made = !rough || G.Has(i >> Grid.Sh, j >> Grid.Sh); float h = rough ? T.Coarse(x, z) : G.H(i, j);   // the fine ground
 		if (T.Sea is float sl && h < sl + 2.2f) return 0;   // beaches
 		if (T.Data != null && T.Data[k * 4 + 2] > 110) return 0;   // sandy lake shores
-		if (T.Water != null && T.Water[k * 4 + 3] > 0 && T.Water[k * 4] > h - 0.4f) return 0;
+		if (T.Rivers != null) { var w = T.Rivers.At(x, z); if (w.presence > 0 && w.surface > h - 0.4f) return 0; } else if (T.Water != null && T.Water[k * 4 + 3] > 0 && T.Water[k * 4] > h - 0.4f) return 0;
 		bool Bad(int a, int b) => made && G.Mask(a, b) > 0;
 		if (Bad(i, j) || (V != null && V.List.Count > 0 && V.Blocks(x, z))) return 0;
 		if (Blocked(x, z)) return 0;   // runways and the like

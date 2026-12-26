@@ -30,7 +30,7 @@ public class Air
 		for (float u = -Len / 2 - 20; u <= Len / 2 + 20.1f; u += 10)
 		{
 			var p = P(x0, z0, h, u, 0); float g = T.SampleH(p.X, p.Y); var w = T.SampleWater(p.X, p.Y); U.Add(u); Hs.Add(g);
-			if (w.presence > 0 && w.surface > g - 0.1f) { if (T.Sea is float sl && MathF.Abs(w.surface - sl) < 0.6f) lake = true; int i = Math.Clamp((int)(p.X / T.cs), 0, T.N - 1), j = Math.Clamp((int)(p.Y / T.cs), 0, T.N - 1); float kd = T.Water[(j * T.N + i) * 4 + 3]; if (T.Shore != null && T.Shore[j * T.N + i] > 0.9f) lake = true; wet += 10; }
+			if (w.presence > 0 && w.surface > g - 0.1f) { if (T.Sea is float sl && MathF.Abs(w.surface - sl) < 0.6f) lake = true; int i = Math.Clamp((int)(p.X / T.cs), 0, T.N - 1), j = Math.Clamp((int)(p.Y / T.cs), 0, T.N - 1); float kd = T.Water[(j * T.N + i) * 4 + 3]; if (T.Rivers != null ? T.Rivers.Kind(p.X, p.Y) == 1 : T.Shore != null && T.Shore[j * T.N + i] > 0.9f) lake = true; wet += 10; }
 		}
 		int n = U.Count; float mu = U.Average(), mh = Hs.Average(), sxy = 0, sxx = 0; for (int k = 0; k < n; k++) { sxy += (U[k] - mu) * (Hs[k] - mh); sxx += (U[k] - mu) * (U[k] - mu); }
 		float m = Math.Clamp(sxx > 0 ? sxy / sxx : 0, -0.03f, 0.03f), c = mh - m * mu;

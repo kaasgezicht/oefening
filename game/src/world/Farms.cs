@@ -145,7 +145,7 @@ public class Farms
 			else
 			{
 				float forest = Math.Min(1, TreesNear(x, z, 70) / 40f);
-				float brook = 999; foreach (var st in T.Streams) { float dd = new Vector2(st[0] - x, st[1] - z).Length(); if (dd < brook) brook = dd; }
+				float brook = 999; if (T.Rivers != null) { if (T.Rivers.Nearest(x, z, out float e, out _, out _, out _)) brook = Math.Max(0, e); } else foreach (var st in T.Streams) { float dd = new Vector2(st[0] - x, st[1] - z).Length(); if (dd < brook) brook = dd; }
 				score += (1 - forest) * 25 + Math.Max(0, brook - 60) * 0.008f;
 			}
 			if (best == null || score < best.Value.s) best = (x, z, R() * 6.283f, score);

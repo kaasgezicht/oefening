@@ -100,6 +100,7 @@ public partial class Audio : Node
 				if (x < 0 || z < 0 || x > T.W || z > T.W) { if (T.Sea != null) nSea++; continue; }
 				var w = T.SampleWater(x, z); if (w.presence <= 0) continue;
 				if (T.Sea is float sl && MathF.Abs(w.surface - sl) < 0.6f) nSea++;
+				else if (T.Rivers != null) { int kind = T.Rivers.Kind(x, z); if (kind == 2) nRiv++; else if (kind == 3) nStr++; }
 				else { int i = Math.Clamp((int)(x / T.cs), 0, T.N - 1), j = Math.Clamp((int)(z / T.cs), 0, T.N - 1), q = (j * T.N + i) * 4; float fl = MathF.Sqrt(T.Water[q + 1] * T.Water[q + 1] + T.Water[q + 2] * T.Water[q + 2]); if (fl > 0.02f) nRiv++; else if (fl > 0.002f) nStr++; }
 			}
 			sea = Math.Min(1, nSea / (float)n * 2.2f); river = Math.Min(1, nRiv / (float)n * 3); stream = Math.Min(1, nStr / (float)n * 3);

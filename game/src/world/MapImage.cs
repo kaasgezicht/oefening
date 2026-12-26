@@ -18,7 +18,8 @@ public static class MapImage
 	{
 		int n = T.N; var H = T.H; float sea = T.Sea ?? -1e9f, top = -1e9f, low = 1e9f; foreach (float h in H) { if (h > top) top = h; if (h < low) low = h; }
 		float baseH = Math.Max(sea, low), range = Math.Max(1, top - baseH), step = LineStep(range); var px = new byte[n * n * 4];
-		bool Wet(int k) => T.Water != null ? T.Water[k * 4 + 3] > 0 : H[k] < sea;
+		var wetR = T.Rivers == null ? null : new bool[n * n]; if (wetR != null) Jobs.For(n, j => { for (int i = 0; i < n; i++) { float x = (i + 0.5f) * T.cs, z = (j + 0.5f) * T.cs; int k = j * n + i; wetR[k] = H[k] < sea || T.Rivers.InLake(x, z, out _) > 0 || T.Rivers.Nearest(x, z, out float e, out _, out _, out _, 1) && e < T.cs * 0.3f; } });   // (as they are drawn, not the coarse cells)
+		bool Wet(int k) => wetR != null ? wetR[k] : T.Water != null ? T.Water[k * 4 + 3] > 0 : H[k] < sea;
 		Jobs.For(n, j0 =>
 		{
 			int j = Math.Clamp(j0, 3, n - 4);   // (the generator leaves odd cells along the world's edge)

@@ -26,7 +26,7 @@ public partial class WaterView : Node3D
 	public void Build(Terrain t, WorldParams p)
 	{
 		T = t;
-		foreach (var m in inland) m.QueueFree(); inland.Clear(); sea?.QueueFree(); sea = null;
+		foreach (var m in inland) m.QueueFree(); inland.Clear(); foreach (var m in brooks.Values) m.QueueFree(); brooks.Clear(); brookAsked.Clear(); brookAt = (-1, -1, false); sea?.QueueFree(); sea = null;
 		Current = this; var shader = GD.Load<Shader>(Ssr ? "res://shaders/water_ssr.gdshader" : "res://shaders/water.gdshader");
 		InlandMat = new ShaderMaterial { Shader = shader, RenderPriority = -1 };   // before everything else that is see-through: rain, steam, spray and names above the water were hidden by it
 		InlandMat.SetShaderParameter("swell", 0f);
@@ -58,6 +58,26 @@ public partial class WaterView : Node3D
 					var mesh = new ArrayMesh(); mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
 					var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = InlandMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 					AddChild(mi); inland.Add(mi);
+				});
+			}
+	}
+
+	/// the brooks of a big world: squares of 512 m round the camera, made when it comes near and dropped behind it (further off the ground is drawn too coarsely to have their beds)
+	readonly Dictionary<(int, int), MeshInstance3D> brooks = new(); readonly HashSet<(int, int)> brookAsked = new(); (int, int, bool) brookAt = (-1, -1, false); public const float BrookTile = 512, BrookFar = 1100;
+	public int BrookTiles => brooks.Count;
+	void StepBrooks(Vector3 cam)
+	{
+		if (T?.Rivers == null) return; bool low = cam.Y - T.Coarse(cam.X, cam.Z) < BrookFar; var at = ((int)MathF.Floor(cam.X / BrookTile * 2), (int)MathF.Floor(cam.Z / BrookTile * 2), low); if (at == brookAt) return; brookAt = at; var L = T;
+		float Off(int i, int j) => new Vector2((i + 0.5f) * BrookTile - cam.X, (j + 0.5f) * BrookTile - cam.Z).Length();
+		foreach (var k in brooks.Keys.Where(k => !low || Off(k.Item1, k.Item2) > BrookFar + 500).ToList()) { brooks[k].QueueFree(); brooks.Remove(k); brookAsked.Remove(k); } if (!low) return;
+		int ci = (int)MathF.Floor(cam.X / BrookTile), cj = (int)MathF.Floor(cam.Z / BrookTile), n = (int)(T.W / BrookTile), r = (int)(BrookFar / BrookTile) + 1;
+		for (int j = Math.Max(0, cj - r); j <= Math.Min(n - 1, cj + r); j++) for (int i = Math.Max(0, ci - r); i <= Math.Min(n - 1, ci + r); i++)
+			{
+				var k = (i, j); if (Off(i, j) > BrookFar || !brookAsked.Add(k)) continue;
+				Jobs.Run(() => RiverArrays(k.i * BrookTile, k.j * BrookTile, BrookTile, true), arr =>
+				{
+					if (arr == null || L != T || !brookAsked.Contains(k) || brooks.ContainsKey(k)) return; var mesh = new ArrayMesh(); mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+					var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = InlandMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(mi); brooks[k] = mi;
 				});
 			}
 	}
@@ -198,18 +218,18 @@ public partial class WaterView : Node3D
 	}
 
 	/// the lakes and rivers of a world made in regions, a square of the world with quads of 16 m: every vertex at the water level of its place, a little on under the banks
-	Godot.Collections.Array RiverArrays(float x0, float z0, float side)
+	Godot.Collections.Array RiverArrays(float x0, float z0, float side, bool brooks = false)
 	{
-		var R = T.Rivers; const float q = 16; int n = (int)(side / q) + 1; if (!R.Any(x0, z0, side)) return null; var at = new int[n * n]; Array.Fill(at, -1); var pos = new List<Vector3>(); var flow = new List<Color>(); var idx = new List<int>(); var near = new bool[n * n];
-		for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) near[j * n + i] = R.Level(x0 + i * q, z0 + j * q, 13, out float y, out _, out _, out _) && !(T.Sea is float sl && y < sl + 0.03f);   // (at the level of the sea the sea itself is drawn)
+		var R = T.Rivers; float q = brooks ? 6.4f : 16, mg = brooks ? 4 : 13; int kind = brooks ? 2 : 1; int n = (int)(side / q) + 1; if (!R.Any(x0, z0, side)) return null; var at = new int[n * n]; Array.Fill(at, -1); var pos = new List<Vector3>(); var flow = new List<Color>(); var idx = new List<int>(); var near = new bool[n * n]; var uv = new List<Vector2>();
+		for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) near[j * n + i] = (!brooks || R.InLake(x0 + i * q, z0 + j * q, out _) < -0.1f && !(R.Nearest(x0 + i * q, z0 + j * q, out float eb, out _, out _, out _, 1) && eb < 0)) && R.Level(x0 + i * q, z0 + j * q, mg, out float y, out _, out _, out _, kind) && !(T.Sea is float sl && y < sl + 0.03f);   // (at the level of the sea the sea itself is drawn)
 		int V(int i, int j)
 		{
-			int k = j * n + i; if (at[k] >= 0) return at[k]; float x = x0 + i * q, z = z0 + j * q; R.Level(x, z, 40, out float y, out float fx, out float fz, out bool falls);
+			int k = j * n + i; if (at[k] >= 0) return at[k]; float x = x0 + i * q, z = z0 + j * q; R.Level(x, z, 40, out float y, out float fx, out float fz, out bool falls, kind); falls = R.FallNear(x, z, 20); uv.Add(new Vector2(brooks ? 1 : 0, Math.Clamp(R.Outside(x, z, kind), -99, 99)));
 			pos.Add(new Vector3(x, y, z)); flow.Add(new Color(Math.Clamp(fx * FlowScale, -1f, 1f) * 0.5f + 0.5f, Math.Clamp(fz * FlowScale, -1f, 1f) * 0.5f + 0.5f, falls ? 1 : 0, R.Tide(x, z, y))); return at[k] = pos.Count - 1;
 		}
 		for (int j = 0; j < n - 1; j++) for (int i = 0; i < n - 1; i++) { int k = j * n + i; if (!(near[k] || near[k + 1] || near[k + n] || near[k + n + 1])) continue; int a = V(i, j), b = V(i + 1, j), c = V(i, j + 1), d = V(i + 1, j + 1); idx.Add(a); idx.Add(b); idx.Add(d); idx.Add(a); idx.Add(d); idx.Add(c); }
 		if (idx.Count == 0) return null; System.Threading.Interlocked.Add(ref InlandTris, idx.Count / 3); var nrm = new Vector3[pos.Count]; Array.Fill(nrm, Vector3.Up); var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
-		arr[(int)Mesh.ArrayType.Vertex] = pos.ToArray(); arr[(int)Mesh.ArrayType.Normal] = nrm; arr[(int)Mesh.ArrayType.Color] = flow.ToArray(); arr[(int)Mesh.ArrayType.Index] = idx.ToArray(); return arr;
+		arr[(int)Mesh.ArrayType.Vertex] = pos.ToArray(); arr[(int)Mesh.ArrayType.Normal] = nrm; arr[(int)Mesh.ArrayType.Color] = flow.ToArray(); arr[(int)Mesh.ArrayType.Index] = idx.ToArray(); arr[(int)Mesh.ArrayType.TexUV] = uv.ToArray(); return arr;   // (UV: 1 for a brook, shallow whatever the coarse ground says; and how far outside the water)
 	}
 	public static int InlandTris;
 
@@ -316,6 +336,7 @@ public partial class WaterView : Node3D
 	bool wasCoarse; int layersSent = Waves.NC;
 	void StepWaves(Vector3 cam)
 	{
+		StepBrooks(cam);
 		if (frozen) return;
 		if (waves == null) InitWaves();
 		double now = Time.GetTicksMsec() / 1000.0; if (waveBusy || now - waveLast < WavePace) return;

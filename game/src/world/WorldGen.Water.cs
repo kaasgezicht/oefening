@@ -334,7 +334,13 @@ public static partial class WorldGen
 			T.Stats["streams"] = T.Streams.Count; T.Stats["stream points"] = pts;
 		}
 		T.Water = water; T.Shore = shore; T.Acc = acc; T.Emitters = emitters;
-		if (real) { T.Rivers = new Rivers(T, Rivers.Trace(T, p, isRiv, rcv, acc, s2, widthOf, fall, r => lakeId[r] >= 0 ? lakes[lakeId[r]].level : H[r]), p); T.Stats["river pieces"] = T.Rivers.Segs.Length; }
+		if (real)
+		{
+			// with the brooks: what gathers the rain of a quarter of a km²
+			double brook = 0.25e6 / (cs * cs); var all = new byte[NN]; var sb = new float[NN]; Array.Fill(sUp, 1e9f); for (int k = NN - 1; k >= 0; k--) { int c = order2[k]; if (lakeId[c] >= 0 || acc[c] < brook) continue; all[c] = (byte)(isRiv[c] != 0 ? 1 : 2); sb[c] = Math.Min(isRiv[c] != 0 ? s2[c] : H[c], sUp[c]); int r = rcv[c]; if (r >= 0) sUp[r] = Math.Min(sUp[r], sb[c]); }
+			for (int c = 0; c < NN; c++) if (all[c] != 0 && rcv[c] >= 0) { int r = rcv[c]; double low = all[r] != 0 ? sb[r] : lakeId[r] >= 0 ? lakes[lakeId[r]].level : H[r]; fall[c] = (byte)((sb[c] - low) / rdist[c] > 0.3 ? 1 : 0); }
+			T.Rivers = new Rivers(T, Rivers.Trace(T, p, all, rcv, acc, sb, widthOf, fall, r => lakeId[r] >= 0 ? lakes[lakeId[r]].level : H[r]), p); T.Rivers.Settle(); T.Stats["river pieces"] = T.Rivers.Segs.Length;
+		}
 		T.Stats["lakes"] = lakeCount; T.Stats["river cells"] = isRiv.Sum(b => (int)b); T.Stats["fall cells"] = fallCells;
 	}
 }

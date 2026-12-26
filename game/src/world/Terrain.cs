@@ -78,7 +78,7 @@ public partial class Terrain
 	/// down the bed to where the sea stays (0.9 m under the mean level)
 	public Dictionary<int, Vector2> TideStreams()
 	{
-		TideShare(0); var o = new Dictionary<int, Vector2>(); if (Sea is not float sl || Water == null) return o; int n = N;
+		TideShare(0); var o = new Dictionary<int, Vector2>(); if (Sea is not float sl || Water == null || Rivers != null) return o; int n = N;   // (rivers of a big world have their own beds through the inlets)
 		bool IsSea(int k) => Water[k * 4 + 3] > 0 && MathF.Abs(Water[k * 4] - sl) < 0.6f;
 		foreach (int k0 in mouths.Value.Keys)
 		{

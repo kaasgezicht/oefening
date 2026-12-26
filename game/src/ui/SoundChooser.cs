@@ -98,7 +98,8 @@ public partial class SoundChooser : CanvasLayer
 		if (spot is "river" or "stream")
 		{
 			float bd = 1e18f;
-			foreach (var p in T.Streams) { bool big = p[2] > 2; if ((spot == "river") != big) continue; float d = new Vector2(p[0] - c0.X, p[1] - c0.Z).LengthSquared(); if (d < bd) { bd = d; best = new Vector2(p[0] + 25, p[1]); } }
+			if (T.Rivers != null) foreach (var g in T.Rivers.Segs) { if (g.Brook != (spot == "stream") || g.S1 < (T.Sea ?? -1e9f) + 0.5f) continue; float d = new Vector2(g.X0 - c0.X, g.Z0 - c0.Z).LengthSquared(); if (d < bd) { bd = d; best = new Vector2(g.X0 + 15, g.Z0); } }
+			else foreach (var p in T.Streams) { bool big = p[2] > 2; if ((spot == "river") != big) continue; float d = new Vector2(p[0] - c0.X, p[1] - c0.Z).LengthSquared(); if (d < bd) { bd = d; best = new Vector2(p[0] + 25, p[1]); } }
 		}
 		else
 			for (int k = 0; k < 4000 && best == null; k++)
