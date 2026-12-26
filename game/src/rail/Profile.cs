@@ -239,6 +239,9 @@ public partial class TrackNet
 		return null;
 	}
 
+	/// near a place where the plan crosses this piece at its height
+	static bool Over(Piece p, Seg e, float t) { foreach (var (ta, tb, angle) in Meets(new Seg { X0 = p.X0, Z0 = p.Z0, H0 = p.H0, K = p.K, L = p.L }, e)) if (angle > DiamondAngle - 0.01f && MathF.Abs(TrackGeo.Y(p, ta) - TrackGeo.Y(e, tb)) <= DiamondStep && MathF.Abs(t - ta) < ReachOf(angle)) return true; return false; }
+
 	/// a line with one even grade does not look at what it crosses: refused when it would run through other track or water
 	public void CheckEven(Plan p, BuildStart st, TNode snap)
 	{
@@ -251,7 +254,7 @@ public partial class TrackNet
 			{
 				var q = TrackGeo.Point(pc, t); float y = TrackGeo.Y(pc, t); var (ws, wp) = TrackGeo.Water0(q.x, q.z);
 				if (wp > 0 && ws > TrackGeo.Ground0(q.x, q.z) + 0.2f && y < ws + 1 && y > TrackGeo.Ground0(q.x, q.z) - 6) bad = $"An even line would run through the water, {s + t:0} m along";
-				foreach (var e in near) { var (et, ed) = TrackGeo.Nearest(e, q.x, q.z); if (ed < 4 && et >= 0 && et <= e.L && MathF.Abs(TrackGeo.Y(e, et) - y) < 5.5f) { bad = $"An even line would run into other track, {s + t:0} m along"; break; } }
+				foreach (var e in near) { var (et, ed) = TrackGeo.Nearest(e, q.x, q.z); if (ed < 4 && et >= 0 && et <= e.L && MathF.Abs(TrackGeo.Y(e, et) - y) < 5.5f && !Over(pc, e, t)) { bad = $"An even line would run into other track, {s + t:0} m along"; break; } }
 			}
 			s += pc.L; if (bad != null) break;
 		}

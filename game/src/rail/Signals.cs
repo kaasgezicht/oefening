@@ -16,7 +16,7 @@ public partial class TrackNet
 	(Dictionary<int, float[]> sig, Dictionary<string, string> parent)? blocks; readonly Dictionary<int, Signal[]> sigsOn = new(); readonly Dictionary<int, string[]> names = new();
 
 	/// forget everything worked out from the layout (called on every change)
-	public void ClearRouting() { jc.Clear(); dms.Clear(); blocks = null; links.Clear(); }
+	public void ClearRouting() { jc.Clear(); dms.Clear(); blocks = null; links.Clear(); diamonds = null; }
 
 	readonly Dictionary<int, List<Seg>> links = new(); (List<Seg> of, int n) linksOf;   // the pieces at each node, until the track changes
 	/// the pieces that meet at a node (a kept list: do not change it)
@@ -134,7 +134,7 @@ public partial class TrackNet
 	public int BlockCount() { if (blocks == null) BuildBlocks(); var p = blocks.Value.parent; return p.Keys.Count(k => p[k] == k); }
 
 	// ---- editing signals
-	public Signal AddSignal(Seg s, float t, int dir = 1) { PushUndo(); var g = new Signal { Id = NextId++, Seg = s.Id, T = Math.Clamp(t, 0.5f, s.L - 0.5f), Dir = dir }; Signals.Add(g); RaiseChanged(); return g; }
+	public Signal AddSignal(Seg s, float t, int dir = 1) { PushUndo(); foreach (var x in DiamondsOn(s.Id)) { float d = t - x.T(s), r = x.R + 1; if (MathF.Abs(d) < r) t = d < 0 && x.T(s) > r || x.T(s) + r > s.L ? x.T(s) - r : x.T(s) + r; } var g = new Signal { Id = NextId++, Seg = s.Id, T = Math.Clamp(t, 0.5f, s.L - 0.5f), Dir = dir }; Signals.Add(g); RaiseChanged(); return g; }
 	public void TurnSignal(Signal g, int dir) { PushUndo(); var q = Signals.Find(x => x.Id == g.Id); if (q != null) q.Dir = dir; RaiseChanged(); }
 	/// signals for a new passing loop (its second track, joined at both ends): one at each end of both tracks, just clear of the points, so that trains
 	/// can pass each other there; part of the same undo step. None when signals stand there already or no train fits between them. How many were placed

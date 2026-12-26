@@ -47,7 +47,7 @@ public static partial class Planner
 	{
 		int win = smooth ? 40 : lie != null ? 3 : 5, its = smooth ? 6 : lie != null ? 2 : 3;   // a routed line follows the heights the search chose (tunnel routes: smoothed hard)
 		var T = TrackGeo.T; float gmax = RailSettings.MaxGrade, y0 = st.Y, Lt = pieces.Sum(p => p.L); float? gIn = st.Fixed ? st.G : null, gEnd = snap != null ? -snap.G : null;
-		string bad = ""; if (mode == ProfileMode.Follow || snap != null && pieceMode) target = SideBySide(st, pieces, snap, near, target);
+		int across = 0; string bad = ""; if (mode == ProfileMode.Follow || snap != null && pieceMode) target = SideBySide(st, pieces, snap, near, target);
 		foreach (var p in pieces)
 		{
 			for (float t = 0; t <= p.L; t += 4) { var q = TrackGeo.Point(p, t); if (q.x < 10 || q.z < 10 || q.x > T.W - 10 || q.z > T.W - 10) { bad = "That runs off the edge of the world"; break; } }
@@ -74,10 +74,11 @@ public static partial class Planner
 		else { float gs = Clamp(grade, -gmax, gmax); TrackGeo.ProfileFixed(pieces, y0, gs, gIn, gmax); }
 		if (bad != "") TrackGeo.ProfileGrade(pieces, y0, y0, null, null); else TrackGeo.LimitGrade(pieces, y0, snap?.Y, gmax);
 		if (Blocked != null && bad == "") foreach (var p in pieces) for (float t = 0; t <= p.L && bad == ""; t += 4) { var q = TrackGeo.Point(p, t); if (Blocked(q.x, q.z) is { } why && Math.Abs(TrackGeo.Y(p, t) - TrackGeo.Ground0(q.x, q.z)) < 10) bad = why; }
-		if (bad == "") bad = KeepClear(st, pieces, snap, near, mode == ProfileMode.Follow, pieceMode, gmax, gIn, gEnd, target, win, its) ?? "";
+		if (bad == "") bad = KeepClear(st, pieces, snap, near, mode == ProfileMode.Follow, pieceMode, gmax, gIn, gEnd, target, win, its, ref across) ?? "";
 		if (bad == "") bad = InItself(pieces) ?? "";
 		if (bad == "" && InWater(st, pieces) is { } wet) bad = wet + (mode == ProfileMode.Follow ? "" : pieceMode ? ": build it higher, with Up pieces" : ": let the heights follow the ground");
 		var stt = TrackGeo.Classify(pieces, near?.Before, near?.After, near, lie, cut); Vector2? where = null; if (bad == "" && stt.Bares) { bad = TrackGeo.BaresMsg; where = stt.BaresAt; }
+		if (bad == "" && across > 0) foreach (var p in pieces) foreach (var b in near.All) foreach (var (ta, tb, _) in TrackNet.Meets(new Seg { X0 = p.X0, Z0 = p.Z0, H0 = p.H0, K = p.K, L = p.L }, b)) if (MathF.Abs(TrackGeo.Y(p, ta) - TrackGeo.Y(b, tb)) < 1 && TrackGeo.SpanAt(p.Spans, ta) != null) bad = "Lines can't cross at one height on a bridge or in a tunnel";
 		float steep = 0, minR = 1e9f;
 		foreach (var p in pieces)
 		{
@@ -92,6 +93,7 @@ public static partial class Planner
 		if (stt.Tunnel > 0) parts.Add($"tunnel {stt.Tunnel:0} m");
 		if (stt.MaxCut > 7) parts.Add($"cutting {stt.MaxCut:0} m deep");
 		if (stt.MaxFill > 7) parts.Add($"embankment {stt.MaxFill:0} m high");
+		if (across > 0) parts.Add(across == 1 ? "crosses another line at its height" : $"crosses {across} other lines at their height");
 		if (snap != null) parts.Add("joins up");
 		return new Plan
 		{

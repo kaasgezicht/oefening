@@ -12,7 +12,7 @@ public partial class TrackNet
 	public const float SideRoom = 4.2f, HeadRoom = 5.5f;   // middle to middle, rail to rail
 	int nearVer = -1, ver; Near nearAll;
 
-	public class Near
+	public partial class Near
 	{
 		const float C = 12, B = 64; const int R = 4;   // R: this many cells of 64 m round a line the search may leave the ground to cross it
 		readonly Dictionary<long, List<(float x, float z, float y, int seg, float t, float h, char c, bool mouth)>> cells = new(); HashSet<long> round = new(); Dictionary<int, List<(float a, float b)>> skip = new(); internal List<TNode> Ends = new(); internal List<TrackGeo.Part> Before, After;   // Ends: the gold rings; Before, After: the line it goes on from and into
@@ -23,7 +23,7 @@ public partial class TrackNet
 		{
 			foreach (var s in segs)
 			{
-				if (s.Pend) continue; int n = Math.Max(2, (int)MathF.Ceiling(s.L / 2.5f));
+				if (s.Pend) continue; All.Add(s); int n = Math.Max(2, (int)MathF.Ceiling(s.L / 2.5f));
 				for (int i = 0; i <= n; i++)
 				{
 					float t = s.L * i / n; var q = TrackGeo.Point(s, t); var sp = TrackGeo.SpanAt(s.Spans, t); long k = K((int)MathF.Floor(q.x / C), (int)MathF.Floor(q.z / C)); if (!cells.TryGetValue(k, out var l)) cells[k] = l = new(); l.Add((q.x, q.z, TrackGeo.Y(s, t), s.Id, t, q.h, sp?.Type ?? 'o', sp?.Type == 't' && Math.Min(t - sp.T0, sp.T1 - t) < 2 * TrackGeo.T.G.cs));
@@ -86,7 +86,7 @@ public partial class TrackNet
 			for (int i = i0; i <= i1; i++) for (int j = j0; j <= j1; j++)
 				{
 					if (!cells.TryGetValue(K(i, j), out var l)) continue;
-					foreach (var q in l) { float d = (q.x - x) * (q.x - x) + (q.z - z) * (q.z - z); if (d > bd || MathF.Abs(q.y - y) >= head) continue; if (!all && skip.TryGetValue(q.seg, out var r) && r.Any(v => q.t >= v.a && q.t <= v.b)) continue; bd = d; hit = q.y; }
+					foreach (var q in l) { float d = (q.x - x) * (q.x - x) + (q.z - z) * (q.z - z); if (d > bd || MathF.Abs(q.y - y) >= head || open != null && Opened(q.x, q.z)) continue; if (!all && skip.TryGetValue(q.seg, out var r) && r.Any(v => q.t >= v.a && q.t <= v.b)) continue; bd = d; hit = q.y; }
 				}
 			return hit;
 		}
@@ -95,7 +95,7 @@ public partial class TrackNet
 	/// how far from a junction two lines may still lie side by side: until the gentlest curve piece has left the room of the other
 	static float Parting => 20 + MathF.Sqrt(2 * (SideRoom + 0.5f) * Math.Max(Math.Max(RailSettings.MinRadius, 20) * 2.3f, 160));
 
-	Near All() { if (nearVer != ver || nearAll == null) { nearAll = new Near(Segs) { Ends = FreeEnds().ToList() }; nearVer = ver; } return nearAll; }
+	Near All() { if (nearVer != ver || nearAll == null) { nearAll = new Near(Segs) { Ends = FreeEnds().ToList(), Stops = Stations.ToList() }; nearVer = ver; } return nearAll; }
 	/// the track in the way of a line from a (to b), each a node or a point on a line, or nothing
 	public Near NearFor(TNode an, Seg aseg, float at, TNode bn = null, Seg bseg = null, float bt = 0)
 	{
@@ -151,8 +151,20 @@ public static partial class Planner
 		return s => { int i = (int)(s / 2), j = (int)((Lt - s) / 2); if (i < a.Count) return a[i]; if (j < b.Count) return b[j]; if (target != null) return target(s); var (x, z) = At(s); return TrackGeo.Ground0(x, z) + TrackGeo.FormationDrop; };
 	}
 
+	/// a line may cross another at its height (a diamond, rail/Diamond.cs): a level piece does so when that is near its own height; a line that follows the ground goes
+	/// over or under, and across only where there is no room for that. What is in the way, or null
+	static string KeepClear(BuildStart st, List<Piece> pieces, TNode snap, TrackNet.Near near, bool may, bool pieceMode, float gmax, float? gIn, float? gEnd, Func<float, float> target, int win, int its, ref int across)
+	{
+		if (near == null || near.Empty) return KeepOff(st, pieces, snap, near, may, pieceMode, gmax, gIn, gEnd, target, win, its);
+		var had = pieces.Select(p => (p.Prof, p.Y0, p.Y1, p.G0, p.G1)).ToList(); float y0 = st.Y; void Back() { for (int i = 0; i < had.Count; i++) (pieces[i].Prof, pieces[i].Y0, pieces[i].Y1, pieces[i].G0, pieces[i].G1) = had[i]; st.Y = y0; }
+		string bad = may ? KeepOff(st, pieces, snap, near, true, pieceMode, gmax, gIn, gEnd, target, win, its) : null; if (may && bad == null) return null; if (may) Back();
+		var x = Across(st, pieces, snap, near, may ? 4 : 1.5f, gmax, out string why); if (x == null) { Back(); string off = bad ?? (pieceMode && why != null ? null : KeepOff(st, pieces, snap, near, may, pieceMode, gmax, gIn, gEnd, target, win, its)); if (bad == null && off == null) Back(); return pieceMode ? why ?? off : off ?? why; }   // (each tool its own advice)
+		if (KeepOff(st, pieces, snap, x, false, pieceMode, gmax, gIn, gEnd, target, win, its) is { } no) { Back(); return bad ?? no; }
+		across = x.Opens; return null;
+	}
+
 	/// keeps a line out of the other track: where it would touch, its heights (Follow only) go over it, or under a line that is high enough. What is in the way when that cannot be, or null
-	static string KeepClear(BuildStart st, List<Piece> pieces, TNode snap, TrackNet.Near near, bool may, bool pieceMode, float gmax, float? gIn, float? gEnd, Func<float, float> target, int win, int its)
+	static string KeepOff(BuildStart st, List<Piece> pieces, TNode snap, TrackNet.Near near, bool may, bool pieceMode, float gmax, float? gIn, float? gEnd, Func<float, float> target, int win, int its)
 	{
 		near ??= new TrackNet.Near(); var hops = new List<(float s, float y, int way)>(); bool startUp = false; float Lt = pieces.Sum(p => p.L);
 		float Ground(float s) { foreach (var p in pieces) { if (s <= p.L || p == pieces[^1]) { var q = TrackGeo.Point(p, Math.Min(s, p.L)); return TrackGeo.Ground0(q.x, q.z) + TrackGeo.FormationDrop; } s -= p.L; } return 0; }

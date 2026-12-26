@@ -129,6 +129,7 @@ public partial class TrackNet
 		foreach (float x in PlatformXs(st))
 		{
 			var s = SegById(st.Seg); var a = Advance(s, st.T, 1, x * st.Side);
+			foreach (var o in DiamondsOn(a.seg.Id)) if (MathF.Abs(o.T(a.seg) - a.t) < o.R + 1) return (false, "Another line crosses here");
 			if (TrackGeo.SpanAt(a.seg.Spans, a.t) != null) return (false, "The platform would stand on a bridge or in a tunnel");
 		}
 		// other stations: their footprints

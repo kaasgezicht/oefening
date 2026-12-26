@@ -94,23 +94,29 @@ public partial class Trains
 	/// may this train pass the signal (rules 2 and 3): the blocks it needs beyond it, or the trains it waits for
 	(List<string> need, List<int> by) Ask(Train tr, Ev e, Dictionary<int, float> D)
 	{
-		var s = net.SegById(e.Sid); float t = e.T, d = 0, L = tr.Length; int dir = e.Dir; string cur = net.BlockAt(e.Sid, e.T + e.Dir * 0.2f);
-		var need = new List<string> { cur }; if (RedFor(cur, tr.Id)) return (need, Holders(cur, tr.Id));
-		if (!tr.Auto) return (need, null);
+		var s = net.SegById(e.Sid); float t = e.T, d = 0, L = tr.Length; int dir = e.Dir; string cur = net.BlockAt(e.Sid, e.T + e.Dir * 0.2f); var here = e.O as TrackNet.Diamond;   // (at a crossing: the block it is in already)
+		var need = new List<string> { cur }; if (here == null && RedFor(cur, tr.Id)) return (need, Holders(cur, tr.Id));
+		if (!tr.Auto) return (need, Crosses(tr, e));
 		float clear = 0;   // the train's tail must come at least this far: past the signal and past the last points
 		bool fits = false; List<int> ahead = null;   // it has a place to stand; then only: who is on the line from there to the next choice
+		// the crossings on this piece as far as `to`: one it has to pass before it can stand must be free, and its tail must get clear of it
+		float seen = 0; bool own = here == null;   // own: still in the block this signal guards, where every crossing counts
+		List<int> Cross(float to)
+		{
+			if (fits && !own) return null; foreach (var x in net.DiamondsOn(s.Id).OrderBy(x => x.T(s) * dir)) { float at = (x.T(s) - t) * dir; if (at + x.R < 0 || at > to || at <= seen) continue; seen = at; if (d + at - x.R - 4 - L >= clear && x != here && !own) { fits = true; return null; } if (RedFor(x.Key, tr.Id)) return Holders(x.Key, tr.Id); need.Add(x.Key); clear = MathF.Max(clear, d + at + x.R); } return null;
+		}
 		for (int g = 0; s != null && g < 300 && d < 20000; g++)
 		{
-			foreach (var q in net.SignalsOn(s.Id, dir))
+			seen = -99; foreach (var q in net.SignalsOn(s.Id, dir))
 			{
-				float at = (q.T - t) * dir; if (at < 0.5f) continue;
+				float at = (q.T - t) * dir; if (at < 0.5f) continue; if (Cross(at) is { } taken) return (need, taken); own = false;
 				if (d + at - 8 - L >= clear) fits = true;   // room to stand before the next signal
 				var nb = net.BlockAt(s.Id, q.T + dir * 0.2f); if (nb == cur) continue;
 				if (fits) { cur = nb; if (RedFor(nb, tr.Id)) foreach (int o in Holders(nb, tr.Id)) { ahead ??= new(); if (!ahead.Contains(o)) ahead.Add(o); } continue; }
 				if (RedFor(nb, tr.Id)) return (need, Holders(nb, tr.Id));
 				cur = nb; need.Add(nb);
 			}
-			d += dir > 0 ? s.L - t : t; int node = dir > 0 ? s.B : s.A; var J = net.Junction(node); Seg n; if (J != null) clear = d + 8;
+			if (Cross(1e9f) is { } held) return (need, held); d += dir > 0 ? s.L - t : t; int node = dir > 0 ? s.B : s.A; var J = net.Junction(node); Seg n; if (J != null) clear = d + 8;
 			if (fits && J != null && s != J.Trunk) return (need, null);   // it stands on a track of its own, others can pass
 			if (J != null && s == J.Trunk)
 			{

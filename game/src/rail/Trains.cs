@@ -78,6 +78,7 @@ public class Train
 	public List<string> Res; public int ResSig;      // the blocks it has claimed ahead, and the signal that guards them
 	public int Bump, BumpBy; public double BumpAt = -999;   // the train it ran into last step (0: none); the last one it ran into, and when
 	public Station Aside; public double AsideTill;   // out of the way of another: the free track it goes to first (Dispatch.cs), and until when
+	public HashSet<string> Over; public List<string> OverRes;   // the crossings it claimed, and the track it needs to get clear of them
 	public List<int> WaitFor; public float RedT; public double BackAt = -1e9;     // the trains it waits for at a red (null: none), and for how long
 	public int Derailed; public float DerailT;   // off the rails: −1 / +1 the side it lies on (0: on them), and how far it has fallen (0..1)
 	// placement: each vehicle's transform now and one tick ago (drawn in between), its grade and the curvature under it
@@ -286,12 +287,13 @@ public partial class Trains
 	// ---- blocks and signals
 	void UpdateOcc()
 	{
-		foreach (var o in occ.Values) { o.Clear(); spare.Push(o); } occ.Clear(); face.Clear(); onward.Clear(); if (net.Signals.Count == 0) return;
+		foreach (var o in occ.Values) { o.Clear(); spare.Push(o); } occ.Clear(); face.Clear(); onward.Clear(); if (net.Signals.Count == 0 && net.Diamonds.Count == 0) return;
 		foreach (var tr in List)
 		{
 			float off = 0;
 			foreach (var v in tr.Veh) { for (int i = 0; i < 3; i++) { var p = Go(tr.Head, -(off + v.Len * 0.5f * i)); if (p.s != null) AddOcc(net.BlockAt(p.s.Id, p.t), tr.Id); } off += v.Len + Couple; }
 		}
+		if (net.Diamonds.Count > 0) foreach (var tr in List) OnDiamonds(tr);
 		foreach (var tr in List) if (tr.Res != null) foreach (var b in tr.Res) AddOcc(b, tr.Id);
 	}
 	readonly Stack<HashSet<int>> spare = new();
@@ -316,6 +318,7 @@ public partial class Trains
 		while (s != null && d < maxD && guard++ < 40)
 		{
 			foreach (var g in net.SignalsOn(s.Id, dir)) { float dd = dir > 0 ? g.T - t : t - g.T; if (dd > 0.5f) ev.Add(new("signal", d + dd, g, s.Id, g.T, dir)); }
+			foreach (var x in net.DiamondsOn(s.Id)) { float dd = (x.T(s) - t) * dir - x.R; if (dd > -1) ev.Add(new("diamond", d + dd, x, s.Id, x.T(s) - x.R * dir, dir)); }
 			foreach (var st in net.Stations) if (st.Seg == s.Id) { float dd = dir > 0 ? st.T - t : t - st.T; if (dd > 0.5f) ev.Add(new("station", d + dd, st, s.Id, st.T, dir)); }
 			d += dir > 0 ? s.L - t : t; int node = dir > 0 ? s.B : s.A;
 			var n = net.Next(s, node, false); if (n == null) { ev.Add(new("end", d, null, s.Id, 0, dir)); break; }
@@ -549,7 +552,7 @@ public partial class Trains
 		AutoRoute(tr); int bump = tr.Bump; tr.Bump = 0;
 		float v = MathF.Abs(tr.V), look = v * v / (2 * 0.55f) + 180; var ev = ScanTo(tr, look, evs); float stop = 1e9f; string why = ""; float L = tr.Length;
 		var dest = Dest(tr); var D = dest == null ? null : net.DistMap(dest); int res = tr.Res != null ? tr.ResSig : 0; tr.Res = null; tr.RedAt = null; List<int> by = null;
-		float pts = float.NaN; bool first = true, dark = false;   // the last points before the next signal; the first signal has been looked at
+		float pts = float.NaN; bool first = true, dark = false, cross = false;   // the last points before the next signal; the first signal has been looked at
 		foreach (var e in ev)
 		{
 			if (e.Type == "end") { if (e.D - 6 < stop) { stop = e.D - 6; why = "end"; } break; }
@@ -565,6 +568,13 @@ public partial class Trains
 				if (b != null) { by = b; dark = !lit; if (first) tr.RedAt = e.D; stop = from - 8; why = "signal"; break; }
 				if (first && (res == g.Id || from < v * v / 1.2f + 25)) { tr.Res = need; tr.ResSig = g.Id; foreach (var q in need) AddOcc(q, tr.Id); }   // its way from here is its own
 				first = false;
+			}
+			if (e.Type == "diamond")
+			{
+				// claimed once and then kept: its brakes may no longer stop it before the crossing
+				var x = (TrackNet.Diamond)e.O; bool mine = tr.Over?.Contains(x.Key) == true; if (!mine && e.D > v * v / 1.2f + 25 && !RedFor(x.Key, tr.Id)) continue; var (need, b) = mine ? (null, null) : Ask(tr, e, D);
+				if (b != null) { by = b; float at = e.D - pts < L + 8 ? pts : e.D; stop = at - 4; why = "signal"; cross = true; break; }
+				(tr.Over ??= new()).Add(x.Key); AddOcc(x.Key, tr.Id); if (need != null) { foreach (var q in need) AddOcc(q, tr.Id); (tr.OverRes ??= new()).AddRange(need); }
 			}
 			if (e.Type == "station")
 			{
@@ -603,13 +613,13 @@ public partial class Trains
 				tr.Dwell += dt; tr.Status = "Reversing"; if (tr.Dwell > 3) { tr.Rev = -tr.Rev; tr.Dwell = 0; tr.Arrived = false; if (net.Stations.Count < 2) tr.LastStation = 0; }
 				return;
 			}
-			tr.Status = why == "signal" ? dark ? "Waiting for a free track" : "Waiting at a red signal" : "Stopped";
+			tr.Status = why == "signal" ? cross ? "Waiting at a crossing" : dark ? "Waiting for a free track" : "Waiting at a red signal" : "Stopped";
 			if (why == "signal") tr.RedT += dt;
 			return;
 		}
 		if (tr.LastStation != 0 && OneStop(tr) && StationUnder(tr) == null) tr.LastStation = 0;   // clear of its only stop: the next time round it calls there again
 		tr.Dwell = 0; tr.Arrived = false; if (v > 1 || why != "signal") tr.RedT = 0;
-		tr.Status = why == "signal" ? dark ? "Slowing: the track ahead is taken" : "Slowing for a red signal" : why == "station" ? Txt("Arriving at ", tr.NextStation?.Name) : dest != null ? Txt("Running to ", dest.Name) : "Running";
+		tr.Status = why == "signal" ? cross ? "Slowing for a crossing" : dark ? "Slowing: the track ahead is taken" : "Slowing for a red signal" : why == "station" ? Txt("Arriving at ", tr.NextStation?.Name) : dest != null ? Txt("Running to ", dest.Name) : "Running";
 		float vn = MathF.Abs(tr.V), err = vt - vn;
 		tr.Throttle = why != "" && vn > vt - 0.4f ? 0 : Math.Clamp(err * 0.4f + 0.12f, 0, 1);
 		tr.Brake = Math.Clamp(-err * 0.35f - 0.05f, 0, 1); if (tr.Brake > 0.02f) tr.Throttle = 0;

@@ -25,7 +25,7 @@ public partial class TrackNet
 	float[] LeanLine(Seg s)
 	{
 		const float far = LeanOver / 2 + FlatSwitch + FlatEnd; var runs = new List<(float a, float b, float v)> { (0, s.L, LeanOf(s.K)) }; var flat = new List<(float at, float r)>();
-		void Platforms(Seg q, Func<float, float> d) { foreach (var o in Stations) if (o.Seg == q.Id) flat.Add((d(o.T), PlatformHalf(o) + 4)); }
+		void Platforms(Seg q, Func<float, float> d) { foreach (var x in DiamondsOn(q.Id)) flat.Add((d(x.T(q)), x.R)); foreach (var o in Stations) if (o.Seg == q.Id) flat.Add((d(o.T), PlatformHalf(o) + 4)); }
 		Platforms(s, t => t);
 		for (int e = 0; e < 2; e++)
 		{

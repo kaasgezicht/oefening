@@ -47,12 +47,13 @@ public partial class TrackView : Node3D
 		{
 			live.Add(s.Id); var tu = Turns(s, net); var zs = Zones(s, net); int h = Hash(s);
 			foreach (var u in tu) h = HashCode.Combine(h, u.End, u.Other.Id, u.Div, u.Inner);
+			var xs = Crosses(s, net); foreach (var x in xs) h = HashCode.Combine(h, x.Other.Id, x.T, x.Under);
 			foreach (var z in zs) h = HashCode.Combine(h, z.Other.Id, z.End, z.Lz);
 			if (net.Leans.TryGetValue(s.Id, out var lean)) foreach (float x in lean) h = HashCode.Combine(h, MathF.Round(x * 2000));
 			h ^= Below(s) ^ net.GroundHash(s); if (versions.TryGetValue(s.Id, out var v) && v == h) continue;
 			versions[s.Id] = h;
 			var seg = s; var T = TrackGeo.T; var all = net; snap ??= net.Segs.ToArray(); var snapL = snap;
-			Jobs.Run(() => (Build(seg, true, all, tu, zs), Build(seg, false, all, tu, zs), BuildStructs(seg, all, snapL, false), BuildStructs(seg, all, snapL, true)), r =>
+			Jobs.Run(() => (Build(seg, true, all, tu, zs, xs), Build(seg, false, all, tu, zs, xs), BuildStructs(seg, all, snapL, false), BuildStructs(seg, all, snapL, true)), r =>
 			{
 				if (!versions.TryGetValue(seg.Id, out var cur) || cur != h) return;   // changed again meanwhile
 				if (shown.TryGetValue(seg.Id, out var old)) { old.near.QueueFree(); old.far.QueueFree(); old.st?.QueueFree(); }
@@ -180,9 +181,35 @@ public partial class TrackView : Node3D
 		return r;
 	}
 
-	static ArrayMesh Build(Seg s, bool near, TrackNet net, List<Turn> tu = null, List<Turn> zones = null)
+	/// a place where this piece crosses another at its height. Under: the other's timbers carry it. Cut: the gaps in its rails, by side
+	public sealed class Cross { public Seg Other; public float T, Sin, Bed; public bool Under; public List<(int side, float t, float r)> Cut = new(); }
+	public static List<Cross> Crosses(Seg s, TrackNet net)
 	{
-		var B = new Buf(); tu ??= new(); List<(float t0, float t1, int side, float d0, float d1)> walls = null; net?.Walls.TryGetValue(s.Id, out walls); var lean = net?.Leans.GetValueOrDefault(s.Id); Q Lies(float t) { var q = At(s, t); q.lean = TrackNet.LeanAt(lean, s.L, t); return q; }
+		var r = new List<Cross>();
+		foreach (var d in net.DiamondsOn(s.Id))
+		{
+			var o = d.Other(s); float t = d.T(s), sin = MathF.Sin(d.Angle), g = TrackGeo.Gauge / 2 + 0.036f; var x = new Cross { Other = o, T = t, Sin = sin, Bed = 2.9f / sin + 1, Under = s == d.B };
+			// where the middle of each of its rails comes over the middle of each of the other's
+			foreach (int side in new[] { -1, 1 })
+			{
+				(float side, float d) At(float u) { var q = TrackGeo.Point(s, u); float px = q.x - MathF.Sin(q.h) * side * g, pz = q.z + MathF.Cos(q.h) * side * g; var (w, e) = TrackGeo.Nearest(o, px, pz); var p = TrackGeo.Point(o, w); return ((px - p.x) * -MathF.Sin(p.h) + (pz - p.z) * MathF.Cos(p.h), e); }
+				foreach (float lat in new[] { -g, g }) { float a = t - x.Bed, b = t + x.Bed; if (At(a).side < lat == At(b).side < lat) continue; bool low = At(a).side < lat; for (int k = 0; k < 16; k++) { float m = (a + b) / 2; if (At(m).side < lat == low) a = m; else b = m; } x.Cut.Add((side, (a + b) / 2, (x.Under ? 0.045f : 0.02f) / sin)); }
+			}
+			r.Add(x);
+		}
+		return r;
+	}
+	/// what is left of a rail between two places once the gaps are out (the rail that lies under the other's carries on up to it)
+	static List<(float, float)> Uncut(List<Cross> xs, int side, float t0, float t1, float off = 0)
+	{
+		var l = new List<(float a, float b)> { (t0, t1) };
+		foreach (var x in xs) foreach (var c in x.Cut) if (c.side == side && (x.Under || off != 0)) { float r = c.r + MathF.Abs(off) * 0.9f / x.Sin; l = l.SelectMany(q => new[] { (q.a, Math.Min(q.b, c.t - r)), (Math.Max(q.a, c.t + r), q.b) }).Where(q => q.Item2 - q.Item1 > 0.01f).ToList(); }
+		return l;
+	}
+
+	static ArrayMesh Build(Seg s, bool near, TrackNet net, List<Turn> tu = null, List<Turn> zones = null, List<Cross> xs = null)
+	{
+		var B = new Buf(); tu ??= new(); xs ??= new(); List<(float t0, float t1, int side, float d0, float d1)> walls = null; net?.Walls.TryGetValue(s.Id, out walls); var lean = net?.Leans.GetValueOrDefault(s.Id); Q Lies(float t) { var q = At(s, t); q.lean = TrackNet.LeanAt(lean, s.L, t); return q; }
 		float step = Math.Min(near ? 1.5f : 6f, MathF.Abs(s.K) > 1e-7f ? (near ? 0.05f : 0.12f) / MathF.Abs(s.K) : 6f);
 		int cnt = Math.Max(1, (int)MathF.Ceiling(s.L / step));
 		var st = new Q[cnt + 1]; for (int i = 0; i <= cnt; i++) st[i] = Lies(s.L * i / cnt);
@@ -209,7 +236,8 @@ public partial class TrackView : Node3D
 			var a = st[i]; var b = st[i + 1]; var sp = TrackGeo.SpanAt(s.Spans, (a.t + b.t) / 2); bool inT = sp != null && sp.Type == 't', onB = sp != null && sp.Type == 'b';
 			// ballast (on a bridge: only the top between the parapets)
 			var bp = onB ? new[] { new Vector2(-2.3f, -0.36f), new Vector2(2.3f, -0.36f) } : Ballast;
-			B.Strip(Bed(a, bp), Bed(b, bp), Normals(a, bp, 0), Normals(b, bp, 0), ballastC, a.t * 0.5f, b.t * 0.5f);
+			Vector3[] Low(Q q) { var p = Bed(q, bp); foreach (var x in xs) if (x.Under) for (int k = 0; k < p.Length; k++) p[k].Y -= 0.03f * Math.Clamp((x.Bed + 2 - MathF.Abs(q.t - x.T)) / 2, 0, 1); return p; }   // (one of the two beds a little lower: else they flicker)
+			B.Strip(Low(a), Low(b), Normals(a, bp, 0), Normals(b, bp, 0), ballastC, a.t * 0.5f, b.t * 0.5f);
 			if (!onB && !inT) foreach (var sk in new[] { SkirtL, SkirtR }) if (walls == null || !walls.Exists(w => w.side == (sk == SkirtL ? -1 : 1) && (a.t + b.t) / 2 > w.t0 && (a.t + b.t) / 2 < w.t1))
 					B.Strip(Section(a, sk, 0), Section(b, sk, 0), Normals(a, sk, 0), Normals(b, sk, 0), earthC, a.t * 0.5f, b.t * 0.5f);
 			// rails
@@ -217,7 +245,8 @@ public partial class TrackView : Node3D
 			{
 				float c = side * (TrackGeo.Gauge / 2 + 0.036f);
 				if (tu.Exists(u => u.Inner == side && FromNode(s, u.End, (a.t + b.t) / 2) < BladeL)) continue;   // the switch blade: SignalView
-				if (near) B.Strip(Rails(a, c), Rails(b, c), Normals(a, Rail, c), Normals(b, Rail, c), railC, a.t, b.t);
+				if (near && xs.Count > 0 && xs.Exists(x => b.t > x.T - x.Bed && a.t < x.T + x.Bed)) { foreach (var (t0, t1) in Uncut(xs, side, a.t, b.t)) { var (qa, qb) = (Lies(t0), Lies(t1)); B.Strip(Rails(qa, c), Rails(qb, c), Normals(qa, Rail, c), Normals(qb, Rail, c), railC, t0, t1); } }
+				else if (near) B.Strip(Rails(a, c), Rails(b, c), Normals(a, Rail, c), Normals(b, Rail, c), railC, a.t, b.t);
 				else B.Quad(Wl(a, c - 0.05f, 0), Wl(b, c - 0.05f, 0), Wl(b, c + 0.05f, 0), Wl(a, c + 0.05f, 0), Vector3.Up, railC, new Vector2(0, a.t), new Vector2(1, b.t));
 			}
 			if (inT && near)
@@ -240,6 +269,12 @@ public partial class TrackView : Node3D
 				}
 			}
 		}
+		// check rails: a short rail beside each running rail where the other line crosses, so that the wheels find their way over the gaps
+		if (near) foreach (var x in xs) foreach (int side in new[] { -1, 1 })
+				{
+					float c = side * (TrackGeo.Gauge / 2 - 0.10f), len = MathF.Min(x.Bed, 0.9f / x.Sin + 1.6f); var cut = Uncut(xs, side, Math.Max(0, x.T - len), Math.Min(s.L, x.T + len), -0.136f);
+					foreach (var (t0, t1) in cut) for (float t = t0; t < t1 - 0.01f; t += 1.5f) { var (qa, qb) = (Lies(t), Lies(Math.Min(t1, t + 1.5f))); B.Strip(Rails(qa, c), Rails(qb, c), Normals(qa, Rail, c), Normals(qb, Rail, c), railC, t, t + 1.5f); }
+				}
 		if (near)
 		{
 			// sleepers every 0.62 m: bevelled timber blocks
@@ -260,6 +295,7 @@ public partial class TrackView : Node3D
 						var (zt, zd) = TrackGeo.Nearest(z.Other, q.x, q.z); float dn = FromNode(z.Other, z.End, zt);
 						if (dn > -0.3f && dn < z.Lz && zd < 3.4f) { skip = true; break; }   // under a turnout's long timbers
 					}
+				var lat0 = Lat(q, 1); foreach (var x in xs) { var (w, d) = TrackGeo.Nearest(x.Other, q.x, q.z); if (MathF.Abs(t - x.T) > x.Bed + 3) continue; if (x.Under) skip |= d < 2.75f; else if (x.Sin > 0.6f) { if (d < 1.7f) hm = hp = MathF.Max(hm, 2.6f); } else if (d < 2.75f) { var o = TrackGeo.Point(x.Other, w); if (lat0.X * (o.x - q.x) + lat0.Z * (o.z - q.z) > 0) hp = MathF.Max(hp, d + 1.4f); else hm = MathF.Max(hm, d + 1.4f); } }
 				if (skip) continue;
 				var fwd = new Vector3(fx, 0, fz); var lat = Lat(q, 1);
 				B.Quad(A(-hm + bv, top, -hw + bv), A(-hm + bv, top, hw - bv), A(hp - bv, top, hw - bv), A(hp - bv, top, -hw + bv), Vector3.Up, sleeperC, new Vector2(0, 0), new Vector2(1, 0.2f));

@@ -123,7 +123,7 @@ public class NetLab
 			{
 				var a = S[i]; var b = S[j]; if (box[i].x1 < box[j].x0 || box[j].x1 < box[i].x0 || box[i].z1 < box[j].z0 || box[j].z1 < box[i].z0) continue; float bd = 99, by = 0; (float x, float z) at = default;
 				for (float t = 0; t <= a.L; t += 2) { var q = TrackGeo.Point(a, t); var (u, d) = TrackGeo.Nearest(b, q.x, q.z); if (u < 0 || u > b.L || d > 4.2f) continue; float dy = MathF.Abs(TrackGeo.Y(a, t) - TrackGeo.Y(b, u)); if (dy < 5.3f && d < bd && !PathShort(a, t, b, u, 170)) { bd = d; by = dy; at = (q.x, q.z); } }
-				if (bd < 99) Fault(bd < 1.5f && by < 1 ? "a line runs through another at the same height" : "too little room between two lines", $"{bd:0.0} m apart, {by:0.0} m in height at {At(at.x, at.z)}");
+				if (bd < 99 && !N.DiamondsOn(a.Id).Any(x => x.Other(a) == b)) Fault(bd < 1.5f && by < 1 ? "a line runs through another at the same height" : "too little room between two lines", $"{bd:0.0} m apart, {by:0.0} m in height at {At(at.x, at.z)}");
 			}
 		foreach (var n in N.FreeEnds()) foreach (var s in S) { if (s.A == n.Id || s.B == n.Id) continue; var (u, d) = TrackGeo.Nearest(s, n.X, n.Z); if (u > 1 && u < s.L - 1 && d < 1.2f && MathF.Abs(TrackGeo.Y(s, u) - n.Y) < 2 && MathF.Abs(MathF.Sin(TrackGeo.Point(s, u).h - n.H)) < 0.035f && N.Linked(n.Id).All(o => o.L > 20))   // (shorter: the points of a switch near the end of a line)
 					 Fault("a line lies on top of the one it branches from", $"{At(n.X, n.Z)} {d:0.00} m, {N.Linked(n.Id).First().L:0} m long, u {u:0.0} of {s.L:0}"); }
