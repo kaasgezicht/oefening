@@ -1,0 +1,86 @@
+# Real engines behind ours (research for steps 13C–13F, 26 Dec 2026)
+Sizes in mm unless said otherwise. *Assumed* = no source found, a usual value. [n] = source at the end.
+
+## Which engine is which
+| Ours | The real one | Why |
+|---|---|---|
+| Black Pacific | **German class 01**, number 01 118 (our web model's plate; a museum engine) | same wheels, rods and look |
+| Green engine | **Dutch NS 3700 "Jumbo"**, 3737 in the Railway Museum in Utrecht | 4-6-0 like ours, 72 t like ours, and our villages have Dutch names |
+| Covered wagon, mail van | German standard wagon **A2** (G 10) | two axles; over 120,000 built |
+| Open and timber wagons | German standard wagons **A10** (Om 12), A5 with stakes | two axles, wooden sides 1,550 high |
+| Coaches | none fits: ours is 15 m on bogies | details from real wooden coaches, length stays (platforms and saved trains hang on it) |
+
+## Sizes
+| | Class 01 [1][2] | Our 01 now | NS 3700 [3] | Our green now |
+|---|---|---|---|---|
+| Length over buffers, with tender | 23,750 (T 32 tender), 23,940 (T 34) | 23,200 | 18,480 | 17,000 |
+| Height | 4,550 | 4,620 (chimney) | 4,520 | 3,950 |
+| Driving wheels | 2,000 | 2,000 | 1,850 | 1,600 |
+| Leading / trailing wheels | 1,000 (850 up to 01 101) / 1,250 | same | 915 / none | 900 |
+| Cylinders: number, bore × stroke | 2, 600 × 660 | stroke 660 | 4, 400 × 660 | no rods drawn |
+| Boiler pressure | 16 kg/cm² | | 12 kg/cm² | |
+| Weight of the engine | 111.1 t | 108 t | 72 t | 72 t |
+| Tender | four axles, 1,000 (*assumed*) | | 43 t, wheels 1,220, three or four axles | |
+| Top speed | 120, later 130 km/h | | 110 km/h | |
+
+**Class 01, axle by axle** (dimensioned drawing, public domain: `docs/ref/br01-side.png` [2]): buffer 650 · 1,000 to axle 1 · 2,200 · 1,800 · 2,300 · 2,300 · 3,800 · 900 to the frame's end · 150 gap · 1,170 to the tender's axle 1 · 1,900 · 1,900 · 1,900 · 1,130 · 650 buffer.
+Measured in that drawing (± 30), x forward from the middle driving axle, height over the rail: chimney and cylinders x 5,100, chimney top 4,550 (ours stands 800 too far forward) · smokebox front 6,500 · boiler axis 3,100 high, radius 1,040 · feed dome x 1,970, sand 670, steam −730, tops 4,320 · running board 2,210 high · smoke deflectors x 3,600 to 7,400, 2,220 to 3,630 high · cab x −5,230 to −6,950, roof 4,250 · tender body 2,980 high, coal 3,930 · buffers 1,025 high.
+**Wagons** [4]: A2 9,600 over buffers with brakeman's cabin, axles 4,500 apart, 15 t load (ours 9,400 and 5,600: move the axles in).
+**Still open**: axle distances and exact colours of the NS 3700 (measure them in a side photo of 3737 in 13C).
+
+## The motion (class 01)
+Two cylinders, cranks a quarter turn apart; Walschaerts (Heusinger) gear. `python3 tools/valve_gear.py` works out every joint and checks it.
+| Part | Length | From |
+|---|---|---|
+| Crank | 330 | half the stroke [1] |
+| Connecting rod | 3,600 | drawing |
+| Expansion link: trunnion x 2,200, 1,820 high; foot 450 below | | drawing |
+| Radius rod | 1,870 | drawing (link to combination lever) |
+| Return crank's circle 200, eccentric rod 2,240 | | drawing; rod worked out so that the link stands upright at both dead centres |
+| Combination lever 1 : 7.67 | | = half stroke : (lap + lead) [5] |
+| Lap 38, lead 5; die block ± 200 | | *assumed* |
+
+The eccentric rod slopes up 9.5°, so the return crank's pin stands 90° off **that slope**, not off the level (in the web version it is off the level: its link hangs crooked at the dead centres).
+| Reverser | Steam during | Valve travel |
+|---|---|---|
+| full forward (start) | 83 % of the stroke | 202 |
+| half | 58 % | 126 |
+| quarter (at speed) | 30 % | 97 |
+| middle | 6 % | 86 = 2 × (lap + lead) |
+| full back | 84 % | 199 |
+
+The lead is the same in every position. Forward the die block sits below the trunnion, backward above it. In real use 75–80 % at a start, 20–40 % at speed [6].
+NS 3700: four cylinders; inside and outside cranks opposite each other (*assumed*), so its beats fall together: also four a turn. Four small beats sound softer than two big ones.
+
+## Steam: when from where
+- **Chimney**: one puff at each end of each stroke, 4 a turn. Beats a second = 4 × speed ÷ wheel circumference: class 01 0.9 at 5 km/h, 8.8 at 50, 17.7 at 100; NS 3700 1.0, 9.6, 19.1. Above some 12 a second the ear hears a roar.
+- **Cylinder cocks**: open at a start after standing (water in the cylinders), a jet at the side of the working end, closed after a few turns.
+- **Safety valve**: standing or coasting with a big fire. **Drifting** (regulator shut): no puffs, a thin haze, rods clank.
+
+## Sound
+How it follows from the driving [6][7]: long cut-off = steam leaves with pressure = loud, sharp bark; short cut-off = soft and quick; regulator shut = silence but for rods and rails. Loudness follows pull, not speed. A bigger smokebox gives a lower note. Worn valves make beats uneven: a nice sign of a train that needs its depot (13F).
+
+Recordings whose licence was read on their own page (Freesound number; CC0 = free, BY = free with the name):
+| Number | What | By | Licence | Length |
+|---|---|---|---|---|
+| 125211 | GWR Hall 4-6-0 leaves Moor Street: whistle, steam, first beats, coaches | keithpeter | CC0 | 1:30 |
+| 470646 | steam train passes, stereo | ralph.whitehead | CC0 | 1:48 |
+| 575545 | steam train rolls by far off, wind in trees | Andy_Gardner | CC0 | 2:41 |
+| 188240 | whistle | gadzooks | CC0 | 0:17 |
+| 170465, 170464 | departure and whistle, Ghent | eliasheuninck | BY 4.0 | 1:30, 0:06 |
+| 321180 | BR 4MT departs | lwalker101 | BY 4.0 | 1:31 |
+| 726215 | City of Wells (three-cylinder Pacific) departs, Ramsbottom | see page | BY | 2:03 |
+| 94216, 119125 | Ffestiniog: starts uphill, coasts to a stop; passes left to right | Benboncan | BY 4.0 | 2:12, 1:28 |
+| 248098 | GWR 3205 | Keith Selmes | BY 4.0 | 0:34 |
+| 855534 | riding in a steam train | kevp888 | BY | 17:55 |
+
+**Not allowed** (NonCommercial): 274966, 332413, 326375. **Not found yet**: air pump, injector, wheel squeal, couplings, guard's whistle, doors. Freesound stopped answering the cloud session after a few dozen pages: look again in 13E, slowly; otherwise the user fetches them.
+
+## Sources
+1. Wikipedia: [DR-Baureihe 01](https://de.wikipedia.org/wiki/DR-Baureihe_01), [DRG Class 01](https://en.wikipedia.org/wiki/DRG_Class_01)
+2. Drawing of 01 005 with T 32 tender: Wikimedia Commons, [BR 01 005, Seitenansicht.png](https://commons.wikimedia.org/wiki/File:BR_01_005,_Seitenansicht.png), DEWAG, drawn by W. Dietmann, public domain
+3. Wikipedia: [NS 3700](https://nl.wikipedia.org/wiki/NS_3700); [Spoorwegmuseum, NS 3737](https://www.spoorwegmuseum.nl/en/ontdek/de-collectie/our-trains/ns3737-de-jumbo/)
+4. Wikipedia: [Verbandsbauart](https://de.wikipedia.org/wiki/Verbandsbauart)
+5. Wikipedia: [Walschaerts valve gear](https://en.wikipedia.org/wiki/Walschaerts_valve_gear)
+6. Wikipedia: [Cutoff](https://en.wikipedia.org/wiki/Cutoff_(steam_engine)); Trains Magazine: [What makes a steam locomotive chuff sound?](https://www.trains.com/?p=194527)
+7. Trains Magazine: [Spacing of steam chuffs](https://trains.com/?p=39527)
