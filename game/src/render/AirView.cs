@@ -17,7 +17,12 @@ public partial class AirView : Node3D
 		if (A == null) return;
 		foreach (var s in A.List) if (!nodes.ContainsKey(s)) { var n = Make(s); AddChild(n); nodes[s] = n; }
 		foreach (var s in new List<Air.Strip>(nodes.Keys)) if (!A.List.Contains(s)) { nodes[s].QueueFree(); nodes.Remove(s); }
+		foreach (var n in nodes.Values) if (n.GetNodeOrNull<Node3D>("Sock") is { } k) Blow(k);
 	}
+	/// how hard (0..1.5) and which way the wind blows
+	public Func<(Vector2 way, float force)> Wind;
+	// the windsock points where the wind goes, and hangs when there is little of it
+	void Blow(Node3D sock) { var (way, f) = Wind?.Invoke() ?? (Vector2.Right, 0.6f); sock.Basis = Basis.FromEuler(new Vector3(0, -MathF.Atan2(way.Y, way.X), 0)) * new Basis(Vector3.Back, -1.2f * (1 - Math.Clamp(f / 0.9f, 0, 1))); }
 
 	Node3D Make(Air.Strip s)
 	{
@@ -44,8 +49,9 @@ public partial class AirView : Node3D
 		root.AddChild(new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
 		// a windsock pole with a cone in the strip's colour on the apron side
 		var pole = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.08f, BottomRadius = 0.1f, Height = 6, Material = new StandardMaterial3D { AlbedoColor = white } }, Position = Pt(-L + 80, -W - 20, 3) };
-		var sock = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.25f, BottomRadius = 0.6f, Height = 3, Material = new StandardMaterial3D { AlbedoColor = col } }, Position = Pt(-L + 80, -W - 20, 5.6f) + new Vector3(1.4f, 0, 0), RotationDegrees = new Vector3(0, 0, 80) };
-		root.AddChild(pole); root.AddChild(sock);
+		var sock = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.25f, BottomRadius = 0.6f, Height = 3, Material = new StandardMaterial3D { AlbedoColor = col } }, Position = new Vector3(1.5f, 0, 0), RotationDegrees = new Vector3(0, 0, -90) };
+		var turn = new Node3D { Name = "Sock", Position = Pt(-L + 80, -W - 20, 5.8f) }; turn.AddChild(sock); Blow(turn);
+		root.AddChild(pole); root.AddChild(turn);
 		return root;
 	}
 }

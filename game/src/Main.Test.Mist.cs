@@ -16,10 +16,11 @@ public partial class Main
 		World.Money.Cash = 5e7; TNode e = null; (float x, float z, float h)? best = null; float bl = 1e9f;
 		for (int k = 0; k < 24; k++) for (float r = 90; r < 330; r += 40) { float a = k * Mathf.Tau / 24, x = V.X + MathF.Cos(a) * r, z = V.Z + MathF.Sin(a) * r; for (int q = 0; q < 8; q++) { float h = q * Mathf.Tau / 8, lo = 1e9f, hi = -1e9f; for (float s = 0; s <= 400; s += 40) { float g = T.SampleH(x + MathF.Cos(h) * s, z + MathF.Sin(h) * s); lo = Math.Min(lo, g); hi = Math.Max(hi, g); } if (lo > sea + 2 && hi - lo < bl) { bl = hi - lo; best = (x, z, h); } } }
 		Train tr = null; if (best is { } b0) { var bs = new BuildStart { X = b0.x, Z = b0.z, H = b0.h, Y = T.SampleH(b0.x, b0.z) + TrackGeo.FormationDrop }; for (int i = 0; i < 8; i++) { var pl = Planner.Pieces(World.Net, bs, 0, 50, ProfileMode.Follow, 0); if (pl is not { Ok: true }) break; e = World.Net.AddPieces(e, pl.Pieces); bs = BuildStart.Of(e); } await Frames(20); tr = World.Trains.Add(new Vector3(b0.x + MathF.Cos(b0.h) * 220, 0, b0.z + MathF.Sin(b0.h) * 220), 2); World.Trains.Step(0.1); }
-		async System.Threading.Tasks.Task See(string name, Vector3 at, Vector3 to, float hour, string wx = "fair")
+		async System.Threading.Tasks.Task See(string name, Vector3 at, Vector3 to, float hour, string wx = "fair", bool run = false)
 		{
 			W.SetNow(wx); W.Mode = wx; Clock.TimeOfDay = hour; Clock.Speed = 0; Cam.Follow = null; Cam.Target = to; Cam.Dist = at.DistanceTo(to); at.Y = Math.Max(at.Y, T.Surface(at.X, at.Z) + 6); c0.Current = true;
 			for (int i = 0; i < 3; i++) { c0.GlobalPosition = at - Origin.Shift; c0.LookAt(to - Origin.Shift, Vector3.Up); for (ulong t = Time.GetTicksMsec(); (i == 0 || M.Strength > 0 && M.Map == null) && Time.GetTicksMsec() - t < 15000;) { await Frames(1); if (M.Map != null || M.Strength <= 0) break; } M.Settle(); await Frames(i == 0 ? 12 : 3); }
+			if (run) { Clock.Speed = 1; tr.Auto = false; for (ulong t = Time.GetTicksMsec(); Time.GetTicksMsec() - t < 15000;) { tr.Throttle = 1; tr.Brake = 0; tr.V = 0; await Frames(1); } }
 			GetViewport().GetTexture().GetImage().SavePng($"{dir}/{name}.png"); GD.Print($"mist: {name} {hour:0.0} h: now {M.Now:0.00}, top {M.Top:0}, lamps {M.Lights}, night {Sky.Night:0.00}");
 		}
 		var side = new Vector3(0.8f, 0, 0.6f);
@@ -29,7 +30,7 @@ public partial class Main
 		if (On("day")) await See("day", V + side * 900 + Vector3.Up * 160, V + Vector3.Up * 10, 13);
 		if (On("misty")) await See("misty", V + side * 900 + Vector3.Up * 160, V + Vector3.Up * 10, 13, "mist");
 		if (On("night")) await See("night", V + side * 220 + Vector3.Up * 40, V + Vector3.Up * 6, 0.5f, "mist");
-		if (tr != null) { var q = tr.Pose[0].Origin; var f = tr.Pose[0].Basis.Z.Normalized(); var s = new Vector3(f.Z, 0, -f.X); if (On("train")) await See("train", q + s * 45 + f * 40 + Vector3.Up * 9, q + Vector3.Up * 2, 5.2f, "mist"); if (On("dawntrain")) await See("dawntrain", q + s * 60 + f * 50 + Vector3.Up * 14, q + Vector3.Up * 2, 6.7f); }
+		if (tr != null) { var q = tr.Pose[0].Origin; var f = tr.Pose[0].Basis.Z.Normalized(); var s = new Vector3(f.Z, 0, -f.X); if (On("train")) await See("train", q + s * 45 + f * 40 + Vector3.Up * 9, q + Vector3.Up * 2, 5.2f, "mist"); foreach (var wx in new[] { "storm", "clear" }) if (On("smoke" + wx)) { await See("smoke" + wx, q + s * 34 + Vector3.Up * 22, q + Vector3.Up * 8, 15f, wx, true); } if (On("dawntrain")) await See("dawntrain", q + s * 60 + f * 50 + Vector3.Up * 14, q + Vector3.Up * 2, 6.7f); }
 		if (On("hours")) foreach (float h in new[] { 4.5f, 5.5f, 7f, 8f, 9f, 10f }) await See($"hour{h:00.0}", V + side * 900 + Vector3.Up * 160, V + Vector3.Up * 10, h);
 	}
 

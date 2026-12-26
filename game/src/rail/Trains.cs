@@ -73,6 +73,7 @@ public partial class Train
 	public double Earned, Today;     // € since it was bought, € today
 	public string Status = "Standing", Wait = "";
 	public int LastStation; public Station NextStation;
+	public float Haze, HazeT; public bool Cracked;   // how thick the mist is round its head (looked up now and then), and whether the crackers for this red signal have gone off
 	public float Dwell, Shake; public float? RedAt, VCap, StopRem, WearCap; public float DepAt = -1;
 	public int StopId; public bool Arrived, Whistle;
 	public List<string> Res; public int ResSig;      // the blocks it has claimed ahead, and the signal that guards them
@@ -331,6 +332,12 @@ public partial class Trains
 
 	/// is this signal showing red: what the train coming up to it sees, or with none coming: a train in the track beyond it
 	/// (dir: for the trains that run this way; a signal that looks both ways has lamps for each)
+	// ---- thick mist (Settings → Play, rough weather; step 13M): the driver goes slower, and before a red signal the crackers on the rail go off, as on real railways in fog
+	public static bool MistOn; public const float MistSlow = 0.4f; public Func<float, float, float> MistAt; public event Action<Train> Crackers;
+	void Mist(Train tr, float dt)
+	{
+		if (!MistOn || MistAt == null) { tr.Haze = 0; return; } if ((tr.HazeT -= dt) > 0 || tr.Pose.Length == 0) return; tr.HazeT = 1; var p = tr.Pose[0].Origin; float m = MistAt(p.X, p.Z), k = Math.Clamp((m - 0.35f) / 0.35f, 0, 1); tr.Haze += Math.Clamp(k - tr.Haze, -0.1f, 0.1f);
+	}
 	public bool SignalRed(Signal g, int dir) => face.TryGetValue((g.Id, dir), out var r) ? r : occ.ContainsKey(net.BlockAt(g.Seg, g.T + dir * 0.2f) ?? "");
 	public bool SignalRed(Signal g) => SignalRed(g, g.Dir == 0 ? 1 : g.Dir);
 
@@ -522,7 +529,7 @@ public partial class Trains
 		Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length); tr.PrevDist = tr.Dist; tr.PrevSpin = tr.Spin;
 		float g = 9.81f * Gravity, M = tr.Veh.Sum(v => v.Mass), v = tr.V;
 		WearCheck(tr);
-		if (tr.Derailed != 0) { tr.Status = "Derailed"; tr.Res = null; tr.WaitFor = null; tr.RedAt = null; tr.VCap = null; tr.Throttle = 0; tr.DerailT = MathF.Min(1, tr.DerailT + dt * 1.4f); }
+		Mist(tr, dt); if (tr.Derailed != 0) { tr.Status = "Derailed"; tr.Res = null; tr.WaitFor = null; tr.RedAt = null; tr.VCap = null; tr.Throttle = 0; tr.DerailT = MathF.Min(1, tr.DerailT + dt * 1.4f); }
 		else if (tr.Auto) AutoDrive(tr, dt);
 		else
 		{
@@ -548,6 +555,7 @@ public partial class Trains
 		if (tr.WearCap != null && MathF.Abs(nv) > tr.WearCap + 0.05f) { nv = MathF.Sign(nv) * MathF.Max(tr.WearCap.Value, MathF.Abs(v) - 1.2f * dt); if (MathF.Abs(nv) >= tr.WearCap - 0.3f) tr.Status = "Slow: worn track"; }
 		tr.Held = MathF.Max(0, free - MathF.Abs(nv)) / (dt * 0.14f * 9.81f);   // (how hard a train that drives itself is held back, as a share of the full brake: for the ear)
 		// a red signal is never passed: when the brakes are not enough to stop 3 m before it, brake as hard as it takes
+		if (tr.RedAt is { } red && tr.Haze > 0.5f && red < 90 && MathF.Abs(v) > 1.5f) { if (!tr.Cracked) { tr.Cracked = true; Crackers?.Invoke(tr); } } else if (tr.RedAt == null) tr.Cracked = false;
 		if (tr.RedAt != null)
 		{
 			float s = tr.RedAt.Value - 3, av = MathF.Abs(v);
@@ -650,7 +658,7 @@ public partial class Trains
 		{
 			if (dest?.Depot != true || shopRem < -20) tr.ShopRem = null; else { if (!ev.Exists(q => q.Type == "depot")) tr.ShopRem = shopRem -= v * dt; if (shopRem < stop) { stop = shopRem; why = "depot"; } }
 		}
-		float vmax = tr.AutoKmh / 3.6f * Fit(tr), vt = MathF.Min(vmax, MathF.Sqrt(2 * 0.6f * MathF.Max(0, stop - 1.5f)));
+		float vmax = tr.AutoKmh / 3.6f * Fit(tr) * (1 - MistSlow * tr.Haze), vt = MathF.Min(vmax, MathF.Sqrt(2 * 0.6f * MathF.Max(0, stop - 1.5f)));
 		tr.Wait = why; tr.WaitFor = why == "signal" ? by : null; tr.VCap = why != "" ? vt : null;
 		if (DerailOn) { float c = 0.88f * CurveCap(tr, v * v / (2 * 0.5f) + 60, 0.5f); if (c < vt) { vt = c; tr.VCap = c; } }   // slow for curves in time
 		if (bump != 0 && why != "station" && Now > tr.BackAt + 20)   // nose to nose with another train: one of the two backs away
@@ -677,7 +685,7 @@ public partial class Trains
 		}
 		if (tr.LastStation != 0 && OneStop(tr) && StationUnder(tr) == null) tr.LastStation = 0;   // clear of its only stop: the next time round it calls there again
 		tr.Dwell = 0; tr.Arrived = false; if (v > 1 || why != "signal") tr.RedT = 0;
-		tr.Status = why == "signal" ? cross ? "Slowing for a crossing" : dark ? "Slowing: the track ahead is taken" : "Slowing for a red signal" : why == "station" ? Txt("Arriving at ", tr.NextStation?.Name) : dest?.Depot == true ? Txt("Going to ", dest.Name) : dest != null ? Txt("Running to ", dest.Name) : "Running";
+		tr.Status = why == "signal" ? cross ? "Slowing for a crossing" : dark ? "Slowing: the track ahead is taken" : "Slowing for a red signal" : why == "station" ? Txt("Arriving at ", tr.NextStation?.Name) : dest?.Depot == true ? Txt("Going to ", dest.Name) : dest != null ? Txt("Running to ", dest.Name) : "Running"; if (tr.Haze > 0.5f && why == "") tr.Status += ", slow in the mist";
 		float vn = MathF.Abs(tr.V), err = vt - vn;
 		tr.Throttle = why != "" && vn > vt - 0.4f ? 0 : Math.Clamp(err * 0.4f + 0.12f, 0, 1);
 		tr.Brake = Math.Clamp(-err * 0.35f - 0.05f, 0, 1); if (tr.Brake > 0.02f) tr.Throttle = 0;

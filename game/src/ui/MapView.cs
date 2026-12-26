@@ -12,7 +12,7 @@ public partial class MapView : Control
 	/// something on the map. Ref: the village, station, train … itself
 	public class Item { public string Kind, Name; public Vector2 At; public object Ref; public float Pri, Turn; public Color Col; public bool Say; public string Glyph; }
 	public class Placed { public Item I; public Vector2 P; public Rect2? Label; public Vector2 Text; }
-	public static readonly (string id, string name)[] Layers = { ("villages", "Villages"), ("rail", "Railway"), ("trains", "Trains"), ("sea", "Sea"), ("air", "Air"), ("needs", "Missions") };
+	public static readonly (string id, string name)[] Layers = { ("villages", "Villages"), ("rail", "Railway"), ("trains", "Trains"), ("sea", "Sea"), ("air", "Air"), ("needs", "Missions"), ("weather", "Weather") };
 
 	public Main Main; public float S = 1; public HashSet<string> Off; public Action<Item, Vector2> Picked; public Action<Item, Vector2> Go; public Func<List<Rect2>> Covered;
 	public Vector2 C; public float K = 0.05f, KTo; Vector2? hold; Vector2 holdW; public Item Sel; public Vector2 SelAt; public bool HasSel;
@@ -62,7 +62,7 @@ public partial class MapView : Control
 		if (zm != 0) Zoom(MathF.Exp(-zm * dt * 2.2f), Size / 2, true);
 		if (MathF.Abs(KTo / K - 1) > 0.002f) { K *= MathF.Pow(KTo / K, MathF.Min(1, dt * 14)); Keep(); } else if (K != KTo) { K = KTo; Keep(); hold = null; }
 		if (K == KTo && MathF.Abs(K / rails.K0 - 1) > 0.01f) { rails.K0 = K; rails.Scale = Vector2.One; rails.QueueRedraw(); }
-		if ((itemT -= delta) <= 0) { if (W.Trains != null && (!ReferenceEquals(linesWas, W.Trains.LineWays()) || (Orders != null) != ordersWas)) { ordersWas = Orders != null; linesWas = W.Trains.LineWays(); rails.QueueRedraw(); } itemT = 0.1; QueueRedraw(); }
+		WxStep(); if ((itemT -= delta) <= 0) { if (W.Trains != null && (!ReferenceEquals(linesWas, W.Trains.LineWays()) || (Orders != null) != ordersWas)) { ordersWas = Orders != null; linesWas = W.Trains.LineWays(); rails.QueueRedraw(); } itemT = 0.1; QueueRedraw(); }
 	}
 
 	public override void _GuiInput(InputEvent e)
@@ -186,7 +186,7 @@ public partial class MapView : Control
 	public override void _Draw()
 	{
 		if (W?.T == null) return; ulong t0 = Time.GetTicksUsec(); font ??= GetThemeDefaultFont(); if (fs != (int)(13 * S)) { fs = (int)(13 * S); widths.Clear(); }
-		if (K > 0.12f * S) Near();
+		if (K > 0.12f * S) Near(); WxDraw();
 		items = Gather(); GatherMs = (Time.GetTicksUsec() - t0) / 1000.0; Shown = Lay(items, ToScreen, Size, Covered?.Invoke() ?? new(), Measure, S, HasSel ? Sel?.Ref : null, Math.Clamp(26 - K / S * 500, 13, 26)); LayMs = (Time.GetTicksUsec() - t0) / 1000.0;   // (from far away fewer signs, with more room for their names)
 		// where the crew thinks a chart leads
 		if (W.Charts != null && On("sea")) for (int i = 0; i < 3; i++) if (W.Charts.Circle(i) is { r: > 0 } ci) { var p = ToScreen(ci.at); DrawCircle(p, ci.r * K, new Color(1, 0.45f, 0.7f, 0.16f)); DrawArc(p, ci.r * K, 0, MathF.Tau, 72, new Color("c2286e"), 2.5f * S, true); }

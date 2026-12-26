@@ -1130,6 +1130,8 @@ public partial class Main
 			if (Want("travelweather")) await TestTravelWeather(Check);
 			if (Want("lowcloud")) await TestLowCloud(Check);
 			if (Want("mist")) await TestMist(Check);
+			if (Want("forecast")) await TestForecast(Check);
+			if (Want("rough")) await TestRough(Check);
 			if (Want("music")) await TestMusic(Check);
 			if (Want("motors")) await TestMotors(Check);
 			if (Want("standsound")) await TestStandSound(Check);

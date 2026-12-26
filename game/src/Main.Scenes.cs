@@ -169,6 +169,8 @@ public partial class Main
 			if (World.Air.List.Count == 0) { Log.Warn("airstrip scenario: " + err); return; }
 			var s1 = World.Air.List[0]; ui.Visible = true; ui.Fly(); ui.PlaneCamera("free"); if (OS.GetCmdlineUserArgs().Contains("--top")) ui.Visible = false;
 			Cam.Dist = 70; Cam.Pitch = 0.32f; Cam.Yaw = -s1.H + 2.2f; if (OS.GetCmdlineUserArgs().Contains("--top")) { Cam.Target = new Vector3(s1.X, s1.C, s1.Z); Cam.Dist = 700; Cam.Pitch = 1.3f; }
+			await Frames(5);
+			if (OS.GetCmdlineUserArgs().Contains("--sock") && World.AirView.FindChild("Sock", true, false) is Node3D sk) { ui.CloseSheet(); ui.Visible = false; ui.LeavePlane(); await Frames(5); Cam.Goal = null; Cam.Follow = null; GD.Print($"sock at {sk.GlobalPosition + Origin.Shift}, strip {s1.X:0} {s1.Z:0}"); Cam.Target = sk.GlobalPosition + Origin.Shift; Cam.Dist = 24; Cam.Pitch = 0.12f; }
 			for (int i = 0; i < 6; i++) await Frames(10);
 			Log.Info($"airstrip scenario: strip {s1.N} at {s1.V?.Name}; view nodes {World.AirView.GetChildCount()}; ground at centre {World.T.SampleH(s1.X, s1.Z):0.00} vs line {s1.C:0.00}; ends {World.T.SampleH(s1.X + MathF.Cos(s1.H) * 280, s1.Z + MathF.Sin(s1.H) * 280):0.00}/{s1.C + s1.M * 280:0.00}"); return;
 		}

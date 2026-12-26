@@ -137,7 +137,7 @@ public static class Keymap
 		new() { Id = "chart.zoom", Sit = new[] { "chart" }, What = "Zoom in and out", Mouse = "Wheel", K = K(Key.R, Key.F), Alt = K(Key.Equal, Key.Minus), PadText = "RT LT" },
 		new() { Id = "chart.pick", Sit = new[] { "chart" }, What = "What is it? Again: go there", Mouse = "Click", K = K(Key.Enter), Alt = K(Key.KpEnter), P = P(JoyButton.A) },
 		new() { Id = "chart.go", Sit = new[] { "chart" }, What = "Go there (at the wheel: the compass leads there)", K = K(Key.G), P = P(JoyButton.X) },
-		new() { Id = "chart.layers", Sit = new[] { "chart" }, What = "A layer on or off", Mouse = "Its button", K = K(Key.Key1, Key.Key2, Key.Key3, Key.Key4, Key.Key5, Key.Key6), KeyText = "1 to 6", P = P(JoyButton.LeftShoulder, JoyButton.RightShoulder, JoyButton.Y), PadText = "LB RB  then Y" },
+		new() { Id = "chart.layers", Sit = new[] { "chart" }, What = "A layer on or off", Mouse = "Its button", K = K(Key.Key1, Key.Key2, Key.Key3, Key.Key4, Key.Key5, Key.Key6, Key.Key7), KeyText = "1 to 7", P = P(JoyButton.LeftShoulder, JoyButton.RightShoulder, JoyButton.Y), PadText = "LB RB  then Y" },
 		new() { Id = "chart.all", Sit = new[] { "chart" }, What = "The whole world", K = K(Key.H), P = P(JoyButton.DpadUp) },
 		new() { Id = "chart.here", Sit = new[] { "chart" }, What = "Where you are", K = K(Key.C), P = P(JoyButton.DpadDown) },
 		new() { Id = "chart.close", Sit = new[] { "chart" }, What = "Close the map", K = K(Key.M, Key.Escape), P = P(JoyButton.B, JoyButton.RightStick) },

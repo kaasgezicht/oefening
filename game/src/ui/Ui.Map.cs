@@ -7,7 +7,7 @@ namespace Trein;
 
 // The map (plan step I4): M, R3, the button in the bar. It fills the screen, so the 3D view is not drawn meanwhile; the world goes on
 // (only an aircraft waits in the air). A click says what something is, again (or X, G) goes there; at the wheel it becomes the objective of the
-// compass. Layers by their buttons, 1 to 6, or LB RB and Y. The drawing: MapView.cs.
+// compass. Layers by their buttons, 1 to 7, or LB RB and Y. The drawing: MapView.cs.
 public partial class Ui
 {
 	double mapSoon; MapView map; readonly HashSet<string> mapOff = new(); float mapK; Mark mapMark; int mapHold = -1, chip; bool map3D; Control mapInfo, mapBar; readonly List<Button> chips = new(); Label mapClock;
@@ -24,10 +24,10 @@ public partial class Ui
 		sheet.AddChild(map); map.Size = vp; map.Show(at, map.K); mapInfo = null;
 
 		var bar = new PanelContainer(); bar.AddThemeStyleboxOverride("panel", Box(new Color(0.96f, 0.94f, 0.88f, 0.95f), 12, 10, 6)); mapBar = bar; sheet.AddChild(bar); bar.Position = new Vector2(10 * S, 8 * S) + SafeInsets().Position;
-		var row = new HFlowContainer { CustomMinimumSize = new Vector2(Math.Min(vp.X - 40 * S, 790 * S), 0) }; row.AddThemeConstantOverride("h_separation", (int)(6 * S)); row.AddThemeConstantOverride("v_separation", (int)(4 * S)); bar.AddChild(row);
+		var row = new HFlowContainer { CustomMinimumSize = new Vector2(Math.Min(vp.X - 40 * S, 900 * S), 0) }; row.AddThemeConstantOverride("h_separation", (int)(6 * S)); row.AddThemeConstantOverride("v_separation", (int)(4 * S)); bar.AddChild(row);
 		Button B(string t, Action a, bool first = false, string key = null) { var x = Btn(t, a, small: true, wrap: false); SlimButton(x, first, key); x.FocusMode = Control.FocusModeEnum.None; row.AddChild(x); return x; }
 		mapClock = Val("", 13); mapClock.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter; mapClock.CustomMinimumSize = new Vector2(96 * S, 0); row.AddChild(mapClock); chips.Clear(); chip = 0;
-		for (int i = 0; i < MapView.Layers.Length; i++) { int k = i; var x = B(MapView.Layers[i].name, () => MapLayer(k)); x.TooltipText = $"Show or hide ({i + 1})"; x.Visible = ordersTr == null; chips.Add(x); }
+		for (int i = 0; i < MapView.Layers.Length; i++) { int k = i; var x = B(MapView.Layers[i].name, () => MapLayer(k)); x.TooltipText = $"Show or hide ({i + 1})" + (MapView.Layers[i].id == "weather" ? ": rain, snow and storms on their way (with travelling weather)" : ""); x.Visible = ordersTr == null; chips.Add(x); }
 		B("−", () => map.Zoom(1 / 1.6f, map.Size / 2)); B("+", () => map.Zoom(1.6f, map.Size / 2)); B("Whole world", () => MapKey(Key.H), false, Pad.Active ? null : "H"); B("Here", () => MapKey(Key.C), false, Pad.Active ? null : "C"); B("Close", CloseMap, true, Pad.Active ? "B" : "M");
 		Chips(); MapTick(); if (ordersTr != null) { OrdersPanel(); MapStops(); } return true;
 	}
@@ -68,7 +68,7 @@ public partial class Ui
 		switch (k)
 		{
 			case Key.M: CloseMap(); return true;
-			case >= Key.Key1 and <= Key.Key6: MapLayer((int)(k - Key.Key1)); return true;
+			case >= Key.Key1 and <= Key.Key7: MapLayer((int)(k - Key.Key1)); return true;
 			case Key.H: map.Show(Vector2.One * main.World.T.W / 2, 0); return true;
 			case Key.C: { var P = main.World.Plane; var b = main.World.Fishing?.Drv; map.Show(P?.On == true ? new Vector2(P.P.X, P.P.Z) : main.World.Sub is { On: true } sm ? new Vector2(sm.X, sm.Z) : b != null ? new Vector2(b.X, b.Z) : new Vector2(c.X, c.Z), Math.Max(map.K, map.Size.X / 6000)); return true; }
 			case Key.Enter: case Key.KpEnter: map.Click(map.Size / 2); return true;

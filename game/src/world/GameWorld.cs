@@ -103,7 +103,8 @@ public partial class GameWorld : Node3D
 			Trains.Stopped += (tr, st, off, on) => People.Stopped(st.Id, tr.Length, off, on);
 			PeopleView = new PeopleView(); AddChild(PeopleView); PeopleView.Init(main, People);
 			// the weather: wanders with the season; rain, snow, mist, storms with lightning and thunder
-			Weather = new Weather { Season = () => main.Clock.Season, Hour = () => main.Clock.ShownTime, SunY = () => main.Sky.SunState().sun.Y, World = T.W };
+			Weather = new Weather { Season = () => main.Clock.Season, Hour = () => main.Clock.ShownTime, HourRate = () => main.Clock.TimeSpeed / 3600, SunY = () => main.Sky.SunState().sun.Y, World = T.W };
+			Trains.MistAt = (x, z) => Weather.At(x, z).Mist;
 			Weather.Map = new WeatherMap(P.seed, Clouds?.Wind ?? new Vector2(5.2f, 1.8f), T.W, (x, z) => T.SampleH(x, z) - (T.Sea ?? 0)); Weather.T = Weather.Map.Begin(T.W / 2, T.W / 2, Weather.SeasonW);
 			Weather.FarFlash += (x, z, d) => { if (Clouds != null) Clouds.Bolt = new Vector4(x, Clouds.Base + 600, z, 1); if (d < 7000) main.Audio?.Lightning(false, d); };
 			Weather.Strike += (bolt, d) => main.Audio?.Lightning(bolt, d);
@@ -119,7 +120,7 @@ public partial class GameWorld : Node3D
 			Fishing = new Fishing { Money = Money, Gear = Store, Say = main.Toast, Night = () => main.Sky.Night > 0.35f, Days = () => main.Clock.Day + main.Clock.TimeOfDay / 24.0, Rough = () => Math.Clamp(((Water?.WindSpeed ?? 6) - 6) / 10, 0, 1) }; Fishing.Beasts = new FishMonsters(P.seed) { F = Fishing, T = T, C = Coast, Days = () => main.Clock.Day + main.Clock.TimeOfDay / 24.0, Slow = () => { if (main.Clock.Speed > 1) main.Clock.Speed = 1; } }; Fishing.Init(Coast, T, P.seed); CoastView = new CoastView(); AddChild(CoastView); CoastView.Init(main, Coast);
 			if (T.Sea is float seaLv) { SonarView = new SonarView(); AddChild(SonarView); SonarView.Init(Fishing, seaLv); SonarView.Level = () => Coast.Level; }   // the boat's sonar point cloud
 			// the plane: on the ground or the water surface, bridges from the track's bridge spans (every 6 m along the deck)
-			Plane = new Plane { T = T, Money = Money, Say = main.Toast, Fitted = Store.Has,
+			Plane = new Plane { Storminess = () => Weather?.At(Plane.P.X, Plane.P.Z).Storm ?? 0, T = T, Money = Money, Say = main.Toast, Fitted = Store.Has,
 				Ground = (x, z) => { float g = T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)); var w = T.WaterNow(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W), Coast?.Tide ?? 0); return w.presence > 0 ? Math.Max(g, w.surface) : (T.Sea is float sl && (x < 0 || z < 0 || x > T.W || z > T.W) ? Math.Max(g, sl) : g); },
 				Water = (x, z) => { var w = T.WaterNow(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W), Coast?.Tide ?? 0); return w.presence > 0 && w.surface > T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W)) - 0.2f; },
 				BridgeDecks = () => { var L = new System.Collections.Generic.List<(Vector3, Vector3)>(); foreach (var sg in Net.Segs) { if (sg.Spans == null) continue; foreach (var sp in sg.Spans) { if (sp.Type != 'b') continue; Vector3? prev = null; for (float t = sp.T0; t <= sp.T1 + 0.01f; t += Math.Max(2, Math.Min(6, (sp.T1 - sp.T0) / 2))) { float tt = Math.Min(t, sp.T1); var q = TrackGeo.Point(sg, tt); var cur = new Vector3(q.x, TrackGeo.Y(sg, tt), q.z); if (prev != null) L.Add((prev.Value, cur)); prev = cur; } } } return L; } };
@@ -130,7 +131,7 @@ public partial class GameWorld : Node3D
 			// airstrips: a village upgrade; cargo flights between them
 			Air = new Air { T = T, Vil = Villages, Money = Money, Say = main.Toast, OnTrack = (x, z) => T.G.MaskAt(x, z) > 0 || Museum?.At(x, z, 3) == true };
 			Air.Levelled += r => { Levelled(r); main.Props.RemoveWhere(new Rect2(r.Position.X * T.G.cs, r.Position.Y * T.G.cs, r.Size.X * T.G.cs, r.Size.Y * T.G.cs), q => Air.At(q.X, q.Z) != null || Air.List.Exists(s => new Vector2(q.X - s.X, q.Z - s.Z).Length() < 340 && MathF.Abs(-(q.X - s.X) * MathF.Sin(s.H) + (q.Z - s.Z) * MathF.Cos(s.H)) < 60)); Grass?.Reset(); };
-			AirView = new AirView(); AddChild(AirView); AirView.Init(Air);
+			AirView = new AirView(); AddChild(AirView); AirView.Init(Air); AirView.Wind = () => (Clouds?.Wind ?? Vector2.Right, Weather?.Eff().wind ?? 0.5f);
 			Plane.Strip = c => Air.SpawnSpot(c) is { } q ? (q.x, q.z, q.h) : null;
 			Grass.Blocked = (x, z) => Air.At(x, z) != null || Museum?.At(x, z) == true;
 			Rescue = new Rescue { PL = Plane, T = T, Coast = Coast, Vil = Villages, Money = Money, Say = main.Toast }; RescueView = new RescueView(); AddChild(RescueView); RescueView.Init(Rescue);
@@ -153,7 +154,7 @@ public partial class GameWorld : Node3D
 			Trains.GoodsSupply = st => Farms.Supply(StPos(st)); Trains.GoodsAccepts = (st, c) => Farms.Accepts(StPos(st), c);
 			Ledger.Current = Ledger; Money.Changed += (v, why) => { if (v > 0) Ledger.Add("company", "Company", "company", "inc", v); else if (v < 0) Ledger.Add("company", "Company", "company", "exp", -v); };
 			Ledger.LevelsNow = () => new() { ["company"] = new() { ["cash"] = Money.Cash, ["loan"] = Money.Loan } };
-			Plane.Splash = Fires.Splash; FireView = new FireView(); AddChild(FireView); FireView.Init(Fires, Plane, T);
+			Plane.Splash = Fires.Splash; FireView = new FireView(); AddChild(FireView); FireView.Init(Fires, Plane, T); FireView.Wind = () => (Clouds?.Wind ?? Vector2.Right).Normalized() * (0.4f + 2.6f * Math.Min(1.5f, Weather?.Eff().wind ?? 0.5f));
 			foreach (var h in Coast.H) main.Props.RemoveWhere(new Rect2(h.X - 20, h.Z - 20, 40, 40), q => true);
 			foreach (var l in Coast.L) main.Props.RemoveWhere(new Rect2(l.X - 12, l.Z - 12, 24, 24), q => true);
 			// plants: what the track, plots, fields, runways, sites, harbours and fires cleared stays clear when a tile is made again;

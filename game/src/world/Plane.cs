@@ -163,10 +163,17 @@ public class Plane
 		BridgeCheck(); Prop = (Prop + dt * Rpm / 60 * 6.283f) % 6.283f;
 	}
 
+	// ---- gusts in a storm (Settings → Play, rough weather; step 13M): the air itself moves, a few slow waves of wind and a quick one; none on the ground
+	public static bool RoughOn; public Func<float> Storminess; public Vector3 Gust { get; private set; } float gustT;
+	Vector3 Gusts(float dt)
+	{
+		float k = RoughOn && OnG == 0 && Storminess != null ? Math.Clamp(Storminess(), 0, 1) : 0; if (k < 0.05f) { Gust = Vector3.Zero; return Gust; } gustT += dt; float t = gustT;
+		float N(float f, float p) => MathF.Sin(t * f + p) * 0.6f + MathF.Sin(t * f * 2.3f + p * 1.7f) * 0.4f; return Gust = new Vector3(N(0.7f, 0) * 5, N(1.1f, 2) * 2.4f, N(0.8f, 4) * 5) * k;
+	}
 	void Step(float dt)
 	{
 		if (Crashed) { V *= Math.Max(0, 1 - dt * 2); W *= Math.Max(0, 1 - dt * 3); return; }
-		float rho = 1.225f * MathF.Exp(-P.Y / 9000); var qi = Q.Inverse(); var vb = qi * V; float Vv = vb.Length(), qd = 0.5f * rho * Vv * Vv;
+		float rho = 1.225f * MathF.Exp(-P.Y / 9000); var qi = Q.Inverse(); var vb = qi * (V - Gusts(dt)); float Vv = vb.Length(), qd = 0.5f * rho * Vv * Vv;
 		float alpha = MathF.Atan2(-vb.Y, Math.Max(vb.X, 0.1f)), beta = Vv > 1 ? MathF.Asin(Math.Clamp(vb.Z / Vv, -1, 1)) : 0;
 		float fl = FlapPos, a0 = K.A0 - fl * 0.07f, aS = K.StallA - fl * 0.03f, ae = alpha - a0, CL = 5.2f * ae;
 		if (MathF.Abs(ae) > aS && !Easy) { float ex = MathF.Abs(ae) - aS; CL = MathF.Sign(ae) * (5.2f * aS - ex * 4.2f); CL = MathF.Sign(ae) * Math.Max(MathF.Abs(CL), 0.6f * MathF.Abs(MathF.Sin(2 * ae))); }
@@ -276,7 +283,7 @@ public class Plane
 		var K2 = Heli; float m = K2.Mass, g = 9.81f;
 		if (Crashed) { V *= Math.Max(0, 1 - dt * 2); W *= Math.Max(0, 1 - dt * 3); return; }
 		RotorUp = Math.Min(1, RotorUp + dt / 6); float rho = 1.225f * MathF.Exp(-P.Y / 9000); var qi = Q.Inverse(); var U = Q * Vector3.Up; var Fv = Q * Vector3.Right; var Zv = Q * new Vector3(0, 0, 1);
-		float gy = Ground(P.X, P.Z), agl = P.Y - HeliCg - gy, vh = new Vector2(V.X, V.Z).Length(); var vb = qi * V; float Vv = V.Length();
+		float gy = Ground(P.X, P.Z), agl = P.Y - HeliCg - gy, vh = new Vector2(V.X, V.Z).Length(); var gust = Gusts(dt); var vb = qi * (V - gust); float Vv = V.Length(); V += gust * dt * 0.35f;
 		float eff = (1 + 0.1f * Math.Clamp((vh - 4) / 14, 0, 1)) * (1 + 0.12f * Math.Clamp(1 - agl / 10, 0, 1)) * (rho / 1.225f), Tmax = 1.75f * m * g * eff * RotorUp * RotorUp, Tt;
 		if (Easy) { float u = (Thr - 0.5f) * 2; u = MathF.Abs(u) < 0.06f ? 0 : (u - MathF.Sign(u) * 0.06f) / 0.94f; float vt = Math.Max(u * 9, -(0.6f + Math.Max(0, agl) * 0.45f)); Tt = Thr < 0.04f ? 0 : m * (g + 2.4f * (vt - V.Y)) / Math.Max(0.5f, U.Y); }
 		else Tt = m * g * (0.1f + 1.7f * Thr) * eff * RotorUp * RotorUp;

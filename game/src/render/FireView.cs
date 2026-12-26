@@ -9,6 +9,8 @@ namespace Trein;
 // when it drops and the plume while it scoops.
 public partial class FireView : Node3D
 {
+	/// how hard and which way the wind pulls at the smoke
+	public Func<Vector2> Wind;
 	Fires F; Plane PL; Terrain T; MultiMesh flames, burnt; readonly List<(CpuParticles3D smoke, OmniLight3D glow)> cols = new(); CpuParticles3D curtain, plume;
 	public void Init(Fires f, Plane pl, Terrain t)
 	{
@@ -53,7 +55,7 @@ public partial class FireView : Node3D
 			s.Preprocess = 10; var gl = new OmniLight3D { LightColor = new Color(1f, 0.5f, 0.2f), OmniRange = 220, LightEnergy = 0 }; AddChild(Speed.Fx(s)); AddChild(gl); cols.Add((s, gl)); }
 		for (int i = 0; i < cols.Count; i++)
 		{
-			bool on = i < F.List.Count && !F.List[i].Done; cols[i].smoke.Emitting = on; cols[i].glow.LightEnergy = on ? 4 * F.List[i].H : 0;
+			bool on = i < F.List.Count && !F.List[i].Done; cols[i].smoke.Emitting = on; if (on && Wind != null) { var w = Wind(); cols[i].smoke.Gravity = new Vector3(w.X, 0.4f, w.Y); } cols[i].glow.LightEnergy = on ? 4 * F.List[i].H : 0;
 			if (on) { var f = F.List[i]; float g = T.SampleH(f.X, f.Z); cols[i].smoke.Position = new Vector3(f.X, g + 10, f.Z); cols[i].glow.Position = new Vector3(f.X, g + 25, f.Z); }
 		}
 		// the water bomber's curtain and plume

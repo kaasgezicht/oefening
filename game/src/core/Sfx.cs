@@ -62,6 +62,8 @@ public partial class Sfx : Node3D
 		return 0.42f * (Bell(t, 988) + Bell(t - 0.075f, 1480)) * MathF.Min(1, (0.7f - t) * 12);
 	}, 0.8f);
 
+	/// crackers on the rail before a red signal in thick mist: three dry bangs
+	public static AudioStreamWav Cracks { get; } = Make(1.1f, (t, rnd) => { float s = 0; foreach (float at in new[] { 0f, 0.21f, 0.43f }) if (t >= at) { float u = t - at; s += ((float)rnd.NextDouble() * 2 - 1) * (MathF.Exp(-u * 42) + 0.16f * MathF.Exp(-u * 7)); } return s * 0.85f; }, 0.55f);
 	/// something needs you: one soft wooden tick
 	public static AudioStreamWav Tick() => Make(0.12f, (t, rnd) => MathF.Min(1, t * 900) * MathF.Exp(-t * 55) * 0.32f * (MathF.Sin(2 * MathF.PI * 620 * t) + 0.35f * MathF.Sin(2 * MathF.PI * 1370 * t)), 0.8f);
 

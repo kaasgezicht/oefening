@@ -52,12 +52,16 @@ public class Weather
 	public WeatherMap Map; public double T; public Vector3 Here; float snowMean, snowT, farT = 3; bool fresh = true; public bool Moving => Mode == "moving" && Map != null;
 	/// lightning in a storm elsewhere: where, and how far off
 	public event Action<float, float, float> FarFlash;
-	float DayPart { get { float h = Hour(); return Smooth(8.5f, 10.5f, h) * (1 - Smooth(19.5f, 21.5f, h)); } }
+	public float DayPart => DayAt(Hour()); static float DayAt(float h) { h = (h % 24 + 24) % 24; return Smooth(8.5f, 10.5f, h) * (1 - Smooth(19.5f, 21.5f, h)); }
+	/// hours of the day per second of the weather (Clock.TimeSpeed)
+	public Func<float> HourRate = () => 30 / 3600f;
 	readonly State tmp = new();
 	/// the weather at a place (the same everywhere unless it travels)
 	public State At(float x, float z) { if (!Moving) return Cur; var s = new State(); Map.Get(x, z, T, SeasonW, DayPart, s); return s; }
 	/// the weather at a place in so many seconds from now, and its name
-	public (string name, State s) Ahead(float x, float z, float secs) { if (!Moving) return (Name, Cur); var s = new State(); return (Map.Get(x, z, T + secs, SeasonW, DayPart, s), s); }
+	public (string name, State s) Ahead(float x, float z, float secs) { if (!Moving) return (Name, Cur); var s = new State(); return (Map.Get(x, z, T + secs, SeasonW, DayAt(Hour() + secs * HourRate()), s), s); }
+	/// the forecast for a place: what it will be after so many hours of the clock (when the clock's days stand still: as if they went at their usual pace)
+	public string Forecast(float x, float z, float hours) { float r = HourRate(); return Ahead(x, z, hours / (r > 0 ? r : 30 / 3600f)).name; }
 	/// every picture: the player looks there now (also while the game is paused). It goes over to the weather there in a second or two
 	public void Look(Vector3 at, float dt) { Here = at; if (Moving) Toward(1 - MathF.Exp(-dt * 1.6f)); }
 	void Toward(float k)

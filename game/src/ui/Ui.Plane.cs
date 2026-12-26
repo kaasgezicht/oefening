@@ -90,7 +90,7 @@ public partial class Ui
 		if (planeHud != null)
 		{
 			float alt = PL.P.Y - main.World.Plane.Ground(PL.P.X, PL.P.Z);
-			planeHud.Text = $"{PL.Speed * 3.6f:0} km/h · {alt:0} m {(PL.OnWater ? "on the water" : "above the ground")} · climb {PL.V.Y:+0.0;-0.0} m/s · {(PL.K == Plane.Heli ? "collective" : "throttle")} {PL.Thr * 100:0} %" + (PL.K == Plane.Heli ? "" : $" · gear {(PL.Gear == 1 ? "down" : "up")} · flaps {PL.Flaps}") + (PL.Crashed ? $" · {PL.Why}" : "") + (PL.Bridges > 0 ? $" · {PL.Bridges} bridges" : "") + (PL.K == Plane.Heli ? main.World.Rescue.Hud() : "") + (PL.K == Plane.CL415 ? $" · water {PL.WaterKg:0} L" + main.World.Fires.Hud(PL.P) : "");
+			planeHud.Text = (PL.Gust != Vector3.Zero ? "Storm: gusts of wind · " : "") + $"{PL.Speed * 3.6f:0} km/h · {alt:0} m {(PL.OnWater ? "on the water" : "above the ground")} · climb {PL.V.Y:+0.0;-0.0} m/s · {(PL.K == Plane.Heli ? "collective" : "throttle")} {PL.Thr * 100:0} %" + (PL.K == Plane.Heli ? "" : $" · gear {(PL.Gear == 1 ? "down" : "up")} · flaps {PL.Flaps}") + (PL.Crashed ? $" · {PL.Why}" : "") + (PL.Bridges > 0 ? $" · {PL.Bridges} bridges" : "") + (PL.K == Plane.Heli ? main.World.Rescue.Hud() : "") + (PL.K == Plane.CL415 ? $" · water {PL.WaterKg:0} L" + main.World.Fires.Hud(PL.P) : "");
 		}
 		// the camera: behind and above, easing after the plane; in the cockpit; or free round it
 		var fwd = PL.Q * Vector3.Right; var up = PL.Q * Vector3.Up;

@@ -57,6 +57,7 @@ public class SettingsData
 	public bool GuideSeen { get; set; } = false;         // the first steps were done or put away: later new games start without them
 	public string HintsSeen { get; set; } = "";          // boat, plane, heli: steered once, the hint was shown
 	public float DerailAccel { get; set; } = 3;          // how much sideways m/s² the curves take (1..8)
+	public bool RoughWeather { get; set; } = false;      // storms shake aircraft, trains go slower in thick mist (step 13M)
 	public bool EngineWear { get; set; } = false;        // engines wear and are serviced at a depot (rail/Service.cs)
 	public bool DepotAuto { get; set; } = true;          // ... and go there by themselves when worn
 	public bool TrackWear { get; set; } = false;         // trains wear the track (repair costs money)
