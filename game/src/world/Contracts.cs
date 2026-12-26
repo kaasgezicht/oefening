@@ -48,7 +48,7 @@ public class Contracts
 		{
 			if (L.Count == 3) break; var m = kind switch { "piers" => Piers(bridges, b, rnd), "wagon" => Wagon(bridges, sea, b, rnd, L), _ => Spot(kind, sea, b, rnd, L) };
 			// a harbour on a small bay has hardly any deep water of its own: then it is off one of the next harbours
-			if (m == null) { next ??= C.H.Where(q => q != h && S.Berth(q) != null).OrderBy(q => new Vector2(q.X - h.X, q.Z - h.Z).LengthSquared()).Take(5).ToList(); foreach (var o in next) { var ob = S.Berth(o).Value; if ((m = Spot(kind, Open(o, ob), ob, rnd, L)) != null) break; } }
+			if (m == null) { next ??= C.H.Where(q => q != h && (T.Land == null || q.Set)).OrderBy(q => new Vector2(q.X - h.X, q.Z - h.Z).LengthSquared()).Where(q => S.Berth(q) != null).Take(5).ToList(); foreach (var o in next) { var ob = S.Berth(o).Value; if ((m = Spot(kind, Open(o, ob), ob, rnd, L)) != null) break; } }
 			if (m == null) continue;
 			m.Kind = kind; m.From = h.V?.Name ?? "the harbour"; m.D = new Vector2(m.X - b.X, m.Z - b.Y).Length(); m.Deep = C.Level - m.P.Select(p => p.Y).Append(m.Y).Min(); m.Where = VName(m.X, m.Z);
 			m.Pay = Round100(kind switch { "piers" => 3000 + 1400 * m.P.Count, "whale" => 7500, "wagon" => 6500 + 45 * m.Deep, _ => 4500 + 55 * m.Deep } + m.D * 1.2f); L.Add(m);

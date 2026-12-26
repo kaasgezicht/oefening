@@ -160,6 +160,8 @@ public partial class GameWorld : Node3D
 				int nf; using (Prof.S("c:fields")) nf = Farms?.FieldsFor(v) ?? 0; float r = v.R + 320;
 				using (Prof.S("c:plants")) main.Props.RemoveWhere(new Rect2(v.X - r, v.Z - r, 2 * r, 2 * r), q => !KeepPlant(q.X, q.Z, 0)); using (Prof.S("c:grass")) Grass?.Reset();
 			};
+			Villages.Shore = Coast; void Clear1(float x, float z, float r) => main.Props.RemoveWhere(new Rect2(x - r, z - r, 2 * r, 2 * r), q => true);
+			Coast.Moved += (h, _) => { Fishing.Moved(h); Sub?.Forget(h); Clear1(h.X, h.Z, 20); }; Coast.Went += h => { Fishing.Moved(h); Sub?.Forget(h); }; Coast.Lit += l => Clear1(l.X, l.Z, 12); Coast.Sunk += (w, was) => { if (Dive?.Sites.Find(s => s.W == w) is { } s) (s.X, s.Y, s.Z) = (w.X, w.Y, w.Z); if (Fishing.G.Find(g => Fishing.IsWreck(g) && g.X == was.X && g.Z == was.Y) is { } g) (g.X, g.Z) = (w.X, w.Z); };
 			{ var c0 = main.Cam.World; Villages.EnsureNow(c0.X, c0.Z, 3000); }
 			Veg.Keep = KeepPlant; var swp = System.Diagnostics.Stopwatch.StartNew(); main.Props.Prefill(main.Cam.World); Log.Info($"plants placed ({main.Props.Count} props in {main.Props.Tiles} tiles, {swp.ElapsedMilliseconds} ms)");
 			main.Cam.Bed = (x, z) => T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W));
@@ -249,7 +251,7 @@ public partial class GameWorld : Node3D
 		var cam = main.Cam.World;
 		using (Prof.S("Detail")) Detail.Fit(GetViewport()); Detail.Step(cam);
 		using (Prof.S("Ground")) Ground.Update(cam);
-		using (Prof.S("VillageLayout")) Villages?.Ensure(cam.X, cam.Z);
+		using (Prof.S("VillageLayout")) { Villages?.Ensure(cam.X, cam.Z); Coast?.SettleStep(cam.X, cam.Z, (float)delta); }
 		using (Prof.S("Water")) Water.Update(cam);
 		using (Prof.S("Sky")) { main.Sky.Update(); Water.SetSky(main.Sky); Clouds?.SetSky(main.Sky); }
 	}

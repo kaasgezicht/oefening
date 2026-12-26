@@ -9,11 +9,11 @@ namespace Trein;
 // harbours (a quay with moored boats) at the coastal villages, seagulls circling the harbours, the lighthouses and the shore, and sea
 // life — whales that surface, blow, dive with their flukes up and now and then breach; dolphin pods porpoising along; fish schools
 // with fish leaping out. Everything follows from the seed and the world, so nothing is saved. Plain C#; CoastView draws it.
-public class Coast
+public partial class Coast
 {
-	public class Lighthouse { public float X, Y, Z, Rot, Ph; public int Isle; }
+	public class Lighthouse { public float X, Y, Z, Rot, Ph; public int Isle; public bool Set; }
 	public class Boat { public int K; public int Side; public float At, Ph; public float X, Z, Hd, Y, Pitch, Roll; }
-	public class Harbour { public float X, Z, Rot; public Village V; public List<Boat> Boats = new(); }
+	public class Harbour { public bool Set; public float X, Z, Rot; public Village V; public List<Boat> Boats = new(); }
 	public class Gull { public float Cx, Cz, R, Y, A, W, Ph; public Harbour Sit; public float At; public int Side; }
 	public class Whale { public float X, Z, H, T, Y = -6, Pitch, Roll, Fl, FlUp, Hash, Sp, Vy, Blow; public string St = "under"; public bool Splashed; }
 	public class Pod { public float X, Z, H, Sp = 6; public List<(float ox, float oz, float ph, float y, float pitch)> M = new(); }
@@ -21,7 +21,7 @@ public class Coast
 	public class School { public float X, Z, H, Next, Hash; public List<Jump> Jumps = new(); }
 
 	public readonly List<Lighthouse> L = new(); public readonly List<Harbour> H = new(); public readonly List<Gull> Gulls = new();
-	public class Wreck { public float X, Y, Z, Rot, Pitch, Roll, Hash; public string Kind; }
+	public class Wreck { public bool Set; public float X, Y, Z, Rot, Pitch, Roll, Hash; public string Kind; }
 	public readonly List<Wreck> Wrecks = new();   // on the sea floor (the web's wrecks.js): fish gather there
 	public readonly List<Whale> Whales = new(); public readonly List<Pod> Pods = new(); public readonly List<School> Schools = new();
 	public event Action<float, float, float> Spout, Splash;   // x, y, z: a whale blows / falls back (CoastView puffs spray)
@@ -61,7 +61,7 @@ public class Coast
 	bool IsSea(float x, float z) => x < 0 || z < 0 || x > T.W || z > T.W || (coarse ? Hc(x, z) : T.SampleH(x, z)) < sea - 0.25f;
 	bool Deep(float x, float z, float d)
 	{
-		if (x < 30 || z < 30 || x > T.W - 30 || z > T.W - 30) return false; var w = T.SampleWater(x, z);
+		if (x < 30 || z < 30 || x > T.W - 30 || z > T.W - 30) return false; var w = T.SampleWater(x, z, plan: true);
 		return w.presence > 0 && MathF.Abs(w.surface - sea) < 0.6f && sea - Hc(x, z) > d;   // the coarse map: sea life roams far from the camera
 	}
 
@@ -100,7 +100,7 @@ public class Coast
 
 	public void Init(Terrain t, Villages vil, WorldParams p, float swell)
 	{
-		T = t; L.Clear(); H.Clear(); Gulls.Clear(); Wrecks.Clear(); Whales.Clear(); Pods.Clear(); Schools.Clear(); if (T.Sea == null) return;
+		T = t; byV = null; L.Clear(); H.Clear(); Gulls.Clear(); Wrecks.Clear(); Whales.Clear(); Pods.Clear(); Schools.Clear(); if (T.Sea == null) return;
 		// places are chosen on the coarse map (sampling the fine ground made fine pages over the whole sea)
 		sea = T.Sea.Value; TideAmp = p.shoreGen >= 1 ? TideNew : TideOld; tideSet = false; Tide = TideMix = 0; Swell = swell; coarse = true; float W = T.W; var rng = new Random(p.seed * 313 + 29); float Rn() => (float)rng.NextDouble();
 		// islands: land components on a coarse grid, with their coast cells

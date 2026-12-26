@@ -59,7 +59,7 @@ public partial class Dive
 					}
 				}
 				if (best is not { } b || b.s > (ship || z == 3 ? 5 : 4)) { Log.Info($"dive: no place for a {(ship ? "freighter" : "wreck")} in zone {z} (best {best?.s ?? -1:0.0} m uneven)"); continue; } float g = T.SampleH(b.x, b.z); string kind = ship ? "freighter" : R() < 0.55f ? "wreckSail" : "wreckSteam"; if (ship) for (int a = 0; a < 8; a++) g = Math.Max(g, T.SampleH(b.x + MathF.Cos(a * 0.785f) * 9, b.z + MathF.Sin(a * 0.785f) * 9));
-				Sites.Add(new Site { X = b.x, Z = b.z, Y = ship ? g : g + 2.6f, Zone = z, Own = true, Shut = ship, W = new Coast.Wreck { X = b.x, Z = b.z, Y = ship ? g : g + 2.6f, Kind = kind, Rot = b.rot + (R() < 0.5f ? 0 : MathF.PI), Roll = ship ? 0 : (R() - 0.5f) * 0.5f, Pitch = ship ? 0 : (R() - 0.5f) * 0.1f, Hash = R() } });
+				Sites.Add(new Site { X = b.x, Z = b.z, Y = ship ? g : g + 2.6f, Zone = z, Own = true, Shut = ship, W = new Coast.Wreck { Set = true, X = b.x, Z = b.z, Y = ship ? g : g + 2.6f, Kind = kind, Rot = b.rot + (R() < 0.5f ? 0 : MathF.PI), Roll = ship ? 0 : (R() - 0.5f) * 0.5f, Pitch = ship ? 0 : (R() - 0.5f) * 0.1f, Hash = R() } });
 			}
 		}
 	}

@@ -60,6 +60,7 @@ public class Sub
 
 	// ---- leaving from a quay
 	readonly Dictionary<Coast.Harbour, Vector2?> berths = new();
+	public void Forget(Coast.Harbour h) => berths.Remove(h);
 	/// where the boat lies at a harbour: the water nearest to the quay that is deep enough and joined to the open sea (null: it all silted up)
 	public Vector2? Berth(Coast.Harbour h)
 	{

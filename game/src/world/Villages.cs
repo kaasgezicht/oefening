@@ -66,11 +66,12 @@ public class Village
 	public List<Vector4> Streets = new();   // every street segment x0, z0, x1, z1
 	public float Gp; public int Level, N0, Trans, IdleLanes, GenHouses, GenWays; public double NextTry;
 	public float ClearR;       // no trees within this of the middle (the square and the houses round it)
+	public bool Sited;         // has its exact place on the real ground (big worlds made in regions: Settle.cs)
 	public bool Ready;         // laid out (big worlds lay a village out when the camera comes near)
 	public readonly List<float[]> Log = new();   // what grew after the village was laid out (ways and houses), replayed on load
 }
 
-public class Villages
+public partial class Villages
 {
 	public static readonly string[] Names = { "Dalwijk", "Hoogveld", "Meerhaven", "Dennenburg", "Steenrijk", "Valkendal", "Wolkentop", "Rietmeer", "Molendorp", "Beekhuizen", "Lindeloo", "Zonnedal", "Eikenrode", "Klaverveen", "Hazelbroek", "Bergen", "Wilgendaal", "Heidegoor", "Ganzenmeer", "Rozendaal", "Mosveld", "Elzenhoek", "Kievitsdal", "Berkelhout", "Vossenberg", "Sterrenwoud", "Duivenrode", "Lisserbroek",
 		"Akkerwoude", "Brakel", "Dorrewaard", "Eemhoven", "Haverkamp", "Holtrijk", "Iependal", "Kraaienhorst", "Leeuwenrade", "Moerkerke", "Nijenstede", "Olmenhof", "Paddeveld", "Reigersbos", "Schoonloo", "Tolhuizen", "Uilenburg", "Veenhuizen", "Wezelrade", "Zwanenwater", "Appelscha", "Bosdorp", "Distelrode", "Esdonk", "Hertenkamp", "Lariksveld", "Meidoorn", "Notendaal", "Ossenwaard", "Spechtenrade", "Vinkeveld" };
@@ -156,15 +157,20 @@ public class Villages
 		float top = p.maxHeight;
 		float H(float x, float z) => T.SampleH(x, z, T.H);
 		bool WetC(float x, float z) { var w = T.SampleWater(x, z, plan: true); return w.presence > 0 && w.surface > H(x, z) - 0.6f; }   // the coarse map: a site is chosen at its scale (the fine ground is made only where needed)
-		for (int k = 0; k < tries; k++)
+		void Look(Func<float> Rnd, List<(float x, float z, float s)> cand)
 		{
 			float x = 170 + Rnd() * (W - 340), z = 170 + Rnd() * (W - 340), h = H(x, z);
-			if (h > top * 0.5f || WetC(x, z) || (T.Sea != null && h < T.Sea + 1.5f)) continue;
+			if (h > top * 0.5f || WetC(x, z) || (T.Sea != null && h < T.Sea + 1.5f)) return;
 			float mn = h, mx = h; bool ok = true;
 			for (int a = 0; a < 8; a++) { float xx = x + MathF.Cos(a * 0.785f) * 48, zz = z + MathF.Sin(a * 0.785f) * 48, hh = H(xx, zz); mn = MathF.Min(mn, hh); mx = MathF.Max(mx, hh); if (WetC(xx, zz)) ok = false; }
-			if (!ok || mx - mn > 16) continue;
+			if (!ok || mx - mn > 16) return;
 			int nearW = 0; for (int a = 0; a < 12; a++) if (WetC(x + MathF.Cos(a * 0.52f) * 120, z + MathF.Sin(a * 0.52f) * 120)) { nearW = 1; break; }
 			cand.Add((x, z, (11 - (mx - mn)) / 11 + nearW * 0.7f + (1 - h / MathF.Max(top, 1)) * 0.6f + Rnd() * 0.7f));
+		}
+		if (T.Land == null) for (int k = 0; k < tries; k++) Look(Rnd, cand);
+		else   // (a big new world: 2.6 million places looked at, on all workers, each part with its own dice)
+		{
+			const int Part = 8192; var part = new List<(float x, float z, float s)>[(tries + Part - 1) / Part]; Jobs.For(part.Length, q => { var o = part[q] = new(); var r = new Random(unchecked(p.seed * 31 + 77 + q * 104729)); float R1() => (float)r.NextDouble(); for (int k = 0; k < Part; k++) Look(R1, o); }); foreach (var o in part) cand.AddRange(o);
 		}
 		cand.Sort((a, b) => b.s.CompareTo(a.s)); float spacing = 320 * MathF.Sqrt(Size);
 		var near = new Dictionary<(int, int), List<Village>>();   // the villages by spacing-sized cells (the test was every village against every site)
@@ -551,16 +557,16 @@ public class Villages
 	/// lay out the villages within r of the camera now (while the world loads)
 	public void EnsureNow(float x, float z, float r)
 	{
-		if (!Lazy) return; int n = 0;
+		if (!Lazy) return; int n = 0; SiteNow(x, z, r + 600);
 		foreach (var v in VillagesNear(x, z, r)) if (!v.Ready && new Vector2(v.X - x, v.Z - z).Length() < r) { LayOut(v, RngOf(v)); LaidOut?.Invoke(v); n++; }
 		if (n > 0) { Log.Info($"villages: {n} laid out round the start"); Changed?.Invoke(null); }
 	}
 	public void Ensure(float x, float z, float r = 4000)
 	{
-		if (!Lazy || laying.Count >= 2) return;
+		if (!Lazy) return; SiteStep(x, z); if (laying.Count >= 2) return;
 		foreach (var v in VillagesNear(x, z, r))
 		{
-			if (v.Ready || laying.Contains(v) || new Vector2(v.X - x, v.Z - z).Length() > r) continue;
+			if (v.Ready || T.Land != null && !v.Sited || laying.Contains(v) || new Vector2(v.X - x, v.Z - z).Length() > r) continue;
 			laying.Add(v); var s = new Villages { OnTrack = OnTrack, Attractors = Attractors, Size = Size, T = T, P = P, deferred = new() };
 			foreach (var h in HousesNear(v.X, v.Z, 900)) s.AddH(h);   // a snapshot: the neighbours' plots stay clear
 			var nv = new Village { Id = v.Id, X = v.X, Z = v.Z, Dir = v.Dir, Name = v.Name, R = v.R }; var rng = RngOf(v);
@@ -593,7 +599,7 @@ public class Villages
 		foreach (var s in d)
 		{
 			var v = List.Find(q => q.Id == s.Id); if (v == null) continue;
-			if (!v.Ready) { if (s.Gp == 0 && s.Trans == 0 && (s.Log == null || s.Log.Count == 0)) continue; LayOut(v, RngOf(v)); LaidOut?.Invoke(v); }   // a village with a history is laid out now
+			if (!v.Ready) { if (s.Gp == 0 && s.Trans == 0 && (s.Log == null || s.Log.Count == 0)) continue; SiteNow(new[] { v }); LayOut(v, RngOf(v)); LaidOut?.Invoke(v); }   // a village with a history is laid out now
 			v.Gp = s.Gp; v.Trans = s.Trans; AddGrowth(v, 0);
 			foreach (var e in s.Log ?? new())
 			{

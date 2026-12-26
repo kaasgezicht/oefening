@@ -83,6 +83,12 @@ public partial class Fishing
 		Log.Info($"fishing: {G.Count} fishing grounds off {c.H.Count} harbours");
 	}
 
+	/// a harbour got its real place or went (big worlds): its boats at the quay go along
+	public void Moved(Coast.Harbour h)
+	{
+		foreach (var b in h.Boats) { berths.Remove(b); if (Of(b) is { St: "moor" }) { var m = Moor(h, b); b.X = m.X; b.Z = m.Y; b.Hd = h.Rot; } }
+		routes.Clear();
+	}
 	public bool IsWreck(Ground g) => g.H == null;
 	(Ground g, float d)? NearestG(float x, float z) { Ground b = null; float bd = 1e18f; foreach (var g in G) { float d = new Vector2(g.X - x, g.Z - z).Length(); if (d < bd) { bd = d; b = g; } } return b == null ? null : (b, bd); }
 	public Coast.Harbour HarbourOf(Coast.Boat b) => C?.H.FirstOrDefault(h => h.Boats.Contains(b));

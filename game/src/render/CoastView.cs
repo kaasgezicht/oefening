@@ -13,7 +13,7 @@ public partial class CoastView : Node3D
 {
 	Coast C; Main main; float sea;
 	readonly Dictionary<string, MultiMesh> mm = new(); readonly Dictionary<string, List<Transform3D>> buf = new();
-	readonly Dictionary<Coast.Harbour, Node3D> quays = new(); readonly Dictionary<Coast.Boat, Node3D> boats = new(); readonly Dictionary<Coast.Wreck, Node3D> wrecks = new(); double near0;   // made near the camera only (big worlds have thousands)
+	readonly Dictionary<Coast.Harbour, Node3D> quays = new(); readonly Dictionary<Coast.Boat, Node3D> boats = new(); readonly Dictionary<Coast.Wreck, Node3D> wrecks = new(); readonly Dictionary<Coast.Lighthouse, Node3D> lights = new(); double near0;   // made near the camera only (big worlds have thousands)
 	static readonly string[] BoatK = { "fishBoatA", "fishBoatB", "fishBoatC" };
 	MeshInstance3D beams; ImmediateMesh beamMesh; StandardMaterial3D beamMat;
 	float rot;   // the beams' turn (real time)
@@ -42,14 +42,11 @@ public partial class CoastView : Node3D
 	public void Init(Main m, Coast c)
 	{
 		main = m; C = c; if (!c.On) return; sea = main.World.T.Sea.Value;
-		// static: lighthouses (+x toward the sea) and quays
+		// the lighthouses (+x toward the sea), each on its own: the ones out of view or far away cost next to nothing
 		Transform3D F(float x, float y, float z, float r) => new(new Basis(new Vector3(MathF.Cos(r), 0, MathF.Sin(r)), Vector3.Up, new Vector3(-MathF.Sin(r), 0, MathF.Cos(r))), new Vector3(x, y, z));
-		void Static(string model, List<Transform3D> at)
-		{
-			// each on its own: the ones out of view or far away cost next to nothing
-			foreach (var x in at) if (WebModels.Place(model, x, new Color(0.5f, 0.5f, 10, 0)) is { } mi) AddChild(mi);
-		}
-		Static("lighthouse", c.L.ConvertAll(l => F(l.X, l.Y, l.Z, l.Rot)));
+		void Light(Coast.Lighthouse l) { if (lights.Remove(l, out var o)) o.QueueFree(); if (WebModels.Place("lighthouse", F(l.X, l.Y, l.Z, l.Rot), new Color(0.5f, 0.5f, 10, 0)) is { } n) { AddChild(n); lights[l] = n; } }
+		foreach (var l in c.L) Light(l); c.Lit += Light; void Off(Coast.Harbour h) { if (quays.Remove(h, out var o)) o.QueueFree(); } c.Moved += (h, _) => Off(h); c.Went += h => { Off(h); foreach (var b in h.Boats) if (boats.Remove(b, out var o)) o.QueueFree(); };
+		c.Sunk += (w, _) => { if (wrecks.Remove(w, out var o)) o.QueueFree(); };
 		// quays are made near the camera (Local): one MultiMesh of all of them drew 12 M triangles in a 128 km world
 		// the boats: kit models (hull by livery)
 		// the boats and the wrecks on the sea floor (kit models) are made as the camera comes near (Local)
