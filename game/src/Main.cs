@@ -185,7 +185,7 @@ public partial class Main : Node3D
 		World.Settle(Cam.Target);   // the villages and plants round where the game starts (big worlds)
 		Clock.Tick += dt => { using (Prof.S("TrainsStep")) World.Trains?.Step(dt); };
 		Clock.Tick += dt => { using (Prof.S("VillagesStep")) World.Villages?.Step(dt); };
-		Clock.Tick += dt => { using (Prof.S("PeopleStep")) World.People?.Step((float)dt); };
+		Clock.Tick += dt => { using (Prof.S("PeopleStep")) World.Crossings?.Step((float)dt); World.People?.Step((float)dt); };
 		Clock.Tick += dt => { using (Prof.S("WeatherStep")) World.Weather?.Step((float)dt); World.Dive?.Tick((float)dt); };
 		Clock.Tick += dt => { using (Prof.S("Ledger")) LedgerTick(dt); };
 		Clock.Tick += dt => { using (Prof.S("Alerts")) World.Alerts.Step((float)dt); if (!Guide) World.Goals.Step((float)dt); };

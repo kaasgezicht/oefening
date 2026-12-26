@@ -20,7 +20,7 @@ public partial class GameWorld : Node3D
 	public TrackNet Net = new();
 	public TrackView Rails;
 	public StationView StationsView; public PayView Pays; public WayView Ways; public Alerts Alerts = new(); Goals goals; public Goals Goals => goals ??= new Goals(this);
-	public SignalView SignalsView;
+	public SignalView SignalsView; public Crossings Crossings; public CrossingView CrossingsView;
 	public Trains Trains; public TrainView TrainsView; public Money Money = new();
 	readonly Main main;
 	public bool Ready => T != null;
@@ -87,6 +87,9 @@ public partial class GameWorld : Node3D
 			Trains.Moved += (st, n) => { var v = VillageOf(st); if (v == null) return; v.Trans += n; Villages.AddGrowth(v, n * 0.5f); };
 			// people: strollers in the streets, passengers walking to the station, waiting on the platform, boarding, getting off
 			People = new People(Villages) { Ground = (x, z) => T.SampleH(x, z), Night = () => main.Sky.Night, Waiting = id => (Trains.Waiting.TryGetValue(id, out var w) ? w : 0) + (Trains.Visitors.TryGetValue(id, out var vi) ? vi : 0), PeopleF = P.people };
+			// level crossings: where the streets and the track meet, with barriers for the trains and people who wait there
+			Crossings = new Crossings(Net, Villages, Trains, (x, z) => T.SampleH(x, z)); Crossings.Sync(); Net.Changed += Crossings.Sync; Villages.Changed += Crossings.Forget; Villages.LaidOut += Crossings.Forget; Planner.Streets = Crossings.Count;
+			CrossingsView = new CrossingView(); AddChild(CrossingsView); CrossingsView.Init(main, Crossings, (x, z) => T.SampleH(x, z), VillagesView.StreetMat); People.Ground = Crossings.Height; People.Stop = (w, x, z) => Crossings.Stops(w.X, w.Z, x, z, w.Hash);
 			void Spots()
 			{
 				People.Stations = Net.Stations.Select(st => { var f = Net.StationFrame(st); return f == null ? null : new StationSpot { Id = st.Id, F = f.Value, Half = TrackNet.PlatformHalf(st), V = VillageOf(st), Building = st.TwinOf == 0 }; }).Where(q => q != null).ToList();

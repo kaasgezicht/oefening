@@ -55,7 +55,7 @@ public partial class UnderView : Node3D
 		On = on; Visible = on; var sky = main.Sky; var env = sky.Env.Environment;
 		if (on)
 		{
-			foreach (var n in new Node3D[] { main.Props, W.VillagesView, W.StationsView, W.SignalsView, W.TrainsView, W.PeopleView, W.WeatherView, W.Grass, W.WildView, W.AirView, W.FarmView, W.FireView, W.Clouds, W.Pays }) if (n != null) { hidden.Add((n, n.Visible)); n.Visible = false; }
+			foreach (var n in new Node3D[] { main.Props, W.VillagesView, W.StationsView, W.SignalsView, W.CrossingsView, W.TrainsView, W.PeopleView, W.WeatherView, W.Grass, W.WildView, W.AirView, W.FarmView, W.FireView, W.Clouds, W.Pays }) if (n != null) { hidden.Add((n, n.Visible)); n.Visible = false; }
 			shadow0 = sky.Sun.ShadowEnabled; sky.Sun.ShadowEnabled = false; env.BackgroundMode = Godot.Environment.BGMode.Color; env.AmbientLightSource = Godot.Environment.AmbientSource.Color; at = new(1e9f, 0, 0);
 			muffle ??= new AudioEffectLowPassFilter { CutoffHz = 900, Resonance = 0.4f }; AudioServer.AddBusEffect(0, muffle);
 		}

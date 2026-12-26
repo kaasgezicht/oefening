@@ -492,6 +492,7 @@ public partial class Main
 		else if (kind == "crossing") await CrossingScene();
 		else if (kind == "improve") await ImproveScene();
 		else if (kind == "diamond") await DiamondScene();
+		else if (kind == "levelcrossing") await LevelScene();
 		else if (kind == "engineer") await EngineerScene();
 		else if (kind == "fieldline") await FieldLineScene();
 		else if (kind == "joints") await JointsScene();

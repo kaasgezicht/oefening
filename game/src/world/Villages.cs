@@ -109,6 +109,7 @@ public class Villages
 		if (vreg.TryGetValue(v, out var o)) { if (o == b) return; Unreg(v); }
 		vreg[v] = b; for (int j = b.Item2; j <= b.Item4; j++) for (int i = b.Item1; i <= b.Item3; i++) { if (!vcells.TryGetValue((i, j), out var l)) vcells[(i, j)] = l = new(); l.Add(v); }
 	}
+	internal void Put(Village v) { List.Add(v); Reg(v); }   // (tests)
 	void Unreg(Village v) { if (!vreg.Remove(v, out var b)) return; for (int j = b.Item2; j <= b.Item4; j++) for (int i = b.Item1; i <= b.Item3; i++) if (vcells.TryGetValue((i, j), out var l)) l.Remove(v); }
 	/// the villages whose reach (R + 130 m) may come within r of (x, z)
 	public List<Village> VillagesNear(float x, float z, float r)

@@ -35,7 +35,7 @@ public class People
 	public const int MaxStroll = 320, CrowdMax = 30;
 	public List<StationSpot> Stations = new();
 	public int NBoarded, NAlighted;          // figures that stepped on / got off (the self-test)
-	readonly Villages vil;
+	readonly Villages vil; public Func<Walker, float, float, bool> Stop;   // a barrier that is down lies between here and there
 	readonly Random rnd = new(7);
 	float R() => (float)rnd.NextDouble();
 	public People(Villages v) { vil = v; }
@@ -205,6 +205,7 @@ public class People
 			}
 			if (d < 1e-4f) continue;
 			float sp = (w.S == WState.Board ? 2.2f : w.S == WState.Leave ? 1.6f : 1.25f) * dt;
+			if (Stop?.Invoke(w, w.X + dx / d * MathF.Min(sp, d), w.Z + dz / d * MathF.Min(sp, d)) == true) { w.Moving = false; w.Rot = LerpAng(w.Rot, MathF.Atan2(dz, dx), dt * 6); continue; }
 			w.X += dx / d * MathF.Min(sp, d); w.Z += dz / d * MathF.Min(sp, d); w.Rot = LerpAng(w.Rot, MathF.Atan2(dz, dx), dt * 6); w.Moving = true;
 		}
 		List.RemoveAll(w => w.Done);

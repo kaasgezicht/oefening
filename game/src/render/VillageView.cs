@@ -17,7 +17,7 @@ public partial class VillageView : Node3D
 	readonly Dictionary<Village, Label3D> labels = new();
 	readonly Dictionary<Village, MultiMeshInstance3D> lamps = new();
 	public int LampCount { get; private set; }
-	ShaderMaterial streetMat;
+	ShaderMaterial streetMat; public Material StreetMat => streetMat;
 	readonly HashSet<Village> stale = new(), staleHouses = new();   // to make again: all of it, or its houses and building sites only
 	bool gone;   // a village was taken off the map
 	public int HouseCount => houses.Count;

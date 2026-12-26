@@ -1141,6 +1141,7 @@ public partial class Main
 			if (Want("lines")) await TestLines(Check);
 			if (Want("conditions")) await TestConditions(Check);
 			if (Want("improve")) TestImprove(Check);
+			if (Want("crossings")) await TestCrossings(Check);
 			if (Want("diamond")) await TestDiamond(Check);
 			if (Want("routes")) await TestRoutes(Check);
 			if (Want("riddles")) await TestRiddles(Check);

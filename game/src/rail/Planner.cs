@@ -37,7 +37,7 @@ public enum ProfileMode { Follow, EvenToGround, Fixed }
 public static partial class Planner
 {
 	/// what stands where no track may go (null: nothing), set by the world
-	public static System.Func<float, float, string> Blocked;
+	public static System.Func<float, float, string> Blocked; public static System.Func<List<Piece>, int> Streets;   // and how many village streets a line crosses at their height
 	public const float Turn = Mathf.Pi / 8;   // curve pieces turn 22.5°, so loops and parallel lines line up
 	static float Rmin => Math.Max(RailSettings.MinRadius, 20);
 	static float Clamp(float v, float a, float b) => v < a ? a : v > b ? b : v;
@@ -94,6 +94,7 @@ public static partial class Planner
 		if (stt.MaxCut > 7) parts.Add($"cutting {stt.MaxCut:0} m deep");
 		if (stt.MaxFill > 7) parts.Add($"embankment {stt.MaxFill:0} m high");
 		if (across > 0) parts.Add(across == 1 ? "crosses another line at its height" : $"crosses {across} other lines at their height");
+		if (bad == "" && Streets?.Invoke(pieces) is > 0 and int lc) parts.Add(lc == 1 ? "1 level crossing" : $"{lc} level crossings");
 		if (snap != null) parts.Add("joins up");
 		return new Plan
 		{
