@@ -83,7 +83,7 @@ public partial class TrackNet
 		var key = (st.Id, st.Seg, st.T);
 		if (dms.TryGetValue(key, out var dist)) return dist;
 		var pred = new Dictionary<int, List<(Seg, int, float)>>(); dist = new();
-		foreach (var q in Segs) { if (q.Pend) continue; foreach (int d in new[] { 1, -1 }) foreach (var (s2, d2, ex) in Succ(q, d)) { var k2 = K(s2, d2); if (!pred.TryGetValue(k2, out var l)) pred[k2] = l = new(); l.Add((q, d, ex)); } }
+		foreach (var q in Segs) { if (q.Pend) continue; foreach (int d in new[] { 1, -1 }) foreach (var (s2, d2, ex) in Succ(q, d)) { if (s2.Shut && !q.Shut) continue; var k2 = K(s2, d2); if (!pred.TryGetValue(k2, out var l)) pred[k2] = l = new(); l.Add((q, d, ex)); } }
 		var ds = SegById(st.Seg);
 		if (ds != null)
 		{

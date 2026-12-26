@@ -1140,6 +1140,7 @@ public partial class Main
 			if (Want("orders")) await TestOrders(Check);
 			if (Want("lines")) await TestLines(Check);
 			if (Want("conditions")) await TestConditions(Check);
+			if (Want("improve")) TestImprove(Check);
 			if (Want("diamond")) await TestDiamond(Check);
 			if (Want("routes")) await TestRoutes(Check);
 			if (Want("riddles")) await TestRiddles(Check);
@@ -1211,7 +1212,7 @@ public partial class Main
 					s1 = net.Segs.First(q => q.Id == s1.Id); s3 = net.Segs.First(q => q.Id == s3.Id); Pad.Active = true; await Over(s1, 60); await PadB(JoyButton.A); bool pa = b.ParA != null; await Over(s3, 100); await Frames(4); bool pf = b.Plan?.Ok == true; await PadB(JoyButton.DpadRight); float pg = b.Par?.Gap ?? 0; await PadB(JoyButton.A); bool ps = b.ParSet; await PadB(JoyButton.X); bool pb = net.Segs.Count > n0 + 3; b.UndoLast(); Pad.Active = false;
 					Check(pa && pf && pg == 6 && ps && pb, $"parallel by pad: A starts {pa}, follows the crosshair {pf}, D-pad {pg} m, A fixes {ps}, X builds {pb}"); b.ParGapI = 0;
 				}
-				if (Want("diamond") || Want("parallel")) { while (net.UndoCount > u0) net.Undo(); await PlayDouble(Check, new Vector3(mx, yt, mz)); }
+				if (Want("diamond") || Want("parallel")) { while (net.UndoCount > u0) net.Undo(); await PlayDouble(Check, new Vector3(mx, yt, mz)); } while (net.UndoCount > u0) net.Undo(); await PlayImprove(Check, new Vector3(mx, yt, mz));
 				while (net.UndoCount > u0) net.Undo(); foreach (var (i, j, h) in old4) G4.SetH0(i, j, h); World.Money.Cash = cash0; CloseBuild(); (Cam.Target, Cam.Dist, Cam.Pitch) = cam0; GetWindow().Size = win; await Frames(3);
 			}
 			}

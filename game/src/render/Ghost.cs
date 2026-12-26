@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Trein;
 
@@ -102,6 +103,20 @@ public partial class Ghost : Node3D
 		band.SurfaceEnd();
 	}
 
+	readonly List<Label3D> slowSays = new(); ImmediateMesh slow; (int n, int s0, float d) slowKey; public int SlowShown => slowSays.Count(l => l.Visible);
+	/// where trains lose time, in orange, with what can be won there (null: not shown)
+	public void ShowSlow(List<Improve.Slow> l, float camDist)
+	{
+		int n = l?.Count ?? 0; var key = (n, n == 0 ? 0 : System.HashCode.Combine(l[0], l), MathF.Round(MathF.Log2(camDist) * 6)); if (key == slowKey && slow != null) return; slowKey = key;
+		if (slow == null) { slow = new ImmediateMesh(); AddChild(new MeshInstance3D { Mesh = slow, MaterialOverride = Mat(false), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); } slow.ClearSurfaces();
+		while (slowSays.Count < n) { var q = (Label3D)label.Duplicate(); AddChild(q); slowSays.Add(q); } for (int i = 0; i < slowSays.Count; i++) slowSays[i].Visible = i < n; if (n == 0) return; float hw = Math.Max(1.9f, camDist * 0.005f); var col = new Color(1f, 0.55f, 0.1f, 0.6f);
+		for (int i = 0; i < n; i++)
+		{
+			var o = l[i]; slowSays[i].Text = $"{o.Win:0} s to win here"; slowSays[i].Position = o.Mid + new Vector3(0, 4, 0); slowSays[i].Modulate = new Color(1f, 0.85f, 0.55f); slow.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip);
+			for (float d = o.A; ; d = Math.Min(d + 4, o.B)) { var (s, t) = o.Run.At(d); var q = TrackGeo.Point(s, t); bool f = o.Run.L.First(z => z.s == s).fwd; float h = q.h + (f ? 0 : Mathf.Pi); var c = new Vector3(q.x, TrackGeo.Y(s, t) + 0.33f, q.z); var side = new Vector3(-MathF.Sin(h), 0, MathF.Cos(h)) * hw; slow.SurfaceSetColor(col); slow.SurfaceAddVertex(c - side); slow.SurfaceSetColor(col); slow.SurfaceAddVertex(c + side); if (d >= o.B) break; }
+			slow.SurfaceEnd();
+		}
+	}
 	/// the piece that Backspace / B would take up, in red (null: none)
 	public void ShowLast(Seg p, float camDist) => Red(last, p, camDist);
 	static void Red(ImmediateMesh m, Seg p, float camDist)
@@ -173,5 +188,5 @@ public partial class Ghost : Node3D
 	}
 	public int WaysShown => ways.Multimesh.InstanceCount; public bool AimWayShown => aimWay.Visible;
 
-	public void Clear() { ways.Multimesh.InstanceCount = 0; aimWay.Visible = false; band.ClearSurfaces(); last.ClearSurfaces(); aimPiece.ClearSurfaces(); aim.Visible = false; trail.ClearSurfaces(); rings.Multimesh.InstanceCount = 0; marker.Visible = false; label.Visible = false; Hover = null; }
+	public void Clear() { ShowSlow(null, 100); ways.Multimesh.InstanceCount = 0; aimWay.Visible = false; band.ClearSurfaces(); last.ClearSurfaces(); aimPiece.ClearSurfaces(); aim.Visible = false; trail.ClearSurfaces(); rings.Multimesh.InstanceCount = 0; marker.Visible = false; label.Visible = false; Hover = null; }
 }

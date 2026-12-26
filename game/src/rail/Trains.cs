@@ -165,6 +165,7 @@ public partial class Trains
 	public void Place(Train tr)
 	{
 		int n = tr.Veh.Count; if (tr.Pose.Length != n) { tr.Pose = new Transform3D[n]; tr.Prev = new Transform3D[n]; tr.Grade = new float[n]; }
+		if (net.SegById(tr.Head.Sid) is { } hs) { var hp = TrackGeo.Point(hs, tr.Head.T); tr.HeadAt = new Vector3(hp.x, TrackGeo.Y(hs, tr.Head.T), hp.z); tr.HeadH = hp.h + (tr.Head.Dir > 0 ? 0 : Mathf.Pi); }
 		float off = 0;
 		for (int i = 0; i < n; i++)
 		{
@@ -274,9 +275,20 @@ public partial class Trains
 	}
 
 	/// the track changed: trains whose piece is gone leave the line
+	/// its piece has another number (cut in two by a junction, or put back by Undo): the piece that lies where the engine stands now, the same way round
+	void Refind(Train tr)
+	{
+		float best = 1; TPos to = null;
+		foreach (var s in net.Segs)
+		{
+			var (t, d) = TrackGeo.Nearest(s, tr.HeadAt.X, tr.HeadAt.Z); if (d > 0.6f || t < -0.5f || t > s.L + 0.5f) continue; t = Math.Clamp(t, 0, s.L); float dy = MathF.Abs(TrackGeo.Y(s, t) - tr.HeadAt.Y); if (dy > 2) continue;
+			float c = MathF.Cos(TrackGeo.Point(s, t).h - tr.HeadH), off = d + dy + (1 - MathF.Abs(c)) * 20; if (off < best) { best = off; to = new TPos { Sid = s.Id, T = t, Dir = c > 0 ? 1 : -1 }; }
+		}
+		if (to != null) tr.Head = to;
+	}
 	public void TrackChanged()
 	{
-		int before = List.Count;
+		int before = List.Count; foreach (var t in List) if (net.SegById(t.Head.Sid) == null) Refind(t);
 		List.RemoveAll(t => net.SegById(t.Head.Sid) == null);
 		if (List.Count < before) Say?.Invoke("A train lost its track and was taken off");
 		foreach (var t in List) Place(t);
@@ -475,7 +487,7 @@ public partial class Trains
 			if (sup == null) foreach (var c in new[] { "produce", "mail" }) sk[c] = MathF.Min(GoodsMax, sk.GetValueOrDefault(c) + GoodsRate * (c == "mail" ? 0.6f : 1) * m * dt);
 			else foreach (var (c, r) in sup) sk[c] = MathF.Min(GoodsMax, sk.GetValueOrDefault(c) + r * dt);
 		}
-		VisitorsStep(dt); UpdateOcc();
+		ClosedTrack(); VisitorsStep(dt); UpdateOcc();
 		turn.Clear(); turn.AddRange(List); for (int i = 1; i < turn.Count; i++) for (int j = i; j > 0 && turn[j].RedT > turn[j - 1].RedT; j--) (turn[j], turn[j - 1]) = (turn[j - 1], turn[j]);   // who waits longest at a red asks first (the others keep their order)
 		foreach (var tr in turn) StepOne(tr, dt);
 		Collisions(); Untangle();

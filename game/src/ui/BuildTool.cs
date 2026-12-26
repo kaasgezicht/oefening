@@ -93,14 +93,16 @@ public partial class BuildTool : Node
 		{
 			if (run != routeRun) return;
 			Busy = Hunting = false; Peek = peek && RtB == null;   // (clicked while it was still looking: kept)
+			if (res == null && !peek && wide != null) { if (!Wider(a, b)) NoBetter(); return; }
 			if (res == null) { Plan = null; PeekFailed = Peek; Info = NoRoute(a, b, prefer); if (!Peek) Nope(null); Peek = false; Show(); return; }
 			found = (res, a, b, prefer); Plan = PlanOf(res, a, b, prefer); LookCheaper(a, b, prefer, Plan);
+			if (!peek && wide != null) { if (!Wins(Plan)) { Plan = null; if (!Wider(a, b)) NoBetter(); return; } wide = null; }
 			if (peek) { Info = Peek ? PeekInfo() : KeptInfo(); Show(); return; }
 			// show all of it
 			float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f;
 			foreach (var p in Plan.Pieces) for (float t = 0; t <= p.L; t += 8) { var q = TrackGeo.Point(p, t); x0 = Math.Min(x0, q.x); x1 = Math.Max(x1, q.x); z0 = Math.Min(z0, q.z); z1 = Math.Max(z1, q.z); }
 			Cam.Goal = new Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2); Cam.Dist = Math.Clamp(new Vector2(x1 - x0, z1 - z0).Length() * 1.1f, 120, 2200); Cam.Pitch = Math.Max(Cam.Pitch, 0.9f);
-			Info = Plan.Msg + (Plan.Ok ? $". Found in {(Time.GetTicksMsec() - t0) / 1000.0:0.0} s. ✓ builds it, ✕ throws it away, or try another way." +
+			Info = Plan.Msg + (Plan.Ok ? $"{(Gain != "" ? ". " + Gain : "")}. Found in {(Time.GetTicksMsec() - t0) / 1000.0:0.0} s. ✓ builds it, ✕ throws it away, or try another way." +
 				RouteNote(res, Plan) + (res.Scrap ? ScrapText : "") : "");
 			Show();
 		});
@@ -135,7 +137,7 @@ public partial class BuildTool : Node
 		else if (Tool == Mode.Station) Info = SG != null ? Info : "Tap the track where the station should stand, or open ground: there it brings its own piece of track.";
 		else if (Tool == Mode.Signal) Info = Net.Segs.Count == 0 ? "Build some track first." : "Tap beside the track to put a signal there: the arrow shows for which trains. Tap a signal to turn it round, again to take it away; tap a junction to switch its points. To let trains pass: a signal at the way out of both tracks, at both ends of a loop.";
 		else if (Tool == Mode.Parallel) Info = ParA == null ? Net.Segs.Count == 0 ? "Build some track first." : "Click the line where its second track should start." : Plan != null ? Info : "Follow the line and click where the second track should end.";
-		else if (Tool == Mode.Route) Info = Busy || Plan != null ? Info : RtA == null ? "Tap where the line should start: a gold ring, or open ground." : PeekHint();
+		else if (Tool == Mode.Route) Info = Busy || Plan != null ? Info : RtA == null ? "Tap where the line should start: a gold ring, a line, or open ground." + (Net.Segs.Count > 0 && Slow.Count > 0 ? " Orange: trains lose time there; tap it for a better line." : "") : PeekHint();
 		else Info = Plan != null ? Info : Net.Segs.Count > 0 ? "Draw with one finger, from a gold ring to extend the track, or anywhere for a new line. End on a ring to join up. Two fingers move the camera." :
 			"Draw your railway with one finger on the map. Two fingers move the camera.";
 		Changed?.Invoke();
@@ -254,9 +256,9 @@ public partial class BuildTool : Node
 		if (Lift != null) { LiftBuild(); return; }
 		if (Tool == Mode.Parallel) { ParBuild(); return; }
 		if (Tool == Mode.Station) { StationBuild(); return; }
-		if (Plan == null) return;
+		if (Plan == null) { if (CanClose) CloseOld(); return; }
 		if (!Plan.Ok) { Nope("Cannot build: " + Plan.Msg); return; }
-		var st = Plan.Start; Fx(s => s.Place); var end = Net.BuildPlan(Plan); if (end == null) { Discard(); return; }
+		var st = Plan.Start; int id0 = Net.NextId; Old = null; Fx(s => s.Place); var end = Net.BuildPlan(Plan); if (end == null) { Discard(); return; }
 		Log.Info($"track built: {Plan.Msg}, {Plan.Pieces.Count} pieces{(st.JuncSeg != null ? ", junction" : "")}");
 		bool joined = Plan.Snap != null; var ep = Plan.End;
 		Plan = null; PeekStop();
@@ -267,7 +269,7 @@ public partial class BuildTool : Node
 			Follow(ep);
 			Refresh();
 		}
-		else if (Tool == Mode.Route) { RtA = RtB = null; Info = joined ? "Built and joined up." : "Built. Tap its gold ring to route on from there."; Show(); }
+		else if (Tool == Mode.Route) { RtA = RtB = null; Info = joined ? "Built and joined up." : "Built. Tap its gold ring to route on from there."; AfterRoute(id0); Show(); }
 		else { Info = joined ? "Built and joined up." : "Built. Draw on from its gold ring, or anywhere."; Show(); }
 		Changed?.Invoke();
 	}
@@ -297,7 +299,7 @@ public partial class BuildTool : Node
 		if (ghost == null) return;
 		if (!Active) { ghost.Clear(); return; }
 		if (Dear(Plan) && main.World?.Money?.Free != true) Plan.Warn = true;   // amber
-		ghost.ShowPlan(Plan, Cam.Dist);
+		SlowStep(); ghost.ShowPlan(Plan, Cam.Dist);
 		ghost.ShowLabel(LabelFor(Plan), Plan);
 		if (Lift != null) ghost.ShowStation(LiftLabel(), new Vector3(Lift.Node.X, Lift.Node.Y + Lift.Dy + 3, Lift.Node.Z), Lift.Ok, Lift.Shape, Cam.Dist);
 		if (Tool == Mode.Station) { var sf = SG == null ? null : Net.StationFrame(SG); if (SidePlan != null) { SidePlan.Ok = SGOk; } ghost.ShowStation(sf == null ? null : StationLabel(), sf == null ? default : sf.Value * new Vector3(0, 11, 5), SGOk, SidePlan, Cam.Dist); }
@@ -310,7 +312,7 @@ public partial class BuildTool : Node
 		using var __prof = Prof.S("BuildTool");
 		if (!Active) return;
 		if (Busy) { var t = $"Looking for a route… {Route.Progress * 100:0} %"; if (t != Info) { Info = t; Changed?.Invoke(); } }
-		PeekStep(); LastStep(); LiftHold(delta); ParFollow(); AimStep();
+		PeekStep(); LastStep(); LiftHold(delta); SlowStep(); ParFollow(); AimStep();
 		// rings scale with the zoom
 		ghost.ShowRings(Net.FreeEnds(), Cam.Dist, MarkerAt()); ghost.ShowWays(Tool == Mode.Signal && !Remove ? Net : null, Cam.Dist, AimNow?.Id ?? 0);
 	}
@@ -324,7 +326,7 @@ public partial class BuildTool : Node
 		if (!p.Ok) return "Cannot build\n" + p.Msg;
 		var M = main.World?.Money; double c = Money.PlanCost(p);
 		string price = M?.Free == true ? "Free" : "€ " + Money.F(c) + (M != null && !M.Has(c) ? " (on loan)" : "");
-		return price + "\n" + p.Msg.Replace(", ", " · ") + WhyLine(p) + DearLine(p);
+		return price + "\n" + p.Msg.Replace(", ", " · ") + (GainSay(p) is { Length: > 0 } g ? "\n" + g : "") + WhyLine(p) + DearLine(p);
 	}
 	Sfx S_ => main.World?.TrainsView?.Sfx;
 	void Fx(Func<Sfx, AudioStream> f) { var s = S_; if (s != null) s.PlayUi(f(s)); }
@@ -495,8 +497,9 @@ public partial class BuildTool : Node
 		if (Tool == Mode.Route)
 		{
 			if (h == null || Busy) return;
+			if (SlowAt(sp) is { } slow) { TakeSlow(slow); return; } Old = null;
 			if (RtA == null || (RtB != null && Plan == null)) { RtA = EndAt(sp, h.Value); RtB = null; Plan = null; Show(); Hint(); return; }
-			if (RtB == null) { var e = EndAt(sp, h.Value); if (PeekFits(e)) { KeepPeek(); return; } RtB = e; RunRoute(); return; }
+			wide = null; if (RtB == null) { var e = EndAt(sp, h.Value); if (PeekFits(e)) { KeepPeek(); return; } RtB = e; RunRoute(); return; }
 			// a route is shown: a new tap starts again from there
 			RtA = EndAt(sp, h.Value); RtB = null; Plan = null; Show(); Hint(); return;
 		}

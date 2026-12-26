@@ -490,6 +490,7 @@ public partial class Main
 			await Frames(30);
 		}
 		else if (kind == "crossing") await CrossingScene();
+		else if (kind == "improve") await ImproveScene();
 		else if (kind == "diamond") await DiamondScene();
 		else if (kind == "engineer") await EngineerScene();
 		else if (kind == "fieldline") await FieldLineScene();

@@ -50,7 +50,7 @@ public partial class BuildTool
 		if (Remove) return Line(Net.NearestOnTrack(h.X, h.Z, Math.Max(6, d * 0.03f))) is { } r ? r with { Kind = "piece", Bad = true } : null;
 		if (Tool == Mode.Route)
 		{
-			if (Plan != null && !Peek) return null; var e = EndAt(sp, h); if (e.Node != null) return Ring(e.Node);
+			if (Plan != null && !Peek) return null; if (SlowAt(sp) is { } sl) { var (ss, tt) = sl.Run.At((sl.A + sl.B) / 2); return Line((ss, tt, 0)); } var e = EndAt(sp, h); if (e.Node != null) return Ring(e.Node);
 			return e.JuncSeg != null ? Line((e.JuncSeg, e.JuncT, 0)) : Ground();
 		}
 		if (Tool == Mode.Draw)

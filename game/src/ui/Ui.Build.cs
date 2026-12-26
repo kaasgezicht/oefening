@@ -117,6 +117,7 @@ public partial class Ui
 		if (b.Tool != BuildTool.Mode.Pieces) B(Row(), RailSettings.FollowProfile ? "Heights: ground" : "Heights: even", () => b.SetFollow(!RailSettings.FollowProfile), on: !RailSettings.FollowProfile, id: "draw.heights");
 		if (b.Tool != BuildTool.Mode.Pieces && (b.Plan == null || b.Peek)) B(Row(), bridgeName, b.NextBridge, id: "build.bridge");
 		if (b.Tool == BuildTool.Mode.Route && b.RtA != null && !b.Busy && (b.Plan == null || b.Peek)) B(Row(), "✓ Build", b.Confirm, primary: true, enabled: b.Plan?.Ok == true, id: "build.ok");
+		if (b.CanClose && b.Plan == null) B(Row(), "✕ Close the old track", b.CloseOld, primary: true, id: "build.ok");
 		if (b.Tool != BuildTool.Mode.Pieces && b.Plan != null && !b.Peek)
 		{
 			var r = Row();

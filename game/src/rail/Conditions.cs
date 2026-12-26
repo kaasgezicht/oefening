@@ -9,6 +9,8 @@ namespace Trein;
 // Kept per station of the train's list (Train.Conds, shared by the trains of a line). It never waits longer than Train.WaitMax, and never long
 // in another train's way. Where one train waits for another, passengers change: they buy a ticket to where the other one goes and get on it there.
 public partial class Train { public Dictionary<int, int> Conds = new(); public float WaitMax = 180, CondT; public bool Met; }
+/// where its front is and which way it looks: to find its track again (Trains.Refind)
+public partial class Train { public Vector3 HeadAt; public float HeadH; }
 
 public partial class Trains
 {

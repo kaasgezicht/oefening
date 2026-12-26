@@ -52,7 +52,7 @@ public partial class TrackNet
 		Stations.Select(q => q.Clone()).ToList(), Signals.Select(q => q.Clone()).ToList())); }
 	/// what the last change cost (Money.Check tells): undoing it gives exactly that back
 	public Action Settle; public Action<double, List<Station>> Undone; readonly Stack<double> paid = new(); public void Paid(double c) { if (paid.Count > 0 && c != 0) paid.Push(paid.Pop() + c); }
-	public bool Undo() { if (undo.Count == 0) return false; Settle?.Invoke(); double back = paid.Pop(); var st0 = Stations; var named = Stations.ToDictionary(s => s.Id, s => s.Name); (Nodes, Segs, NextId, Stations, Signals) = undo.Pop(); foreach (var s in Stations) if (named.TryGetValue(s.Id, out var n)) s.Name = n; Undone?.Invoke(back, st0); RaiseChanged(); return true; }
+	public bool Undo() { if (undo.Count == 0) return false; Settle?.Invoke(); double back = paid.Pop(); var st0 = Stations; var named = Stations.ToDictionary(s => s.Id, s => s.Name); (Nodes, Segs, NextId, Stations, Signals) = undo.Pop(); foreach (var s in Stations) if (named.TryGetValue(s.Id, out var n)) s.Name = n; Undone?.Invoke(back, st0); Reopen(); RaiseChanged(); return true; }
 
 	/// adds the planned pieces from a start (an existing node, or a free point) to an end (snap: an existing node to join, or null)
 	public TNode AddPieces(TNode start, List<Piece> pieces, TNode snap = null, bool pend = false, bool pushUndo = true)
@@ -94,8 +94,8 @@ public partial class TrackNet
 			return r.Count > 0 ? r : null;
 		}
 		var p1 = Prof(0, t); var p2 = Prof(t, s.L);
-		var a = new Seg { Id = NextId++, A = s.A, B = n.Id, X0 = s.X0, Z0 = s.Z0, H0 = s.H0, K = s.K, L = t, Prof = p1, Y0 = p1[0], Y1 = p1[^1], Spans = Spans(0, t), Wear = s.Wear };
-		var b = new Seg { Id = NextId++, A = n.Id, B = s.B, X0 = q.x, Z0 = q.z, H0 = q.h, K = s.K, L = s.L - t, Prof = p2, Y0 = p2[0], Y1 = p2[^1], Spans = Spans(t, s.L), Wear = s.Wear };
+		var a = new Seg { Id = NextId++, A = s.A, B = n.Id, X0 = s.X0, Z0 = s.Z0, H0 = s.H0, K = s.K, L = t, Prof = p1, Y0 = p1[0], Y1 = p1[^1], Spans = Spans(0, t), Wear = s.Wear, Shut = s.Shut };
+		var b = new Seg { Id = NextId++, A = n.Id, B = s.B, X0 = q.x, Z0 = q.z, H0 = q.h, K = s.K, L = s.L - t, Prof = p2, Y0 = p2[0], Y1 = p2[^1], Spans = Spans(t, s.L), Wear = s.Wear, Shut = s.Shut };
 		int i = Segs.IndexOf(s); Segs[i] = a; Segs.Insert(i + 1, b);
 		foreach (var st in Stations) if (st.Seg == s.Id) { if (st.T <= t) st.Seg = a.Id; else { st.Seg = b.Id; st.T -= t; } }
 		foreach (var g in Signals) if (g.Seg == s.Id) { if (g.T <= t) g.Seg = a.Id; else { g.Seg = b.Id; g.T -= t; } }
