@@ -37,6 +37,7 @@ tools/deck-build.sh [deck@<ip>]                 # Steam Deck build (game/build/l
 tools/bench.sh --busy --quick                   # first the busy game (--build=busy --measure: 40 trains, 60 km, grown villages): ms and garbage per system, standing still, 1x, 8x, flying, riding along
 $G … -- --size=8192 --seed=7 --shot=/tmp/x.png,keep --views=<dir>[,village,harbour,station,forest,mountain,plane]   # six fixed views with waves and wind stopped, each with its triangles;
 $G --headless … -- --preset=Vast --size=131072 --seed=7 --shot=/tmp/x.png,keep --land=numbers [--landmap=<dir>]   # only makes the land and measures it (steepness, hollows, streams, shores); shaded maps of the world and of 4 km round six places
+$G --headless … (same) --land=regions --places=mountain:20640:88480,valley:12256:65696 [--landmap=<dir>]   # only the 2 km regions round those places: time, numbers, maps
 $G … -- --preset=Vast --size=8192 --seed=7 --shot=/tmp/x.png,keep --land=<dir>[,mountain|valley|plain|coast|river|lake,near|play|high]   # pictures of the same kinds of places in any world
                                                 # python3 tools/views.py <before> <after> [sheet.png]: mean difference and 16 x 16 blocks that visibly differ (same names in the same order in both runs)
 tools/bench.sh --stalls --quick                 # first the single slow frames on the bench flights: per system its slowest frame, the garbage collector's pauses, models waited for, how near plants and houses were missing

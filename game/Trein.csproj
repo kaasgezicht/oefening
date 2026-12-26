@@ -6,5 +6,6 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>disable</Nullable>
     <LangVersion>latest</LangVersion>
+    <Optimize>true</Optimize>   <!-- also for a build to play or test with: without it the land and the route search take 3 to 5 times as long -->
   </PropertyGroup>
 </Project>

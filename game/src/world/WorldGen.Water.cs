@@ -15,18 +15,35 @@ public static partial class WorldGen
 		int N = T.N; float cs = T.cs; var H = T.H; float E = cs * 128;
 		var flow = new float[N * N]; var depo = new float[N * N];
 		for (int k = 0; k < N * N; k++) H[k] /= E;
-		var rng = new Rng((long)p.seed * 31 + 7);
-		int R = Math.Max(1, p.erosionRadius); var bo = new List<int>(); var bw = new List<double>(); double ws = 0;
-		for (int by = -R; by <= R; by++) for (int bx = -R; bx <= R; bx++) { double d = M.Hypot(bx, by); if (d <= R) { double w = 1 - d / (R + 0.5); bo.Add(bx); bo.Add(by); bw.Add(w); ws += w; } }
-		int nb = bw.Count; var BO = bo.ToArray(); var BW = bw.Select(w => (float)(w / ws)).ToArray();
-		long drops = (long)Math.Floor(p.dropletsPerCell * N * N); double inertia = p.inertia, capF = p.capacity, minCap = 0.01, er = p.erodeRate, dep = p.depositRate, evap = p.evaporation, grav = p.gravity; int life = p.maxLife;
-		int lim = N - 1;
-		double? seaE = T.Sea != null ? T.Sea / E : null; double wetE = seaE != null ? seaE.Value - 6 / E : -1e9;
+		var rng = new Rng((long)p.seed * 31 + 7); long drops = (long)Math.Floor(p.dropletsPerCell * N * N); int lim = N - 1;
+		double? seaE = T.Sea != null ? T.Sea / E : null; double wetE = seaE != null ? seaE.Value - 6 / E : -1e9; var er = new Eroder(p, H, N, flow, depo, seaE, wetE);
 		for (long d = 0; d < drops; d++)
 		{
-			double px = rng.Next() * (lim - 1) + 0.5, py = rng.Next() * (lim - 1) + 0.5, dx = 0, dy = 0, sp = 1, wa = 1, sed = 0;
-			if ((d & 65535) == 0) y(d / (float)drops * 0.85f, "Hydraulic erosion");
-			if (seaE != null && H[(int)py * N + (int)px] < seaE) continue;
+			double px = rng.Next() * (lim - 1) + 0.5, py = rng.Next() * (lim - 1) + 0.5;
+			if ((d & 65535) == 0) y(d / (float)drops * 0.85f, "Hydraulic erosion"); er.Drop(px, py);
+		}
+		er.Slide(p.thermalIter, E, T.Sea ?? 0, y);
+		for (int k = 0; k < N * N; k++) { H[k] *= E; depo[k] *= E; }
+		T.Flow = flow; T.Depo = depo;
+	}
+
+	/// water and gravity on a square of ground (heights in erosion units), for the whole map and for a region of it alike
+	sealed class Eroder
+	{
+		readonly WorldParams p; readonly float[] H, flow, depo; readonly int N, lim, nb, life; readonly int[] BO, BI; readonly float[] BW; readonly int rad;   // (BI: the brush as steps in the array, for where it can't reach over the edge)
+		 readonly double inertia, capF, minCap = 0.01, er, dep, evap, grav, wetE; readonly double? seaE;
+		public Eroder(WorldParams p, float[] H, int N, float[] flow, float[] depo, double? seaE, double wetE)
+		{
+			this.p = p; this.H = H; this.N = N; this.flow = flow; this.depo = depo; this.seaE = seaE; this.wetE = wetE; lim = N - 1;
+			int R = Math.Max(1, p.erosionRadius); var bo = new List<int>(); var bw = new List<double>(); double ws = 0;
+			for (int by = -R; by <= R; by++) for (int bx = -R; bx <= R; bx++) { double d = M.Hypot(bx, by); if (d <= R) { double w = 1 - d / (R + 0.5); bo.Add(bx); bo.Add(by); bw.Add(w); ws += w; } }
+			nb = bw.Count; BO = bo.ToArray(); BW = bw.Select(w => (float)(w / ws)).ToArray();
+			rad = R; BI = new int[nb]; for (int k = 0; k < nb; k++) BI[k] = BO[2 * k + 1] * N + BO[2 * k]; inertia = p.inertia; capF = p.capacity; er = p.erodeRate; dep = p.depositRate; evap = p.evaporation; grav = p.gravity; life = p.maxLife;
+		}
+		/// one drop from (px, py) downhill
+		public void Drop(double px, double py)
+		{
+			double dx = 0, dy = 0, sp = 1, wa = 1, sed = 0; if (seaE != null && H[(int)py * N + (int)px] < seaE) return;
 			for (int l = 0; l < life; l++)
 			{
 				int nx = (int)px, ny = (int)py, ci = ny * N + nx; double fx = px - nx, fy = py - ny;
@@ -51,7 +68,8 @@ public static partial class WorldGen
 				else
 				{
 					double amt = Math.Min((cap - sed) * er, -dh);
-					for (int k = 0; k < nb; k++)
+					if (nx >= rad && ny >= rad && nx < N - rad && ny < N - rad) for (int k = 0; k < BI.Length; k++) { ref float hj = ref H[ci + BI[k]]; double w = amt * BW[k], dd = hj < w ? hj : w; hj -= (float)dd; sed += dd; }
+					else for (int k = 0; k < nb; k++)
 					{
 						int xx = nx + BO[2 * k], yy = ny + BO[2 * k + 1]; if (xx < 0 || yy < 0 || xx >= N || yy >= N) continue;
 						int j = yy * N + xx; double w = amt * BW[k], dd = H[j] < w ? H[j] : w; H[j] -= (float)dd; sed += dd;
@@ -62,22 +80,23 @@ public static partial class WorldGen
 				flow[ci] += (float)wa;
 			}
 		}
-		// thermal erosion: material slides off slopes steeper than the talus angle (rock high up stands steeper)
-		int it = p.thermalIter; double tal = Math.Tan(p.talus * Math.PI / 180) / 128; bool MGt = p.mtnGen >= 2; double seaH = T.Sea ?? 0;
-		for (int r = 0; r < it; r++)
+		/// thermal erosion: material slides off slopes steeper than the talus angle (rock high up stands steeper)
+		public void Slide(int it, float E, double seaH, Action<float, string> y)
 		{
-			for (int j = 1; j < N - 1; j++)
-				for (int i = 1; i < N - 1; i++)
-				{
-					int c = j * N + i; float hc = H[c]; if (hc < wetE) continue; int best = -1; double bd = 0;
-					double tk = MGt ? Math.Tan(Math.Min(62, p.talus + 22 * Smooth(700, 2000, hc * E - seaH)) * Math.PI / 180) / 128 : tal, tk2 = tk * Math.Sqrt(2);
-					for (int k = 0; k < 8; k++) { int n = c + D8Y[k] * N + D8X[k]; double dd = hc - H[n] - (k < 4 ? tk : tk2); if (dd > bd) { bd = dd; best = n; } }
-					if (best >= 0) { float m = (float)(bd * 0.25); H[c] -= m; H[best] += m; depo[best] += m * 0.5f; }
-				}
-			y(0.85f + 0.15f * r / Math.Max(1, it), "Thermal erosion");
+			double tal = Math.Tan(p.talus * Math.PI / 180) / 128; bool MGt = p.mtnGen >= 2;
+			for (int r = 0; r < it; r++)
+			{
+				for (int j = 1; j < N - 1; j++)
+					for (int i = 1; i < N - 1; i++)
+					{
+						int c = j * N + i; float hc = H[c]; if (hc < wetE) continue; int best = -1; double bd = 0;
+						double tk = MGt ? Math.Tan(Math.Min(62, p.talus + 22 * Smooth(700, 2000, hc * E - seaH)) * Math.PI / 180) / 128 : tal, tk2 = tk * Math.Sqrt(2);
+						for (int k = 0; k < 8; k++) { int n = c + D8Y[k] * N + D8X[k]; double dd = hc - H[n] - (k < 4 ? tk : tk2); if (dd > bd) { bd = dd; best = n; } }
+						if (best >= 0) { float m = (float)(bd * 0.25); H[c] -= m; H[best] += m; depo[best] += m * 0.5f; }
+					}
+				y?.Invoke(0.85f + 0.15f * r / Math.Max(1, it), "Thermal erosion");
+			}
 		}
-		for (int k = 0; k < N * N; k++) { H[k] *= E; depo[k] *= E; }
-		T.Flow = flow; T.Depo = depo;
 	}
 
 	// ---- priority flood (fills pits; eps > 0 gives every cell a way down), with the order cells were taken in

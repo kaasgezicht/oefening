@@ -46,8 +46,18 @@ public static partial class WorldGen
 		{
 			double W = p.worldSize, fs = p.featureScale, px = x / fs, pz = z / fs;
 			if (p.warp > 0) { double wx = n2.Fbm(px * 0.6 + 5.2, pz * 0.6 + 1.3, 4, 0.5, 2), wz = n3.Fbm(px * 0.6 + 8.3, pz * 0.6 + 2.8, 4, 0.5, 2); px += p.warp * wx; pz += p.warp * wz; }
-			double bas = n1.Fbm(px, pz, p.octaves, p.roughness, p.lacunarity) * 0.5 + 0.5;
-			double mm = Smooth(0.30, 0.72, n4.Fbm(px * 0.42 + 11.1, pz * 0.42 + 7.7, 3, 0.5, 2) * 0.5 + 0.5 + (p.mountains - 0.5) * 0.9);
+			return Body(x, z, px, pz, Smooth(0.30, 0.72, n4.Fbm(px * 0.42 + 11.1, pz * 0.42 + 7.7, 3, 0.5, 2) * 0.5 + 0.5 + (p.mountains - 0.5) * 0.9), out mmOut);
+		}
+		/// the part that changes slowly from place to place: how far the place is warped, and the mountain mask there
+		public (double dx, double dz, double mm) Slow(double x, double z)
+		{
+			double fs = p.featureScale, px = x / fs, pz = z / fs, wx = 0, wz = 0; if (p.warp > 0) { wx = p.warp * n2.Fbm(px * 0.6 + 5.2, pz * 0.6 + 1.3, 4, 0.5, 2); wz = p.warp * n3.Fbm(px * 0.6 + 8.3, pz * 0.6 + 2.8, 4, 0.5, 2); } px += wx; pz += wz;
+			return (wx, wz, n4.Fbm(px * 0.42 + 11.1, pz * 0.42 + 7.7, 3, 0.5, 2));
+		}
+		public double AtSlow(double x, double z, double dx, double dz, double mm, out double mmOut) => Body(x, z, x / p.featureScale + dx, z / p.featureScale + dz, Smooth(0.30, 0.72, mm * 0.5 + 0.5 + (p.mountains - 0.5) * 0.9), out mmOut);
+		double Body(double x, double z, double px, double pz, double mm, out double mmOut)
+		{
+			double W = p.worldSize, bas = n1.Fbm(px, pz, p.octaves, p.roughness, p.lacunarity) * 0.5 + 0.5;
 			double r = n5.Ridged(px * 1.05 + 3.3, pz * 1.05 + 9.1, p.octaves, p.roughness, p.lacunarity);
 			double e = Math.Min(Math.Min(x, W - x), Math.Min(z, W - z)) / W;
 			double gap = Smooth(0.25, 0.6, n3.At(x / W * 3.1 + 17.3, z / W * 3.1 + 4.1) * 0.5 + 0.5);
