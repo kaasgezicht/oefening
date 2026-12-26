@@ -26,6 +26,7 @@ uniform float sea_level = -1000.0;
 uniform float tide = 0.0;       // the sea now, above or below sea_level (Coast.Tide)
 uniform float tide_amp = 0.0;   // high water above sea_level; 0 without tides
 uniform float snow_height = 900.0;
+uniform float fine_land = 0.0;   // 1: a big world made in regions (its map of shores is coarse: cliffs are not sand)
 uniform float caustics = 0.0;   // light patterns on the sea floor; only while the eye is under water (UnderView)
 global uniform vec4 season;    // spring, summer, autumn, winter weights (WeatherView)
 global uniform vec4 weather;   // rain, snow, wet, snow cover
@@ -111,7 +112,7 @@ void fragment() {
 	// sand: lake shores and the sea coast
 	float sea = step(-900.0, sea_level);
 	float beach = sea * (1.0 - smoothstep(sea_level + 1.2, sea_level + 3.5 + 1.5 * mid, wpos.y)) * (1.0 - smoothstep(0.25, 0.45, slope));
-	float sand = max(smoothstep(0.25, 0.75, shore), beach);
+	float sand = max(smoothstep(0.25, 0.75, shore) * (1.0 - fine_land * smoothstep(0.22, 0.4, slope)), beach);
 	c = mix(c, srgb(vec3(0.90, 0.82, 0.62)) * (0.92 + 0.16 * fine), sand);
 	// tides: between low and high water the ground is wet (darkest at the water), rock grows weed, and high water leaves a line of wrack on the sand
 	float tidal = 0.0;

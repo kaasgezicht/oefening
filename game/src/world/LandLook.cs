@@ -43,6 +43,24 @@ public static class LandLook
 		for (int k = 0; k < N * N; k++) if (up[k] == k && H[k] > sea + 250) o.Add(k); return o;
 	}
 
+	/// points on the shore of the sea with the share of sea within 450 m: over a half on a cape, under it in a bay
+	public static List<(float x, float z, float open)> Shores(Terrain T, int every = 1)
+	{
+		int N = T.N, d = Math.Max(2, (int)(450 / T.cs)), n = 0; var o = new List<(float, float, float)>(); if (T.Sea is not float sea) return o; var H = T.H;
+		for (int j = d; j < N - d; j++) for (int i = d; i < N - d; i++)
+			{
+				int k = j * N + i; if (H[k] < sea || !(H[k - 1] < sea || H[k + 1] < sea || H[k - N] < sea || H[k + N] < sea) || n++ % every != 0) continue; int w = 0, a = 0;
+				for (int v = -d; v <= d; v++) for (int u = -d; u <= d; u++) if (u * u + v * v <= d * d) { a++; if (H[k + v * N + u] < sea) w++; } o.Add(((i + 0.5f) * T.cs, (j + 0.5f) * T.cs, w / (float)a));
+			}
+		return o;
+	}
+	/// how high the ground gets within 70 m of the water at such a point
+	public static float Rise(Terrain T, float x, float z, Func<float, float, float> height)
+	{
+		float sea = T.Sea ?? 0, best = 1e9f, sx = x, sz = z; for (int b = -12; b <= 12; b++) for (int a = -12; a <= 12; a++) { float u = x + a * 8, v = z + b * 8, q = a * a + b * b; if (q < best && height(u, v) < sea) { best = q; sx = u; sz = v; } }
+		float top = 0; for (int b = -8; b <= 8; b++) for (int a = -8; a <= 8; a++) if (a * a + b * b <= 72) top = Math.Max(top, height(sx + a * 8, sz + b * 8) - sea); return top;
+	}
+
 	public class Numbers
 	{
 		public int Windows; public double Km2, S8, S32, S128, S512, Pits, Sunk, Streams, Straight, Rough;

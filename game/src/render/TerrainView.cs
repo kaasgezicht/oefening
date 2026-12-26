@@ -74,7 +74,7 @@ public partial class TerrainView : Node3D
 		mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain.gdshader") }; matOpen = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain_open.gdshader") };
 		Set("map_tex", MapTex); Set("water_tex", WaterTex); Set("mtn_tex", MtnTex); Set("nrm_tex", NrmTex);
 		Set("hts", hts); Set("msk", msk); Set("coarse_cs", T.cs); Set("half_cell", T.G.cs * 0.5f);
-		Set("world_size", T.W); Set("sea_level", T.Sea ?? -1000f);
+		Set("world_size", T.W); Set("sea_level", T.Sea ?? -1000f); Set("fine_land", T.Land != null ? 1f : 0f);
 		Set("snow_height", p.snowLine * Math.Max(p.maxHeight, p.mapStyle == "peaks" ? p.bigMtnHeight * 0.8f : p.maxHeight));
 		Set("detail_tex", DetailNoise());
 		grid = GridMesh();

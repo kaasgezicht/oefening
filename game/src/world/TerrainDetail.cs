@@ -12,7 +12,7 @@ public partial class Terrain
 	public const float FineCs = 4f;
 	Noise dn1, dn2; public int Seed;
 
-	public RegionSet Land; public float[] Lift; public Rivers Rivers;   // a big world made in regions (WorldParams.landGen), and what the coarse map adds to their formula
+	public RegionSet Land; public float[] Lift, Open; public Rivers Rivers;   // a big world made in regions (WorldParams.landGen), and what the coarse map adds to their formula
 	/// on while the things of a new world are given their places (this thread only): ground of a big world that is not made yet is then read from the coarse map, not made for one look
 	[ThreadStatic] public static bool Planning;
 	/// the height to choose places with, anywhere in the world: in a big world made in regions the coarse map, or every place looked at would have its land made first

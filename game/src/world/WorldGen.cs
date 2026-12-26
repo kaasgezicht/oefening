@@ -24,10 +24,11 @@ public static partial class WorldGen
 		GenWater(p, T, (f, l) => progress(0.65f + f * 0.2f, l));
 		FlattenShores(p, T);
 		if (p.deepGen >= 1) { long t0 = sw.ElapsedMilliseconds; T.Stats["trenches"] = DeepSea(p, T); T.Stats["deep ms"] = sw.ElapsedMilliseconds - t0; }
+		float[] before = null; if (real) { EvenInlets(T); T.Open = OpenSea(T); before = (float[])T.H.Clone(); Coastline(T, new LandFn(p), T.H, T.N, T.cs, T.cs / 2, T.cs / 2, true); }
 		T.Stats["water ms"] = sw.ElapsedMilliseconds;
 		GenMaps(T);
 		GenVegetation(p, T, (f, l) => progress(0.85f + f * 0.15f, l));
-		if (real) { T.Lift = LiftOf(T, raw); T.Land = new RegionSet(p, T); }
+		if (real) { var fin = T.H; T.H = before; T.Lift = LiftOf(T, raw); T.H = fin; T.Land = new RegionSet(p, T); }
 		T.MakeGrid(p.seed);   // the fine ground over it: earthworks are cut in there, H stays as generated
 		T.Stats["total ms"] = sw.ElapsedMilliseconds;
 		progress(1, "Done");

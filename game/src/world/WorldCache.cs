@@ -46,7 +46,7 @@ public static class WorldCache
 			var T = new Terrain { N = r.ReadInt32(), W = r.ReadSingle(), cs = r.ReadSingle() };
 			T.Sea = r.ReadBoolean() ? r.ReadSingle() : null;
 			T.H = Floats(r); T.Mm = Floats(r); T.Water = Floats(r); T.Shore = Floats(r); T.Acc = Floats(r); T.Data = Bytes(r);
-			if (p.landGen >= 1 && T.cs > 8.01f) { T.Lift = Floats(r); var riv = Floats(r); if (riv != null) T.Rivers = new Rivers(T, Rivers.Unpack(riv), p); T.Land = new RegionSet(p, T); }
+			if (p.landGen >= 1 && T.cs > 8.01f) { T.Lift = Floats(r); T.Open = WorldGen.OpenSea(T); var riv = Floats(r); if (riv != null) T.Rivers = new Rivers(T, Rivers.Unpack(riv), p); T.Land = new RegionSet(p, T); }
 			T.MakeGrid(p.seed);
 			int n = r.ReadInt32(); T.Streams = new(); for (int i = 0; i < n; i++) T.Streams.Add(Floats(r));
 			n = r.ReadInt32(); T.Emitters = new(); for (int i = 0; i < n; i++) T.Emitters.Add(Floats(r));

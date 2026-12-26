@@ -24,6 +24,8 @@ public static partial class WorldGen
 		// what changes slowly is worked out every 64 m, on points that belong to the world, and read in between smoothly
 public const int Slow = 5; public const double Step = 64;   // warp x, z, mountain mask, relief, coast
 		public void SlowAt(double x, double z, double[] o, int k) { double c = sea ? Coast(x, z) : 1; o[k + 4] = c; var q = fn.Slow(x, z); o[k] = q.dx; o[k + 1] = q.dz; o[k + 2] = q.mm; o[k + 3] = relief?.Invoke(x, z) ?? 1; }
+		/// how high the cliff of a cape stands here (m)
+		public double Cliff(double x, double z) => Clamp(15 + 22 * crag.Fbm(x / 520 + 11.3, z / 520 - 4.6, 3, 0.5, 2), 3, 34);
 		/// height without the sea, how much of it is big mountain, mountain mask, and the coast mask (1 land, 0 sea)
 		public (double h, double bm, double mm, double land) At(double x, double z) { var o = new double[Slow]; SlowAt(x, z, o, 0); return At(x, z, o); }
 		public (double h, double bm, double mm, double land) At(double x, double z, ReadOnlySpan<double> slow)
@@ -111,6 +113,7 @@ public const int Slow = 5; public const double Step = 64;   // warp x, z, mounta
 		var sw = System.Diagnostics.Stopwatch.StartNew(); int n = cells + 2 * border; const float c = Region.C; var s = Shape(p, fn, i0 - border, j0 - border, n, c, false); var R = new Region { I0 = i0 - border, J0 = j0 - border, N = n, H = s.H, Mm = s.Mm, Depo = new float[n * n], Flow = new float[n * n] };
 		bool sea = p.mapStyle is "island" or "islands" or "peaks"; if (T?.Lift != null) for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) R.H[j * n + i] += T.Bicubic(T.Lift, (R.I0 + i + 0.5f) * c, (R.J0 + j + 0.5f) * c);
 		R.MsShape = sw.ElapsedMilliseconds; if (p.erosionOn && s.dry) { var was = (float[])R.H.Clone(); Rain(p, R, sea ? SeaLevel : null); GiveBack(was, R.H, n); } R.MsRain = sw.ElapsedMilliseconds - R.MsShape;
+		Coastline(T, fn, R.H, n, c, (R.I0 + 0.5f) * c, (R.J0 + 0.5f) * c, false);
 		// kept: the heights of the region and a strip round it, in steps of 1/64 m (the same from disk as just made)
 		int m = cells + 2 * keep, o = border - keep; var h = new float[m * m]; for (int j = 0; j < m; j++) for (int i = 0; i < m; i++) { float v = R.H[(j + o) * n + i + o]; if (T?.Rivers != null) v = T.Rivers.Carve(v, (R.I0 + o + i + 0.5f) * c, (R.J0 + o + j + 0.5f) * c); h[j * m + i] = MathF.Round(v * 64) / 64; }
 		R.I0 += o; R.J0 += o; R.N = m; R.H = h; R.Mm = R.Depo = R.Flow = null; return R;
@@ -128,7 +131,8 @@ public const int Slow = 5; public const double Step = 64;   // warp x, z, mounta
 	public static float[] MakeFar(WorldParams p, LandFn fn, Terrain T, int ri, int rj)
 	{
 		const int B = 15, n = 64 + 2 * B; var s = Shape(p, fn, ri * 64 - B, rj * 64 - B, n, 32, false).H; var o = new float[66 * 66];
-		for (int j = 0; j < 66; j++) for (int i = 0; i < 66; i++) { float x = (ri * 64 + i - 0.5f) * 32, z = (rj * 64 + j - 0.5f) * 32, v = s[(j + B - 1) * n + i + B - 1]; if (T != null) { v += T.Bicubic(T.Lift, x, z); if (T.Rivers != null) v = T.Rivers.Carve(v, x, z, 46); }; o[j * 66 + i] = v; } return o;
+		if (T != null) { for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) s[j * n + i] += T.Bicubic(T.Lift, (ri * 64 - B + i + 0.5f) * 32, (rj * 64 - B + j + 0.5f) * 32); Coastline(T, fn, s, n, 32, (ri * 64 - B + 0.5f) * 32, (rj * 64 - B + 0.5f) * 32, false); }
+		for (int j = 0; j < 66; j++) for (int i = 0; i < 66; i++) { float x = (ri * 64 + i - 0.5f) * 32, z = (rj * 64 + j - 0.5f) * 32, v = s[(j + B - 1) * n + i + B - 1]; if (T != null) { if (T.Rivers != null) v = T.Rivers.Carve(v, x, z, 46); }; o[j * 66 + i] = v; } return o;
 	}
 
 	/// the rain of a region: the drops of every block of 32 × 32 cells of the world in turns, blocks beside each other never right after one another, so nothing travels far through the order
