@@ -30,6 +30,17 @@ public partial class Main
 			}
 	}
 
+	/// --land=shapes --landmap=<dir>: the big shapes of six seeds, as they were and made in regions (before rain and rivers): maps and numbers
+	static void LandShapes(WorldParams p)
+	{
+		string dir = OS.GetCmdlineUserArgs().First(q => q.StartsWith("--landmap="))[10..]; DirAccess.MakeDirRecursiveAbsolute(dir);
+		for (int s = 7; s < 13; s++) foreach (bool isNew in new[] { false, true })
+		{
+			var q = p.Clone(); q.seed = s; q.landGen = isNew ? 1 : null; var sw = System.Diagnostics.Stopwatch.StartNew(); var T = isNew ? WorldGen.CoarseLand(q, 512) : WorldGen.GenTerrain(q, (_, _) => { }, 512); long ms = sw.ElapsedMilliseconds;
+			GD.Print($"land shapes seed {s} {(isNew ? "new" : "old")} ({ms} ms): {LandLook.Shapes(T)}"); LandMap.Draw(T, 0, 0, T.W, 512, T.Coarse, (_, _) => (0, 0)).SavePng($"{dir}/{s}-{(isNew ? "new" : "old")}.png");
+		}
+	}
+
 	/// --land=regions --places=<name>:<x>:<z>,… [--landmap=<dir>]: the land in regions of BW1b round those places, without the rest of the world: time, numbers, maps
 	static void LandRegions(WorldParams p)
 	{
@@ -37,7 +48,7 @@ public partial class Main
 		foreach (var pl in (args.FirstOrDefault(q => q.StartsWith("--places="))?[9..] ?? "").Split(',', System.StringSplitOptions.RemoveEmptyEntries).Select(q => q.Split(':')))
 		{
 			float x = float.Parse(pl[1]), z = float.Parse(pl[2]); int i0 = (int)((x - 2000) / 8) >> 8, j0 = (int)((z - 2000) / 8) >> 8; var sw = System.Diagnostics.Stopwatch.StartNew(); Jobs.For(16, k => set.Get(i0 + k % 4, j0 + k / 4)); long ms = sw.ElapsedMilliseconds;
-			GD.Print($"land region {pl[0]}: 16 regions of 2 km in {ms} ms (one: {set.Get(i0 + 1, j0 + 1).MsShape} shape + {set.Get(i0 + 1, j0 + 1).MsRain} rain); {LandLook.Piece(T, x - 1024, z - 1024, set.Height)}");
+			GD.Print($"land top island {string.Join(" ", set.Fn.Islands.OrderByDescending(q => q.R).Take(3).Select(q => $"{q.px:0}:{q.pz:0} H{q.H:0}"))}"); GD.Print($"land region {pl[0]}: 16 regions of 2 km in {ms} ms (one: {set.Get(i0 + 1, j0 + 1).MsShape} shape + {set.Get(i0 + 1, j0 + 1).MsRain} rain); {LandLook.Piece(T, x - 1024, z - 1024, set.Height)}");
 			if (dir != null) LandMap.Draw(T, x - 2000, z - 2000, 4000, 1000, set.Height, (_, _) => (0, 0)).SavePng($"{dir}/{pl[0]}.png");
 		}
 	}
@@ -45,7 +56,7 @@ public partial class Main
 	/// self-test "bigland": the regions a big world is made of
 	void TestBigLand(System.Action<bool, string> Check)
 	{
-		var p = new WorldParams { seed = 7, shoreGen = 1, deepGen = 1 }; WorldParams.Presets[5].set(p); p.seed = 7; var a = new RegionSet(p); var b = new RegionSet(p); var isl = WorldGen.PeakIslands(p).OrderByDescending(q => q.R).First(); const int R = RegionSet.Cells; int i0 = (int)(isl.px / 8) >> 8, j0 = (int)(isl.pz / 8) >> 8;
+		var p = new WorldParams { seed = 7, shoreGen = 1, deepGen = 1 }; WorldParams.Presets[5].set(p); p.seed = 7; var a = new RegionSet(p); var b = new RegionSet(p); var isl = a.Fn.Islands.OrderByDescending(q => q.R).First(); const int R = RegionSet.Cells; int i0 = (int)(isl.px / 8) >> 8, j0 = (int)(isl.pz / 8) >> 8;
 		// the same land whatever the order they are made in, and whether alone or side by side
 		Jobs.For(9, k => a.Get(i0 + k % 3, j0 + k / 3)); foreach (int k in new[] { 7, 0, 4 }) b.Get(i0 + k % 3, j0 + k / 3); bool same = new[] { 7, 0, 4 }.All(k => a.Get(i0 + k % 3, j0 + k / 3).H.SequenceEqual(b.Get(i0 + k % 3, j0 + k / 3).H)); Check(same, "bigland: a region is the same whatever the order or thread");
 		// over the edges it is as smooth as elsewhere: the bend of the ground (second difference) right at the edge, beside that of lines 40 to 80 cells away from it
@@ -54,9 +65,10 @@ public partial class Main
 		double edge = 0, open = 0, stepE = 0, stepO = 0; foreach (bool up in new[] { true, false }) for (int e = 1; e <= 2; e++) { int at = (up ? i0 : j0) * R + e * R; edge += Bend(at, up) / 4; stepE = System.Math.Max(stepE, Step(at, up)); foreach (int d in new[] { -80, -40, 40, 80 }) { open += Bend(at + d, up) / 16; stepO = System.Math.Max(stepO, Step(at + d, up)); } }
 		double raw = 0; int m = 0; for (int e = 1; e <= 2; e++) for (int q = 0; q < R; q++) { int i = i0 * R + e * R, j = j0 * R + q; raw = System.Math.Max(raw, System.Math.Abs(a.Get(i0 + e - 1, j0).At(i, j) - a.Get(i0 + e, j0).At(i, j))); m++; }
 		Check(edge < open * 1.15 && stepE < stepO * 1.3, $"bigland: at the edges of regions the ground bends {edge:0.000} m from cell to cell, elsewhere {open:0.000}; largest step {stepE:0.0} m, elsewhere {stepO:0.0} (before melting two regions are up to {raw:0.0} m apart)");
-		// a mountain in a world of 128 km has slopes, valleys and streams like one in a world of 8 km, not a smooth heap with noise
-		var T = new Terrain { N = 64, W = p.worldSize, cs = p.worldSize / 64, H = new float[64 * 64], Sea = WorldGen.SeaLevel }; float x0 = (i0 * R + R / 2) * 8, z0 = (j0 * R + R / 2) * 8; var big = LandLook.Piece(T, x0, z0, a.Height);
-		Check(big.S128 > 0.1 && big.S512 > 0.08 && big.Sunk < 0.01 && big.Streams > 0.6, $"bigland: 4 km² round the peak of the largest island: {big}");
+		// the big shapes: no round islands with one peak each
+		bool Good(LandLook.Big g) => g.Land is > 0.35 and < 0.62 && g.Plain > 0.12 && g.Hills > 0.3 && g.Mountains is > 0.15 and < 0.45 && g.Long > 1.5 && g.Coast > 2 && g.Peaks > 4;
+		foreach (int sd in new[] { 7, 12 }) { var z7 = p.Clone(); z7.seed = sd; z7.landGen = 1; var gn = LandLook.Shapes(WorldGen.CoarseLand(z7, 512)); z7.landGen = null; var go = LandLook.Shapes(WorldGen.GenTerrain(z7, (_, _) => { }, 512)); Check(Good(gn) && !Good(go), $"bigland: seed {sd}: {gn} (before: {go})"); }
+		var isles = WorldGen.Isles(p); Check(isles.Count(o => o.islet) >= 6 && isles.Where(o => !o.islet).All(o => o.sx.Length >= 4) && WorldGen.Isles(p).Zip(isles).All(o => o.First.x == o.Second.x && o.First.H == o.Second.H), $"bigland: {isles.Count(o => !o.islet && !o.arm)} islands with {isles.Count(o => o.arm)} arms and {isles.Count(o => o.islet)} islets, the same every time");
 		// a whole world made this way (32 km, cells of 32 m): near, far and coarse are one land
 		var wp = p.Clone(); wp.landGen = 1; wp.worldSize = 32768; wp.mapRes = 32; var B = WorldGen.Generate(wp); var L = B.Land; int nr = B.N * 32 / 2048; double off = 0, offFar = 0, worst = 0; int nh = 0; var rnd = new System.Random(3); int made0 = L.Count;
 		var picks = Enumerable.Range(0, 4000).Select(_ => (i: rnd.Next(1, nr - 1), j: rnd.Next(1, nr - 1))).Where(o => B.Coarse(o.i * 2048 + 1024, o.j * 2048 + 1024) > B.Sea + 8).Distinct().Take(6).ToList(); Jobs.For(picks.Count, k => L.Get(picks[k].i, picks[k].j));
@@ -65,6 +77,8 @@ public partial class Main
 			double d = 0, df = 0; int c = 0; for (int o = 0; o < 40; o++) for (int k = 0; k < 40; k++) { float x = i * 2048 + 200 + k * 41.2f, z = j * 2048 + 200 + o * 41.2f; float h = L.Height(x, z), co = B.Coarse(x, z); d += h - co; df += System.Math.Abs(h - L.Far(x, z)); c++; } off += System.Math.Abs(d / c) / picks.Count; worst = System.Math.Max(worst, System.Math.Abs(d / c)); offFar += df / c / picks.Count; nh++;
 		}
 		Check(made0 == 0 && nh == 6 && worst < 5 && offFar < 8, $"bigland: 32 km made in {B.Stats["total ms"] / 1000:0.0} s without a region ({made0}); over a region the ground is {off:0.0} m from the coarse map on average (at most {worst:0.0}), the far view {offFar:0.0} m from it at a point");
+		// the mountains of a finished big world have slopes, valleys and streams like those of 8 km, not a smooth heap with noise and holes
+		foreach (var hi in B.Islands.OrderByDescending(o => o.H).Take(3)) { var big = LandLook.Piece(B, (float)hi.px - 1024, (float)hi.pz - 1024, L.Height); Check(big.S128 is > 0.1 and < 0.4 && big.S512 > 0.08 && big.Sunk < 0.01 && big.Streams > 0.6, $"bigland: 4 km² round a peak of {hi.H:0} m: {big}"); }
 		int had = L.Count; Terrain.Planning = true; double gap = 0; for (int k = 0; k < 500; k++) { float x = 3000 + rnd.NextSingle() * 26000, z = 3000 + rnd.NextSingle() * 26000; gap = System.Math.Max(gap, System.Math.Abs(B.SampleH(x, z) - B.Coarse(x, z))); } Terrain.Planning = false; int after = L.Count; float hx = picks[0].i * 2048 + 700, hz = picks[0].j * 2048 + 700; bool exact = System.Math.Abs(B.SampleH(hx, hz) - L.Height(hx, hz)) < 1.5f;
 		Check(after == had && gap == 0 && exact, $"bigland: giving 500 things a place all over the world makes no land ({after - had} regions); after that the ground is read as it is");
 		var pg = L.Page(picks[0].i * 2048 + 512, picks[0].j * 2048 + 512, 64, 4); double dp = 0; for (int k = 0; k < 64 * 64; k += 7) dp = System.Math.Max(dp, System.Math.Abs(pg[k] - L.Height(picks[0].i * 2048 + 512 + (k % 64 + 0.5f) * 4, picks[0].j * 2048 + 512 + (k / 64 + 0.5f) * 4))); Check(dp < 0.01, $"bigland: the pages to build on are that same ground ({dp:0.0000} m)");

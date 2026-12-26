@@ -12,12 +12,12 @@ public static partial class WorldGen
 	/// the shaped land before water runs over it, at any point of the world (GenTerrain does the same for a whole grid)
 	public sealed class LandFn
 	{
-		readonly WorldParams p; readonly TerrainFn fn; readonly Func<double, double, double> relief; readonly BigMtnFn big; readonly Noise crag, nI, nC; readonly bool PK, MG, sea; readonly double W, mn, mx, ls; readonly List<PeakIsland> IS; readonly List<Bay> BY;
-		public List<PeakIsland> Islands => IS; public List<BigMountain> Mountains => big?.L; public List<Bay> Bays => BY;
+		readonly WorldParams p; readonly TerrainFn fn; readonly Func<double, double, double> relief; readonly BigMtnFn big; readonly Noise crag, nI, nC; readonly IsleCoast coast; readonly bool PK, MG, sea; readonly double W, mn, mx, ls; readonly List<PeakIsland> IS; readonly List<Bay> BY;
+		public List<PeakIsland> Islands => coast != null ? IS.Where(q => !q.islet && !q.arm).ToList() : IS; public List<BigMountain> Mountains => big?.L; public List<Bay> Bays => BY;
 		public LandFn(WorldParams p)
 		{
-			this.p = p; W = p.worldSize; fn = new TerrainFn(p); relief = ReliefFn(p); PK = p.mapStyle == "peaks"; IS = PK ? PeakIslands(p) : null; big = PK || p.bigMtns > 0 ? new BigMtnFn(p, IS) : null; MG = p.mtnGen >= 2; crag = new Noise(p.seed + 919);
-			sea = p.mapStyle is "island" or "islands" or "peaks"; nI = new Noise(p.seed + 777); nC = new Noise(p.seed + 778); ls = Clamp(p.landShare, 0.1, 0.9); BY = CoastBays(p, IS);
+			this.p = p; W = p.worldSize; fn = new TerrainFn(p); relief = ReliefFn(p, 9000); PK = p.mapStyle == "peaks"; IS = PK ? Isles(p) : null; coast = PK ? new IsleCoast(p, IS) : null; big = PK || p.bigMtns > 0 ? new BigMtnFn(p, IS, coast) : null; MG = p.mtnGen >= 2; crag = new Noise(p.seed + 919);
+			sea = p.mapStyle is "island" or "islands" or "peaks"; nI = new Noise(p.seed + 777); nC = new Noise(p.seed + 778); ls = Clamp(p.landShare, 0.1, 0.9); BY = PK ? new() : CoastBays(p, IS);
 			// the lowest and highest of the raw formula, from the same number of points in a world of any size
 			const int n = 512; var lo = new double[n]; var hi = new double[n]; Jobs.For(n, j => { lo[j] = 1e9; hi[j] = -1e9; for (int i = 0; i < n; i++) { double v = fn.At((i + 0.5) * W / n, (j + 0.5) * W / n, out _); lo[j] = Math.Min(lo[j], v); hi[j] = Math.Max(hi[j], v); } }); (mn, mx) = (lo.Min(), hi.Max());
 		}
@@ -30,7 +30,7 @@ public const int Slow = 5; public const double Step = 64;   // warp x, z, mounta
 		{
 			double land = Clamp(slow[4], 0, 1); if (land <= 1e-6) return (0, 0, 0, 0);
 			double h = ShapeHeight(fn.AtSlow(x, z, slow[0], slow[1], slow[2], out double mm), mn, mx, p, mm), bm = 0; if (relief != null) { double f = slow[3]; h *= f; mm *= Smooth(0.3, 0.9, f); }
-			if (big != null) { var r = big.At(x, z); if (r.h > 0) { double b = r.h * Smooth(0, W * 0.09, Math.Min(Math.Min(x, z), Math.Min(W - x, W - z))); h += b; if (MG) bm = b; mm = Math.Max(mm, r.m); } }
+			if (big != null) { var r = big.At(x, z); if (r.h > 0) { double b = r.h * Smooth(0, Math.Min(W * 0.09, 2500), Math.Min(Math.Min(x, z), Math.Min(W - x, W - z))); h += b; if (MG) bm = b; mm = Math.Max(mm, r.m); } }
 			if (MG)
 			{
 				double hh = PK || p.mapStyle == "islands" ? (h - bm) * 0.6 + bm : h, a = Smooth(450, 2300, hh) * Math.Min(240, 0.075 * hh);
@@ -40,17 +40,8 @@ public const int Slow = 5; public const double Step = 64;   // warp x, z, mounta
 		}
 		double Coast(double x, double z)
 		{
-			double m, wob = nC.Fbm(x / (W * 0.18), z / (W * 0.18), 4, 0.5, 2), r = M.Hypot(x / W - 0.5, z / W - 0.5) * 2;
+			if (coast != null) return coast.At(x, z); double m, wob = nC.Fbm(x / (W * 0.18), z / (W * 0.18), 4, 0.5, 2), r = M.Hypot(x / W - 0.5, z / W - 0.5) * 2;
 			if (p.mapStyle == "island") m = 1 - Smooth(0.35 + ls * 0.55, 0.55 + ls * 0.5, r + 0.28 * wob);
-			else if (PK)
-			{
-				m = 0;
-				foreach (var q in IS)
-				{
-					double ddx = x - q.x, ddz = z - q.z; if (Math.Abs(ddx) > q.R * 1.6 || Math.Abs(ddz) > q.R * 1.6) continue;
-					double u = (ddx * q.c + ddz * q.s) / q.ex, v = (-ddx * q.s + ddz * q.c) / q.ez; m = Math.Max(m, 1 - Smooth(0.72, 1.0, M.Hypot(u, v) / q.R + 0.3 * wob));
-				}
-			}
 			else { double n0 = nI.Fbm(x / (W * 0.2) + 3.1, z / (W * 0.2) + 7.7, 3, 0.45, 2.1) * 0.5 + 0.5, thr = 0.53 - (ls - 0.5) * 0.3; m = Smooth(thr - 0.03, thr + 0.09, n0 + 0.05 * wob - 0.1 * Smooth(0.55, 0.95, r)); }
 			foreach (var b in BY)
 			{
@@ -72,7 +63,7 @@ public const int Slow = 5; public const double Step = 64;   // warp x, z, mounta
 	{
 		var H = new float[n * n]; var Mm = new float[n * n]; var bm = new float[n * n]; var land = new float[n * n]; var D = new float[n * n]; bool sea = p.mapStyle is "island" or "islands" or "peaks", down = p.mapStyle is "islands" or "peaks"; bool dry = false;
 		void All(int m, Action<int> f) { if (wide) Jobs.For(m, f); else for (int q = 0; q < m; q++) f(q); }
-		const int S = LandFn.Slow; const double St = LandFn.Step; int li = (int)Math.Floor(i0 * c / St) - 1, lj = (int)Math.Floor(j0 * c / St) - 1, ln = (int)(n * c / St) + 5; var lat = new double[ln * ln * S]; All(ln, j => { for (int i = 0; i < ln; i++) fn.SlowAt((li + i) * St, (lj + j) * St, lat, (j * ln + i) * S); });
+		const int S = LandFn.Slow; double St = Math.Max(LandFn.Step, c); int li = (int)Math.Floor(i0 * c / St) - 1, lj = (int)Math.Floor(j0 * c / St) - 1, ln = (int)(n * c / St) + 5; var lat = new double[ln * ln * S]; All(ln, j => { for (int i = 0; i < ln; i++) fn.SlowAt((li + i) * St, (lj + j) * St, lat, (j * ln + i) * S); });
 		static double Cu(double a, double b, double cc, double d, double t) => b + 0.5 * t * (cc - a + t * (2 * a - 5 * b + 4 * cc - d + t * (3 * (b - cc) + d - a)));
 		All(n, j =>
 		{
@@ -101,9 +92,9 @@ public const int Slow = 5; public const double Step = 64;   // warp x, z, mounta
 	}
 
 	/// the coarse map of a world made in regions: the same land, every cell the mean of four points in it
-	static Terrain CoarseLand(WorldParams p)
+	public static Terrain CoarseLand(WorldParams p, int nOverride = 0)
 	{
-		int N = GridN(p); float W = p.worldSize, cs = W / N; var fn = new LandFn(p); var f = Shape(p, fn, 0, 0, 2 * N, cs / 2.0, true); var T = new Terrain { N = N, W = W, cs = cs, H = new float[N * N], Mm = new float[N * N], Islands = fn.Islands, BigMtns = fn.Mountains, Bays = fn.Bays, Sea = p.mapStyle is "island" or "islands" or "peaks" ? SeaLevel : null };
+		int N = nOverride > 0 ? nOverride : GridN(p); float W = p.worldSize, cs = W / N; var fn = new LandFn(p); var f = Shape(p, fn, 0, 0, 2 * N, cs / 2.0, true); var T = new Terrain { N = N, W = W, cs = cs, H = new float[N * N], Mm = new float[N * N], Islands = fn.Islands, BigMtns = fn.Mountains, Bays = fn.Bays, Sea = p.mapStyle is "island" or "islands" or "peaks" ? SeaLevel : null };
 		Jobs.For(N, j => { for (int i = 0; i < N; i++) { int a = 4 * j * N + 2 * i, k = j * N + i; T.H[k] = (f.H[a] + f.H[a + 1] + f.H[a + 2 * N] + f.H[a + 2 * N + 1]) / 4; T.Mm[k] = (f.Mm[a] + f.Mm[a + 1] + f.Mm[a + 2 * N] + f.Mm[a + 2 * N + 1]) / 4; } }); return T;
 	}
 

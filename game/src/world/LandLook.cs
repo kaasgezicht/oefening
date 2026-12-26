@@ -9,6 +9,40 @@ namespace Trein;
 // runs dead straight along the grid. And the places to look at: a mountain, a valley, a plain, a coast, a river and a lake
 public static class LandLook
 {
+	/// the big shapes of a world: share of land, and of that land the parts that are plain, hills and mountains; the islands of over 1 % of the world: how long they are for their width,
+	/// how much longer their coast is than that of a circle of the same area, how many separate peaks (150 m above the pass to a higher one) they carry
+	public sealed class Big { public double Land, Plain, Hills, Mountains, Long, Coast, Peaks; public int Islands; public override string ToString() => $"land {Land:P0} (plain {Plain:P0}, hills {Hills:P0}, mountains {Mountains:P0}); {Islands} large islands, {Long:0.0} times as long as wide, coast {Coast:0.0} times a circle's, {Peaks:0.0} peaks each"; }
+	public static Big Shapes(Terrain T)
+	{
+		int N = T.N; float sea = T.Sea ?? -1e9f, c = T.cs; var H = T.H; var B = new Big(); int land = 0, plain = 0, mount = 0;
+		for (int j = 1; j < N - 1; j++) for (int i = 1; i < N - 1; i++) { int k = j * N + i; if (H[k] <= sea + 1) continue; land++; float mn = 1e9f, mx = -1e9f; for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) { float h = Math.Max(H[k + b * N + a], sea); mn = Math.Min(mn, h); mx = Math.Max(mx, h); } float g = (mx - mn) / (2.4f * c); if (g < 0.03f && H[k] < sea + 180) plain++; else if (g > 0.13f || H[k] > sea + 330) mount++; }
+		B.Land = land / (double)(N * N); B.Plain = plain / (double)Math.Max(1, land); B.Mountains = mount / (double)Math.Max(1, land); B.Hills = 1 - B.Plain - B.Mountains;
+		var id = new int[N * N]; var st = new Stack<int>(); int n = 0; var peaks = Tops(T, sea);
+		for (int k0 = 0; k0 < N * N; k0++)
+		{
+			if (id[k0] != 0 || H[k0] <= sea + 1) continue; n++; st.Push(k0); id[k0] = n; double m = 0, sx = 0, sz = 0, xx = 0, zz = 0, xz = 0, edge = 0; int tops = 0;
+			while (st.Count > 0)
+			{
+				int k = st.Pop(), i = k % N, j = k / N; m++; sx += i; sz += j; xx += (double)i * i; zz += (double)j * j; xz += (double)i * j; if (peaks.Contains(k)) tops++;
+				foreach (var (a, b) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }) { int x = i + a, z = j + b; if (x < 0 || z < 0 || x >= N || z >= N) continue; int q = z * N + x; if (H[q] <= sea + 1) edge++; else if (id[q] == 0) { id[q] = n; st.Push(q); } }
+			}
+			if (m < N * N * 0.01) continue; B.Islands++; double cx = sx / m, cz = sz / m, vx = xx / m - cx * cx, vz = zz / m - cz * cz, vv = xz / m - cx * cz, d = Math.Sqrt((vx - vz) * (vx - vz) / 4 + vv * vv), mid = (vx + vz) / 2;
+			B.Long += Math.Sqrt((mid + d) / Math.Max(1e-6, mid - d)); B.Coast += edge * Math.PI / 4 / (2 * Math.Sqrt(Math.PI * m)); B.Peaks += tops;
+		}
+		if (B.Islands > 0) { B.Long /= B.Islands; B.Coast /= B.Islands; B.Peaks /= B.Islands; } return B;
+	}
+	/// the cells that are peaks: land taken from high to low, two hills grow together at the pass between them; the lower one counts if it stands 150 m above it (and 250 m above the sea)
+	static HashSet<int> Tops(Terrain T, float sea)
+	{
+		int N = T.N; var H = T.H; var up = new int[N * N]; Array.Fill(up, -1); var o = new HashSet<int>(); int Root(int k) { while (up[k] != k) k = up[k] = up[up[k]]; return k; }   // (the root of a hill is its top)
+		foreach (int k in Enumerable.Range(0, N * N).Where(k => H[k] > sea + 1).OrderByDescending(k => H[k]))
+		{
+			up[k] = k; int i = k % N, j = k / N;
+			for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) { int x = i + a, z = j + b; if (x < 0 || z < 0 || x >= N || z >= N || a == 0 && b == 0) continue; int q = z * N + x; if (up[q] < 0) continue; int r = Root(k), s = Root(q); if (r == s) continue; if (H[r] < H[s]) (r, s) = (s, r); if (H[s] - H[k] > 150 && H[s] > sea + 250) o.Add(s); up[s] = r; }
+		}
+		for (int k = 0; k < N * N; k++) if (up[k] == k && H[k] > sea + 250) o.Add(k); return o;
+	}
+
 	public class Numbers
 	{
 		public int Windows; public double Km2, S8, S32, S128, S512, Pits, Sunk, Streams, Straight, Rough;

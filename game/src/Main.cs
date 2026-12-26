@@ -109,6 +109,7 @@ public partial class Main : Node3D
 			var sz = args.FirstOrDefault(a => a.StartsWith("--size=")); if (sz != null) p.worldSize = int.Parse(sz[7..]);   // --size=8192: a full-size world
 			// the same world every run (the preset picks a random one, and some checks depend on the land): 39536 passes them all; --seed=N for another
 			var sd = args.FirstOrDefault(a => a.StartsWith("--seed=")); p.seed = sd != null ? int.Parse(sd[7..]) : 39536;
+			if (args.Contains("--land=shapes")) { LandShapes(p); Quit(0); return; }
 			if (args.Contains("--land=regions")) { LandRegions(p); Quit(0); return; }
 			if (args.Contains("--land=numbers")) { LandNumbers(p); Quit(0); return; }
 			await StartGame(p, WorldParams.Presets[0].name, null);

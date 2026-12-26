@@ -146,7 +146,8 @@ public partial class GrassView : Node3D
 		}
 		for (int f = 0; f < 2; f++)
 		{
-			var mm = f == 0 ? near : far; if (mm.InstanceCount < tot[f]) mm.InstanceCount = (int)(tot[f] * 1.3f) + 64;
+			var mm = f == 0 ? near : far; if (tot[f] == 0) { mm.VisibleInstanceCount = 0; continue; }   // (sending nothing to a buffer not made yet: an error every frame)
+			if (mm.InstanceCount < tot[f]) mm.InstanceCount = (int)(tot[f] * 1.3f) + 64;
 			int all = mm.InstanceCount * 16; if (bufs[f] == null || bufs[f].Length < all) bufs[f] = new float[all]; var buf = bufs[f]; int o = 0;
 			foreach (var (t, keep) in parts[f])
 				for (int q = 0; q < keep; q++)

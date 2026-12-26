@@ -104,7 +104,8 @@ public partial class Terrain
 	}
 }
 
-public class PeakIsland { public double x, z, R, c, s, ex, ez, px, pz, pd, H, along; }
+public class PeakIsland { public double[] sx, sz, sr; public bool islet, arm;   // (made in regions: the spine and its width, WorldGen.Isles)
+	 public double x, z, R, c, s, ex, ez, px, pz, pd, H, along; }
 public class BigMountain { public double x, z, c, s, R, Lr, H; }
 public class Bay { public double x, z, r, dx, dz, st, hx, hz; }
 

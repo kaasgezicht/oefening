@@ -128,8 +128,10 @@ public static partial class WorldGen
 	sealed class BigMtnFn
 	{
 		public readonly List<BigMountain> L = new(); readonly Noise nz;
-		public BigMtnFn(WorldParams p, List<PeakIsland> islands)
+		readonly bool range;   // ranges of many peaks: where two overlap the ground follows the higher one, not their sum
+		public BigMtnFn(WorldParams p, List<PeakIsland> islands, IsleCoast coast)
 		{
+			if (range = coast != null) { nz = new Noise(p.seed + 515); L = Ranges(p, islands, coast); return; }
 			bool PK = p.mapStyle == "peaks"; int n = PK ? 0 : Math.Min(3, p.bigMtns); double W = p.worldSize;
 			var rng = new Rng((long)p.seed * 97 + 5); nz = new Noise(p.seed + 515);
 			if (PK)
@@ -148,25 +150,26 @@ public static partial class WorldGen
 		}
 		public (double h, double m) At(double x, double z)
 		{
-			double h = 0, m = 0;
+			double h = 0, m = 0, foot = 0;
 			foreach (var q in L)
 			{
-				double dx = x - q.x, dz = z - q.z, u = dx * q.c + dz * q.s, v = -dx * q.s + dz * q.c, uu = Math.Max(0, Math.Abs(u) - q.Lr), r = M.Hypot(uu, v) / q.R;
+				double dx = x - q.x, dz = z - q.z; if (range && Math.Max(Math.Abs(dx), Math.Abs(dz)) > q.Lr + 2.6 * q.R) continue; double u = dx * q.c + dz * q.s, v = -dx * q.s + dz * q.c, uu = Math.Max(0, Math.Abs(u) - q.Lr), r = M.Hypot(uu, v) / q.R;
+				if (range && r < 2.6) { double w = 1 - r / 2.6; foot = Math.Max(foot, q.H * 0.17 * w * w * (3 - 2 * w)); }   // the hills at its foot
 				if (r >= 1.25) continue;
 				double along = q.Lr > 0 ? 1 - 0.25 * Math.Min(1, Math.Abs(u) / (q.Lr + q.R)) : 1, t = Clamp(1 - r, 0, 1);
-				double prof = Math.Pow(t, 1.7) * (1 - Math.Exp(-t * 6)) * along + Math.Max(0, 0.25 - Math.Abs(r - 1.05)) * 0.12;
+				double prof = Math.Pow(t, range ? 1.5 : 1.7) * (1 - Math.Exp(-t * 6)) * along + (range ? 0 : Math.Max(0, 0.25 - Math.Abs(r - 1.05)) * 0.12);   // (the low ring round a lone peak would dam the valleys of a range)
 				double sp = nz.Ridged(x / (q.R * 0.55), z / (q.R * 0.55), 5, 0.5, 2), gul = 0.72 + 0.38 * sp;
-				h += q.H * prof * gul; m = Math.Max(m, Clamp(t * 1.6, 0, 1));
+				double one = q.H * prof * gul; if (range) { one = Math.Max(one, 0); h += one * one * one; } else h += one; m = Math.Max(m, Clamp(t * 1.6, 0, 1));
 			}
-			return (h, m);
+			if (!range) return (h, m); if (foot > 0) foot *= 0.35 + 0.9 * (nz.Fbm(x / 1900 + 5.5, z / 1900 - 8.1, 4, 0.5, 2) * 0.5 + 0.5); return (Math.Cbrt(h + foot * foot * foot), m);
 		}
 	}
 
 	// ---- relief variety: plains, low hills and mountains in large regions
-	static Func<double, double, double> ReliefFn(WorldParams p)
+	static Func<double, double, double> ReliefFn(WorldParams p, double most = 1e9)   // (most: the largest size of a region, in metres)
 	{
 		double mix = Clamp(p.reliefMix, 0, 1), pm = Clamp(p.plainsMix, 0, 1); if (mix == 0 && pm == 0) return null;
-		var nz = new Noise(p.seed + 4321); var n2 = new Noise(p.seed + 8765); double W = p.worldSize, hh = Clamp(p.hillHeight, 0.05, 1), rs = Clamp(p.reliefScale, 0.1, 1);
+		var nz = new Noise(p.seed + 4321); var n2 = new Noise(p.seed + 8765); double hh = Clamp(p.hillHeight, 0.05, 1), rs = Clamp(p.reliefScale, 0.1, 1), W = Math.Min(p.worldSize, most / rs);
 		return (x, z) =>
 		{
 			double n = nz.Fbm(x / (W * rs) + 1.7, z / (W * rs) - 2.9, 3, 0.5, 2) * 0.5 + 0.5, low = mix > 0 ? Smooth(1 - mix - 0.08, 1 - mix + 0.08, 1 - n) : 0, f = 1 - low * (1 - hh);
@@ -202,7 +205,7 @@ public static partial class WorldGen
 	/// hill-shaded; sea blue by depth
 	public static Godot.Image Preview(WorldParams p, int n)
 	{
-		var T = GenTerrain(p, (_, _) => { }, n); var H = T.H; float sea = T.Sea ?? -1e9f, top = Math.Max(1, H.Max());
+		var T = p.landGen >= 1 && p.worldSize / GridN(p) > 8.01f ? CoarseLand(p, n) : GenTerrain(p, (_, _) => { }, n); var H = T.H; float sea = T.Sea ?? -1e9f, top = Math.Max(1, H.Max());
 		var img = Godot.Image.CreateEmpty(n, n, false, Godot.Image.Format.Rgb8);
 		for (int j = 0; j < n; j++) for (int i = 0; i < n; i++)
 			{
@@ -225,7 +228,7 @@ public static partial class WorldGen
 		return img;
 	}
 
-	static Terrain GenTerrain(WorldParams p, Action<float, string> y, int nOverride = 0)
+	public static Terrain GenTerrain(WorldParams p, Action<float, string> y, int nOverride = 0)
 	{
 		int N = nOverride > 0 ? nOverride : GridN(p); float W = p.worldSize, cs = W / N; var fn = new TerrainFn(p);
 		var raw = new float[N * N]; var mmA = new float[N * N];
@@ -239,7 +242,7 @@ public static partial class WorldGen
 		if (RF != null) Jobs.For(N, j => { for (int i = 0; i < N; i++) { int k = j * N + i; double f = RF((i + 0.5) * cs, (j + 0.5) * cs); H[k] *= (float)f; mmA[k] *= (float)Smooth(0.3, 0.9, f); } });
 		bool PK = p.mapStyle == "peaks";
 		var islands = PK ? PeakIslands(p) : null;
-		var BM = (PK || p.bigMtns > 0) ? new BigMtnFn(p, islands) : null;
+		var BM = (PK || p.bigMtns > 0) ? new BigMtnFn(p, islands, null) : null;
 		bool MG = p.mtnGen >= 2; var BMh = MG ? new float[N * N] : null;
 		if (BM != null) Jobs.For(N, j =>
 		{
