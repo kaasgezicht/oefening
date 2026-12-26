@@ -49,13 +49,14 @@ public partial class GameWorld : Node3D
 				g = WorldGen.Generate(p, (f, l) => progress?.Invoke(f, l));
 				if (UseCache) { var h = (float[])g.H.Clone(); var g2 = g; Jobs.Run(() => WorldCache.Write(p, g2, h)); }
 			}
+			if (UseCache && g.Land != null) g.Land.Dir = WorldCache.UseLand(p);
 			// the villages: laid out on the generated land (the same every time for the same world), plots levelled
 			if (WithVillages) { progress?.Invoke(0.97f, "Laying out the villages"); var t0 = Time.GetTicksMsec(); Villages.Generate(g, p); Log.Info($"villages laid out in {Time.GetTicksMsec() - t0} ms"); }
 			if (WithVillages && !Jobs.Alone && homes.Exists(l => !l.IsValueCreated)) { progress?.Invoke(0.98f, "Building the houses"); var t0 = Time.GetTicksMsec(); Jobs.For(homes.Count, i => { _ = homes[i].Value; }); Log.Info($"house models read in {Time.GetTicksMsec() - t0} ms"); }
 			return g;
 		}, t =>
 		{
-			T = t;
+			T = t; Terrain.Planning = true;
 			Log.Info("world: " + string.Join(", ", T.Stats.Select(kv => $"{kv.Key} {kv.Value:0}")));
 			Ground = new TerrainView(); AddChild(Ground); Ground.Build(T, P); Log.Info($"ground built ({T.N}² cells)");
 			Water = new WaterView(); AddChild(Water); Water.Build(T, P); Ground.Changed = Water.GroundMoved; Ground.Changed += _ => { FarmView?.GroundMoved(); Dress?.GroundMoved(); }; Log.Info("water built");
@@ -105,7 +106,7 @@ public partial class GameWorld : Node3D
 			// tall grass round the camera (verges, woodland edges, meadows); made again when the track or the villages change
 			Grass = new GrassView { Level = Settings.D.TallGrass }; AddChild(Grass); Grass.Init(main, T, Villages, P); Net.Changed += () => Grass.Reset(lastCarve); Villages.Changed += v => { float r = (v?.R ?? 0) + 130; Grass.Reset(v == null ? null : new Rect2(v.X - r, v.Z - r, 2 * r, 2 * r)); };
 			// wildlife: deer, boar, foxes, rabbits in the woods, crows over them; they run from trains
-			Wild = new Wildlife { Meadow = (x, z) => Grass.Dens(x, z) > 0.4f,
+			Wild = new Wildlife { Meadow = (x, z) => Grass.Dens(x, z, true) > 0.4f,
 				Threats = () => Trains.List.Where(tr => tr.Pose.Length > 0).Select(tr => new Vector2(tr.Pose[0].Origin.X, tr.Pose[0].Origin.Z)).ToList() };
 			Wild.Init(T, Villages, P.seed); WildView = new WildView(); AddChild(WildView); WildView.Init(Wild, T);
 			// the coast and the sea (island maps): lighthouses, fishing harbours, gulls, whales, dolphins, fish
@@ -173,7 +174,7 @@ public partial class GameWorld : Node3D
 			Dive.Museum = Museum = new Museum { D = Dive, F = Farms, C = Coast, Money = Money, Gear = Store, Trains = Trains, Say = main.Toast }; MuseumView = new MuseumView(); AddChild(MuseumView); MuseumView.Init(main, Museum);
 			Trains.ForMuseum = st => Museum.Site is { } ms && VillageOf(st) == ms.V; Trains.MuseumDay = () => Museum.PerDay; Trains.AtMuseum = (n, id) => Museum.Came(n, id); Villages.OnTrack = (x, z) => Museum.At(x, z, 3); Planner.Blocked = (x, z) => Museum.At(x, z, 3) ? "The sea museum is in the way" : null;
 			main.Cam.Ground = (x, z) => T.Surface(x, z); main.Cam.Waves = (x, z) => Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : -1e9f;
-			Loaded?.Invoke(); Log.Info("world loaded");
+			Terrain.Planning = false; Loaded?.Invoke(); Log.Info("world loaded");
 		});
 	}
 

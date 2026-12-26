@@ -12,6 +12,7 @@ public class WorldParams
 	public string mapStyle = "peaks";   // land, island, islands, peaks (Mountain islands)
 	public int islandGen = 2, mtnGen = 2;
 	public int? shoreGen;                // 1: beaches with a slope through the waterline (new games); null: a game from before them, its land stays as it was
+	public int? landGen;                 // 1: worlds with cells over 8 m get real land in regions of 2 km (WorldGen.Region.cs); null: a game from before them, its land stays as it was
 	public int? deepGen;                 // 1: a deep sea with a slope, basins and trenches (new games); null: a game from before it, its sea floor stays the plain it was
 	public float landShare = 0.5f, mapRes = 0, maxHeight = 420, featureScale = 1100;
 	public int octaves = 7;

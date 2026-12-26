@@ -30,7 +30,7 @@ public partial class Terrain
 	/// the ground (with earthworks) at x, z; with `arr` the bilinear sample of a coarse array (the generator's)
 	public float SampleH(float x, float z, float[] arr = null)
 	{
-		if (arr == null && G != null) return G.Sample(x, z);
+		if (arr == null && G != null) return Land != null && Planning && !G.HasAt(x, z) ? Coarse(x, z) : G.Sample(x, z);
 		float fx = x / cs - 0.5f, fz = z / cs - 0.5f;
 		fx = M.Clamp(fx, 0, N - 1.001f); fz = M.Clamp(fz, 0, N - 1.001f);
 		int i = (int)fx, j = (int)fz; float u = fx - i, v = fz - j; var h = arr ?? H; int k = j * N + i;

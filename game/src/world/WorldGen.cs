@@ -17,7 +17,7 @@ public static partial class WorldGen
 	{
 		progress ??= (_, _) => { };
 		var sw = System.Diagnostics.Stopwatch.StartNew();
-		var T = GenTerrain(p, (f, l) => progress(f * 0.3f, l));
+		bool real = p.landGen >= 1 && p.worldSize / GridN(p) > 8.01f; var T = real ? CoarseLand(p) : GenTerrain(p, (f, l) => progress(f * 0.3f, l)); var raw = real ? (float[])T.H.Clone() : null;
 		T.Stats["terrain ms"] = sw.ElapsedMilliseconds;
 		if (p.erosionOn) GenErosion(p, T, (f, l) => progress(0.3f + f * 0.35f, l));
 		T.Stats["erosion ms"] = sw.ElapsedMilliseconds;
@@ -27,6 +27,7 @@ public static partial class WorldGen
 		T.Stats["water ms"] = sw.ElapsedMilliseconds;
 		GenMaps(T);
 		GenVegetation(p, T, (f, l) => progress(0.85f + f * 0.15f, l));
+		if (real) { T.Lift = LiftOf(T, raw); T.Land = new RegionSet(p, T); }
 		T.MakeGrid(p.seed);   // the fine ground over it: earthworks are cut in there, H stays as generated
 		T.Stats["total ms"] = sw.ElapsedMilliseconds;
 		progress(1, "Done");

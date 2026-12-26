@@ -34,6 +34,7 @@ public sealed class Grid
 		p.Used = Frame; return p;
 	}
 	Page New(long k, int pi, int pj) => pages.GetOrAdd(k, _ => new Page { Pi = pi, Pj = pj, H0 = make(pi, pj) });   // (apart: inside Get the lambda made an object on every read of the ground, hundreds of MB a minute)
+	public bool HasAt(float x, float z) => Has(Cell(x) >> Sh, Cell(z) >> Sh);
 	public bool Has(int pi, int pj) => pages.ContainsKey(Key(pi, pj));
 	Page At(ref int i, ref int j, out int k) { i = Math.Clamp(i, 0, N - 1); j = Math.Clamp(j, 0, N - 1); k = ((j & Mk) << Sh) | (i & Mk); return Get(i >> Sh, j >> Sh); }
 

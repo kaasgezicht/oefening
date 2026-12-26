@@ -25,7 +25,14 @@ public static class WorldCache
 
 	static string PathOf(string key) => System.IO.Path.Combine(Dir, $"world-{key}.bin");
 
-	public static void Delete(WorldParams p) { try { File.Delete(PathOf(Key(p))); } catch { } }
+	public static void Delete(WorldParams p) { try { File.Delete(PathOf(Key(p))); } catch { } try { Directory.Delete(LandDir(p), true); } catch { } }
+
+	/// the folder with the regions of a big world (RegionSet), used just now; those of older worlds go
+	static string LandDir(WorldParams p) => System.IO.Path.Combine(Dir, $"land-{Key(p)}");
+	public static string UseLand(WorldParams p)
+	{
+		try { var d = Directory.CreateDirectory(LandDir(p)); d.LastWriteTimeUtc = DateTime.UtcNow; foreach (var old in new DirectoryInfo(Dir).GetDirectories("land-*").OrderByDescending(f => f.LastWriteTimeUtc).Skip(Keep)) old.Delete(true); return d.FullName; } catch (Exception e) { Log.Warn("land folder: " + e.Message); return null; }
+	}
 
 	public static Terrain Read(WorldParams p)
 	{
@@ -39,6 +46,7 @@ public static class WorldCache
 			var T = new Terrain { N = r.ReadInt32(), W = r.ReadSingle(), cs = r.ReadSingle() };
 			T.Sea = r.ReadBoolean() ? r.ReadSingle() : null;
 			T.H = Floats(r); T.Mm = Floats(r); T.Water = Floats(r); T.Shore = Floats(r); T.Acc = Floats(r); T.Data = Bytes(r);
+			if (p.landGen >= 1 && T.cs > 8.01f) { T.Lift = Floats(r); T.Land = new RegionSet(p, T); }
 			T.MakeGrid(p.seed);
 			int n = r.ReadInt32(); T.Streams = new(); for (int i = 0; i < n; i++) T.Streams.Add(Floats(r));
 			n = r.ReadInt32(); T.Emitters = new(); for (int i = 0; i < n; i++) T.Emitters.Add(Floats(r));
@@ -63,7 +71,7 @@ public static class WorldCache
 			{
 				w.Write(0x54524e32); w.Write(T.N); w.Write(T.W); w.Write(T.cs);
 				w.Write(T.Sea.HasValue); if (T.Sea.HasValue) w.Write(T.Sea.Value);
-				Floats(w, heights); Floats(w, T.Mm); Floats(w, T.Water); Floats(w, T.Shore); Floats(w, T.Acc); Bytes(w, T.Data);
+				Floats(w, heights); Floats(w, T.Mm); Floats(w, T.Water); Floats(w, T.Shore); Floats(w, T.Acc); Bytes(w, T.Data); if (T.Land != null) Floats(w, T.Lift);
 				w.Write(T.Streams.Count); foreach (var s in T.Streams) Floats(w, s);
 				w.Write(T.Emitters.Count); foreach (var s in T.Emitters) Floats(w, s);
 				w.Write(T.Islands?.Count ?? -1); if (T.Islands != null) foreach (var q in T.Islands) Doubles(w, new[] { q.x, q.z, q.R, q.c, q.s, q.ex, q.ez, q.px, q.pz, q.pd, q.H, q.along });

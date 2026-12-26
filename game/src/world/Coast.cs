@@ -132,7 +132,7 @@ public class Coast
 				float f = ns / 24f; if (f < 0.38f || f > 0.85f) continue; float sl = MathF.Sqrt(sx * sx + sz * sz); if (sl < 1e-3f) continue; float ddx = sx / sl, ddz = sz / sl;
 				float r = -60, x = x0, z = z0; for (; r < 160; r += 2) { x = x0 + ddx * r; z = z0 + ddz * r; if (IsSea(x, z)) break; } if (r >= 160) continue;
 				x -= ddx * 16; z -= ddz * 16; float h = Hc(x, z) - sea; if (h < 2 || h > 48) continue;
-				float mn = 1e9f, mx = -1e9f; for (int a = 0; a < 8; a++) { float hh = T.SampleH(x + MathF.Cos(a * 0.785f) * 4, z + MathF.Sin(a * 0.785f) * 4); mn = Math.Min(mn, hh); mx = Math.Max(mx, hh); }
+				float mn = 1e9f, mx = -1e9f; for (int a = 0; a < 8; a++) { float hh = T.PlanH(x + MathF.Cos(a * 0.785f) * 4, z + MathF.Sin(a * 0.785f) * 4); mn = Math.Min(mn, hh); mx = Math.Max(mx, hh); }
 				if (mx - mn > 7 || V.Any(v => new Vector2(v.X - x, v.Z - z).Length() < v.R + 300)) continue;
 				cand.Add((x, z, mx, MathF.Atan2(ddz, ddx), f + (h > 5 && h < 24 ? 0.15f : 0) + Rn() * 0.25f));
 			}
@@ -182,7 +182,7 @@ public class Coast
 					for (int k = 0; k < 40 && spot == null; k++) { float x = cx + Rn() * Cw, z = cz + Rn() * Cw, d = sea - Hc(x, z); if (d >= 6 && d <= deepest && Ok(x, z)) spot = new Vector2(x, z); }
 					if (spot is not Vector2 sp) continue; float u = Rn(); int ki = 0; for (; ki < KIND.Length - 1; ki++) { if (u < KIND[ki].share) break; u -= KIND[ki].share; }
 					var kd = KIND[ki]; float roll = kd.k == "wreckTrawl" ? (Rn() < 0.5f ? -1 : 1) * (1.0f + Rn() * 0.3f) : (Rn() - 0.5f) * 0.5f, pitch = (Rn() - 0.5f) * 0.12f;
-					Wrecks.Add(new Wreck { X = sp.X, Z = sp.Y, Y = T.SampleH(sp.X, sp.Y) + kd.lift * MathF.Cos(roll) - 0.3f, Rot = Rn() * 6.283f, Kind = kd.k, Pitch = pitch, Roll = roll, Hash = Rn() });
+					Wrecks.Add(new Wreck { X = sp.X, Z = sp.Y, Y = T.PlanH(sp.X, sp.Y) + kd.lift * MathF.Cos(roll) - 0.3f, Rot = Rn() * 6.283f, Kind = kd.k, Pitch = pitch, Roll = roll, Hash = Rn() });
 				}
 		}
 		// sea life by the area of deep sea: a whale per ~3 km², a dolphin pod per 6, a fish school per 2

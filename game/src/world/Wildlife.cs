@@ -26,7 +26,7 @@ public class Wildlife
 	public Func<float, float, bool> Meadow = (x, z) => true;
 	Terrain T; readonly Random rnd = new(17); float R() => (float)rnd.NextDouble();
 
-	bool Wet(float x, float z) { var w = T.SampleWater(x, z); return w.presence > 0 && w.surface > T.SampleH(x, z) - 0.3f; }
+	bool Wet(float x, float z) { var w = T.SampleWater(x, z); return w.presence > 0 && w.surface > T.PlanH(x, z) - 0.3f; }
 
 	public void Init(Terrain t, Villages vil, int seed)
 	{

@@ -12,11 +12,23 @@ public partial class Terrain
 	public const float FineCs = 4f;
 	Noise dn1, dn2; public int Seed;
 
-	float At(int i, int j) => H[Math.Clamp(j, 0, N - 1) * N + Math.Clamp(i, 0, N - 1)];
+	public RegionSet Land; public float[] Lift;   // a big world made in regions (WorldParams.landGen), and what the coarse map adds to their formula
+	/// on while the things of a new world are given their places (this thread only): ground of a big world that is not made yet is then read from the coarse map, not made for one look
+	[ThreadStatic] public static bool Planning;
+	/// the height to choose places with, anywhere in the world: in a big world made in regions the coarse map, or every place looked at would have its land made first
+	public float PlanH(float x, float z) => Land != null ? Coarse(x, z) : SampleH(x, z);
+	/// lakes and rivers still lie on the coarse map: the ground of a region goes over into it there (plan BW3 gives them their own beds)
+	public float OnWater(float h, float x, float z)
+	{
+		float w = Bil(Water, 4, 3, x, z); if (w <= 0) return h; if (Sea is float sl) { int k = Math.Clamp((int)(z / cs), 0, N - 1) * N + Math.Clamp((int)(x / cs), 0, N - 1); if (H[k] < sl && Math.Abs(Water[k * 4] - sl) < 0.6f) return h; }
+		w = Math.Min(1, w * 1.5f); return h + (Coarse(x, z) - h) * w * w * (3 - 2 * w);
+	}
 	static float Cub(float a, float b, float c, float d, float t) => b + 0.5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 	/// the coarse map read bicubically (Catmull-Rom over 4 × 4 cells), so slopes stay smooth between the big cells
-	public float Coarse(float x, float z)
+	public float Coarse(float x, float z) => Bicubic(H, x, z);
+	public float Bicubic(float[] H, float x, float z)
 	{
+		float At(int i, int j) => H[Math.Clamp(j, 0, N - 1) * N + Math.Clamp(i, 0, N - 1)];
 		float fx = Math.Clamp(x / cs - 0.5f, 0, N - 1.001f), fz = Math.Clamp(z / cs - 0.5f, 0, N - 1.001f); int i = (int)fx, j = (int)fz; float u = fx - i, v = fz - j;
 		float r0 = Cub(At(i - 1, j - 1), At(i, j - 1), At(i + 1, j - 1), At(i + 2, j - 1), u), r1 = Cub(At(i - 1, j), At(i, j), At(i + 1, j), At(i + 2, j), u);
 		float r2 = Cub(At(i - 1, j + 1), At(i, j + 1), At(i + 1, j + 1), At(i + 2, j + 1), u), r3 = Cub(At(i - 1, j + 2), At(i, j + 2), At(i + 1, j + 2), At(i + 2, j + 2), u);
@@ -53,6 +65,7 @@ public partial class Terrain
 	/// the generated height at (x, z), detail down to wavelength `band` metres
 	public float Height(float x, float z, float band = 8)
 	{
+		if (Land != null) return band < 32 ? Land.Height(x, z) : band < 4 * cs + 200 ? Land.Far(x, z) : Coarse(x, z);
 		float h = Coarse(x, z); if (cs <= 8.01f || dn1 == null) return h;   // a coarse map of 8 m or less is eroded detail itself: only smoothed
 		float r = Rough(x, z, h); return r <= 0 ? h : h + Detail(x, z, band) * r;
 	}
@@ -85,6 +98,6 @@ public partial class Terrain
 			return;
 		}
 		int nf = (int)MathF.Ceiling(W / FineCs);
-		G = new Grid(nf, FineCs, Page);
+		G = new Grid(nf, FineCs, Land != null ? (pi, pj) => Land.Page(pi * Grid.P * FineCs, pj * Grid.P * FineCs, Grid.P, FineCs) : Page);
 	}
 }

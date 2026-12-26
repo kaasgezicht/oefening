@@ -40,7 +40,8 @@ public class Charts
 	public static string LightName(Villages vil, Coast.Lighthouse l) => vil?.List.Count > 0 ? "lighthouse of " + vil.List.MinBy(v => new Vector2(v.X - l.X, v.Z - l.Z).LengthSquared()).Name : null;
 
 	float Sea => T.Sea ?? 0;   // (without the tide: a place must not move with it)
-	Riddle[] Make()
+	Riddle[] Make() { bool was = Terrain.Planning; Terrain.Planning = true; try { return MakeAll(); } finally { Terrain.Planning = was; } }   // (looks all over the world: see Planning)
+	Riddle[] MakeAll()
 	{
 		var o = new Riddle[3]; if (C?.On != true) return o; var M = Landmarks(Vil, C); var rnd = new Random(Seed * 91 + 13); (float a, float b)[] want = T.DeepSea ? new[] { (18f, 42f), (50f, 90f), (105f, 160f) } : new[] { (10f, 22f), (16f, 32f), (22f, 44f) }; string[] first = { "half", "cross", "line" };
 		for (int i = 0; i < 3; i++)

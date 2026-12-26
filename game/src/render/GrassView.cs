@@ -45,18 +45,20 @@ public partial class GrassView : Node3D
 		float X = x / sc, Z = z / sc, x0 = MathF.Floor(X), z0 = MathF.Floor(Z), u = X - x0, v = Z - z0, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
 		return (Nz(x0, z0, s) * (1 - su) + Nz(x0 + 1, z0, s) * su) * (1 - sv) + (Nz(x0, z0 + 1, s) * (1 - su) + Nz(x0 + 1, z0 + 1, s) * su) * sv;
 	}
-	public float Dens(float x, float z)
+	/// how thick the grass stands at a place; rough: from the coarse map alone, without having the fine ground made there (in a big world)
+	public float Dens(float x, float z, bool rough = false)
 	{
 		int N = T.N; int k = Math.Clamp((int)(z / T.cs), 0, N - 1) * N + Math.Clamp((int)(x / T.cs), 0, N - 1);   // the coarse maps
-		var G = T.G; float cs = G.cs; int i = G.Cell(x), j = G.Cell(z); float h = G.H(i, j);                       // the fine ground
+		var G = T.G; float cs = G.cs; int i = G.Cell(x), j = G.Cell(z); rough &= T.Land != null; bool made = !rough || G.Has(i >> Grid.Sh, j >> Grid.Sh); float h = rough ? T.Coarse(x, z) : G.H(i, j);   // the fine ground
 		if (T.Sea is float sl && h < sl + 2.2f) return 0;   // beaches
 		if (T.Data != null && T.Data[k * 4 + 2] > 110) return 0;   // sandy lake shores
 		if (T.Water != null && T.Water[k * 4 + 3] > 0 && T.Water[k * 4] > h - 0.4f) return 0;
-		bool Bad(int a, int b) => G.Mask(a, b) > 0;
+		bool Bad(int a, int b) => made && G.Mask(a, b) > 0;
 		if (Bad(i, j) || (V != null && V.List.Count > 0 && V.Blocks(x, z))) return 0;
 		if (Blocked(x, z)) return 0;   // runways and the like
 		int i0 = Math.Max(0, i - 1), i1 = Math.Min(G.N - 1, i + 1), j0 = Math.Max(0, j - 1), j1 = Math.Min(G.N - 1, j + 1);
-		float sl2 = (MathF.Abs(G.H(i1, j) - G.H(i0, j)) + MathF.Abs(G.H(i, j1) - G.H(i, j0))) / (2 * cs);
+		float sl2 = rough ? 0 : (MathF.Abs(G.H(i1, j) - G.H(i0, j)) + MathF.Abs(G.H(i, j1) - G.H(i, j0))) / (2 * cs);
+		if (rough) { float e = T.cs; sl2 = (MathF.Abs(T.Coarse(x + e, z) - T.Coarse(x - e, z)) + MathF.Abs(T.Coarse(x, z + e) - T.Coarse(x, z - e))) / (2 * e); }
 		if (sl2 > 0.85f) return 0; float steep = 1 - Math.Clamp((sl2 - 0.45f) / 0.4f, 0, 1);
 		float verge = 0; for (int b = j0; b <= j1 && verge == 0; b++) for (int a = i0; a <= i1; a++) if (Bad(a, b)) { verge = 0.95f; break; }
 		if (verge == 0 && V != null && V.List.Count > 0 && (V.Blocks(x + 6, z) || V.Blocks(x - 6, z) || V.Blocks(x, z + 6) || V.Blocks(x, z - 6))) verge = 0.8f;   // along the plots

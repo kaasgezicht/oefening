@@ -11,17 +11,17 @@ public partial class Main
 	/// only makes the land (no game), and measures it
 	static void LandNumbers(WorldParams p)
 	{
-		p.shoreGen = 1; p.deepGen = 1; var sw = System.Diagnostics.Stopwatch.StartNew(); var T = WorldGen.Generate(p); long t0 = sw.ElapsedMilliseconds; GD.Print(LandLine(T, 5)); GD.Print($"land made in {t0 / 1000.0:0.0} s, measured in {(sw.ElapsedMilliseconds - t0) / 1000.0:0.0} s; {System.Environment.WorkingSet >> 20} MB");
+		p.shoreGen = 1; p.deepGen = 1; p.landGen = OS.GetCmdlineUserArgs().Contains("--newland") ? 1 : null; var sw = System.Diagnostics.Stopwatch.StartNew(); var T = WorldGen.Generate(p); long t0 = sw.ElapsedMilliseconds; GD.Print(LandLine(T, 5)); GD.Print($"land made in {t0 / 1000.0:0.0} s, measured in {(sw.ElapsedMilliseconds - t0) / 1000.0:0.0} s; {System.Environment.WorkingSet >> 20} MB");
 		GD.Print($"land fingerprint {System.Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Runtime.InteropServices.MemoryMarshal.AsBytes<float>(T.H)))[..16]}");
 		var places = LandLook.Places(T); foreach (var (n, x, z) in places) GD.Print($"land place {n}: {x:0}, {z:0}, {T.G.Sample0(x, z):0} m");
 		// --landmap=<dir>: the whole world, and 4 km round every place, as shaded maps
-		if (OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith("--landmap=")) is not { } o) return; string dir = o[10..]; DirAccess.MakeDirRecursiveAbsolute(dir); LandMap.Draw(T, 0, 0, T.W, 1000).SavePng($"{dir}/world.png");
-		foreach (var (n, x, z) in places) LandMap.Draw(T, Mathf.Clamp(x - 2000, 0, T.W - 4000), Mathf.Clamp(z - 2000, 0, T.W - 4000), 4000, 500).SavePng($"{dir}/{n}.png");
+		if (OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith("--landmap=")) is not { } o) return; string dir = o[10..]; DirAccess.MakeDirRecursiveAbsolute(dir); LandMap.Draw(T, 0, 0, T.W, 1000, T.Land != null ? (x, z) => T.Height(x, z, T.W / 500) : null).SavePng($"{dir}/world.png");
+		foreach (var (n, x, z) in places) LandMap.Draw(T, Mathf.Clamp(x - 2000, 0, T.W - 4000), Mathf.Clamp(z - 2000, 0, T.W - 4000), 4000, 1000).SavePng($"{dir}/{n}.png");
 	}
 	async System.Threading.Tasks.Task LandPictures(string arg)
 	{
 		var q = arg.Split(','); var T = World.T; var sw = System.Diagnostics.Stopwatch.StartNew();
-		GD.Print(LandLine(T, 5));
+		if (T.Land == null) GD.Print(LandLine(T, 5));   // (made in regions: --land=numbers measures it)
 		var want = q.Skip(1).ToHashSet(); string dir = q[0]; DirAccess.MakeDirRecursiveAbsolute(dir); var vp = GetViewport(); ui.Visible = false; Clock.Speed = 0; Coast.Still = 1000; Settings.D.Clouds = false; ApplySettings(); var ranges = new (string n, float d, float p)[] { ("near", 160, 0.28f), ("play", 900, 0.6f), ("high", 3000, 0.95f) };
 		foreach (var (n, x, z) in LandLook.Places(T)) foreach (var (r, d, p) in ranges)
 			{
@@ -57,6 +57,22 @@ public partial class Main
 		// a mountain in a world of 128 km has slopes, valleys and streams like one in a world of 8 km, not a smooth heap with noise
 		var T = new Terrain { N = 64, W = p.worldSize, cs = p.worldSize / 64, H = new float[64 * 64], Sea = WorldGen.SeaLevel }; float x0 = (i0 * R + R / 2) * 8, z0 = (j0 * R + R / 2) * 8; var big = LandLook.Piece(T, x0, z0, a.Height);
 		Check(big.S128 > 0.1 && big.S512 > 0.08 && big.Sunk < 0.01 && big.Streams > 0.6, $"bigland: 4 km² round the peak of the largest island: {big}");
+		// a whole world made this way (32 km, cells of 32 m): near, far and coarse are one land
+		var wp = p.Clone(); wp.landGen = 1; wp.worldSize = 32768; wp.mapRes = 32; var B = WorldGen.Generate(wp); var L = B.Land; int nr = B.N * 32 / 2048; double off = 0, offFar = 0, worst = 0; int nh = 0; var rnd = new System.Random(3); int made0 = L.Count;
+		var picks = Enumerable.Range(0, 4000).Select(_ => (i: rnd.Next(1, nr - 1), j: rnd.Next(1, nr - 1))).Where(o => B.Coarse(o.i * 2048 + 1024, o.j * 2048 + 1024) > B.Sea + 8).Distinct().Take(6).ToList(); Jobs.For(picks.Count, k => L.Get(picks[k].i, picks[k].j));
+		foreach (var (i, j) in picks)
+		{
+			double d = 0, df = 0; int c = 0; for (int o = 0; o < 40; o++) for (int k = 0; k < 40; k++) { float x = i * 2048 + 200 + k * 41.2f, z = j * 2048 + 200 + o * 41.2f; float h = L.Height(x, z), co = B.Coarse(x, z); d += h - co; df += System.Math.Abs(h - L.Far(x, z)); c++; } off += System.Math.Abs(d / c) / picks.Count; worst = System.Math.Max(worst, System.Math.Abs(d / c)); offFar += df / c / picks.Count; nh++;
+		}
+		Check(made0 == 0 && nh == 6 && worst < 5 && offFar < 8, $"bigland: 32 km made in {B.Stats["total ms"] / 1000:0.0} s without a region ({made0}); over a region the ground is {off:0.0} m from the coarse map on average (at most {worst:0.0}), the far view {offFar:0.0} m from it at a point");
+		int had = L.Count; Terrain.Planning = true; double gap = 0; for (int k = 0; k < 500; k++) { float x = 3000 + rnd.NextSingle() * 26000, z = 3000 + rnd.NextSingle() * 26000; gap = System.Math.Max(gap, System.Math.Abs(B.SampleH(x, z) - B.Coarse(x, z))); } Terrain.Planning = false; int after = L.Count; float hx = picks[0].i * 2048 + 700, hz = picks[0].j * 2048 + 700; bool exact = System.Math.Abs(B.SampleH(hx, hz) - L.Height(hx, hz)) < 1.5f;
+		Check(after == had && gap == 0 && exact, $"bigland: giving 500 things a place all over the world makes no land ({after - had} regions); after that the ground is read as it is");
+		var pg = L.Page(picks[0].i * 2048 + 512, picks[0].j * 2048 + 512, 64, 4); double dp = 0; for (int k = 0; k < 64 * 64; k += 7) dp = System.Math.Max(dp, System.Math.Abs(pg[k] - L.Height(picks[0].i * 2048 + 512 + (k % 64 + 0.5f) * 4, picks[0].j * 2048 + 512 + (k / 64 + 0.5f) * 4))); Check(dp < 0.01, $"bigland: the pages to build on are that same ground ({dp:0.0000} m)");
+		// from disk: the same to the last bit, and no more kept in memory than the ceiling
+		var dir = ProjectSettings.GlobalizePath("user://cache/land-selftest"); try { System.IO.Directory.Delete(dir, true); } catch { } var w1 = new RegionSet(wp, B) { Dir = dir }; var w2 = new RegionSet(wp, B) { Dir = dir }; var (pi, pj) = picks[1]; var m1 = w1.Get(pi, pj); var m2 = w2.Get(pi, pj); long size = System.IO.Directory.Exists(dir) ? new System.IO.DirectoryInfo(dir).GetFiles().Sum(o => o.Length) : 0;
+		Check(w1.Made == 1 && w2.Read == 1 && w2.Made == 0 && m1.H.SequenceEqual(m2.H) && m1.H.SequenceEqual(L.Get(pi, pj).H) && size is > 1000 and < 250000, $"bigland: a region from disk is the same as made ({size / 1000} KB)"); try { System.IO.Directory.Delete(dir, true); } catch { }
+		var sp = new WorldParams { seed = 7, landGen = 1 }; WorldParams.Presets[5].set(sp); sp.worldSize = 131072; var seaSet = new RegionSet(sp); int[] free = Enumerable.Range(0, 64 * 64).Where(k => seaSet.Fn.At((k % 64 + 0.5) * 2048, (k / 64 + 0.5) * 2048).land <= 0 && (k % 64 is 0 or 63 || k / 64 is 0 or 63)).ToArray(); foreach (int turn in new[] { 0, 1, 2 }) foreach (int k in free) seaSet.Get(k % 64 + turn * 100, k / 64); Check(free.Length > 150 && seaSet.Made > RegionSet.Max && seaSet.Count <= RegionSet.Max, $"bigland: {seaSet.Made} regions made, {seaSet.Count} kept (at most {RegionSet.Max})");
+		bool oldOnes = new WorldParams().landGen == null && World.P.landGen == null && World.T.Land == null; Check(oldOnes, "bigland: a world without the new land has none of it");
 	}
 
 	/// self-test "land": the ruler itself, on ground of which the answers are known
