@@ -15,7 +15,7 @@ public partial class GameWorld : Node3D
 		if (Coast.TideOn && !was) main.Props.RemoveWhere(new Rect2(0, 0, T.W, T.W), q => q.Y < TideTop, n => !n.StartsWith("rock"));   // no trees or bushes where high water comes (rocks may stand in it)
 		Ground.SetTide(Coast.Tide, Coast.TideAmp * Coast.TideMix); }
 	public TerrainView Ground;
-	public WaterView Water; public UnderView UnderView;
+	public WaterView Water; public UnderView UnderView; public MotorSound Motors;
 	public Clouds Clouds;
 	public TrackNet Net = new();
 	public TrackView Rails;
@@ -166,7 +166,7 @@ public partial class GameWorld : Node3D
 			Veg.Keep = KeepPlant; var swp = System.Diagnostics.Stopwatch.StartNew(); main.Props.Prefill(main.Cam.World); Log.Info($"plants placed ({main.Props.Count} props in {main.Props.Tiles} tiles, {swp.ElapsedMilliseconds} ms)");
 			main.Cam.Bed = (x, z) => T.LookH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W), true);   // (a jump over the map doesn't wait for the land there)
 			main.Cam.Sea = (x, z) => Coast?.On != true || x < 20 || z < 20 || x > T.W - 20 || z > T.W - 20 || T.SampleWater(x, z, plan: true) is var w && !(w.presence > 0 && MathF.Abs(w.surface - T.Sea.Value) < 0.6f) ? null : Coast.Height(x, z, Coast.ShaderTime);
-			UnderView = new UnderView(); AddChild(UnderView); UnderView.Init(main, this);
+			UnderView = new UnderView(); AddChild(UnderView); UnderView.Init(main, this); Motors = new MotorSound(); AddChild(Motors); Motors.Init(main);
 			Sub = new Sub { T = T, C = Coast, Money = Money, Gear = Store, Say = main.Toast }; SubView = new SubView(); AddChild(SubView); SubView.Init(main, Sub); PingView = new PingView(); AddChild(PingView); PingView.Init(main, Sub); SubFx = new SubFx(); AddChild(SubFx); SubFx.Init(main, Sub);
 			Dive = new Dive { T = T, C = Coast, S = Sub, Money = Money, Say = main.Toast, Seed = P.seed, Seen = w => { if (Fishing?.G.Find(g => Fishing.IsWreck(g) && g.X == w.X && g.Z == w.Z) is { } g) Fishing.Known.Add(g); } }; Dive.StormNow = () => Weather?.Cur.Storm ?? 0; Dive.Init(); Sub.Solid = Dive.Solid; Sub.Hold = Dive.InHold; DiveView = new DiveView(); AddChild(DiveView); DiveView.Init(main, Dive);
 			Dive.Charts = Charts = new Charts { T = T, C = Coast, S = Sub, D = Dive, Vil = Villages, Say = main.Toast, Seed = P.seed }; Charts.Start();

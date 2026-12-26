@@ -57,7 +57,8 @@ public partial class Main
 		}
 		// ---- the Volume slider holds for every effect, not only for music and birds; each engine has its own whistle
 		{
-			var astray = FindChildren("*", "AudioStreamPlayer", true, false).OfType<AudioStreamPlayer>().Where(p => p.Bus != Sfx.Bus && !Audio.IsAncestorOf(p)).Select(p => (string)p.GetPath()).Concat(FindChildren("*", "AudioStreamPlayer3D", true, false).OfType<AudioStreamPlayer3D>().Where(p => p.Bus != Sfx.Bus).Select(p => (string)p.GetPath())).ToList(); float Db() => AudioServer.GetBusVolumeDb(AudioServer.GetBusIndex(Sfx.Bus));
+			bool Into(StringName b) { for (int g = 0; g < 4 && b != Sfx.Bus; g++) { int i = AudioServer.GetBusIndex(b); if (i <= 0) return false; b = AudioServer.GetBusSend(i); } return b == Sfx.Bus; }   // (the motors have a bus of their own that ends in it)
+			var astray = FindChildren("*", "AudioStreamPlayer", true, false).OfType<AudioStreamPlayer>().Where(p => !Into(p.Bus) && !Audio.IsAncestorOf(p)).Select(p => (string)p.GetPath()).Concat(FindChildren("*", "AudioStreamPlayer3D", true, false).OfType<AudioStreamPlayer3D>().Where(p => !Into(p.Bus)).Select(p => (string)p.GetPath())).ToList(); float Db() => AudioServer.GetBusVolumeDb(AudioServer.GetBusIndex(Sfx.Bus));
 			Settings.D.Volume = 1; await Frames(2); float full = Db(); Settings.D.Volume = 0.25f; await Frames(2); float quarter = Db(); Settings.D.Volume = 0; await Frames(2); float off = Db(); Check(astray.Count == 0 && MathF.Abs(full) < 0.1f && MathF.Abs(quarter + 12) < 0.2f && off < -70, $"trainsound: Volume 100 / 25 / 0 % puts all effects at {full:0} / {quarter:0} / {off:0} dB; {astray.Count} players outside it {string.Join(" ", astray.Take(3))}");
 			Check(TrainSound.Whistle01 != null && Trein.Audio.Whistle != null && TrainSound.Whistle01 != Trein.Audio.Whistle, "trainsound: the black engine and the green one each have a whistle of their own");
 		}

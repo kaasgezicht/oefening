@@ -1126,6 +1126,7 @@ public partial class Main
 			if (Want("motion")) await TestMotion(Check);
 			if (Want("trainsound")) await TestTrainSound(Check);
 			if (Want("linesound")) await TestLineSound(Check);
+			if (Want("motors")) await TestMotors(Check);
 			if (Want("standsound")) await TestStandSound(Check);
 			if (Want("service")) await TestService(Check);
 			if (Want("depot")) await TestDepot(Check);

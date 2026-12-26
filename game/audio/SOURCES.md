@@ -48,3 +48,17 @@ https://archive.org/details/musopen-chopin (licence: http://creativecommons.org/
 | whistle | Freesound 188240, gadzooks: steam-train-whistle.wav https://freesound.org/s/188240/ | CC0 |
 
 Commons files: https://commons.wikimedia.org/wiki/<File:name>.
+
+## Motors (`motor/`), made by `tools/audio/motors.py`
+| File | From | Licence |
+|---|---|---|
+| boat_low | Freesound 90338, LG: Diesel engine boat 2 https://freesound.org/s/90338/ | **CC BY 4.0** |
+| boat_mid | Freesound 91533, LG: Diesel engine boat 4 loop https://freesound.org/s/91533/ | **CC BY 4.0** |
+| boat_high | Freesound 91534, LG: Diesel engine boat 5 loop https://freesound.org/s/91534/, with boat_mid under it | **CC BY 4.0** |
+| boat_start, boat_stop | Freesound 398416, bone666138: Lobster Boat Starting and Stopping https://freesound.org/s/398416/ | CC0 |
+| plane_low | Freesound 614743, GMagic: Mustang radial Engine https://freesound.org/s/614743/ | CC0 |
+| plane_mid | Freesound 479526, craigsmith: Prop Plane Idles and Revs https://freesound.org/s/479526/ | CC0 |
+| plane_high | Freesound 479512, craigsmith: Airplane Engine Steady https://freesound.org/s/479512/ | CC0 |
+| plane_start | Freesound 437835, craigsmith: C-47 2 Engine Prop Int Start and Idle https://freesound.org/s/437835/ | CC0 |
+| four (the water bomber) | Freesound 437863, craigsmith: 4 Engine Prop Steady https://freesound.org/s/437863/ | CC0 |
+| heli | Freesound 438593, craigsmith: Helicopter Constant Interior https://freesound.org/s/438593/ | CC0 |
