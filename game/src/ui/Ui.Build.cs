@@ -54,7 +54,7 @@ public partial class Ui
 		if (Slim)
 		{
 			// the tools | what the tool can do; the line only shows with something after it on the same row
-			var sep = new VSeparator { CustomMinimumSize = new Vector2(8 * S, 0) }; top.AddChild(sep);
+			var sep = new VSeparator { CustomMinimumSize = new Vector2(8 * S, 0) }; top.AddChild(sep); if (Pad.Active) top.AddChild(Val(Keymap.Tag("build.bar")));
 			void Tidy() { if (!IsInstanceValid(sep) || !sep.IsInsideTree()) return; int k = sep.GetIndex() + 1; sep.Modulate = new Color(1, 1, 1, k < top.GetChildCount() && top.GetChild<Control>(k).Position.Y == sep.Position.Y ? 1 : 0); }
 			top.SortChildren += () => Callable.From(Tidy).CallDeferred();
 		}

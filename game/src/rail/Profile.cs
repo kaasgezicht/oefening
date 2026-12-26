@@ -90,12 +90,23 @@ public partial class TrackNet
 	/// the pieces a level platform changes, with their bridges and tunnels at the new heights where the old ones do not fit any more
 	(List<(Seg old, Seg neu)> change, float dev, float steep, string why) LevelChange(Station st)
 	{
-		var (L, y, dev, why) = LevelPlan(st); if (y == null) return (null, dev, 0, why); var ch = NewHeights(L, y); float steep = Steepest(y); if (!ch.Exists(c => !Fits(c.old, c.neu))) return (ch, dev, steep, null);
+		var (L, y, dev, why) = LevelPlan(st); if (y == null) return (null, dev, 0, why); var ch = NewHeights(L, y); float steep = Steepest(y); if (!ch.Exists(c => !Fits(c.old, c.neu))) return ch.Exists(c => Wets(c.old, c.neu)) ? (null, dev, steep, WetMsg) : (ch, dev, steep, null);
 		var ps = ch.Select(c => new Piece { X0 = c.neu.X0, Z0 = c.neu.Z0, H0 = c.neu.H0, K = c.neu.K, L = c.neu.L, Prof = c.neu.Prof, Y0 = c.neu.Y0, Y1 = c.neu.Y1 }).ToList(); var round = All().Without(new()); round.Own = L.On.Select(q => q.Item1.Id).ToHashSet();
 		var way = L.On.OrderBy(q => q.Item2(q.Item1.L / 2)).Select(q => { bool back = q.Item2(q.Item1.L) < q.Item2(0); int k = ch.FindIndex(c => c.old == q.Item1); return k >= 0 ? new TrackGeo.Part { P = ps[k], Back = back, Style = q.Item1.Spans?.Find(z => z.Type == 'b')?.Style ?? RailSettings.BridgeType } : new TrackGeo.Part { S = q.Item1, Back = back }; }).ToList();
-		var stt = TrackGeo.ClassifyLine(way, round); for (int i = 0; i < ps.Count; i++) ch[i].neu.Spans = ps[i].Spans; ch.AddRange(stt.Mends); if (stt.Bares) return (null, dev, steep, TrackGeo.BaresMsg);
+		var stt = TrackGeo.ClassifyLine(way, round); for (int i = 0; i < ps.Count; i++) ch[i].neu.Spans = ps[i].Spans; ch.AddRange(stt.Mends); if (stt.Bares) return (null, dev, steep, TrackGeo.BaresMsg); if (ch.Exists(c => Wets(c.old, c.neu))) return (null, dev, steep, WetMsg);
 		foreach (var (sg, d) in L.On) { var s = ch.Find(c => c.old == sg).neu ?? sg; for (float t = 0; t <= s.L; t += 2) if (MathF.Abs(d(t)) < PlatformHalf(st) && TrackGeo.SpanAt(s.Spans, t) != null) return (null, dev, steep, "The platform would stand on a bridge or in a tunnel"); }
 		return (ch, dev, steep, null);
+	}
+	const string WetMsg = "Its level track would lie under the water beside it";
+	/// does a piece go under water where it was above it (a low bridge counts, a tunnel doesn't)
+	static bool Wets(Seg o, Seg s)
+	{
+		for (float t = 0; t <= s.L; t += 2)
+		{
+			float ya = TrackGeo.Y(o, t), yb = TrackGeo.Y(s, t); if (yb > ya - 0.01f || TrackGeo.SpanAt(s.Spans, t)?.Type == 't') continue; var q = TrackGeo.Point(s, t);
+			var (ws, wp) = TrackGeo.Water0(q.x, q.z); if (wp > 0 && ws > TrackGeo.Ground0(q.x, q.z) && ws > yb - 0.55f && ws <= ya - 0.5f) return true;
+		}
+		return false;
 	}
 	/// do the bridges and tunnels of a piece still suit it at its new heights (where they did at the old ones)
 	static bool Fits(Seg o, Seg s)

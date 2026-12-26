@@ -84,10 +84,17 @@ public partial class Trains
 		return null;
 	}
 
+	/// the train that is past the last signal before this platform already, or has the way there set (null: none, or it is a stretch with more stations and never empty)
+	Train Coming(Station st, Station platform)
+	{
+		if (net.Signals.Count == 0 || net.BlockAt(platform.Seg, platform.T) is not { } b || net.Stations.Any(o => o != st && o != platform && o.TwinOf != st.Id && net.BlockAt(o.Seg, o.T) == b)) return null;
+		UpdateOcc(); return occ.TryGetValue(b, out var h) && h.Count > 0 ? ById(h.First()) : null;
+	}
+
 	/// a new train standing at the platform, doors open (either track of a grand station). Says why it can't
 	public Train AddAt(Station st, int coaches, IList<Veh> cars, out string why, string loco = null)
 	{
-		why = null; if (Money != null && !Money.CanBuild) { why = "Out of money: the bank will not lend more"; return null; }
+		why = null; if (Money?.Short(Money.TrainPrice((cars?.Count ?? coaches) + 2)) is { } dear) { why = dear; return null; }
 		var veh = LocoKind.Of(loco).Pair(); if (cars != null) veh.AddRange(cars); else for (int i = 0; i < coaches; i++) veh.Add(Veh.Coach(List.Count));
 		float L = veh.Sum(v => v.Len + Couple); why = $"The track at {st.Name} is too short: this train needs {L:0} m";
 		foreach (var s in Platforms(st)) foreach (int dir in new[] { 1, -1 })
@@ -95,6 +102,7 @@ public partial class Trains
 				var a = Advance(new TPos { Sid = s.Seg, T = s.T, Dir = dir }, MathF.Min(s.Len / 2 - 3, L / 2)); var head = a.blocked ? Advance(a.pos, -6).pos : a.pos;
 				if (Advance(head, -L).blocked) continue;
 				if (Overlaps(head, L, null)) { why = $"Another train stands at {st.Name}"; continue; }
+				if (Coming(st, s) is { } who) { why = $"{who.Name} is on its way to {st.Name}: wait until it has gone again"; continue; }
 				why = null; var tr = Put(head, veh, true);
 				tr.NextStation = s; tr.StopId = s.Id; tr.StopRem = 0; tr.AutoDest = s.Id; return tr;   // (it has just pulled up)
 			}

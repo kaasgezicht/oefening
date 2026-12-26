@@ -39,7 +39,7 @@ public partial class Trains
 	{
 		if (onward.TryGetValue(tr.Id, out var r)) return r; r = (0, 0);
 		var p = Lead(tr); var s = net.SegById(p.Sid); int dir = p.Dir;
-		for (int g = 0; s != null && g < 80; g++)
+		for (int g = 0; s != null && g < 1000; g++)
 		{
 			int node = dir > 0 ? s.B : s.A; var J = net.Junction(node);
 			if (J != null) { if (r.first == 0) r.first = node; if (s == J.Trunk) { r.facing = node; break; } }
@@ -55,7 +55,7 @@ public partial class Trains
 		var b0 = net.BlockAt(s.Id, s.A == node ? 0 : s.L); int dir = s.A == node ? 1 : -1; var own = new List<string>(); float d = 0;
 		List<int> By(string but = null) { List<int> r = null; foreach (var b in own) if (b != but) foreach (int q in Holders(b, tr.Id)) { r ??= new(); if (!r.Contains(q)) r.Add(q); } return r; }
 		int with = 0, against = 0;   // signals on it for us, and for trains the other way
-		for (int g = 0; g < 20 && d < 3000; g++)
+		for (int g = 0; g < 400 && d < 3000; g++)
 		{
 			foreach (var q in net.SignalsOn(s.Id, dir)) if (q.Dir == dir) with++; else against++;
 			if (with > 1 && against == 0) { var b1 = own.Count > 0 ? own[0] : net.BlocksOn(s.Id).FirstOrDefault(b => b != b0); return (RedFor(b1, tr.Id) ? Holders(b1, tr.Id) : null, 0); }
@@ -113,7 +113,7 @@ public partial class Trains
 		{
 			seen = -99; foreach (var q in net.SignalsOn(s.Id, dir))
 			{
-				float at = (q.T - t) * dir; if (at < 0.5f) continue; if (q.Dir == dir) with++; else against++; if (Cross(at) is { } taken) return (need, taken); own = false;
+				float at = (q.T - t) * dir; if (at < 0 || d + at < 0.5f) continue; if (q.Dir == dir) with++; else against++; if (Cross(at) is { } taken) return (need, taken); own = false;
 				if (d + at - 8 - L >= clear) fits = true;   // room to stand before the next signal
 				var nb = net.BlockAt(s.Id, q.T + dir * 0.2f); if (nb == cur) continue;
 				if (fits) { cur = nb; if (RedFor(nb, tr.Id)) foreach (int o in Holders(nb, tr.Id)) { ahead ??= new(); if (!ahead.Contains(o)) ahead.Add(o); } continue; }
@@ -157,7 +157,13 @@ public partial class Trains
 	bool StepAside(Train tr)
 	{
 		var p = Lead(tr); var s = net.SegById(p.Sid); if (s == null) return false; int other = tr.WaitFor[0]; var ways = new List<(float d, Station to)>();
-		foreach (var n in net.Junctions()) foreach (var b in net.Junction(n.Id).Branches) if (b != s && b.L > tr.Length + 40 && !net.BlocksOn(b.Id).Any(k => occ.ContainsKey(k ?? ""))) { var to = new Station { Id = -b.Id, Seg = b.Id, T = b.L / 2, Name = "a free track" }; if (net.DistTo(to, s, p.T, p.Dir) is { } d && !ways.Any(w => w.to.Seg == b.Id)) ways.Add((d, to)); }
+		foreach (var n in net.Junctions()) foreach (var b in net.Junction(n.Id).Branches)
+			{
+				// the whole track from these points to the next (it may lie there in many short pieces): long enough, nobody on it, and not the one it stands on
+				var run = new List<Seg>(); float L = 0; var q = b; int at = n.Id; while (q != null && run.Count < 400 && !run.Contains(q)) { run.Add(q); L += q.L; at = q.A == at ? q.B : q.A; if (net.Junction(at) != null) break; q = net.Next(q, at, false); }
+				if (L <= tr.Length + 40 || run.Contains(s) || run.Any(z => net.BlocksOn(z.Id).Any(k => occ.ContainsKey(k ?? "")))) continue; float half = L / 2; int i = 0; while (i < run.Count - 1 && half > run[i].L) half -= run[i++].L; var m = run[i]; if (ways.Any(w => w.to.Seg == m.Id)) continue;
+				bool fwd = i == 0 ? m.A == n.Id : m.A == run[i - 1].A || m.A == run[i - 1].B; var to = new Station { Id = -m.Id, Seg = m.Id, T = fwd ? half : m.L - half, Name = "a free track" }; if (net.DistTo(to, s, p.T, p.Dir) is { } d) ways.Add((d, to));
+			}
 		foreach (var (_, to) in ways.OrderBy(w => w.d).Take(8))
 		{
 			var e = Scan(tr, 400).Find(q => q.Type is "signal" or "points" or "end"); if (e == null || e.Type == "end") return false; var D = net.DistMap(to);

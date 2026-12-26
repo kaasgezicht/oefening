@@ -61,7 +61,7 @@ public partial class BuildTool
 	{
 		if (SG == null) return ""; if (!SGOk) return "Cannot build\n" + sgWhy;
 		var M = main.World?.Money; double c = Money.StationCost + (SidePlan != null ? Money.PlanCost(SidePlan) : 0);
-		string price = M?.Free == true ? "Free" : "€ " + Money.F(c) + (M != null && !M.Has(c) ? " (on loan)" : "");
+		string price = M?.Tag(c) ?? "€ " + Money.F(c);
 		return price + $"\n{(SG.Town ? "Grand station" : "Station")} · platform {SG.Len:0} m" + (SidePlan != null ? $"\nwith its own {SidePlan.Length:0} m of level track" : "");
 	}
 }

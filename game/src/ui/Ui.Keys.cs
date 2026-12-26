@@ -1,3 +1,5 @@
+using System.Linq;
+using System.Collections.Generic;
 using Godot;
 using System;
 
@@ -102,6 +104,26 @@ public partial class Ui
 	{
 		var b = main.Builder; if (b?.Active != true) return false; int i = ((b.Remove ? 7 : b.Branch ? 6 : (int)b.Tool) + d + 8) % 8;
 		if (i < 6) b.SetTool((BuildTool.Mode)i); else { b.SetTool(b.Tool); if (i == 6) b.ToggleBranch(); else b.ToggleRemove(); } ShowBuild(b); return true;
+	}
+
+	/// the pad in the bar's own choices (what stands after the tools): D-pad up goes in, left and right choose, A takes one, B or down goes out
+	int barAt = -1; public bool InBar => barAt >= 0; public Button BarNow => barAt >= 0 ? BarChoices().ElementAtOrDefault(barAt) : null;
+	List<Button> BarChoices() => BuildFlow == null || !IsInstanceValid(BuildFlow) || BuildFlow.IsQueuedForDeletion() || BuildFlow.GetChildren().OfType<VSeparator>().FirstOrDefault() is not { } sep ? new() :
+		BuildFlow.GetChildren().Skip(sep.GetIndex() + 1).SelectMany(q => q is Button x ? new[] { x } : q.GetChildren().OfType<Button>()).Where(x => !x.Disabled && x.IsVisibleInTree()).ToList();
+	public bool BarIn() { if (BarChoices().Count == 0) return false; barAt = 0; BarKeep(); return true; }
+	public bool BarPad(JoyButton j)
+	{
+		if (barAt < 0) return false; var L = BarChoices(); if (main.Builder?.Active != true || L.Count == 0 || j is JoyButton.B or JoyButton.DpadDown) { BarOut(); return main.Builder?.Active == true && j is JoyButton.B or JoyButton.DpadDown; }
+		if (j is JoyButton.DpadLeft or JoyButton.DpadRight) { barAt = (Math.Min(barAt, L.Count - 1) + (j == JoyButton.DpadRight ? 1 : L.Count - 1)) % L.Count; BarKeep(); return true; }
+		if (j == JoyButton.A) { L[Math.Min(barAt, L.Count - 1)].EmitSignal(BaseButton.SignalName.Pressed); return true; }
+		if (j == JoyButton.DpadUp) return true; BarOut(); return false;
+	}
+	void BarOut() { barAt = -1; if (GetViewport().GuiGetFocusOwner() is Button b && BuildFlow != null && IsInstanceValid(BuildFlow) && BuildFlow.IsAncestorOf(b)) b.ReleaseFocus(); }
+	/// the chosen one keeps its light when the bar is made again; out of the bar when building stops or the mouse takes over
+	public void BarKeep()
+	{
+		if (barAt < 0) return; var L = BarChoices(); if (!Pad.Active || main.Builder?.Active != true || sheet != null || L.Count == 0) { BarOut(); return; }
+		var b = L[barAt = Math.Min(barAt, L.Count - 1)]; if (!b.HasFocus()) b.GrabFocus();
 	}
 
 	/// the pad's D-pad left/right while building: the curve of the next piece, turning a station's siding, or the platform's length

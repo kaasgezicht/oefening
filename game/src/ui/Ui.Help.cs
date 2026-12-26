@@ -81,17 +81,33 @@ public partial class Ui
 		foreach (var (c, q) in stops) if (q.Count >= 2) { best = Math.Max(best, 2); if (W.Trains.List.Any(t => t.Seats > 0 && N.SegById(t.Head.Sid) is { } s && F(s.A) == c)) best = 3; }
 		return best;
 	}
-	/// two villages to begin with: near each other and near where you look, on land all the way where there are such
-	(Village, Village)? GuidePair()
+	/// about what a line straight from one village to another costs, within the grade limit: over the ground, on bridges, through hills
+	static double LineGuess(Village a, Village b)
 	{
-		var L = main.World.Villages.List; var c = main.Cam.Target; (Village, Village)? r = null; float best = 1e9f;
-		foreach (var a in L.OrderBy(v => new Vector2(v.X - c.X, v.Z - c.Z).Length()).Take(24)) foreach (var b in L)
+		var p = new Vector2(a.X, a.Z); var q = new Vector2(b.X, b.Z); var d = (q - p).Normalized(); p += d * (a.R + 30); q -= d * (b.R + 30); float L = (q - p).Dot(d), up = Math.Max(0.02f, Math.Min(RailSettings.MaxGrade, 0.04f)) * 0.9f; if (L < 220) return 1e9 - L;   // (too short for two stations and a train that runs)
+		int n = (int)(L / 25) + 1; var g = new float[n + 1]; var w = new bool[n + 1]; for (int i = 0; i <= n; i++) { var c = p.Lerp(q, i / (float)n); g[i] = TrackGeo.Ground0(c.X, c.Y); var (ws, wp) = TrackGeo.Water0(c.X, c.Y); w[i] = wp > 0 && ws > g[i] - 1; if (w[i]) g[i] = ws + 4; }
+		float step = L / n; double sum = 0; for (int i = 0; i <= n; i++) { float hi = -1e9f, lo = 1e9f; for (int k = 0; k <= n; k++) { float e = MathF.Abs(k - i) * step * up; hi = Math.Max(hi, g[k] - e); lo = Math.Min(lo, g[k] + e); } float off = (hi + lo) / 2 - g[i]; sum += step * (w[i] || off > 7 ? 950 : off < -11 ? 1500 : 110 + MathF.Abs(off) * 12); }
+		return sum;
+	}
+	/// two villages to begin with, near where you look: the likely pairs are tried with the real route search on a worker, until one costs little enough to have stations and a train as well
+	public const double FirstLine = 100000; bool pairLooking;
+	void FindPair()
+	{
+		if (pairLooking) return; var W = main.World; var c = main.Cam.Target; var L = W.Villages.List; var all = new List<(Village a, Village b, double s)>(); var from = L.OrderBy(v => new Vector2(v.X - c.X, v.Z - c.Z).Length()).Take(24).ToList();
+		foreach (var a in from) foreach (var b in L) { if (a == b || all.Any(q => q.a == b && q.b == a)) continue; float d = new Vector2(a.X - b.X, a.Z - b.Z).Length(); if (d < 9000 && (d < 4000 || all.Count < 3)) all.Add((a, b, LineGuess(a, b) + new Vector2(a.X - c.X, a.Z - c.Z).Length() * 6)); }
+		if (all.Count == 0) return; var likely = all.OrderBy(q => q.s).Take(20).ToList(); pairLooking = true;
+		Route.End E(Village v, Village to) { var p = new Vector2(v.X, v.Z); p += (new Vector2(to.X, to.Z) - p).Normalized() * (v.R + 45); return new() { X = p.X, Z = p.Y, Y = TrackGeo.Ground0(p.X, p.Y) + TrackGeo.FormationDrop }; }
+		var near = new TrackNet.Near(); Jobs.Run(() =>
+		{
+			(Village, Village) best = (likely[0].a, likely[0].b); double price = 1e18; ulong t0 = Time.GetTicksMsec();
+			foreach (var (a, b, _) in likely)
 			{
-				if (a == b) continue; float d = new Vector2(a.X - b.X, a.Z - b.Z).Length(); if (d < 500 || d > 9000) continue; int wet = 0; float lo = 1e9f, hi = -1e9f;
-				for (int i = 1; i < 20; i++) { float x = a.X + (b.X - a.X) * i / 20, z = a.Z + (b.Z - a.Z) * i / 20, g = TrackGeo.Ground0(x, z); if (TrackGeo.Water0(x, z).presence > 0) wet++; lo = Math.Min(lo, g); hi = Math.Max(hi, g); }
-				float s = d + wet * 400 + (hi - lo) * 12 + new Vector2(a.X - c.X, a.Z - c.Z).Length() * 0.5f; if (s < best) { best = s; r = (a, b); }
+				if (W != main.World || Time.GetTicksMsec() - t0 > 12000 && price < 1e12) break; Route.End ea = E(a, b), eb = E(b, a); var res = Route.Plan(ea, eb, Route.Prefer.Scenic, () => W != main.World, near); if (res == null) continue;
+				var p = Planner.FromRoute(near, res, ea, eb, Route.Prefer.Scenic); double m = !p.Ok || p.Length < 170 ? 1e12 : p.Length < 250 ? 400000 : Money.PlanCost(p);   // (a very short one only when the others are too dear)
+				 if (m < price) { price = m; best = (a, b); } if (price < FirstLine) break;
 			}
-		return r;
+			return best;
+		}, r => { pairLooking = false; if (W != main.World) return; guidePair = r; guideSig = null; guideT = 0; });
 	}
 
 	/// the camera to the two villages, or to the line's stations and trains
@@ -110,13 +126,14 @@ public partial class Ui
 		if (!show) { if (guideCard != null) { guideCard.QueueFree(); guideCard = null; guideSig = null; } return; }
 		if ((guideT -= delta) > 0 && guideSig != null) return; guideT = 0.7;
 		if (main.World.Villages.List.Count < 2) return;   // a world without villages has nothing to begin with
-		GuideStep = GuideAt(); if (GuideStep <= 1 && (guidePair is not { } gp || !main.World.Villages.List.Contains(gp.a) || !main.World.Villages.List.Contains(gp.b))) guidePair = GuidePair();
+		GuideStep = GuideAt(); if (GuideStep <= 1 && (guidePair is not { } gp || !main.World.Villages.List.Contains(gp.a) || !main.World.Villages.List.Contains(gp.b))) { guidePair = null; FindPair(); }
 		bool building = main.Builder.Active; string sig = $"{GuideStep}{Pad.Active}{building}{guidePair?.a.Name}{guidePair?.b.Name}{S}"; if (sig == guideSig && guideCard != null) return; guideSig = sig;
 		string T(string id) => Keymap.T(id); string take = Pad.Active ? "press A" : "click"; string tools(string n, int i) => Pad.Active ? $"the {n} tool ({T("build.tool")})" : $"{n} ({i})";
-		string pair = guidePair is { } q ? $"{q.a.Name} and {q.b.Name} ({new Vector2(q.a.X - q.b.X, q.a.Z - q.b.Z).Length() / 1000:0.0} km)" : "two villages";
+		string pair = guidePair is { } q ? $"{q.a.Name} and {q.b.Name} ({new Vector2(q.a.X - q.b.X, q.a.Z - q.b.Z).Length() / 1000:0.0} km)" : null;
 		string open = building ? "Choose" : $"Open building ({T("map.build")}) and choose";
 		string text = GuideStep switch
 		{
+			0 when pair == null => "Looking for two villages that are easy to join…",
 			0 => $"Join {pair} with a line. {open} {tools("Route", 3)}, {take} beside one village, then beside the other. {T("build.ok")} builds it.",
 			1 => $"Give each village a station. {open} {tools("Station", 4)}, {take} on the line close to the houses. {T("build.ok")} builds it.",
 			2 => $"Buy a train: look at your line and open the trains ({T("map.trains")}). The first button puts one there.",

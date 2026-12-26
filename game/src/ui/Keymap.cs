@@ -50,6 +50,7 @@ public static class Keymap
 		new() { Id = "build.cancel", Sit = new[] { "build" }, What = "Cancel the step", K = K(Key.Escape), P = P(JoyButton.B) },
 		new() { Id = "build.undo", Sit = new[] { "build" }, What = "Take up the red piece, else undo", K = K(Key.Backspace), KeyText = "⌫  Ctrl+Z", P = P(JoyButton.B, JoyButton.Y), PadText = "B, else Y" },
 		new() { Id = "build.lift", Sit = new[] { "build" }, What = "Raise or lower a ring or junction (Shift: more)", K = K(Key.Pageup, Key.Pagedown), P = P(JoyButton.DpadUp, JoyButton.DpadDown) },
+		new() { Id = "build.bar", Sit = new[] { "build" }, What = "The choices in the bar, ◀ ▶ and A; B: out", Mouse = "Click", P = P(JoyButton.DpadUp) },
 		new() { Id = "build.junction", Sit = new[] { "build" }, What = "Junction", K = K(Key.J), PadText = "L3 R3" },
 		new() { Id = "build.remove", Sit = new[] { "build" }, What = "Remove track, stations, signals", K = K(Key.X), PadText = "L3 R3" },
 		new() { Id = "build.bridge", Sit = new[] { "build" }, What = "Kind of bridge", K = K(Key.V) },

@@ -19,6 +19,12 @@ public class Money
 
 	public bool Free;   // everything costs € 0 (a switch in the money sheet): nothing is paid, taking track up gives nothing back
 	public bool CanBuild => Free || Cash > 0 || Loan < MaxLoan;
+	/// what there is to spend: the cash and what the bank still lends
+	public double Reach => Free ? double.MaxValue : Cash + Math.Max(0, MaxLoan - Loan);
+	/// why something of this price can't be had now (null: it can)
+	public string Short(double price) => Free || price < 1 ? null : !CanBuild ? "Out of money: the bank will not lend more. Trains earn it back" : price > Reach + 1 ? $"€ {F(price - Reach)} more than you have and can borrow" : null;
+	/// a price as it stands on a label
+	public string Tag(double price) => Free ? "Free" : "€ " + F(price) + (Has(price) ? "" : Short(price) != null ? $" (€ {F(price - Reach)} short)" : " (on loan)");
 	/// enough cash for a price (always, while building is free)
 	public bool Has(double price) => Free || Cash >= price;
 

@@ -151,9 +151,10 @@ public partial class Main
 		GD.Print(playFails == 0 ? "PLAY OK" : $"PLAY FAILED: {playFails}");
 	}
 
+	static bool args1280 => OS.GetCmdlineUserArgs().Contains("--sheetbig");   // (one picture above the other, at full size)
 	void SaveSheet(string path)
 	{
-		if (path == null || playShots.Count == 0) return; int w = 640, h = 400, cols = 2, rows = (playShots.Count + 1) / 2;
+		if (path == null || playShots.Count == 0) return; int w = args1280 ? 1280 : 640, h = w * 5 / 8, cols = args1280 ? 1 : 2, rows = (playShots.Count + cols - 1) / cols;
 		var sheet = Image.CreateEmpty(w * cols, h * rows, false, Image.Format.Rgb8);
 		for (int i = 0; i < playShots.Count; i++) { var im = (Image)playShots[i].img.Duplicate(); im.Convert(Image.Format.Rgb8); im.Resize(w, h); sheet.BlitRect(im, new Rect2I(0, 0, w, h), new Vector2I(i % cols * w, i / cols * h)); }
 		sheet.SavePng(path); Log.Info($"play: sheet {path} ({playShots.Count} pictures)");

@@ -92,6 +92,9 @@ public sealed class TrafficLab
 	public HashSet<string> Blocks(Train q) { var h = new HashSet<string>(); for (float d = 0; d <= q.Length; d += 5) { var w = T.Advance(q.Head, -d).pos; h.Add(N.BlockAt(w.Sid, w.T)); } return h; }
 
 	/// every signal looks one way only, as the ones a player or a passing loop places: for trains on their way to the points it stands near
+	/// the same track in pieces of about 35 m, as the Parallel tool lays them
+	public void Cut() { foreach (var s0 in N.Segs.Where(q => q.L > 60).ToList()) for (var n = N.Split(s0, s0.L - 35, false); n != null;) { var a = N.Segs.Where(q => q.B == n.Id && q.L > 60).FirstOrDefault(); if (a == null) break; n = N.Split(a, a.L - 35, false); } N.ClearRouting(); }
+
 	public void OneWay()
 	{
 		foreach (var g in N.Signals)
@@ -107,7 +110,7 @@ public sealed class TrafficLab
 	public void Run(float min)
 	{
 		int n = T.List.Count; Calls = new int[n]; var last = T.List.Select(t => t.LastStation).ToArray(); var still = new float[n]; var front = new (int sid, float t, int dir)[n]; var name = N.Stations.ToDictionary(s => s.Id, s => s.Name);
-		void Say(string s) { if (s.Contains("collided")) Fault("collision", s); if (s.Contains("backs up") || s.Contains("makes room")) Backs++; if (s.Contains("buffers")) Fault("into the buffers", s); } T.Say += Say;
+		void Say(string s) { if (s.Contains("collided")) Fault("collision", s + " " + string.Join(" | ", T.List.Where(t => s.Contains(t.Name)).Select(t => $"{t.Name} {t.Status}, {t.V:0.0} m/s, {t.Pose[0].Origin.X:0},{t.Pose[0].Origin.Z:0}, piece {t.Head.Sid} at {t.Head.T:0}, waits for {(t.WaitFor == null ? "nobody" : string.Join(",", t.WaitFor))}"))); if (s.Contains("backs up") || s.Contains("makes room")) Backs++; if (s.Contains("buffers")) Fault("into the buffers", s); } T.Say += Say;
 		(int, float, int) Front(Train t) { var p = t.Rev >= 0 ? t.Head : T.Advance(t.Head, -t.Length + Trains.Couple).pos; return (p.Sid, p.T, t.Rev >= 0 ? p.Dir : -p.Dir); }
 		for (int i = 0; i < n; i++) front[i] = Front(T.List[i]);
 		for (int i = 0; i < min * 600; i++)
@@ -140,12 +143,13 @@ public partial class Main
 			if (A("nets") == null && jog == 0) { seeds.Add((4009, 1)); seeds.Add((2004, 4)); seeds.Add((9002, 2)); }   // the ones that were hard: a train that never got its turn, eight trains, two full termini
 			for (int s = 1000 * jog + 1; seeds.Count < want && s < 1000 * jog + 900; s++) { int p = 1 + seeds.Count % 4; if (TrafficLab.Make(s, p) != null) seeds.Add((s, p)); }
 		}
-		foreach (bool one in A("signals") switch { "one" => new[] { true }, "both" => new[] { false }, _ => new[] { true, false } }) foreach (var (seed, parts) in seeds)
+		foreach (bool one in A("signals") switch { "one" => new[] { true }, "both" => new[] { false }, _ => new[] { true, false } }) foreach (var (seed, parts, cut) in seeds.Select(q => (q.seed, q.parts, A("cut") != null)).Concat(A("nets") == null && A("only") == null && jog == 0 && one ? new[] { (1002, 2, true) } : Array.Empty<(int, int, bool)>()).ToList())
 		{
-			await System.Threading.Tasks.Task.Yield(); var L = TrafficLab.Make(seed, parts); if (L == null) { Check(false, $"traffic: network {seed} does not fit"); continue; } if (one) L.OneWay(); L.Fill(Math.Clamp(2 + L.R.Next(L.Loops + 1), 2, Math.Min(8, L.Loops + 1)));
+			await System.Threading.Tasks.Task.Yield(); var L = TrafficLab.Make(seed, parts); if (L == null) { Check(false, $"traffic: network {seed} does not fit"); continue; } if (cut) L.Cut();   // (a signal right at a joint between two pieces was not seen)
+			 if (one) L.OneWay(); L.Fill(Math.Clamp(2 + L.R.Next(L.Loops + 1), 2, Math.Min(8, L.Loops + 1)));
 			if (A("only") != null) { L.Tell = true; GD.Print("traffic stations " + string.Join(" ", L.N.Stations.Select(q => { var e = TrackGeo.Point(L.N.SegById(q.Seg), q.T); return $"{q.Name}@{e.x:0},{e.z:0}"; })) + " signals " + string.Join(" ", L.N.Signals.Select(q => { var e = TrackGeo.Point(L.N.SegById(q.Seg), q.T); return $"{e.x:0},{e.z:0}"; })) + " junctions " + string.Join(" ", L.N.Junctions().Select(q => $"{q.X:0},{q.Z:0}"))); }
 			L.Run(60); bool all = L.Calls.All(c => c >= 2) && L.Stand < 1200;   // (a queue before one busy stretch may be long, but everybody gets a turn)
-			Check(L.Faults.Count == 0 && all && L.T.List.Count >= 2, $"traffic: network {seed} of {parts} parts ({L.Shape}, {L.N.Stations.Count} stations, {L.N.Signals.Count} {(one ? "one-way " : "")}signals): {L.T.List.Count} trains, {L.Km:0} km, calls {string.Join(" ", L.Calls)} in an hour, longest stand {L.Stand:0} s ({L.StandWhy}), {L.Backs} times one made room{string.Join("", L.Faults.Select(f => $"; {f.Value.n} × {f.Key}: {f.Value.ex}"))}");
+			Check(L.Faults.Count == 0 && all && L.T.List.Count >= 2, $"traffic: network {seed} of {parts} parts{(cut ? " in short pieces" : "")} ({L.Shape}, {L.N.Stations.Count} stations, {L.N.Signals.Count} {(one ? "one-way " : "")}signals): {L.T.List.Count} trains, {L.Km:0} km, calls {string.Join(" ", L.Calls)} in an hour, longest stand {L.Stand:0} s ({L.StandWhy}), {L.Backs} times one made room{string.Join("", L.Faults.Select(f => $"; {f.Value.n} × {f.Key}: {f.Value.ex}"))}");
 		}
 	}
 }

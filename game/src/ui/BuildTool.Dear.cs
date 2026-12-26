@@ -16,7 +16,7 @@ public partial class BuildTool
 
 	string DearLine(Plan p)
 	{
-		if (!Dear(p) || main.World?.Money?.Free == true) return "";
+		if (main.World?.Money?.Free == true) return ""; if (!Dear(p)) return dearFor == p && dearText != "" ? "\n" + dearText : "";
 		return "\n" + (p.Tunnel > DearTunnel ? $"Very expensive: {p.Tunnel / 1000:0.0} km of tunnel" : "Very expensive") + (dearFor == p && dearText != "" ? "\n" + dearText : "");
 	}
 
@@ -42,7 +42,7 @@ public partial class BuildTool
 	/// on a worker, while the plan is on screen: what its tunnels are for, and for a dear route the price of the other ways. A newer search or leaving the tool cancels it
 	void LookCheaper(Route.End a, Route.End b, Route.Prefer used, Plan plan)
 	{
-		dearFor = whyFor = null; dearText = whyText = ""; DearLooking = false; bool dear = Dear(plan) && main.World?.Money?.Free != true, why = plan?.Ok == true && plan.Tunnel >= WhyFrom; whyFor = plan;
+		dearFor = whyFor = null; dearText = whyText = ""; DearLooking = false; bool dear = (Dear(plan) || plan?.Ok == true && main.World?.Money?.Short(Money.PlanCost(plan)) != null) && main.World?.Money?.Free != true, why = plan?.Ok == true && plan.Tunnel >= WhyFrom; whyFor = plan;
 		if (why && used == Route.Prefer.Surface) { whyText = WhyTunnel(plan, used, null); why = false; } if (!dear && !why) return;
 		int run = routeRun; double cost = Money.PlanCost(plan); if (dear) { dearFor = plan; dearText = "Looking for a cheaper way…"; } DearLooking = true;
 		var near = Net.NearFor(a, b); Jobs.Run(() =>

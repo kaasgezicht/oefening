@@ -40,7 +40,7 @@ public partial class BuildTool
 	{
 		if (Lift == null) return ""; if (Lift.Dy == 0) return $"▲▼ raise or lower this {LiftName(Lift.Node)}"; string way = $"{(Lift.Dy > 0 ? "▲" : "▼")} {MathF.Abs(Lift.Dy):0.0} m";
 		if (!Lift.Ok) return $"{way}: not possible\n{Lift.Msg}";
-		var M = main.World?.Money; string price = M?.Free == true ? "Free" : Lift.Cost > 1 ? $"€ {Money.F(Lift.Cost)}" + (M != null && !M.Has(Lift.Cost) ? " (on loan)" : "") : "no extra cost";
+		var M = main.World?.Money; string price = M?.Free == true ? "Free" : Lift.Cost > 1 ? M?.Tag(Lift.Cost) ?? $"€ {Money.F(Lift.Cost)}" : "no extra cost";
 		return $"{way} · {price}\n{Lift.Msg.Replace(", ", " · ")}";
 	}
 

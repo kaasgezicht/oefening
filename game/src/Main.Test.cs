@@ -1142,6 +1142,7 @@ public partial class Main
 			if (Want("conditions")) await TestConditions(Check);
 			if (Want("improve")) TestImprove(Check);
 			if (Want("crossings")) await TestCrossings(Check);
+			if (Want("player")) await TestPlayer(Check);
 			if (Want("diamond")) await TestDiamond(Check);
 			if (Want("routes")) await TestRoutes(Check);
 			if (Want("riddles")) await TestRiddles(Check);
@@ -1552,7 +1553,7 @@ public partial class Main
 				// U2 the first steps: each is noticed by itself, in a new game only, kept in the save, put away for good
 				if (hb != null && bt != null) { var st = FI.Of(bt); (bt.X, bt.Z, bt.Hd) = pos; st.St = "moor"; st.Wait = 1e4f; st.V = 0; st.Py = float.NaN; st.NetSt = null; st.NetWant = false; st.Lots.Clear(); st.Fill = 0; }
 				(net.Nodes, net.Segs, net.Stations, net.Signals) = (new(), new(), new(), new()); net.RaiseChanged(); TR.List.Clear(); Guide = true; async System.Threading.Tasks.Task<int> Step() { ui.GuideSoon(); await Frames(3); return ui.GuideStep; }
-				int s0 = await Step(); var pr = ui.GuideVillages; bool names = pr != null && ui.GuideText.Contains(pr.Value.a.Name) && ui.GuideText.Contains(pr.Value.b.Name); Cam0(); bool shown = ui.GuideShow() && MathF.Abs(Cam.Target.X - (pr.Value.a.X + pr.Value.b.X) / 2) < 1; await Frames(2);
+				int s0 = await Step(); for (ulong tw = Time.GetTicksMsec(); ui.GuideVillages == null && Time.GetTicksMsec() - tw < 40000;) await Frames(3); await Step(); var pr = ui.GuideVillages; bool names = pr != null && ui.GuideText.Contains(pr.Value.a.Name) && ui.GuideText.Contains(pr.Value.b.Name); Cam0(); bool shown = ui.GuideShow() && MathF.Abs(Cam.Target.X - (pr.Value.a.X + pr.Value.b.X) / 2) < 1; await Frames(2);
 				var vs2 = GetViewport().GetVisibleRect().Size; bool both = pr is { } pq && new[] { pq.a, pq.b }.All(v => new Rect2(Vector2.Zero, vs2).HasPoint(Cam.Unproject(new Vector3(v.X, World.T.SampleH(v.X, v.Z), v.Z))));
 				var (va, vb) = pr.Value; float ang = MathF.Atan2(vb.Z - va.Z, vb.X - va.X), len = new Vector2(vb.X - va.X, vb.Z - va.Z).Length(), hy = 0; for (int i = 0; i <= 20; i++) hy = Math.Max(hy, TrackGeo.Ground0(va.X + (vb.X - va.X) * i / 20, va.Z + (vb.Z - va.Z) * i / 20)); hy += 8;
 				Piece Bit(float a, float b) => new() { X0 = va.X + MathF.Cos(ang) * a, Z0 = va.Z + MathF.Sin(ang) * a, H0 = ang, L = b - a, Y0 = hy, Y1 = hy };

@@ -252,7 +252,7 @@ public partial class BuildTool : Node
 	/// builds the ghost (pieces: and moves on to its end)
 	public void Confirm()
 	{
-		if (main.World?.Money?.CanBuild == false) { Nope("Out of money: the bank will not lend more. Trains earn it back."); return; }
+		if (!CanClose && !(Lift is { } lf && lf.Cost < 1) && TooDear(Lift != null ? Lift.Cost : Tool == Mode.Station ? (SG == null || !SGOk ? 0 : Money.StationCost + (SidePlan != null ? Money.PlanCost(SidePlan) : 0)) : Plan?.Ok == true ? Money.PlanCost(Plan) : 0)) return;
 		if (Lift != null) { LiftBuild(); return; }
 		if (Tool == Mode.Parallel) { ParBuild(); return; }
 		if (Tool == Mode.Station) { StationBuild(); return; }
@@ -325,11 +325,13 @@ public partial class BuildTool : Node
 		if (p?.Pieces == null || p.Pieces.Count == 0) return "";
 		if (!p.Ok) return "Cannot build\n" + p.Msg;
 		var M = main.World?.Money; double c = Money.PlanCost(p);
-		string price = M?.Free == true ? "Free" : "€ " + Money.F(c) + (M != null && !M.Has(c) ? " (on loan)" : "");
-		return price + "\n" + p.Msg.Replace(", ", " · ") + (GainSay(p) is { Length: > 0 } g ? "\n" + g : "") + WhyLine(p) + DearLine(p);
+		string price = M?.Tag(c) ?? "€ " + Money.F(c); bool first = M != null && main.World.Trains?.List.Count == 0 && M.Short(c) == null && M.Short(c + 2 * Money.StationCost + Money.TrainPrice(3)) != null;
+		return price + "\n" + p.Msg.Replace(", ", " · ") + (first ? "\nToo little left for two stations and a train" : "") + (GainSay(p) is { Length: > 0 } g ? "\n" + g : "") + WhyLine(p) + DearLine(p);
 	}
 	Sfx S_ => main.World?.TrainsView?.Sfx;
 	void Fx(Func<Sfx, AudioStream> f) { var s = S_; if (s != null) s.PlayUi(f(s)); }
+	/// more than there is, and than the bank lends: it says how much
+	bool TooDear(double price) { if (main.World?.Money is not { } M || M.Short(price) is not { } why) return false; Nope(why + (M.CanBuild ? main.World.Trains?.List.Any(t => t.Earned > 0) == true ? ". Go part-way, or wait for what the trains earn." : Tool == Mode.Route ? ". Try Surface or Direct, or a nearer place." : ". Build something smaller." : ".")); return true; }
 	/// a refusal: a low double buzz, a short rumble on the pad, and the reason
 	void Nope(string why)
 	{

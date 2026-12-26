@@ -143,11 +143,13 @@ public partial class TrackNet
 					if (MathF.Abs(l.X) < oh + 6 && l.Z > (o.Town ? -14 : -5) && l.Z < 16) return (false, "Another station is in the way");
 				}
 		}
-		// other track where the building and its platform stand
+		// other track where the building and its platform stand (not the station's own line: it may have a joint here)
+		var own = new HashSet<int> { st.Seg }; if (SegById(st.Seg) is { } me) foreach (int dir in new[] { 1, -1 }) for (float d = 4; d <= hl + 16; d += 4) { var a = Advance(me, st.T, dir, d); if (a.blocked) break; own.Add(a.seg.Id); } var back = F.AffineInverse();
+		bool Mine(Seg s, float t) { if (s.Id == st.Seg) return true; if (!own.Contains(s.Id)) return false; var q = TrackGeo.Point(s, t); return MathF.Abs((back * new Vector3(q.x, F.Origin.Y, q.z)).Z) < 2.4f; }
 		for (float a = -22; a <= (st.Town ? 26 : 18); a += 3) foreach (float b in st.Town ? new[] { -3.6f, 3, 6, 9, 12, 15 } : new[] { 3f, 6, 9, 12, 15 })
 			{
 				var w = F * new Vector3(a, 0, b); var n = NearestOnTrack(w.X, w.Z, 3.5f); if (Planner.Blocked?.Invoke(w.X, w.Z) is { } inWay) return (false, inWay);
-				if (n != null && n.Value.seg.Id != st.Seg && Math.Abs(TrackGeo.Y(n.Value.seg, n.Value.t) - F.Origin.Y) < 9) return (false, "Other track is in the way");
+				if (n != null && !Mine(n.Value.seg, n.Value.t) && Math.Abs(TrackGeo.Y(n.Value.seg, n.Value.t) - F.Origin.Y) < 9) return (false, "Other track is in the way");
 			}
 		if (WhyNotLevel(st) is { } steep) return (false, steep);
 		return (true, "");

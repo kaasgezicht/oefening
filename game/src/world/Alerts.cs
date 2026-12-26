@@ -82,7 +82,7 @@ public class Alerts
 	string Why(Train tr)
 	{
 		if (tr.WaitFor is { Count: > 0 } w) return "it waits for " + string.Join(" and ", w.Take(2).Select(id => Trains.List.Find(q => q.Id == id)?.Name ?? "another train"));
-		if (tr.BumpBy != 0 && Trains.Now - tr.BumpAt < 60 && Trains.List.Find(q => q.Id == tr.BumpBy) is { } b) return $"{b.Name} is in the way";
+		if (tr.BumpBy != 0 && Trains.Now - tr.BumpAt < 60 && Trains.List.Find(q => q.Id == tr.BumpBy) is { } b) return $"{b.Name} is in the way. Signals before the points, or a second track, keep trains apart";
 		return tr.Status is { Length: > 0 } s ? char.ToLower(s[0]) + s[1..] : "nobody knows why";
 	}
 

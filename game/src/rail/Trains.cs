@@ -193,7 +193,7 @@ public partial class Trains
 			if (best == null || d < best.Value.d) best = (s, t, d);
 		}
 		if (best == null) { Say?.Invoke("Build some track first"); return null; }
-		if (Money != null && !Money.CanBuild) { Say?.Invoke("Out of money: the bank will not lend more"); return null; }
+		if (Money?.Short(Money.TrainPrice((cars?.Count ?? coaches) + 2)) is { } dear) { Say?.Invoke(dear); return null; }
 		var veh = LocoKind.Of(loco).Pair();
 		if (cars != null) veh.AddRange(cars); else for (int i = 0; i < coaches; i++) veh.Add(Veh.Coach(List.Count));
 		float L = veh.Sum(v => v.Len + Couple); TPos head = null;
@@ -234,7 +234,7 @@ public partial class Trains
 	public string AddCar(Train tr, Veh v)
 	{
 		if (MathF.Abs(tr.V) > 0.3f) return "Stop the train first";
-		if (Money != null && !Money.CanBuild) return "Out of money";
+		if (Money?.Short(Money.CarCost) is { } dear) return dear;
 		var all = tr.Veh.Append(v).ToList(); float L = all.Sum(q => q.Len + Couple);
 		if (Advance(tr.Head, -L).blocked) return $"No room behind {tr.Name} for another {(v.Kind == "coach" ? "coach" : "wagon")}";
 		tr.Veh.Add(v); Place(tr); Array.Copy(tr.Pose, tr.Prev, tr.Pose.Length); Money?.Spend(Money.CarCost, $"a {(v.Kind == "coach" ? "coach" : "wagon")} for {tr.Name}");
@@ -327,11 +327,11 @@ public partial class Trains
 		ev.Clear();
 		var pos = Lead(tr);
 		var s = net.SegById(pos.Sid); float t = pos.T, d = 0; int dir = pos.Dir, guard = 0;
-		while (s != null && d < maxD && guard++ < 40)
+		while (s != null && d < maxD && guard++ < 1000)
 		{
-			foreach (var g in net.SignalsOn(s.Id, dir)) { float dd = dir > 0 ? g.T - t : t - g.T; if (dd > 0.5f) ev.Add(new("signal", d + dd, g, s.Id, g.T, dir)); }
+			foreach (var g in net.SignalsOn(s.Id, dir)) { float dd = dir > 0 ? g.T - t : t - g.T; if (d + dd > 0.5f && dd >= 0) ev.Add(new("signal", d + dd, g, s.Id, g.T, dir)); }
 			foreach (var x in net.DiamondsOn(s.Id)) { float dd = (x.T(s) - t) * dir - x.R; if (dd > -1) ev.Add(new("diamond", d + dd, x, s.Id, x.T(s) - x.R * dir, dir)); }
-			foreach (var st in net.Stations) if (st.Seg == s.Id) { float dd = dir > 0 ? st.T - t : t - st.T; if (dd > 0.5f) ev.Add(new("station", d + dd, st, s.Id, st.T, dir)); }
+			foreach (var st in net.Stations) if (st.Seg == s.Id) { float dd = dir > 0 ? st.T - t : t - st.T; if (d + dd > 0.5f && dd >= 0) ev.Add(new("station", d + dd, st, s.Id, st.T, dir)); }
 			d += dir > 0 ? s.L - t : t; int node = dir > 0 ? s.B : s.A;
 			var n = net.Next(s, node, false); if (n == null) { ev.Add(new("end", d, null, s.Id, 0, dir)); break; }
 			if (net.Junction(node) is { } J && J.Trunk == s) ev.Add(new("points", d, net.Node(node), s.Id, 0, dir));

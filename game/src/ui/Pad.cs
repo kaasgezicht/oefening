@@ -58,6 +58,7 @@ public partial class Pad : CanvasLayer
 		if (Sheet) { if (j == JoyButton.B) { ui.Back(); return true; } return j is JoyButton.LeftShoulder or JoyButton.RightShoulder && ui.SheetPage(right ? 1 : -1); }
 		if (ui.BoatPad(j) || ui.SubPad(j)) return true;
 		if (Flying) { if (j is JoyButton.DpadLeft or JoyButton.DpadRight) { ui.NextGoal(right ? 1 : -1); return true; } if (j == JoyButton.Back) { ui.AskLeave(); return true; } return j == JoyButton.LeftStick && ui.ShowMap(); }
+		if (ui.BarPad(j)) return true;
 		switch (j)
 		{
 			case JoyButton.A: aDown = true; Click(true); return true;
@@ -69,7 +70,7 @@ public partial class Pad : CanvasLayer
 			case JoyButton.LeftShoulder: case JoyButton.RightShoulder:
 				{ int i = Array.IndexOf(GameClock.Speeds, main.Clock.Speed), n = GameClock.Speeds.Length; i = Math.Clamp(i + (right ? 1 : -1), 0, n - 1); main.Clock.Speed = GameClock.Speeds[i]; ui.RefreshSpeed(); return true; }
 			case JoyButton.DpadLeft: case JoyButton.DpadRight: if (B.Active) return ui.BuildPad(right ? 1 : -1); if (!right) return ui.NeedNext(); ui.ShowVehicles(); return true;
-			case JoyButton.DpadUp: if (B.Active) ui.BuildLift(1); else ui.ShowCompany("overview"); return true;
+			case JoyButton.DpadUp: if (B.Active) { if (!ui.BuildLift(1)) ui.BarIn(); } else ui.ShowCompany("overview"); return true;
 			case JoyButton.DpadDown: if (!ui.BuildLift(-1)) { main.Clock.Speed = main.Clock.Speed == 0 ? 1 : 0; ui.RefreshSpeed(); } return true;
 		}
 		return false;
@@ -91,6 +92,7 @@ public partial class Pad : CanvasLayer
 		bool map = Active && main.InGame && !Sheet && !Flying; cross.Visible = map; if (map) cross.QueueRedraw();
 		// sheets: the first control takes the focus, so the D-pad and A work at once
 		if (Active && Sheet && GetViewport().GuiGetFocusOwner() == null) { FocusFirst(main.UiNode.SheetBody); if (GetViewport().GuiGetFocusOwner() == null) FocusFirst(main.UiNode.SheetNode); }   // (what it is about, before Close)
+		main.UiNode.BarKeep();
 		if (Active && Sheet) { float sy = Input.GetJoyAxis(0, JoyAxis.RightY); if (MathF.Abs(sy) > Dead) main.UiNode.ScrollSheet(sy * dt * 900); }
 		bool sub = Active && main.InGame && !Sheet && main.World?.Sub?.On == true; if (!map && !sub) return;
 		float S(JoyAxis a) { float v = Input.GetJoyAxis(0, a); return MathF.Abs(v) < Dead ? 0 : (v - MathF.Sign(v) * Dead) / (1 - Dead); }

@@ -531,7 +531,7 @@ public partial class Main : Node3D
 			var sq = shs[9..].Split(','); ui.Visible = true; ui.ShowHud(true); foreach (var n in sq.Skip(1)) { Pad.Active = args.Contains("--pad"); ui.Open(n); await Frames(8); GetViewport().GetTexture().GetImage().SavePng($"{sq[0]}/{n.Replace(':', '-')}.png"); } Quit(0); return;
 		}
 		var pl = args.FirstOrDefault(x => x.StartsWith("--play="));   // --play=rail[,sheet.png]: a scripted play-through with checks (Main.Play.cs)
-		if (pl != null) { var pq = pl[7..].Split(','); if (pq[0] == "rail") await PlayRail(pq.Length > 1 ? pq[1] : null); Quit(playFails == 0 ? 0 : 1); return; }
+		if (pl != null) { var pq = pl[7..].Split(','); if (pq[0] == "rail") await PlayRail(pq.Length > 1 ? pq[1] : null); if (pq[0] == "new") { GetWindow().Size = new Vector2I(1280, 800); Settings.D.TextSize = 1; await Frames(3); var (fine, _) = await PlayNew(pq.Length > 1 && pq[1] == "pad"); if (!fine) playFails++; SaveSheet(args.FirstOrDefault(x => x.StartsWith("--sheet="))?[8..]); GD.Print(fine ? "PLAY OK" : "PLAY FAILED"); } Quit(playFails == 0 ? 0 : 1); return; }
 		var bn = args.FirstOrDefault(x => x == "--bench" || x.StartsWith("--bench="));   // --bench[=<csv>]: frame times while the camera zooms and flies (vsync off)
 		if (args.FirstOrDefault(x => x == "--stalls" || x.StartsWith("--stalls=")) is { } st0) { await Stalls(st0.Length > 9 ? st0[9..] : null); Quit(0); return; }   // the slowest frame of each system on the benchmark's flights
 		if (args.FirstOrDefault(x => x.StartsWith("--bench-options=")) is { } bo) { await BenchOptions(bo[16..]); Quit(0); return; }   // what each choice of Settings → Speed saves (Main.Options.cs)
