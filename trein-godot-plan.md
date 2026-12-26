@@ -130,7 +130,7 @@ Steps, one per session; each leaves a working game, old saves keep their track e
   - a train bought in the Trains menu never lands in a stretch another train uses; it says who is there (`traffic`: 24 times)
   - the Parallel tool says how long a train may be to pass there, and warns when one is longer, with how much is missing (`player`, `parallel`)
   - the label of a plan stays inside the picture (`player`)
-  - `--play=new,mouse|pad` is green in `big --seed=7`, `mountain`, `scattered --seed=3`: 3 villages, 1 or 2 loops, 2 or 3 trains, an hour, a tunnel, a bridge
+  - `--play=new,mouse|pad` is green in `big --seed=7`, `mountain`, `scattered --seed=3`: 3 villages, 1 or 2 loops, 2 or 3 trains, an hour, a tunnel, a bridge. Not every time: the route search depends on the time it gets, and `big` by mouse now and then (last run too) gets a short branch with no room for a loop. The play then says FAIL on "passing loops", though its two trains ran the hour without touching or getting stuck
   Known: signals placed before the station was, and those in old saves, stay where they are; a line with fewer passing loops than trains minus one can fill up. In `scattered --seed=1` every third village costs over a million more than a new player can borrow.
 Missing rail gameplay, Claude's proposals (24 Dec; to choose from, nothing starts by itself, best after RW8):
 - G1 ✔ **Named lines** with a colour: trains share a line's orders, change them once for all; the map shows the lines like a metro map; spread the trains evenly over the line. (Best value: makes many trains easy.)
