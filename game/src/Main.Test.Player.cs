@@ -8,11 +8,24 @@ namespace Trein;
 // The self-test "player" (plan step RW8): what the scripted new player (Main.Play.New.cs) ran into, each with its own check, and the play itself by mouse and by pad.
 public partial class Main
 {
+	/// the most level place out of a few, for a line of 300 m with stations beside it: what the land does there must not decide a check about something else
+	Vector2? LevelSpot(out NetLab land, out float hd)
+	{
+		Vector2? best = null; land = new NetLab(World.T, 11); hd = 0; float low = 1e9f, W = World.T.W; var R = new Random(11);
+		for (int k = 0; k < 20000 && low > 3; k++)
+		{
+			var o = new Vector2(300 + (float)R.NextDouble() * (W - 600), 300 + (float)R.NextDouble() * (W - 600)); float h = (float)R.NextDouble() * Mathf.Tau, y = TrackGeo.Ground0(o.X, o.Y), off = 0; var T = World.T;
+			for (float a = -160; a <= 160 && off < low; a += 20) for (float c = -40; c <= 40 && off < low; c += 20) { float x = o.X + MathF.Cos(h) * a - MathF.Sin(h) * c, z = o.Y + MathF.Sin(h) * a + MathF.Cos(h) * c; off = Math.Max(off, MathF.Abs(TrackGeo.Ground0(x, z) - y)); if (TrackGeo.Water0(x, z).presence > 0 || T.Sea is { } sea && TrackGeo.Ground0(x, z) < sea + 2) off = 1e9f; }
+			if (off < low) (low, best, hd) = (off, o, h);
+		}
+		Log.Info($"level place: at most {low:0.0} m higher or lower"); return best;
+	}
+
 	async System.Threading.Tasks.Task TestPlayer(Action<bool, string> Check)
 	{
 		{
 			// a station near a joint between two pieces of its own line; other track beside it is still in the way
-			var T0 = TrackGeo.T; var land = new NetLab(World.T, 11); if (CrossSpot(land, 160, 160, out float hd) is { } o)
+			var T0 = TrackGeo.T; if (LevelSpot(out var land, out float hd) is { } o)
 			{
 				var n = land.N; float y = TrackGeo.Ground0(o.X, o.Y) + TrackGeo.FormationDrop; Piece P(float along, float side, float len) => new() { X0 = o.X + MathF.Cos(hd) * along - MathF.Sin(hd) * side, Z0 = o.Y + MathF.Sin(hd) * along + MathF.Cos(hd) * side, H0 = hd, L = len, Y0 = y, Y1 = y };
 				n.AddPieces(null, new List<Piece> { P(-140, 0, 100), P(-40, 0, 30), P(-10, 0, 150) }); string said = ""; int ok = 0, all = 0; foreach (var s in n.Segs) foreach (int side in new[] { 1, -1 }) for (float t = 0; t <= s.L; t += 5) { float at = TrackGeo.Point(s, t) is var q ? (q.x - o.X) * MathF.Cos(hd) + (q.z - o.Y) * MathF.Sin(hd) : 0; if (MathF.Abs(at) > 60) continue; var r = n.CheckStation(new Station { Seg = s.Id, T = t, Side = side, Len = 44 }); all++; if (r.ok) ok++; else said = r.msg; }
@@ -39,7 +52,7 @@ public partial class Main
 		if (!loopTold) Check(false, "player: no place for a loop");
 		{
 			// a signal beside a platform goes past the place where a train stops, also when it is turned round there; a tap where it was still means that signal, and undo brings it back
-			var T0 = TrackGeo.T; var land = new NetLab(World.T, 11); if (CrossSpot(land, 160, 160, out float hd) is { } o)
+			var T0 = TrackGeo.T; if (LevelSpot(out var land, out float hd) is { } o)
 			{
 				var n = land.N; float y = TrackGeo.Ground0(o.X, o.Y) + TrackGeo.FormationDrop; n.AddPieces(null, new List<Piece> { new() { X0 = o.X - MathF.Cos(hd) * 150, Z0 = o.Y - MathF.Sin(hd) * 150, H0 = hd, L = 300, Y0 = y, Y1 = y } }); var s = n.Segs[0]; var js = TrackGeo.Point(s, 220);
 				n.AddPieces(n.Split(s, 220, false), new List<Piece> { new() { X0 = js.x, Z0 = js.z, H0 = hd, L = 80, K = 1 / 200f, Y0 = y, Y1 = y } }); s = n.Segs.OrderByDescending(q => q.L).First(); n.Stations.Add(new Station { Id = 900, Seg = s.Id, T = 60, Len = 44, Name = "P" });
