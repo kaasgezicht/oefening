@@ -116,7 +116,7 @@ public static class LandMap
 {
 	public static Godot.Image Draw(Terrain T, float x0, float z0, float span, int n, Func<float, float, float> height = null, Func<float, float, (float surface, float presence)> water = null)
 	{
-		height ??= (x, z) => T.G.Sample0(x, z); water ??= T.SampleWater; var img = Godot.Image.CreateEmpty(n, n, false, Godot.Image.Format.Rgb8); float c = span / n, sea = T.Sea ?? -1e9f; var h = new float[(n + 1) * (n + 1)]; var buf = new byte[n * n * 3];
+		height ??= (x, z) => T.G.Sample0(x, z); water ??= (x, z) => T.SampleWater(x, z); var img = Godot.Image.CreateEmpty(n, n, false, Godot.Image.Format.Rgb8); float c = span / n, sea = T.Sea ?? -1e9f; var h = new float[(n + 1) * (n + 1)]; var buf = new byte[n * n * 3];
 		Jobs.For(n + 1, j => { for (int i = 0; i <= n; i++) h[j * (n + 1) + i] = height(x0 + (i + 0.5f) * c, z0 + (j + 0.5f) * c); });
 		Jobs.For(n, j =>
 		{

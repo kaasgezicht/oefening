@@ -37,9 +37,14 @@ public partial class Terrain
 		return h[k] * (1 - u) * (1 - v) + h[k + 1] * u * (1 - v) + h[k + N] * (1 - u) * v + h[k + N + 1] * u * v;
 	}
 
-	/// water surface and presence at the nearest cell
-	public (float surface, float presence) SampleWater(float x, float z)
+	/// water surface and presence at the nearest cell. plan: looking for places all over the world, so no ground may be made for it
+	public (float surface, float presence) SampleWater(float x, float z, bool plan = false)
 	{
+		if (Rivers != null)
+		{
+			// a world made in regions: lakes and rivers as they are drawn, and the sea wherever the ground lies under it (only near its edge the fine ground has to be asked)
+			var w = Rivers.At(x, z); if (w.presence > 0) return w; if (Sea is not float sl) return (0, 0); float h = Coarse(x, z); if (MathF.Abs(h - sl) < 14 && G != null && (!(plan || Planning) || G.HasAt(x, z))) h = G.Sample0(x, z); return h < sl ? (sl, 1) : (h - 3, 0);
+		}
 		int i = M.Clamp((int)Math.Round(x / cs - 0.5f), 0, N - 1), j = M.Clamp((int)Math.Round(z / cs - 0.5f), 0, N - 1), k = (j * N + i) * 4;
 		return Water != null ? (Water[k], Water[k + 3]) : (0, 0);
 	}
@@ -91,7 +96,7 @@ public partial class Terrain
 	/// the water at (x, z) with this much tide (m): the sea goes with it, a river's mouth partly, a lake not
 	public (float surface, float presence) WaterNow(float x, float z, float tide)
 	{
-		var w = SampleWater(x, z); if (tide == 0 || w.presence <= 0 || Sea is not float sl) return w; if (MathF.Abs(w.surface - sl) < 0.6f) return (w.surface + tide, w.presence);
+		var w = SampleWater(x, z); if (tide == 0 || w.presence <= 0 || Sea is not float sl) return w; if (MathF.Abs(w.surface - sl) < (Rivers != null ? 0.01f : 0.6f)) return (w.surface + tide, w.presence); if (Rivers != null) return (w.surface + tide * Rivers.Tide(x, z, w.surface), w.presence);
 		return (w.surface + tide * TideShare(Math.Clamp((int)Math.Round(z / cs - 0.5f), 0, N - 1) * N + Math.Clamp((int)Math.Round(x / cs - 0.5f), 0, N - 1)), w.presence);
 	}
 

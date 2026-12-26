@@ -155,7 +155,7 @@ public class Villages
 		int tries = (int)MathF.Round(2600 * MathF.Max(1, W * W / (4096f * 4096f)));
 		float top = p.maxHeight;
 		float H(float x, float z) => T.SampleH(x, z, T.H);
-		bool WetC(float x, float z) { var w = T.SampleWater(x, z); return w.presence > 0 && w.surface > H(x, z) - 0.6f; }   // the coarse map: a site is chosen at its scale (the fine ground is made only where needed)
+		bool WetC(float x, float z) { var w = T.SampleWater(x, z, plan: true); return w.presence > 0 && w.surface > H(x, z) - 0.6f; }   // the coarse map: a site is chosen at its scale (the fine ground is made only where needed)
 		for (int k = 0; k < tries; k++)
 		{
 			float x = 170 + Rnd() * (W - 340), z = 170 + Rnd() * (W - 340), h = H(x, z);

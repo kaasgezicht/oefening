@@ -12,17 +12,11 @@ public partial class Terrain
 	public const float FineCs = 4f;
 	Noise dn1, dn2; public int Seed;
 
-	public RegionSet Land; public float[] Lift;   // a big world made in regions (WorldParams.landGen), and what the coarse map adds to their formula
+	public RegionSet Land; public float[] Lift; public Rivers Rivers;   // a big world made in regions (WorldParams.landGen), and what the coarse map adds to their formula
 	/// on while the things of a new world are given their places (this thread only): ground of a big world that is not made yet is then read from the coarse map, not made for one look
 	[ThreadStatic] public static bool Planning;
 	/// the height to choose places with, anywhere in the world: in a big world made in regions the coarse map, or every place looked at would have its land made first
 	public float PlanH(float x, float z) => Land != null ? Coarse(x, z) : SampleH(x, z);
-	/// lakes and rivers still lie on the coarse map: the ground of a region goes over into it there (plan BW3 gives them their own beds)
-	public float OnWater(float h, float x, float z)
-	{
-		float w = Bil(Water, 4, 3, x, z); if (w <= 0) return h; if (Sea is float sl) { int k = Math.Clamp((int)(z / cs), 0, N - 1) * N + Math.Clamp((int)(x / cs), 0, N - 1); if (H[k] < sl && Math.Abs(Water[k * 4] - sl) < 0.6f) return h; }
-		w = Math.Min(1, w * 1.5f); return h + (Coarse(x, z) - h) * w * w * (3 - 2 * w);
-	}
 	static float Cub(float a, float b, float c, float d, float t) => b + 0.5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 	/// the coarse map read bicubically (Catmull-Rom over 4 × 4 cells), so slopes stay smooth between the big cells
 	public float Coarse(float x, float z) => Bicubic(H, x, z);

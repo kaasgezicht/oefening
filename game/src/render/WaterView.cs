@@ -197,8 +197,25 @@ public partial class WaterView : Node3D
 		arr[(int)Mesh.ArrayType.Vertex] = pos.ToArray(); arr[(int)Mesh.ArrayType.Normal] = nrm; arr[(int)Mesh.ArrayType.Color] = flow.ToArray(); arr[(int)Mesh.ArrayType.Index] = idx.ToArray(); return (arr, S.Count);
 	}
 
+	/// the lakes and rivers of a world made in regions, a square of the world with quads of 16 m: every vertex at the water level of its place, a little on under the banks
+	Godot.Collections.Array RiverArrays(float x0, float z0, float side)
+	{
+		var R = T.Rivers; const float q = 16; int n = (int)(side / q) + 1; if (!R.Any(x0, z0, side)) return null; var at = new int[n * n]; Array.Fill(at, -1); var pos = new List<Vector3>(); var flow = new List<Color>(); var idx = new List<int>(); var near = new bool[n * n];
+		for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) near[j * n + i] = R.Level(x0 + i * q, z0 + j * q, 13, out float y, out _, out _, out _) && !(T.Sea is float sl && y < sl + 0.03f);   // (at the level of the sea the sea itself is drawn)
+		int V(int i, int j)
+		{
+			int k = j * n + i; if (at[k] >= 0) return at[k]; float x = x0 + i * q, z = z0 + j * q; R.Level(x, z, 40, out float y, out float fx, out float fz, out bool falls);
+			pos.Add(new Vector3(x, y, z)); flow.Add(new Color(Math.Clamp(fx * FlowScale, -1f, 1f) * 0.5f + 0.5f, Math.Clamp(fz * FlowScale, -1f, 1f) * 0.5f + 0.5f, falls ? 1 : 0, R.Tide(x, z, y))); return at[k] = pos.Count - 1;
+		}
+		for (int j = 0; j < n - 1; j++) for (int i = 0; i < n - 1; i++) { int k = j * n + i; if (!(near[k] || near[k + 1] || near[k + n] || near[k + n + 1])) continue; int a = V(i, j), b = V(i + 1, j), c = V(i, j + 1), d = V(i + 1, j + 1); idx.Add(a); idx.Add(b); idx.Add(d); idx.Add(a); idx.Add(d); idx.Add(c); }
+		if (idx.Count == 0) return null; System.Threading.Interlocked.Add(ref InlandTris, idx.Count / 3); var nrm = new Vector3[pos.Count]; Array.Fill(nrm, Vector3.Up); var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
+		arr[(int)Mesh.ArrayType.Vertex] = pos.ToArray(); arr[(int)Mesh.ArrayType.Normal] = nrm; arr[(int)Mesh.ArrayType.Color] = flow.ToArray(); arr[(int)Mesh.ArrayType.Index] = idx.ToArray(); return arr;
+	}
+	public static int InlandTris;
+
 	Godot.Collections.Array InlandArrays(int i0, int j0, int C)
 	{
+		if (T.Rivers != null) return RiverArrays(i0 * T.cs, j0 * T.cs, C * T.cs);
 		int N = T.N; float cs = T.cs; var Wt = T.Water; float seaL = T.Sea ?? -1e9f;
 		bool Wet(int i, int j)
 		{

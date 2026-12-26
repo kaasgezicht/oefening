@@ -218,7 +218,7 @@ public static partial class WorldGen
 		y(0.12f, "Finding lakes");
 		var Fx = PriorityFlood(H, N, 0).F; var DL = Depressions(T, Fx);
 		var lakeId = new int[NN]; Array.Fill(lakeId, -1); var lakes = DL.list;
-		double minA = p.minLakeArea / (cs * cs); int lakeCount = 0;
+		bool real = p.landGen >= 1 && cs > 8.01f; double minA = p.minLakeArea / (cs * cs); int lakeCount = 0; if (real) minA = Math.Max(minA, 14);   // (big worlds: a dent of a few cells of 64 m is no lake, or every gorge gets a stair of ponds)
 		foreach (var Lk in lakes) { Lk.keep = Lk.area >= minA && Lk.spill - Lk.minH >= p.minLakeDepth; Lk.level = Lk.spill; if (Lk.keep) lakeCount++; }
 		for (int c = 0; c < NN; c++) { int id = DL.comp[c]; if (id < 0) continue; if (lakes[id].keep) lakeId[c] = id; else H[c] = Fx[c]; }
 		y(0.25f, "Routing rivers");
@@ -234,7 +234,7 @@ public static partial class WorldGen
 		var acc = new float[NN]; Array.Fill(acc, 1f);
 		for (int k = NN - 1; k >= 0; k--) { int c = order2[k], r = rcv[c]; if (r >= 0) acc[r] += acc[c]; }
 		y(0.45f, "Tracing rivers");
-		double thr = p.riverThreshold * 1e6 / (cs * cs);
+		double thr = (real ? Math.Max(p.riverThreshold, 0.8) : p.riverThreshold) * 1e6 / (cs * cs);   // (big worlds: what gathers less than 0.8 km² of rain is a stream, not a river)
 		var isRiv = new byte[NN]; for (int c = 0; c < NN; c++) if (acc[c] >= thr && lakeId[c] < 0) isRiv[c] = 1;
 		var s2 = new float[NN]; var sUp = new float[NN]; Array.Fill(s2, 1e9f); Array.Fill(sUp, 1e9f);
 		for (int k = NN - 1; k >= 0; k--) { int c = order2[k]; if (isRiv[c] == 0) continue; s2[c] = Math.Min(H[c], sUp[c]); int r = rcv[c]; if (r >= 0 && isRiv[r] != 0) sUp[r] = Math.Min(sUp[r], s2[c]); }
@@ -334,6 +334,7 @@ public static partial class WorldGen
 			T.Stats["streams"] = T.Streams.Count; T.Stats["stream points"] = pts;
 		}
 		T.Water = water; T.Shore = shore; T.Acc = acc; T.Emitters = emitters;
+		if (real) { T.Rivers = new Rivers(T, Rivers.Trace(T, p, isRiv, rcv, acc, s2, widthOf, fall, r => lakeId[r] >= 0 ? lakes[lakeId[r]].level : H[r]), p); T.Stats["river pieces"] = T.Rivers.Segs.Length; }
 		T.Stats["lakes"] = lakeCount; T.Stats["river cells"] = isRiv.Sum(b => (int)b); T.Stats["fall cells"] = fallCells;
 	}
 }

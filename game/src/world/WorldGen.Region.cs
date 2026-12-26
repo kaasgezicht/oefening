@@ -112,7 +112,7 @@ public const int Slow = 5; public const double Step = 64;   // warp x, z, mounta
 		bool sea = p.mapStyle is "island" or "islands" or "peaks"; if (T?.Lift != null) for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) R.H[j * n + i] += T.Bicubic(T.Lift, (R.I0 + i + 0.5f) * c, (R.J0 + j + 0.5f) * c);
 		R.MsShape = sw.ElapsedMilliseconds; if (p.erosionOn && s.dry) { var was = (float[])R.H.Clone(); Rain(p, R, sea ? SeaLevel : null); GiveBack(was, R.H, n); } R.MsRain = sw.ElapsedMilliseconds - R.MsShape;
 		// kept: the heights of the region and a strip round it, in steps of 1/64 m (the same from disk as just made)
-		int m = cells + 2 * keep, o = border - keep; var h = new float[m * m]; for (int j = 0; j < m; j++) for (int i = 0; i < m; i++) { float v = R.H[(j + o) * n + i + o]; if (T?.Water != null) v = T.OnWater(v, (R.I0 + o + i + 0.5f) * c, (R.J0 + o + j + 0.5f) * c); h[j * m + i] = MathF.Round(v * 64) / 64; }
+		int m = cells + 2 * keep, o = border - keep; var h = new float[m * m]; for (int j = 0; j < m; j++) for (int i = 0; i < m; i++) { float v = R.H[(j + o) * n + i + o]; if (T?.Rivers != null) v = T.Rivers.Carve(v, (R.I0 + o + i + 0.5f) * c, (R.J0 + o + j + 0.5f) * c); h[j * m + i] = MathF.Round(v * 64) / 64; }
 		R.I0 += o; R.J0 += o; R.N = m; R.H = h; R.Mm = R.Depo = R.Flow = null; return R;
 	}
 
@@ -128,7 +128,7 @@ public const int Slow = 5; public const double Step = 64;   // warp x, z, mounta
 	public static float[] MakeFar(WorldParams p, LandFn fn, Terrain T, int ri, int rj)
 	{
 		const int B = 15, n = 64 + 2 * B; var s = Shape(p, fn, ri * 64 - B, rj * 64 - B, n, 32, false).H; var o = new float[66 * 66];
-		for (int j = 0; j < 66; j++) for (int i = 0; i < 66; i++) { float x = (ri * 64 + i - 0.5f) * 32, z = (rj * 64 + j - 0.5f) * 32, v = s[(j + B - 1) * n + i + B - 1]; if (T != null) v = T.OnWater(v + T.Bicubic(T.Lift, x, z), x, z); o[j * 66 + i] = v; } return o;
+		for (int j = 0; j < 66; j++) for (int i = 0; i < 66; i++) { float x = (ri * 64 + i - 0.5f) * 32, z = (rj * 64 + j - 0.5f) * 32, v = s[(j + B - 1) * n + i + B - 1]; if (T != null) { v += T.Bicubic(T.Lift, x, z); if (T.Rivers != null) v = T.Rivers.Carve(v, x, z, 46); }; o[j * 66 + i] = v; } return o;
 	}
 
 	/// the rain of a region: the drops of every block of 32 × 32 cells of the world in turns, blocks beside each other never right after one another, so nothing travels far through the order

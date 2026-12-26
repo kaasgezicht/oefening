@@ -46,7 +46,7 @@ public static class WorldCache
 			var T = new Terrain { N = r.ReadInt32(), W = r.ReadSingle(), cs = r.ReadSingle() };
 			T.Sea = r.ReadBoolean() ? r.ReadSingle() : null;
 			T.H = Floats(r); T.Mm = Floats(r); T.Water = Floats(r); T.Shore = Floats(r); T.Acc = Floats(r); T.Data = Bytes(r);
-			if (p.landGen >= 1 && T.cs > 8.01f) { T.Lift = Floats(r); T.Land = new RegionSet(p, T); }
+			if (p.landGen >= 1 && T.cs > 8.01f) { T.Lift = Floats(r); var riv = Floats(r); if (riv != null) T.Rivers = new Rivers(T, Rivers.Unpack(riv), p); T.Land = new RegionSet(p, T); }
 			T.MakeGrid(p.seed);
 			int n = r.ReadInt32(); T.Streams = new(); for (int i = 0; i < n; i++) T.Streams.Add(Floats(r));
 			n = r.ReadInt32(); T.Emitters = new(); for (int i = 0; i < n; i++) T.Emitters.Add(Floats(r));
@@ -71,7 +71,7 @@ public static class WorldCache
 			{
 				w.Write(0x54524e32); w.Write(T.N); w.Write(T.W); w.Write(T.cs);
 				w.Write(T.Sea.HasValue); if (T.Sea.HasValue) w.Write(T.Sea.Value);
-				Floats(w, heights); Floats(w, T.Mm); Floats(w, T.Water); Floats(w, T.Shore); Floats(w, T.Acc); Bytes(w, T.Data); if (T.Land != null) Floats(w, T.Lift);
+				Floats(w, heights); Floats(w, T.Mm); Floats(w, T.Water); Floats(w, T.Shore); Floats(w, T.Acc); Bytes(w, T.Data); if (T.Land != null) { Floats(w, T.Lift); Floats(w, T.Rivers != null ? Rivers.Pack(T.Rivers.Segs) : null); }
 				w.Write(T.Streams.Count); foreach (var s in T.Streams) Floats(w, s);
 				w.Write(T.Emitters.Count); foreach (var s in T.Emitters) Floats(w, s);
 				w.Write(T.Islands?.Count ?? -1); if (T.Islands != null) foreach (var q in T.Islands) Doubles(w, new[] { q.x, q.z, q.R, q.c, q.s, q.ex, q.ez, q.px, q.pz, q.pd, q.H, q.along });

@@ -185,15 +185,17 @@ void fragment() {
 		float db = max((length(vp.xyz) - length(VERTEX)) * max(-Dr.y, 0.02), 0.0);
 		float nw = 1.0 - smoothstep(150.0, 400.0, dist);
 		// something stands in the water right behind this spot (a quay, a hull, a rock): foam round it
-		touchF = smoothstep(0.01, 0.05, db) * (1.0 - smoothstep(0.25, 0.95, db)) * smoothstep(0.5, 1.2, depthT) * nw;
+		touchF = smoothstep(0.01, 0.05, db) * (1.0 - smoothstep(0.25, 0.95, db)) * smoothstep(0.5, 1.2, depthT) * nw * (is_sea ? 1.0 : 1.0 - fine_ground);   // (the coarse ground of a big world knows no river beds: every shallow would be white)
 		float ag = 1.0 - smoothstep(1.0 + depthT * 0.6, 2.0 + depthT * 1.2, abs(db - depthT));
 		ag = max(ag, fine_ground);   // big worlds: the coarse ground misses the fine detail, the depth buffer has the real ground
-		depth = mix(depthT, db, nw * ag);
+		depth = mix(depthT, db, max(nw * ag, fine_ground * (1.0 - smoothstep(1.0, 3.0, depthT))));   // (where the coarse ground knows of no bed, the real one at any distance)
 	}
+	else if (fine_ground > 0.5) depth = max(depth, 1.5);   // no depth buffer (some renderers): the coarse ground takes a river bed for dry land, and all its water for a shoreline
 	// the bottom's slope from the ground half a cell either way (screen derivatives of the bilinear height spiked at every texel
 	// edge and drew a grid of dashed foam lines on deep water)
 	float eh = cell * 0.5;
 	float dsl = length(vec2(groundH(W.xz + vec2(eh, 0.0)) - groundH(W.xz - vec2(eh, 0.0)), groundH(W.xz + vec2(0.0, eh)) - groundH(W.xz - vec2(0.0, eh)))) / (2.0 * eh);
+	if (fine_ground > 0.5) dsl = is_sea ? min(dsl, 0.3) : 0.3;   // (inlets, lakes and rivers of a big world have banks the coarse ground does not know; its steep cells made every shallow white)
 	// flow: speed and direction; two phases of the ripple field dragged downstream, cross-faded
 	float sp = length(flowv); vec2 fdir = sp > 1e-5 ? flowv / sp : vec2(0.0);
 	float v = min(sp * 45.0, 3.0);
@@ -265,7 +267,7 @@ void fragment() {
 		float front = smoothstep(0.0, 0.05, f) * (1.0 - smoothstep(0.1, 0.26, f)), tail = (1.0 - f) * (1.0 - f) * smoothstep(0.5, 0.72, lace);
 		fo = max(fo, (front * (0.55 + 0.45 * lace) + tail * 0.55) * str * env * sk * smoothstep(0.004, 0.02, bsl));
 		float run = fract(t / 7.0 + vnoise(W.xz * 0.025) * 2.0), reach = 0.8 + 4.2 * sk * (1.0 - run) * (1.0 - run);
-		fo = max(fo, smoothstep(reach, reach * 0.55, dsh + (n1 - 0.5) * 1.4) * smoothstep(0.35, 0.62, lace) * 0.8 * (1.0 - run * 0.6) * smoothstep(0.6, 0.3, depthT) * smoothstep(0.006, 0.03, bsl));
+		fo = max(fo, smoothstep(reach, reach * 0.55, dsh + (n1 - 0.5) * 1.4) * smoothstep(0.35, 0.62, lace) * 0.8 * (1.0 - run * 0.6) * smoothstep(0.6, 0.3, depthT) * smoothstep(0.006, 0.03, bsl) * (fine_ground > 0.5 ? smoothstep(0.7, 0.3, depth) : 1.0));
 	}
 	if (is_sea && gale > 0.0) {
 		// a gale blows the foam into long streaks down the wind
