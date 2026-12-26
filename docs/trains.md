@@ -86,6 +86,8 @@ Recordings whose licence was read on their own page (Freesound number; CC0 = fre
 
 **In the game** (13E1, `render/TrainSound.cs`): the four nearest trains within 900 m have a voice. Two sets of eight beats, bark (hard) and puff (light), mixed by `Train.Work` (pull as a share of the most it can). A frame comes too seldom to start a beat on time: `BeatClock` works out when the wheel gets there and cuts the silence before the beat to fit (self-test: 1–2 ms off on level track, under 10 on a short hilly line; only a dead stop at the end of the track can prove one beat wrong). Above 22 a second every second beat is left out.
 
+On the line (13E2, `TrainSound.Line.cs`), all heard at the vehicle nearest the camera: joints every 18 m, each axle of the two nearest vehicles (a coach: da-dum, da-dum, 2.5 m and 7.3 m apart); rolling by speed; hollow on bridges, most on steel and timber; tunnels ring, and from outside are 12 dB fainter; flanges squeal below about 300 m radius from 15 km/h, a quarter of it in rain; brakes squeal below about 25 km/h; couplings tighten one by one at a start; the pitch shifts as a train passes, not when riding along.
+
 ## Sources
 1. Wikipedia: [DR-Baureihe 01](https://de.wikipedia.org/wiki/DR-Baureihe_01), [DRG Class 01](https://en.wikipedia.org/wiki/DRG_Class_01)
 2. Drawing of 01 005 with T 32 tender: Wikimedia Commons, [BR 01 005, Seitenansicht.png](https://commons.wikimedia.org/wiki/File:BR_01_005,_Seitenansicht.png), DEWAG, drawn by W. Dietmann, public domain

@@ -80,6 +80,7 @@ public partial class Ui
 				a.AddChild(Slider("Sounds of the world (birds, wind, rain, water)", 0, 1, 0.01f, D.AmbVolume, v => $"{v * 100:0} %", v => { D.AmbVolume = v; Settings.Save(); }));
 				b.AddChild(Check("Music (Chopin)", D.MusicOn, v => { D.MusicOn = v; Settings.Save(); }));
 				b.AddChild(Slider("Music volume", 0, 1, 0.01f, D.MusicVolume, v => $"{v * 100:0} %", v => { D.MusicVolume = v; Settings.Save(); }));
+				b.AddChild(Text("Recordings: Musopen, keithpeter, ralph.whitehead, gadzooks and others (free of rights); KandiKlover (CC BY 4.0). The whole list: audio/SOURCES.md.", 13));
 				break;
 			}
 			case "screen":

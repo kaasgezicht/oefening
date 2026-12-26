@@ -1125,6 +1125,7 @@ public partial class Main
 			if (Want("rolling")) await TestRolling(Check);
 			if (Want("motion")) await TestMotion(Check);
 			if (Want("trainsound")) await TestTrainSound(Check);
+			if (Want("linesound")) await TestLineSound(Check);
 			if (Want("museum")) await TestMuseum(Check);
 			if (Want("monsters")) await TestMonsters(Check);
 			if (Want("charts")) await TestCharts(Check);

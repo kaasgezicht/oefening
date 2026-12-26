@@ -160,6 +160,13 @@ public partial class Trains
 		return (new Vector3(q.x, y, q.z), dir > 0 ? q.h : q.h + MathF.PI, TrackGeo.Grade(s, t) * dir, s.K, s);
 	}
 
+	/// what a vehicle of the train runs over ('b' a bridge, 't' a tunnel, else 0), the bridge's kind, and how sharp the curve is there
+	public (char over, int style, float k) Under(Train tr, int car)
+	{
+		float c = 0; for (int i = 0; i < car; i++) c += tr.Veh[i].Len + Couple; var g = Go(tr.Head, -(c + tr.Veh[car].Front)); if (g.s == null) return default;
+		if (g.s.Spans != null) foreach (var sp in g.s.Spans) if (g.t >= sp.T0 && g.t <= sp.T1) return (sp.Type, sp.Style, g.s.K); return ('\0', 0, g.s.K);
+	}
+
 	/// the leading end in the direction of travel, facing that way
 	TPos Lead(Train tr) { if (tr.Rev >= 0) return tr.Head.Copy(); var p = Advance(tr.Head, -tr.Length + Couple).pos; p.Dir = -p.Dir; return p; }
 

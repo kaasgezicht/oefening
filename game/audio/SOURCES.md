@@ -1,7 +1,7 @@
 # Sounds and music: sources and licences
 
 Every file here is **CC0 1.0** (public domain dedication) or **public domain**: free to use, change and ship, no attribution
-required (credited anyway in the game's About). Loops and one-shots are made from the recordings by `tools/audio/process.py`
+required, except those marked **CC BY 4.0**, whose maker must be named (in the game: Settings → Sound). Loops and one-shots are made from the recordings by `tools/audio/process.py`
 (cut, crossfaded into a seamless loop, levelled, Ogg Vorbis). Checked 12 Dec 2026 on the source pages / Wikimedia Commons API.
 
 ## Music (`music/`) — Musopen, "The Complete Chopin Collection", CC0 1.0
@@ -37,6 +37,9 @@ https://archive.org/details/musopen-chopin (licence: http://creativecommons.org/
 | bark_1…8, puff_1…8 | Freesound 125211, keithpeter: steam-train-leaving-moor-st-station.wav (beats at 46.5–51.8 s; puff: the same, duller and shorter) https://freesound.org/s/125211/ | CC0 |
 | simmer | the same, 6.5–13 s | CC0 |
 | hiss | Freesound 470646, ralph.whitehead: Steam Train Engine Pass (Stereo).wav, 70.2–74.6 s https://freesound.org/s/470646/ | CC0 |
+| joint_1…4 | Freesound 470646 (above), 88.0, 88.7, 92.1 and 94.4 s | CC0 |
+| roll, hollow | Freesound 125211 (above), 69.5–82.5 s; hollow: its low part | CC0 |
+| clank_1, clank_2, squeal | Freesound 640448, **KandiKlover**: Train - Loud Metal Slamming.wav, 2.0, 9.4 and 12.9–15.5 s, cut, filtered and levelled https://freesound.org/s/640448/ | **CC BY 4.0** https://creativecommons.org/licenses/by/4.0/ |
 | whistle | Freesound 188240, gadzooks: steam-train-whistle.wav https://freesound.org/s/188240/ | CC0 |
 
 Commons files: https://commons.wikimedia.org/wiki/<File:name>.
