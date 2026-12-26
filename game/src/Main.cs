@@ -109,6 +109,7 @@ public partial class Main : Node3D
 			var sz = args.FirstOrDefault(a => a.StartsWith("--size=")); if (sz != null) p.worldSize = int.Parse(sz[7..]);   // --size=8192: a full-size world
 			// the same world every run (the preset picks a random one, and some checks depend on the land): 39536 passes them all; --seed=N for another
 			var sd = args.FirstOrDefault(a => a.StartsWith("--seed=")); p.seed = sd != null ? int.Parse(sd[7..]) : 39536;
+			if (args.Contains("--land=numbers")) { LandNumbers(p); Quit(0); return; }
 			await StartGame(p, WorldParams.Presets[0].name, null);
 			Clock.Speed = 0;   // pictures and checks: the clock stands still
 			var wa = args.FirstOrDefault(a => a.StartsWith("--weather="));   // --weather=rain|storm|snow|mist…: that weather at once
@@ -536,6 +537,7 @@ public partial class Main : Node3D
 		if (args.FirstOrDefault(x => x == "--stalls" || x.StartsWith("--stalls=")) is { } st0) { await Stalls(st0.Length > 9 ? st0[9..] : null); Quit(0); return; }   // the slowest frame of each system on the benchmark's flights
 		if (args.FirstOrDefault(x => x.StartsWith("--bench-options=")) is { } bo) { await BenchOptions(bo[16..]); Quit(0); return; }   // what each choice of Settings → Speed saves (Main.Options.cs)
 		if (args.FirstOrDefault(x => x.StartsWith("--views=")) is { } vw) { await Views(vw[8..]); Quit(0); return; }   // six fixed views to compare (Main.Views.cs)
+		if (args.FirstOrDefault(x => x.StartsWith("--land=")) is { } la) { await LandPictures(la[7..]); Quit(0); return; }   // the land of any world, in pictures and numbers (Main.Land.cs)
 		if (args.Contains("--measure")) { await MeasureAll(); Quit(0); return; }   // what each system costs here (Main.Busy.cs)
 		if (bn != null) { await Bench(bn.Length > 8 ? bn[8..] : null); Quit(0); return; }
 		var mkArg = args.FirstOrDefault(x => x.StartsWith("--mark="));   // --mark=<note>: a dev report of the screen's middle after the scenario
