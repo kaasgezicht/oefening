@@ -22,7 +22,7 @@ public partial class WeatherView : Node3D
 		boltMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.92f, 0.94f, 1f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
 			EmissionEnabled = true, Emission = new Color(0.8f, 0.85f, 1f), EmissionEnergyMultiplier = 4f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
 		bolt = new MeshInstance3D { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false }; AddChild(bolt);
-		W.Strike += (isBolt, d) => { if (isBolt) MakeBolt(d); };
+		W.Strike += (isBolt, d) => { if (main.World?.Clouds is { } cl && GetViewport()?.GetCamera3D() is { } cm) { var w = -cm.GlobalBasis.Z; float az = MathF.Atan2(w.Z, w.X) + ((float)Random.Shared.NextDouble() - 0.5f) * 1.4f, far = d + 1500; var at = cm.GlobalPosition + Origin.Shift; cl.Bolt = new Vector4(at.X + MathF.Cos(az) * far, cl.Base + 500, at.Z + MathF.Sin(az) * far, isBolt ? 1 : 0.8f); } if (isBolt) MakeBolt(d); };
 	}
 
 	GpuParticles3D Precip(int max, QuadMesh q, Color col, float fall, float life)
@@ -100,7 +100,7 @@ public partial class WeatherView : Node3D
 		}
 		// sky, clouds, fog: overcast and storm darken, mist and rain close the view in
 		var sky = main.Sky; sky.Overcast = e.overcast; sky.Storm = e.storm; sky.Rainbow = W.Rainbow;
-		if (main.World.Clouds != null) main.World.Clouds.Coverage = Math.Clamp(e.cover, 0.05f, 1f);
+		if (main.World.Clouds is { } cl) { cl.Coverage = Math.Clamp(e.cover, 0.05f, 1f); cl.Storm = e.storm; }
 		var env = sky.Env?.Environment;
 		if (env != null)
 		{

@@ -71,6 +71,7 @@ public partial class Main
 	async System.Threading.Tasks.Task BuildScenario(string kind)
 	{
 		ui.Visible = true; ShowHudForShot(); await Frames(3);
+		if (kind == "clouds") { await CloudPictures(OS.GetCmdlineUserArgs().First(a => a.StartsWith("--sky="))[6..]); return; }
 		if (kind == "webmodels")
 		{
 			// the web version's models (tools/export-models.js) in two rows on the ground in front of the camera: buildings behind, vehicles in front

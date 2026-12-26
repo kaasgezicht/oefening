@@ -52,6 +52,24 @@ public partial class Clouds : Node3D
 	/// the box the clouds are drawn on. Only its directions count, but all of it must lie before the camera's far end (20 km): with 64 km its sides
 	/// were cut off and the clouds stopped in a straight line 5° above the horizon
 	public const float Wide = 20000; public MeshInstance3D CloudBox => vol;
+	/// Settings → Speed → Clouds → Realistic: shapes from 3D noise (clouds_real.gdshaderinc), up to 2.5 km tall
+	public bool Realistic; bool realNow; double evo;   // (200,100 m: where all three layers of the noise begin again)
+	 public float Storm; public CloudShape Shape { get; private set; } public bool RealNow => realNow; public Vector4 Bolt;
+	static string Sh(string part, bool real) => $"res://shaders/clouds{(real ? "_real" : "")}{part}.gdshader";
+	void SetKind(bool real)
+	{
+		if (real == realNow) return; if (real && !CloudShape.Ready) return;   // (its noise is made on a worker, a moment after the start)
+		if (real && Shape == null) { Shape = new CloudShape(wmap, WN, seed0) { Base = Base, Tile = Tile }; Set("shape_tex", CloudShape.Texture()); Set("kind_tex", Shape.KindTexture()); }
+		realNow = real; vmat.Shader = GD.Load<Shader>(Sh(half ? "_put" : "", real)); hmat.Shader = GD.Load<Shader>(Sh("_half", real)); if (half && small != null) vmat.SetShaderParameter("half_tex", small.GetTexture()); if (!real) Set("thick", Thick); shT = 0;
+	}
+	void StepReal(float dt)
+	{
+		evo = (evo + dt * 1.6) % 200100; var S = Shape; S.Off = drift; S.Storm = Mathf.SmoothStep(0, 1, Storm); S.Coverage = Coverage - 0.24f * S.Storm; S.Deck = Mathf.SmoothStep(0.72f, 0.95f, Coverage) * (1 - S.Storm); S.Evo = (float)evo; S.Lean = Wind.Normalized() * 0.42f;
+		Set("storm", S.Storm); Set("deck", S.Deck); Set("lean", S.Lean); Set("evo", (float)evo); Set("bolt", Bolt); Set("thick", S.Tallest); Bolt.W = Math.Max(0, Bolt.W - dt * 5);
+	}
+	/// how much high thin cloud the sky shows: most in fair weather and before rain, none under a closed deck
+	public float Cirrus => !realNow || !Visible || !Volumetric ? 0 : Math.Clamp(1.1f - Shape.Deck - Shape.Storm - MathF.Abs(Coverage - 0.45f) * 1.2f, 0, 1); public Vector2 Drift => drift; public Texture2D WeatherTex { get; private set; }
+	int seed0;
 	public bool Volumetric = true; public int Steps = 20; public Func<bool> Flying = () => false; public float Thick = 900, Tile = 24000;
 	byte[] shBytes;
 	MeshInstance3D vol; ShaderMaterial vmat; float[] wmap; const int WN = 512; Vector2 drift; bool shBusy;
@@ -62,8 +80,11 @@ public partial class Clouds : Node3D
 		float w = (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
 		return Mathf.SmoothStep(1 - Coverage - 0.04f, 1 - Coverage + 0.22f, w);
 	}
+	/// the classic cloud's outline at a place, for a given cover (self-test)
+	public float Classic(float x, float z, float cover) { float c = Coverage; Coverage = cover; float f = Field(x, z); Coverage = c; return f; }
 	void BuildVolumetric(int seed)
 	{
+		seed0 = seed; CloudShape.Make();
 		var wn = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth, Frequency = 0.028f, FractalType = FastNoiseLite.FractalTypeEnum.Fbm, FractalOctaves = 5, Seed = seed };
 		var img = wn.GetSeamlessImage(WN, WN); img.Convert(Image.Format.L8); var data = img.GetData(); wmap = new float[WN * WN];
 		// as ranks (each value its share of the map below it): a coverage of 0.35 then covers 35 % of the sky
@@ -74,7 +95,7 @@ public partial class Clouds : Node3D
 			Noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Cellular, Frequency = 0.06f, FractalType = FastNoiseLite.FractalTypeEnum.Fbm, FractalOctaves = 3, Seed = seed + 9 } };
 		vmat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/clouds.gdshader"), RenderPriority = 100 };   // after the water (it is transparent too)
 		hmat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/clouds_half.gdshader") };
-		Set("weather_tex", ImageTexture.CreateFromImage(img)); Set("detail_tex", det); Set("base", Base); Set("thick", Thick); Set("tile", Tile);
+		Set("weather_tex", WeatherTex = ImageTexture.CreateFromImage(img)); Set("detail_tex", det); Set("base", Base); Set("thick", Thick); Set("tile", Tile);
 		vol = new MeshInstance3D { Mesh = new BoxMesh { Size = Vector3.One }, MaterialOverride = vmat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 16000 };
 		vol.CustomAabb = new Aabb(new Vector3(-1e5f, -1e4f, -1e5f), new Vector3(2e5f, 3e4f, 2e5f)); AddChild(vol); if (half) HalfSize();
 	}
@@ -86,7 +107,7 @@ public partial class Clouds : Node3D
 	public Vector2I SmallSize => small?.Size ?? Vector2I.Zero;
 	void HalfSize()
 	{
-		vmat.Shader = GD.Load<Shader>(half ? "res://shaders/clouds_put.gdshader" : "res://shaders/clouds.gdshader");
+		vmat.Shader = GD.Load<Shader>(Sh(half ? "_put" : "", realNow));
 		if (!half) { small?.QueueFree(); follow?.QueueFree(); small = null; follow = null; return; }
 		small = new SubViewport { OwnWorld3D = true, World3D = new World3D(), TransparentBg = true, UseHdr2D = true, Size = new Vector2I(64, 64), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, PositionalShadowAtlasSize = 0 };
 		smallCam = new Camera3D { Current = true }; smallVol = new MeshInstance3D { Mesh = vol.Mesh, MaterialOverride = hmat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = vol.CustomAabb, ExtraCullMargin = 16000 };
@@ -117,9 +138,11 @@ public partial class Clouds : Node3D
 		if (shBusy) return; shBusy = true; const int N = 512; float span = 16000, x0 = cp.X - span / 2, z0 = cp.Z - span / 2, px = span / N;
 		var sd = SunDir().Normalized(); float up = Math.Max(sd.Y, 0.12f), lift = Base + Thick * 0.3f - cp.Y + Math.Min(cp.Y, 400); float ox = sd.X / up * lift, oz = sd.Z / up * lift;
 		float strength = ShadowStrength * 1.3f * Mathf.SmoothStep(0.02f, 0.25f, sd.Y);
+		var S = realNow ? Shape.Now() : null; if (S != null) { lift = Base + 300 - cp.Y + Math.Min(cp.Y, 400); ox = sd.X / up * lift; oz = sd.Z / up * lift; }
 		Jobs.Run(() =>
 		{
 			var bytes = shBytes ??= new byte[N * N];   // (one job at a time)
+			if (S != null) { for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) bytes[j * N + i] = (byte)(S.Shade(x0 + (i + 0.5f) * px + ox, z0 + (j + 0.5f) * px + oz) * 255); return bytes; }
 			for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { float f = Field(x0 + (i + 0.5f) * px + ox, z0 + (j + 0.5f) * px + oz); bytes[j * N + i] = (byte)(Math.Min(1, f * 1.6f) * 255); }
 			return bytes;
 		}, bytes =>
@@ -174,9 +197,9 @@ public partial class Clouds : Node3D
 		if (Volumetric && vol != null)
 		{
 			near.Visible = false; far.Visible = false;
-			float y0 = Math.Min(cp.Y, Base) - 60, y1 = Math.Max(cp.Y, Base + Thick) + 60;
+			float y0 = Math.Min(cp.Y, Base) - 60, y1 = Math.Max(cp.Y, Base + (realNow ? CloudShape.Most : Thick)) + 60; SetKind(Realistic); if (realNow) StepReal(dt);
 			vol.Transform = new Transform3D(Basis.Identity.Scaled(new Vector3(Wide, y1 - y0, Wide)), new Vector3(cp.X, (y0 + y1) / 2, cp.Z));
-			Set("offs", drift); Set("coverage", Coverage); Set("steps", Steps);
+			Set("offs", drift); Set("coverage", realNow ? Shape.Coverage : Coverage); Set("steps", Steps);
 			Set("map_fade", Flying() ? 1f : 0.45f);
 			if ((shT -= delta) <= 0) { shT = 0.5; VolShadows(cp); }
 			return;

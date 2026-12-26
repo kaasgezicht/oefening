@@ -29,6 +29,13 @@ uniform float night = 0.0;
 uniform float map_fade = 1.0;       // above the layer and not flying: thinner, so the map stays readable
 global uniform vec3 world_origin;
 
+#define MOST 128
+#ifdef REAL
+#undef MOST
+#define MOST 160
+#include "res://shaders/clouds_real.gdshaderinc"
+#endif
+
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
 // 0..1 how much cloud the weather map puts here (before the height profile)
@@ -80,10 +87,38 @@ void fragment() {
 	vec3 sd = normalize(sun_dir); float mu = dot(rd, sd);
 	float phase = mix(0.09, 1.0, pow(max(mu, 0.0), 8.0)) * 1.4 + 0.35;   // forward scattering: bright edges toward the sun
 	vec3 col = vec3(0.0); float T = 1.0;
-	for (int i = 0; i < 128; i++) {
-		if (i >= steps * 4 || T < 0.03 || t > t1) break;
+#ifdef REAL
+	bool inside = false;
+#endif
+	for (int i = 0; i < 160; i++) {
+		if (i >= min(steps * 4, MOST) || T < 0.03 || t > t1) break;
+#ifdef REAL
+		dt = clamp(s0 * 0.8 + t * 0.6 / float(steps), s0 * 0.8, 450.0);
+#else
 		dt = clamp(s0 + (t - t0) * 0.035, s0, 450.0);
+#endif
 		vec3 p = cam + rd * t;
+#ifdef REAL
+		vec3 c = place(p); bool now = false; dt *= c.x > 0.0 || c.z > 0.0 ? 0.6 : 1.5;   // (quick through clear air, careful where cloud can be)
+		if (c.x > 0.0 || c.z > 0.0) {
+			float fine = 1.0 - smoothstep(3500.0, 8000.0, t), by = inside_by(p, c, fine), d = thickness(by); if (by <= 0.0 && by > -0.3) dt *= 0.45;
+			// just gone in: back to where the cloud begins, or its skin shows the steps as grain and rings
+			if (d > 0.0 && !inside) { float lo = max(t - dt, t0), hi = t; for (int k = 0; k < 4; k++) { float m = (lo + hi) * 0.5; vec3 q = cam + rd * m; if (real_dens(q, place(q), fine) > 0.0) hi = m; else lo = m; } t = hi; dt *= 0.35; p = cam + rd * (t + dt * 0.5); c = place(p); d = max(real_dens(p, c, fine), d * 0.15); }
+			now = d > 0.0; d *= smoothstep(30.0, 350.0, t) * fadeHigh;
+			if (d > 0.0) {
+				float ds = 0.0; for (int k = 1; k <= 3; k++) { vec3 q = p + sd * float(k * k) * 55.0; ds += real_dens(q, place(q), 0.0) * float(2 * k - 1) * 55.0; }
+				float h = clamp((p.y - base) / c.y, 0.0, 1.0), up = smoothstep(0.0, 0.7, h);
+				float ls = (exp(-ds * 0.30) * 0.8 + exp(-ds * 0.06) * 0.2) * (0.55 + 0.45 * (1.0 - exp(-d * 90.0)));   // (light that has bounced about inside reaches deeper)
+				vec3 amb = mix(sky_low, sky_top, 0.35 + 0.4 * h) * (0.55 + 0.45 * up) * (1.0 - 0.35 * max(deck, storm) * (1.0 - up));
+				vec3 lit = sun_col * ls * phase * 1.35 * (1.0 - night * 0.85) + amb * (0.75 - night * 0.55);
+				if (bolt.w > 0.0) { vec3 b = (p - bolt.xyz) / 700.0; lit += vec3(0.75, 0.82, 1.0) * bolt.w * 1.3 * exp(-dot(b, b)); }
+				float a = 1.0 - exp(-d * dt);
+				lit = mix(lit, fog_col, smoothstep(6000.0, max_dist, t));
+				col += T * a * lit; T *= 1.0 - a;
+			}
+		}
+		inside = now;
+#else
 		float f = field(p.xz);
 		if (f > 0.001) {
 			float d = dens(p, f, t < 6000.0) * smoothstep(60.0, 450.0, t) * fadeHigh;   // nothing right at the camera
@@ -101,6 +136,7 @@ void fragment() {
 				col += T * a * lit; T *= 1.0 - a;
 			}
 		}
+#endif
 		t += dt;
 	}
 	float alpha = 1.0 - T;

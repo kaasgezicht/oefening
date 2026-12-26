@@ -31,7 +31,7 @@ public partial class Main
 			for (int i = 0; i < 200; i++) W.People.List.Add(new Walker { X = v.X + i % 20, Z = v.Z + i / 20, Hash = (i + 0.5f) / 200, Sc = 1 });
 			double Now(string id) => id switch
 			{
-				"cap" => Engine.MaxFps, "vsync" => Settings.D.VSync ? 1 : 0, "auto" => Settings.D.AutoRes, "clouds" => (C.Visible ? 1 : 0) + (C.Volumetric ? 2 : 0), "cloudsteps" => C.Steps, "cloudhalf" => C.SmallSize.X,
+				"cap" => Engine.MaxFps, "vsync" => Settings.D.VSync ? 1 : 0, "auto" => Settings.D.AutoRes, "clouds" => (C.Visible ? 1 : 0) + (C.Volumetric ? 2 : 0) + (C.Realistic ? 4 : 0), "cloudsteps" => C.Steps, "cloudhalf" => C.SmallSize.X,
 				"water" => WV.WaveLayers * 100 + 1 / WV.WavePace, "plantshadows" => Props.Shaded, "houses" => End0(), "life" => people.Drawn, "fx" => rain.Amount, "edges" => Settings.D.Fsr2 ? -1 : (int)vp.Msaa3D, _ => double.NaN,
 			};
 			var bad = new List<string>(); string line = "";

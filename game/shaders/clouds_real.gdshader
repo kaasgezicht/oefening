@@ -1,0 +1,6 @@
+// see clouds.gdshaderinc
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_front, fog_disabled, shadows_disabled;
+
+#define REAL
+#include "res://shaders/clouds.gdshaderinc"

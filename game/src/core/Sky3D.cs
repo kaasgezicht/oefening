@@ -9,6 +9,12 @@ namespace Trein;
 // Overcast/Storm (the weather system sets them).
 public partial class Sky3D : Node3D
 {
+	float cirrus;
+	/// high thin cloud, behind everything else (only with the realistic clouds)
+	public void SetCirrus(Clouds c)
+	{
+		float was = cirrus; cirrus = c?.Cirrus ?? 0; if (cirrus <= 0 && was <= 0) return; SkyMat.SetShaderParameter("cirrus", cirrus); if (cirrus <= 0) return; SkyMat.SetShaderParameter("cirrus_tex", c.WeatherTex); SkyMat.SetShaderParameter("cirrus_off", c.Drift / 90000f);
+	}
 	public DirectionalLight3D Sun;
 	public WorldEnvironment Env;
 	public ShaderMaterial SkyMat;
@@ -133,7 +139,7 @@ public partial class Sky3D : Node3D
 		KeyEnergy = Sun.LightEnergy; Sun.Visible = Sun.LightEnergy > 0.003f;
 		if (key.Y > -0.99f) Sun.LookAtFromPosition(Vector3.Zero, -key, Mathf.Abs(key.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
 		// sky
-		SkyMat.SetShaderParameter("rainbow", Rainbow);
+		SkyMat.SetShaderParameter("rainbow", Rainbow); SkyMat.SetShaderParameter("cirrus", cirrus);
 		SkyMat.SetShaderParameter("zenith", Zenith); SkyMat.SetShaderParameter("horizon", Horizon); SkyMat.SetShaderParameter("fog", FogColour);
 		SkyMat.SetShaderParameter("glow", C(glow)); SkyMat.SetShaderParameter("sun_dir", sunD); SkyMat.SetShaderParameter("sun_up", Smooth(-0.02f, 0.03f, sy));
 		SkyMat.SetShaderParameter("moon_dir", moonD); SkyMat.SetShaderParameter("moon_w", moonUp); SkyMat.SetShaderParameter("moon_phase", ph * Mathf.Tau);

@@ -15,6 +15,9 @@ uniform float moon_illum = 1.0;
 uniform float stars = 0.0;
 uniform float overcast = 0.0;
 uniform float rainbow = 0.0;                                // after a shower with the sun low (Weather.Rainbow)
+uniform float cirrus = 0.0;                                 // high thin cloud (only with the realistic clouds)
+uniform vec2 cirrus_off = vec2(0.0);
+uniform sampler2D cirrus_tex : filter_linear, repeat_enable;
 
 vec3 L(vec3 c) { return c * c * (c * 0.31 + 0.69); }
 float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -56,6 +59,13 @@ void sky() {
 			float st = step(0.9972, s) * (0.6 + 0.4 * sin(TIME * 3.0 + s * 400.0));
 			c += vec3(0.9, 0.92, 1.0) * st * stars * smoothstep(0.0, 0.15, h) * 1.5;
 		}
+	}
+	// cirrus: combed along the wind, far above everything
+	if (cirrus > 0.001 && h > 0.0) {
+		vec2 q = d.xz / (h + 0.16) * 0.11 + cirrus_off; float bend = texture(cirrus_tex, q * 0.31).r - 0.5; q += vec2(bend * 0.10, bend * 0.05);
+		float area = smoothstep(0.52, 0.95, texture(cirrus_tex, q * 0.42 + 0.37).r), hair = texture(cirrus_tex, vec2(q.x * 0.55 + q.y * 0.2, q.y * 3.1 - q.x * 1.1)).r * 0.6 + texture(cirrus_tex, vec2(q.x * 1.3, q.y * 7.0 - q.x * 2.4)).r * 0.4;
+		float a = area * smoothstep(0.35, 0.95, hair) * cirrus * smoothstep(0.02, 0.22, h);
+		c = mix(c, mix(horizon, vec3(1.0), 0.55 * sun_up) + glow * pow(ms, 6.0) * 0.35 * sun_up, a * 0.42);
 	}
 	// the rainbow: a band 40–42° round the point opposite the sun, red outside, violet inside, fading into the ground haze
 	if (rainbow > 0.001) {

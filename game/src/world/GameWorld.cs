@@ -253,7 +253,7 @@ public partial class GameWorld : Node3D
 		using (Prof.S("Ground")) Ground.Update(cam);
 		using (Prof.S("VillageLayout")) { Villages?.Ensure(cam.X, cam.Z); Coast?.SettleStep(cam.X, cam.Z, (float)delta); Dive?.BedStep(cam.X, cam.Z, (float)delta); Monsters?.BedStep(cam.X, cam.Z, (float)delta); }
 		using (Prof.S("Water")) Water.Update(cam);
-		using (Prof.S("Sky")) { main.Sky.Update(); Water.SetSky(main.Sky); Clouds?.SetSky(main.Sky); }
+		using (Prof.S("Sky")) { main.Sky.Update(); Water.SetSky(main.Sky); Clouds?.SetSky(main.Sky); main.Sky.SetCirrus(Clouds); }
 	}
 
 	/// what a ping of the submarine hears: wrecks, and the nearest shoal
