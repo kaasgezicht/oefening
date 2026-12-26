@@ -39,8 +39,19 @@ public partial class Main
 			float coach = -gap - (vt.Len - vt.Front) - Trains.Couple - Veh.Coach(0).Len / 2 + WebModels.Get("coachRed").Box.End.X, touch = rear - coach;
 			Check(MathF.Abs(top - k.Chim.Y) < 0.05f && wh < 0.15f && dr < 0.25f && eye > 0.2f && roof && touch is > -0.05f and < 0.3f, $"rolling: {name}: chimney {top:0.00}, whistle {wh:0.00} m off, cocks {dr:0.00}, the driver has {eye:0.00} m of room under a roof ({roof}); between tender and coach {touch:0.00} m");
 		}
+		// ---- the coaches: buffers that meet, and glass where the shader puts the people (web_veh.gdshaderinc: bays of 1.74 m from -6.1, 2.55 up, farther out than 1.39)
+		foreach (string c in new[] { "coachRed", "coachGreen", "coachRoyal" })
+		{
+			var m = WebModels.Get(c); float apart = Veh.Coach(0).Len + Trains.Couple - (m.Box.End.X - m.Box.Position.X), low = m.Box.Position.Y; var panes = new HashSet<(int, int, int)>(); int off = 0;
+			for (int q = 0; q < m.Mesh.GetSurfaceCount(); q++)
+			{
+				var arr = m.Mesh.SurfaceGetArrays(q); var vs = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array(); var cs = arr[(int)Mesh.ArrayType.Custom0].AsFloat32Array(); var ix = arr[(int)Mesh.ArrayType.Index].AsInt32Array();
+				for (int i = 0; i < ix.Length; i += 3) { var mid = (vs[ix[i]] + vs[ix[i + 1]] + vs[ix[i + 2]]) / 3; if (MathF.Abs(mid.Z) < 1.391f || MathF.Abs(mid.Z) > 1.43f || mid.Y is < 2.2f or > 2.9f || cs[ix[i] * 4 + 3] != 2) continue; int bay = (int)MathF.Floor((mid.X + 6.97f) / 1.74f); float d = MathF.Abs(MathF.Abs(mid.X + 6.1f - bay * 1.74f) - 0.31f); if (d > 0.3f) off++; panes.Add((bay, mid.Z > 0 ? 1 : 0, mid.X > -6.1f + bay * 1.74f ? 1 : 0)); }
+			}
+			Check(MathF.Abs(apart) < 0.03f && MathF.Abs(low) < 0.04f && panes.Count == 32 && off == 0, $"rolling: {c}: {apart:0.00} m between the buffers of two coaches, wheels {low:0.00} m over the rail, {panes.Count} of 32 windows where the people sit ({off} elsewhere)");
+		}
 		// ---- four levels, each much lighter; what is left has the same outline
-		foreach (var name in new[] { "loco01", "tender01", "loco", "tender" })
+		foreach (var name in new[] { "loco01", "tender01", "loco", "tender", "coachRed", "coachGreen", "coachRoyal" })
 		{
 			var lv = V.LevelsOf(name); var tris = lv?.Select(m => m.Tris).ToArray(); if (tris == null) { Check(false, $"rolling: {name} has no levels"); continue; }
 			float Off(int l) { var (a, b) = (lv[0].Box, lv[l].Box); return MathF.Max((a.Position - b.Position).Abs()[(int)(a.Position - b.Position).Abs().MaxAxisIndex()], (a.End - b.End).Abs()[(int)(a.End - b.End).Abs().MaxAxisIndex()]); }
@@ -62,6 +73,14 @@ public partial class Main
 				if (n == 50) fewer = t.pic + t.shadow <= old[n].pic + old[n].shadow && nodes <= old[n].nodes; all &= V.Far.vehicles + near == n * 2 && V.Vehicles == n * 2;
 			}
 			Check(fewer && all, $"rolling: engines with tender {string.Join(" · ", said)}; every vehicle drawn once ({all})");
+			// and whole trains with three coaches each
+			var said3 = new List<string>(); bool fewer3 = true; var old3 = new Dictionary<int, (long pic, long shadow, int nodes)> { [1] = (45000, 23000, 7), [10] = (231000, 237000, 40), [50] = (657000, 350000, 162) };
+			foreach (int n in new[] { 1, 10, 50 })
+			{
+				L.Clear(); L.AddRange(Fleet(n, i => new Vector3(c.X + 36 - i % 3 * 80, 60, c.Z - 20 - i / 3 * 45), null, 3)); await Frames(12); var t = CountTris()["TrainView"]; int nodes = V.GetChildren().OfType<MultiMeshInstance3D>().Count(q => q.Visible && q.Multimesh.InstanceCount > 0 && !q.IsQueuedForDeletion());
+				said3.Add($"{n}: {t.pic / 1000}k + {t.shadow / 1000}k shadow, {nodes} nodes (before {old3[n].pic / 1000}k + {old3[n].shadow / 1000}k, {old3[n].nodes})"); if (n == 50) fewer3 = t.pic + t.shadow <= old3[n].pic + old3[n].shadow && nodes <= old3[n].nodes;
+			}
+			Check(fewer3, $"rolling: trains with three coaches {string.Join(" · ", said3)}");
 			// one far off stands where it is, turns its wheels, and shines when pointed at
 			L.Clear(); L.AddRange(Fleet(2, i => new Vector3(c.X, 60, c.Z - 400 - i * 60))); Cam.Dist = 60; await Frames(4); var far = V.FindChildren("*", "MultiMeshInstance3D", true, false).OfType<MultiMeshInstance3D>().FirstOrDefault(q => q.Visible && ((string)q.Name).StartsWith("loco01_far")); bool place = false, run = false, shine = false;
 			if (far != null) { L[0].Dist = L[0].PrevDist = 7; await Frames(3); var b = far.Multimesh.Buffer; var o = new Vector3(b[3], b[7], b[11]) + Origin.Shift; place = b.Length == 32 && L.Any(q => q.Pose[0].Origin.DistanceTo(o) < 0.02f); run = b[12] == 7 || b[28] == 7; V.Light(L[0]); await Frames(3); shine = V.IsLit(L[0]) && V.CarAt(L[0], 0).DistanceTo(L[0].Pose[0].Origin) < 0.01f && far.Multimesh.InstanceCount == 1; V.Light(null); await Frames(2); shine &= far.Multimesh.InstanceCount == 2; }

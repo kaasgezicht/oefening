@@ -10,8 +10,8 @@ BK, DK, RD, RD2, ST, ST2, BR, GD = (.125, .13, .145), (.10, .10, .11), (.66, .10
 IN, LIN, WD, CO, LAMP, GLASS, COPPER = (.36, .38, .33), (.62, .66, .56), (.42, .29, .18), (.05, .05, .055), (1, .92, .75), (.75, .84, .86), (.72, .42, .26)
 # what each level leaves out: 1 what is smaller than 4 cm, 2 what is smaller than 15 cm, 3 all but the outline
 S1 = ('rivets', 'gauges', 'figures', 'hoses', 'small', 'handrail')
-S2 = S1 + ('coupling', 'pipes', 'axles', 'springs', 'hubs', 'bands', 'steps', 'valves', 'brakes', 'glassbars', 'inside', 'lines')
-S3 = S2 + ('spokes', 'foot', 'floor', 'cylinders', 'weights', 'gear', 'lamps', 'plates', 'rims', 'buffers', 'cyl', 'bogie', 'glass', 'pans')
+S2 = S1 + ('coupling', 'pipes', 'axles', 'springs', 'hubs', 'bands', 'steps', 'valves', 'brakes', 'glassbars', 'inside', 'lines', 'seats', 'panels')
+S3 = S2 + ('spokes', 'foot', 'floor', 'cylinders', 'weights', 'gear', 'lamps', 'plates', 'rims', 'buffers', 'cyl', 'bogie', 'glass', 'pans', 'posts', 'clear', 'lights', 'seats', 'panels')
 SKIP = ((), S1, S2, S3)
 
 def lamp(M, x, y, z, e, r=.115):
@@ -354,6 +354,112 @@ def tender(level=0):
     if level == 3: M.box((X(-6.8), .75, 0), (5.2, .7, 1.4), DK, 3, 0, 'far')
     return M
 
+# ---- wooden coaches on bogies, 15 m as our platforms ask: no real one is that long, so sizes per part are the usual ones (body 2.84 wide, wheels 1.0, roof 3.9)
+SEAT, VELVET, BLIND = (.52, .16, .15), (.55, .10, .16), (.86, .80, .64)
+def coach(c1, c2, no, royal=False):
+    def make(level=0):
+        """balconies at both ends, eight bays with two arched windows each (the people behind them: web_veh.gdshaderinc knows the bays), a clerestory roof"""
+        M = Model(level, SKIP[level]); L, zo, zi, gold = 6.75, 1.42, 1.38, (.90, .72, .34); low = level > 1; dark = tuple(q * .78 for q in c1); roofc = (.38, .37, .36)
+        bays = [-6.1 + 1.74 * w for w in range(8)]
+        # underframe: solebars, headstocks, truss rods over queen posts with their turnbuckles, brake cylinder, battery boxes, gas holder
+        for s in (-1, 1):
+            M.box((0, 1.02, s * 1.22), (14.5, .24, .08), DK, 3, .012, 'frame')
+            for a, b in (((-4.0, .92), (-1.7, .42)), ((-1.7, .42), (1.7, .42)), ((1.7, .42), (4.0, .92))): M.tube([(*a, s * .95), (*b, s * .95)], .022, DK, 3, 6, 'pipes')
+            for x in (-1.7, 1.7): M.box((x, .68, s * .95), (.07, .52, .07), DK, 3, .01, 'brakes')
+            M.cyl((-.12, .42, s * .95), (.12, .42, s * .95), .045, DK, 3, 8, name='small')
+        M.box((0, 1.06, 0), (14.4, .14, .5), DK, 3, .01, 'frame'); M.box((1.0, .74, -.72), (1.2, .40, .42), DK, 3, .02, 'pans'); M.lathe((-2.0, .76, .70), (1, 0, 0), [(0, 0), (.03, .15), (.08, .19), (2.3, .19), (2.35, .15), (2.38, 0)], DK, 3, 16, name='pans'); M.lathe((2.2, .78, 0), (1, 0, 0), [(0, 0), (0, .16), (.42, .16), (.44, .05), (.8, .03), (.8, 0)], DK, 3, 12, name='valves')
+        for e in (-1, 1):
+            M.box((e * 7.24, 1.05, 0), (.10, .30, 2.6), DK, 3, .015, 'beam'); M.coupling(e * 7.28, e, 1.03)
+            for z in (-.875, .875): M.buffer(e * 7.29, e, z, y=1.05, L=.56)
+        # bogies: axles 2.1 apart, plate frames with leaf springs over the boxes, a bolster on coil springs, brake blocks
+        for bx in (-4.9, 4.9):
+            M.box((bx, .72, 0), (.44, .24, 1.9), DK, 3, .02, 'bogie')
+            for s in (-1, 1):
+                M.box((bx, .74, s * .96), (2.9, .15, .05), DK, 3, .01, 'bogie'); M.bar((bx - .60, .68), (bx - .28, .38), s * .96, .10, .05, DK, 3, name='brakes'); M.bar((bx + .60, .68), (bx + .28, .38), s * .96, .10, .05, DK, 3, name='brakes'); M.box((bx, .37, s * .96), (.62, .09, .05), DK, 3, .01, 'brakes')
+                for d in (-.13, .13) if level < 1 else (): M.lathe((bx + d, .42, s * 1.02), (0, 1, 0), [q for k in range(4) for q in ((k * .06, .045), (k * .06 + .03, .062))], DK, 3, 8, sharp=80, name='springs')
+            for d in (-1.05, 1.05):
+                x = bx + d; M.axle(x, .5, DK, .07, .95)
+                for z in (-.75, .75): M.wheel(x, .5, z, (.24, .20, .18), lite=True)
+                for s in (-1, 1):
+                    M.box((x, .52, s * .98), (.27, .30, .14), DK, 3, .02, 'bogie'); M.cyl((x, .52, s * 1.05), (x, .52, s * 1.08), .085, ST2, 1, 12, name='small')
+                    for k in range(4) if level < 1 else (1,): M.box((x, .84 + k * .026, s * 1.0), (.84 - k * .17, .022, .08), DK, 3, 0, 'springs')
+                    M.box((x + (.56 if d < 0 else -.56), .52, s * .75), (.07, .30, .12), DK, 3, .01, 'brakes')
+        # ---- body: floor, sides of tongue-and-groove boards below the waist, a light window band with real openings, the board above
+        M.box((0, 1.16, 0), (13.44, .06, 2.7), WD, 7, 0, 'floor')
+        for s in (-1, 1):
+            z = s * (zo + zi) / 2; t = zo - zi
+            M.box((0, 1.655, z), (13.5, .93, t), c1, 11, 0, 'side'); M.box((0, 3.13, z), (13.5, .34, t), c1, 11, 0, 'side')
+            if low: M.box((0, 2.54, z), (13.5, .84, t), c2, 11, 0, 'side'); [M.face((x + d, 2.54, s * (zo + .012)), .52 if level == 2 else 1.14, .72, s, GLASS, 2, 'windows') for x in bays for d in ((-.31, .31) if level == 2 else (0,))]   # glass, so they light up at night from afar as well
+            else:
+                edge = [-6.75] + [q for x in bays for q in (x - .57, x - .05, x + .05, x + .57)] + [6.75]; k = 4
+                for a, b in zip(edge[::2], edge[1::2]): M.box(((a + b) / 2, 2.54, z), (b - a, .84, t), c2, 11, 0, 'side')
+                for a, b in zip(edge[1::2], edge[2::2]):
+                    c, h = (a + b) / 2, (b - a) / 2; M.box((c, 2.145, z), (2 * h, .05, t), c2, 11, 0, 'side'); arc = [(c - h * cos(pi * i / k), 2.76 + .16 * sin(pi * i / k)) for i in range(k + 1)]
+                    for p, q in zip(arc, arc[1:]): M.plate([p, q, (q[0], 2.96), (p[0], 2.96)], s * zi, s * zo, c2, 11, 'side')
+                    M.box((c, 2.545, s * 1.389), (2 * h, .75, .012), GLASS, 2, 0, 'glass')
+                    if level < 1:
+                        rim = [(a, 2.17), *arc, (b, 2.17)]; out = [(c + (x - c) * 1.075, 2.55 + (y - 2.55) * 1.09) for x, y in rim]; m = len(rim)   # a flat ribbon round the window
+                        M.add([V(x, y, s * (zo + .005)) for x, y in rim + out], [V(0, 0, s)] * (2 * m), [q for i in range(m) for q in ((i, (i + 1) % m, m + (i + 1) % m), (i, m + (i + 1) % m, m + i))], gold if royal else WD, 1 if royal else 11, 'glassbars')
+                        for g, o in ((a + .05, 1), (b - .05, -1)): M.box((g + o * .01, 2.55, s * 1.355), (.10, .72, .02), VELVET if royal else BLIND, 7, 0, 'inside')
+            M.box((0, 1.60, s * (zi - .012)), (13.4, .92, .02), WD, 7, 0, 'panels'); M.box((0, 3.12, s * (zi - .012)), (13.4, .30, .02), (.88, .84, .74), 7, 0, 'panels')
+            # waist rail, cornice, boards, gold lines, a panel to every bay, number and class
+            M.box((0, 2.12, s * (zo + .014)), (13.52, .05, .028), dark, 11, .008, 'bands'); M.box((0, 2.975, s * (zo + .012)), (13.52, .035, .024), dark, 11, .006, 'bands'); M.box((0, 1.215, s * (zo + .010)), (13.52, .05, .02), dark, 11, .006, 'bands')
+            for k in range(94): M.face((-6.70 + k * .1441, 1.64, s * (zo + .004)), .016, .78, s, dark, 11, 'lines')
+            for y in (2.085, 1.255): M.face((0, y, s * (zo + .008)), 13.4, .014, s, gold, 1, 'lines')
+            if royal: M.box((0, 3.04, s * (zo + .004)), (13.4, .02, .008), gold, 1, 0, 'lines'); M.box((0, 3.25, s * (zo + .004)), (13.4, .02, .008), gold, 1, 0, 'lines')
+            for x in bays[:-1]: M.box((x + .87, 2.54, s * (zo + .008)), (.045, .80, .016), gold if royal else dark, 1 if royal else 11, 0, 'bands')
+            if level < 1:
+                for x, q in ((-4.36, no), (4.36, no), (0, '1' if royal else '2')): M.box((x, 1.70, s * (zo + .008)), (.62 if len(q) > 1 else .34, .30, .016), dark, 11, .004, 'plates'); M.text(q, (x, 1.70, s * (zo + .016)), (s, 0, 0), (0, 1, 0), .17, gold, 1, .006, 0)
+            if royal:   # a crown between the middle bays
+                for x in (-2.62, 2.62): M.lathe((x, 1.68, s * (zo + .002)), (0, 0, s), [(0, .27), (.012, .26), (.014, .235), (.008, .23), (.008, 0)], gold, 1, 26, name='plates'); M.box((x, 1.60, s * (zo + .02)), (.24, .05, .02), gold, 1, .006, 'small'); [M.obox((x + d, 1.69, s * (zo + .02)), V(.028, 0, 0) + V(0, d * .3, 0), V(-d * .25, .075, 0), V(0, 0, .008), gold, 1, .004, 'small') for d in (-.09, 0, .09)]; [M.lathe((x + d * 1.25, 1.785, s * (zo + .012)), (0, 0, s), [(0, .024), (.012, .018), (.018, 0)], gold, 1, 8, name='small') for d in (-.09, 0, .09)]
+        # ends with a door, balconies with railings, steps, posts, brake wheel
+        for e in (-1, 1):
+            X = e * 6.77
+            for a, b in ((-1.42, -.40), (.40, 1.42)): M.box((X, 2.24, (a + b) / 2), (.04, 2.12, b - a), c1, 11, 0, 'side'); M.box((e * 6.735, 2.24, (a + b) / 2), (.02, 2.12, b - a - .04), WD, 7, 0, 'panels')
+            M.box((X, 3.2, 0), (.04, .2, .8), c1, 11, 0, 'side')
+            if low: M.box((X, 2.15, 0), (.04, 1.95, .8), WD, 11, 0, 'side')
+            else:
+                for y, h in ((1.60, .84), (3.02, .16)): M.box((X - e * .008, y, 0), (.035, h, .76), WD, 11, .006, 'side')
+                for z in (-.31, .31): M.box((X - e * .008, 2.48, z), (.035, .92, .14), WD, 11, .006, 'side')
+                M.box((X, 2.48, 0), (.01, .92, .48), GLASS, 2, 0, 'glass'); M.lathe((X + e * .012, 2.02, .31), (e, 0, 0), [(0, .02), (.03, .02), (.035, .032), (.06, .032), (.065, 0)], BR, 1, 10, name='small'); M.box((X + e * .015, 1.60, 0), (.012, .56, .50), dark, 11, .005, 'plates')
+                for z in (-.95, .95): M.box((X + e * .024, 2.54, z), (.008, .60, .56), dark, 11, 0, 'plates')
+            M.box((e * 7.02, 1.16, 0), (.56, .06, 2.70), (.36, .28, .20), 3, .008, 'boards')
+            for s in (-1, 1):
+                M.tube([(e * 7.24, 1.18, s * 1.30), (e * 7.24, 3.28, s * 1.30)], .026, DK, 3, 7, 'posts'); M.tube([(e * 7.24, 1.98, s * 1.30), (e * 7.24, 2.04, s * 1.16), (e * 7.24, 2.04, s * .46), (e * 7.24, 1.98, s * .40), (e * 7.24, 1.18, s * .40)], .020, DK, 3, 6, 'posts')
+                for k in range(6): M.tube([(e * 7.24, 1.19, s * (.54 + k * .13)), (e * 7.24, 2.03, s * (.54 + k * .13))], .009, gold if royal else DK, 1 if royal else 3, 4, 'handrail')
+                for y, w, q in ((.84, 0, .30), (.48, .06, .30)): M.box((e * 7.02, y, s * (1.36 + w)), (.46, .035, q), (.36, .28, .20), 3, .008, 'boards')
+                for d in (-.22, .22): M.box((e * 7.02 + d, .80, s * 1.30), (.03, .68, .04), DK, 3, 0, 'steps')
+                rail(M, [(e * 6.82, 1.5, s * 1.46), (e * 6.82, 2.5, s * 1.46)], .014, 2, (0, 0, -s * .05), BR)
+            M.tube([(e * 7.16, 1.18, -.80), (e * 7.16, 2.12, -.80)], .016, DK, 3, 6, 'small'); M.lathe((e * 7.16, 2.12, -.80), (0, 1, 0), [(0, .13), (.02, .15), (.03, .13), (.01, .12), (0, .13)], ST, 1, 16, name='small'); M.lathe((e * 6.80, 2.98, .62), (e, 0, 0), [(0, 0), (0, .05), (.06, .07), (.14, .06), (.15, 0)], LAMP, 4, 12, name='lamps')
+        # ---- roof: a low curve to the clerestory with its small windows, the top bending down over the balconies
+        n = (6, 4, 2, 1)[level]; end = 7.42; q = [i / n for i in range(n + 1)]
+        for s in (-1, 1):
+            arc = [(3.30 + .27 * sin(t * pi / 2), s * (1.50 - .86 * t)) for t in q]
+            M.loft([[(x, y, z) for y, z in arc] for x in (-end, end)], roofc, 3, s, 'roof'); M.loft([[(x, y - .05, z) for y, z in arc] for x in (-end, end)], BLIND, 7, -s, 'roof'); M.box((0, 3.285, s * 1.49), (2 * end, .05, .03), dark, 11, .006, 'roof')
+            for e in (-1, 1): M.add([V(e * end, y - d, z) for y, z in arc for d in (0, .05)], [V(e, 0, 0)] * (2 * n + 2), [t for i in range(n) for t in ((2 * i, 2 * i + 1, 2 * i + 3), (2 * i, 2 * i + 3, 2 * i + 2))], dark, 11, 'roof')
+            M.box((0, 3.70, s * .64), (12.7, .24, .03), c1, 11, 0, 'clear')
+            for x in [-5.67 + k * .81 for k in range(15)]:
+                M.box((x, 3.71, s * .662), (.52, .13, .008), GLASS if level < 2 else (.26, .30, .32), 2 if level < 2 else 11, 0, 'glass')
+                if level < 2: M.face((x, 3.71, s * .660), .58, .19, s, gold if royal else c2, 11, 'glassbars')
+        def top(x, z): u = max(0, abs(x) - 6.1) / (end - 6.1); return 3.82 + .10 * (1 - (z / .78) ** 2) - (.40 * u ** 1.8 if u > 0 else 0) * (1 - .0 * abs(z))
+        xs = [-end + (end - 6.1) * i / n for i in range(n + 1)]; xs = xs + [-x for x in xs[::-1]]; zs = [-.78 + 1.56 * i / (2 * n) for i in range(2 * n + 1)]
+        M.loft([[(x, top(x, z), z) for z in zs] for x in xs], roofc, 3, 1, 'roof'); M.loft([[(x, top(x, z) - .04, z) for z in zs] for x in xs], BLIND, 7, -1, 'roof')
+        for s in (-1, 1): M.loft([[(x, top(x, .78) - d, s * .78) for d in (0, .04)] for x in xs], dark, 11, s, 'roof')
+        for e in (-1, 1): M.box((e * 6.36, 3.68, 0), (.03, .26, 1.26), c1, 11, 0, 'clear')
+        for x in (-4.5, -1.5, 1.5, 4.5): M.lathe((x, 3.90, 0), (0, 1, 0), [(0, .07), (.07, .06), (.07, .14), (.10, .15), (.15, 0)], DK, 3, 10, name='valves')
+        for x in [b + .87 for b in bays[:-1]]:
+            for s in (-1, 1): M.lathe((x - .16, 3.52, s * 1.0), (1, 0, 0), [(0, 0), (0, .05), (.32, .05), (.32, 0)], roofc, 3, 6, name='small')
+        # ---- inside: benches back to back, a walkway, racks, hanging lamps
+        for x in bays:
+            for s in (-1, 1):
+                for f in (-1, 1):
+                    M.box((x + f * .60, 1.60, s * .88), (.46, .12, .92), VELVET if royal else SEAT, 7, .02 if level < 1 else 0, 'seats'); M.box((x + f * .84, 2.0, s * .88), (.08, .86, .92), VELVET if royal else SEAT, 7, 0, 'seats'); M.box((x + f * .62, 1.36, s * .88), (.38, .36, .86), WD, 7, 0, 'panels')
+        for s in (-1, 1): M.box((0, 2.98, s * 1.18), (13.0, .025, .30), (.72, .62, .38), 7, 0, 'panels')
+        for x in (-5.2, -1.74, 1.74, 5.2): M.cyl((x, 3.36, 0), (x, 3.72, 0), .012, BR, 1, 5, bevel=0, name='small'); M.lathe((x, 3.16, 0), (0, 1, 0), [(0, 0), (.02, .09), (.10, .13), (.18, .09), (.20, 0)], LAMP, 4, 12, name='lights')
+        return M
+    return make
+
+
 def check(n, M):
     if n not in ('loco01', 'tender01'): return
     """the model's side view (red) over the drawing: <scratch or .>/check-<name>.png"""
@@ -363,7 +469,8 @@ def check(n, M):
     for t in M.t: d.polygon([(x0 + M.p[q][0] * sx, y0 + M.p[q][1] * sy) for q in t], fill=255)
     red = Image.new('RGB', im.size, (255, 90, 70)); im = Image.composite(Image.blend(im, red, .45), im, o); f = os.path.join(os.environ.get('OUT', '.'), f'check-{n}.png'); im.save(f); lo, hi = M.bounds(); print(n, 'length', round(hi[0] - lo[0], 3), 'height', round(hi[1], 3), 'width', round(hi[2] - lo[2], 3), '→', f)
 
-ALL = {'loco01': loco01, 'tender01': tender01, 'loco': loco, 'tender': tender}
+ALL = {'loco01': loco01, 'tender01': tender01, 'loco': loco, 'tender': tender,
+       'coachRed': coach((.66, .17, .14), (.94, .87, .70), '101'), 'coachGreen': coach((.17, .40, .27), (.94, .88, .72), '102'), 'coachRoyal': coach((.12, .18, .44), (.95, .89, .74), '1', True)}
 if __name__ == '__main__':
     op = [a for a in sys.argv[1:] if a[:2] == '--']
     for n in [a for a in sys.argv[1:] if a[:2] != '--'] or ALL:
@@ -376,5 +483,5 @@ if __name__ == '__main__':
             if '--flicker' in op:
                 if l == 0: M.flicker()
                 continue
-            if l < 3: M.shade((40, 24, 16)[l])
+            if l < 3: M.shade((40, 24, 16)[l], flat=('side', 'lines', 'roof', 'clear', 'glassbars', 'panels', 'bands') if n.startswith('coach') else ())
             M.save(n if l == 0 else f'{n}@{l}')

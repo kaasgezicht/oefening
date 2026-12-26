@@ -55,6 +55,9 @@ class Model:
                     for w in (-1, 1): T.append(tuple(at[(f, s, t, w)] for f in range(3)))
         M.add(P, N, T, col, mat, name)
     def box(M, c, size, col, mat=0, bevel=.015, name='box'): M.obox(c, V(size[0] / 2, 0, 0), V(0, size[1] / 2, 0), V(0, 0, size[2] / 2), col, mat, bevel, name)
+    def face(M, c, w, h, s, col, mat=0, name='box'):
+        """only the outer side of a flat strip on a wall: middle, width, height, side (+1 / -1): two triangles"""
+        c = V(*c); M.add([c + V(i * w / 2, j * h / 2, 0) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [V(0, 0, s)] * 4, [(0, 1, 2), (0, 2, 3)], col, mat, name)
     def bar(M, a, b, z, w, d, col, mat=0, bevel=.012, name='bar'):
         """a flat bar in the side view from a to b (x, y) at depth z: w high, d thick"""
         q = V(b[0] - a[0], b[1] - a[1], 0); l = np.linalg.norm(q); u = q / l; M.obox(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z), u * l / 2, V(-u[1], u[0], 0) * w / 2, V(0, 0, d / 2), col, mat, bevel, name)
@@ -110,10 +113,13 @@ class Model:
         for k in range(n): q = V(*a) + (V(*b) - V(*a)) * (k + .5) / n; M.lathe(q, nz, [(0, r), (r * .6, r * .7), (r * .8, 0)], col, mat, 5, sharp=80, name='rivets')
 
     # ---- parts every vehicle has
-    def wheel(M, x, r, z, col, spokes=0, crank=None, weight=0, tyre=(.52, .53, .55), seg=None, w=.13):
+    def wheel(M, x, r, z, col, spokes=0, crank=None, weight=0, tyre=(.52, .53, .55), seg=None, w=.13, lite=False):
         """a wheel with tyre and flange; spokes 0: a disc. crank (radius, angle): the boss of its pin; weight: how wide its counterweight is (rad)"""
         s = 1 if z > 0 else -1; y = r; M.move(1, x, y, r); seg = seg or (40 if r > .8 else 28); o = V(x, y, z); d = V(0, 0, s); h = w / 2
         if M.level == 3: M.lathe(o, d, [(-h, r * .8), (-h, r), (h, r), (h, r - .08)], tyre, 1, 40 if r > .8 else 30, name='tyres'); M.lathe(o, d, [(h * .8, r - .06), (h * .8, 0)], tuple(q * .7 for q in col), 0, 40 if r > .8 else 30, name='tyres'); M.move(); return
+        if lite:   # (coaches and wagons: many, small and half hidden)
+            seg = (22, 18, 14, 10)[M.level]; M.lathe(o, d, [(-h - .03, r - .08), (-h - .03, r + .026), (-h + .01, r + .02), (-h + .025, r), (h, r - .008), (h, r - .08)], tyre, 1, seg, name='tyres')
+            M.lathe(o, d, [(h, r - .08), (h - .03, r - .09), (h - .055, .16 * r + .06), (h + .012, .14 * r + .05), (h + .012, 0)], col, 0, seg, name='tyres'); M.move(); return
         if M.level == 2: M.lathe(o, d, [(-h, r - .09), (-h, r), (h, r), (h, r - .09), (-h, r - .09)], tyre, 1, seg, name='tyres')
         else: M.lathe(o, d, [(-h - .03, r - .09), (-h - .03, r + .012), (-h - .012, r + .028), (-h + .012, r + .022), (-h + .03, r), (h - .008, r - .004), (h, r - .012), (h, r - .075), (-h - .03, r - .09)], tyre, 1, seg, sharp=50, name='tyres')
         M.lathe(o, d, [(-h, r - .15), (-h, r - .07), (h - .015, r - .07), (h - .015, r - .14), (h - .03, r - .15), (-h, r - .15)], col, 0, seg, name='rims'); hub = .13 * r + .06
@@ -141,25 +147,29 @@ class Model:
         for z in (-.05, .05): M.tube([(x + e * .24, y, z), (x + e * .27, y - .22, z), (x + e * .22, y - .42, z)], .017, dark, 3, 6, 'coupling')
         M.cyl((x + e * .22, y - .26, -.08), (x + e * .22, y - .26, .08), .03, dark, 3, 8, name='coupling')
         for z in (-.36, .36): M.tube([(x, y - .02, z), (x + e * .14, y - .04, z), (x + e * .2, y - .3, z * 1.05), (x + e * .16, y - .46, z * 1.1)], .028, (.07, .07, .075), 3, 7, 'hoses'); M.cyl((x + e * .165, y - .44, z * 1.1), (x + e * .15, y - .52, z * 1.1), .042, red, 0, 8, name='hoses')
-    def text(M, s, o, right, up, h, col, mat=1, d=.012):
+    def text(M, s, o, right, up, h, col, mat=1, d=.012, bevel=.004):
         """figures of flat strokes: o = middle, right and up = the way they read"""
         R, U = unit(right), unit(up); O = V(*o); nz = np.cross(R, U); w, t = h * .56, h * .15; seg = {'0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgcde', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg'}
         P = {'a': (0, 1, 1, 0), 'd': (0, -1, 1, 0), 'g': (0, 0, 1, 0), 'b': (1, .5, 0, 1), 'c': (1, -.5, 0, 1), 'e': (-1, -.5, 0, 1), 'f': (-1, .5, 0, 1)}; adv = [h * (.35 if q in ' 1' else .82) for q in s]; x = -sum(adv) / 2
         for q, a in zip(s, adv):
             for g in seg.get(q, ''):
-                i, j, hz, vt = P[g]; cx = x + a / 2 + (0 if q == '1' else i * (w - t) / 2); M.obox(O + R * cx + U * j * (h - t) / 2 + nz * d / 2, R * (w / 2 if hz else t / 2), U * (h / 4 + t / 4 if vt else t / 2), nz * d / 2, col, mat, .004, 'figures')
+                i, j, hz, vt = P[g]; cx = x + a / 2 + (0 if q == '1' else i * (w - t) / 2); M.obox(O + R * cx + U * j * (h - t) / 2 + nz * d / 2, R * (w / 2 if hz else t / 2), U * (h / 4 + t / 4 if vt else t / 2), nz * d / 2, col, mat, bevel, 'figures')
             x += a
 
     # ---- the file
-    def shade(M, rays=28, far=1.1, strength=.62):
-        """darkens what lies in a corner: the share of rays from each vertex that hit something within `far`"""
+    def shade(M, rays=28, far=1.1, strength=.62, flat=()):
+        """darkens what lies in a corner: the share of rays from each vertex that hit something within `far`; the names in `flat` are large
+        boards with corners only where things meet: they are measured in their middle, or the whole wall goes dark"""
         try: import bpy; from mathutils.bvhtree import BVHTree; from mathutils import Vector
         except ImportError: print('no bpy: without soft shadow'); return
-        tree = BVHTree.FromPolygons([tuple(q) for q in M.p], M.t); ga = math.pi * (3 - 5 ** .5); done = {}
+        tree = BVHTree.FromPolygons([tuple(q) for q in M.p], M.t); ga = math.pi * (3 - 5 ** .5); done = {}; mid = {}
+        for i, t in enumerate(M.t):
+            if M.of[i][1] in flat: [mid.setdefault(int(q), []).append(sum(M.p[k] for k in t) / 3) for q in t]
         dirs = [(math.sqrt((k + .5) / rays), k * ga, math.sqrt(1 - (k + .5) / rays)) for k in range(rays)]
         for i, (p, n) in enumerate(zip(M.p, M.n)):
             if M.c[i][3] in (2, 4): continue
             key = (*np.round(p, 3), *np.round(n, 2)); o = done.get(key)
+            if i in mid: p = p * .35 + sum(mid[i]) / len(mid[i]) * .65; key = (*key, i); o = None
             if o is None:
                 _, u, w = frame(n); o = 0; P = Vector(p + n * .012)
                 for r, a, z in dirs:
