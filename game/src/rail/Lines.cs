@@ -25,8 +25,8 @@ public partial class Trains
 	/// a change to the stops, for every train of its line; each goes on to where it was going
 	void Edit(Train tr, Action change, int was = 0, int now = 0)
 	{
-		var M = (tr.Line == null ? new List<Train>() : On(tr.Line)).Append(tr).Distinct().Select(t => (t, to: Target(t))).ToList(); change();
-		foreach (var (t, to) in M) { t.Orders = tr.Orders; t.Back = tr.Back; Keep(t, was != 0 && to == was ? now : to); t.TurnK = -1; } tr.Line?.Forget();
+		var M = (tr.Line == null ? new List<Train>() : On(tr.Line)).Append(tr).Distinct().Select(t => (t, to: Target(t))).ToList(); change(); foreach (int k in tr.Conds.Keys.Where(k => !tr.Orders.Contains(k)).ToList()) { int c = tr.Conds[k]; tr.Conds.Remove(k); if (k == was) tr.Conds[now] = c; }
+		foreach (var (t, to) in M) { t.Orders = tr.Orders; t.Back = tr.Back; t.Conds = tr.Conds; t.WaitMax = tr.WaitMax; Keep(t, was != 0 && to == was ? now : to); t.TurnK = -1; } tr.Line?.Forget();
 	}
 	/// a new line from this train's stops. Null: there are nine already
 	public Line NewLine(Train tr)
@@ -34,9 +34,9 @@ public partial class Trains
 		var L = Lines; int no = Enumerable.Range(1, Line.Max).FirstOrDefault(i => L.All(l => l.No != i)); if (no == 0) return null; LeaveLine(tr);
 		return tr.Line = new Line { No = no, Col = no - 1, Name = $"Line {no}" };
 	}
-	public void Join(Train tr, Line l) { if (tr.Line == l || On(l).FirstOrDefault() is not { } m) return; LeaveLine(tr); int to = Target(tr); tr.Orders = m.Orders; tr.Back = m.Back; tr.Line = l; tr.TurnK = -1; Keep(tr, to); }
+	public void Join(Train tr, Line l) { if (tr.Line == l || On(l).FirstOrDefault() is not { } m) return; LeaveLine(tr); int to = Target(tr); tr.Orders = m.Orders; tr.Back = m.Back; tr.Conds = m.Conds; tr.WaitMax = m.WaitMax; tr.Line = l; tr.TurnK = -1; Keep(tr, to); }
 	/// it keeps the stops, for itself
-	public void LeaveLine(Train tr) { if (tr.Line == null) return; tr.Line = null; tr.Orders = tr.Orders.ToList(); }
+	public void LeaveLine(Train tr) { if (tr.Line == null) return; tr.Line = null; tr.Orders = tr.Orders.ToList(); tr.Conds = new(tr.Conds); }
 
 	/// the train could leave this stop now: must it wait for the sake of its line?
 	bool Spreads(Train tr, float dt)

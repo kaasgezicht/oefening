@@ -1139,6 +1139,7 @@ public partial class Main
 			if (Want("waiting")) await TestWaiting(Check);
 			if (Want("orders")) await TestOrders(Check);
 			if (Want("lines")) await TestLines(Check);
+			if (Want("conditions")) await TestConditions(Check);
 			if (Want("diamond")) await TestDiamond(Check);
 			if (Want("routes")) await TestRoutes(Check);
 			if (Want("riddles")) await TestRiddles(Check);

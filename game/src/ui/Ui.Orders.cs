@@ -70,6 +70,9 @@ public partial class Ui
 	void NextRow(int i) { main.World.Trains.GoNext(ordersTr, i); Toast($"{ordersTr.Name} goes to {main.World.Net.Stations.Find(q => q.Id == ordersTr.Orders[i])?.Name} next"); OrdersPanel(); }
 	void SideRow(int i) { var P = SidesOf(i); if (P.Count < 2) { Toast("This station has one platform"); return; } main.World.Trains.NextPlatform(ordersTr, i); OrdersPanel(); }
 	List<Station> SidesOf(int i) => main.World.Net.Stations.Find(q => q.Id == ordersTr.Orders[i]) is { } s ? main.World.Trains.Platforms(s) : new();
+	void WaitRow(int i) { var T = main.World.Trains; int c = (Trains.Cond(ordersTr, ordersTr.Orders[i]) + 1) % Trains.CondSays.Length; T.SetCond(ordersTr, i, c); Toast(c switch { Trains.CondFull => $"It waits here until it is full, at most {WaitSays(ordersTr.WaitMax)}", Trains.CondTrain => $"It waits here for another train, at most {WaitSays(ordersTr.WaitMax)}: passengers change", _ => "It leaves when everybody is in" }); OrdersPanel(); }
+	static string WaitSays(float s) => s % 60 == 0 ? Many((int)(s / 60), "minute") : $"{s / 60:0.0} minutes";
+	Station N0(int id) => main.World.Net.Stations.Find(q => q.Id == id);
 	void TurnOrders() { if (ordersTr.Orders.Count < 3) { Toast("With one or two stops that is the same"); return; } main.World.Trains.ThereAndBack(ordersTr, !ordersTr.Back); OrdersPanel(); }
 
 	// ---- the train's line (rail/Lines.cs): a row of numbers in their colours; a click puts the train on it, again takes it off
@@ -102,6 +105,7 @@ public partial class Ui
 			case Key.Backspace: case Key.Delete: if (RowOk()) DropRow(oRow); return true;
 			case Key.G: if (RowOk()) NextRow(oRow); return true;
 			case Key.P: if (RowOk()) SideRow(oRow); return true;
+			case Key.C: if (RowOk()) WaitRow(oRow); return true;
 			case Key.T: TurnOrders(); return true;
 			case Key.N: MakeLine(ordersTr); return true;
 			case >= Key.Key1 and <= Key.Key9: PickLine((int)(k - Key.Key0)); return true;
@@ -140,18 +144,19 @@ public partial class Ui
 		for (int k = 0; k < tr.Orders.Count; k++)
 		{
 			int i = k; if (N.Stations.Find(q => q.Id == tr.Orders[i]) is not { } s) continue; var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", (int)(3 * S)); oList.AddChild(row); bool me = i == oRow; var sides = SidesOf(i);
-			var b = B(row, $"{(i == next ? "▸ " : "")}{i + 1}. {main.World.Trains.Home(s).Name}{(sides.Count > 1 ? $" ({sides.IndexOf(s) + 1})" : "")}", () => { oRow = i; OrdersPanel(); }, null, me); b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; b.ClipText = true; b.Alignment = HorizontalAlignment.Left; b.CustomMinimumSize = new Vector2(60 * S, b.CustomMinimumSize.Y);
+			var b = B(row, $"{(i == next ? "▸ " : "")}{i + 1}. {main.World.Trains.Home(s).Name}{(sides.Count > 1 ? $" ({sides.IndexOf(s) + 1})" : "")}{(me ? "" : Trains.Cond(tr, s.Id) switch { Trains.CondFull => " · until full", Trains.CondTrain => " · for a train", _ => "" })}", () => { oRow = i; OrdersPanel(); }, null, me); b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; b.ClipText = true; b.Alignment = HorizontalAlignment.Left; b.CustomMinimumSize = new Vector2(60 * S, b.CustomMinimumSize.Y);
 			B(row, "▲", () => MoveRow(i, -1)).Disabled = i == 0; B(row, "▼", () => MoveRow(i, 1)).Disabled = i == tr.Orders.Count - 1; B(row, "✕", () => DropRow(i));
 			if (OrdersWay.bad[i] is { } bad) { var t = Text("⚠ " + bad, 12, true); t.AutowrapMode = TextServer.AutowrapMode.Off; t.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; t.TooltipText = bad; t.AddThemeColorOverride("font_color", new Color(0.72f, 0.16f, 0.08f)); oList.AddChild(t); }
-			if (me) { var more = new HBoxContainer(); more.AddThemeConstantOverride("separation", (int)(4 * S)); oList.AddChild(more); more.AddChild(new Control { CustomMinimumSize = new Vector2(12 * S, 0) }); if (i != next) B(more, "Go there next", () => NextRow(i), K("orders.go")); if (sides.Count > 1) B(more, $"Platform {(sides.IndexOf(s) + 1) % sides.Count + 1}", () => SideRow(i), K("orders.side")); if (more.GetChildCount() == 1) more.QueueFree(); seen = row; }
+			if (me) { HBoxContainer Under() { var u = new HBoxContainer(); u.AddThemeConstantOverride("separation", (int)(4 * S)); oList.AddChild(u); u.AddChild(new Control { CustomMinimumSize = new Vector2(12 * S, 0) }); return u; } var more = Under(); B(more, Trains.CondSays[Trains.Cond(tr, s.Id)], () => WaitRow(i), K("orders.wait")); if (i != next) B(more, "Go there next", () => NextRow(i), K("orders.go")); if (sides.Count > 1) B(i != next ? Under() : more, $"Platform {(sides.IndexOf(s) + 1) % sides.Count + 1}", () => SideRow(i), K("orders.side")); seen = row; }
 		}
+		var pass = main.World.Trains.Passes(tr, OrdersWay.line); if (pass.Count > 0) { var t = Text($"Passes {string.Join(", ", pass.Take(3).Select(q => q.Name))}{(pass.Count > 3 ? $" and {pass.Count - 3} more" : "")} without stopping", 12); col.AddChild(t); }
 		float high = Math.Min(oList.GetCombinedMinimumSize().Y + 2, vp.Y - 330 * S); oScroll.CustomMinimumSize = new Vector2(0, Math.Max(0, high)); oScroll.Visible = tr.Orders.Count > 0;
 		var r = new HFlowContainer(); r.AddThemeConstantOverride("h_separation", (int)(5 * S)); r.AddThemeConstantOverride("v_separation", (int)(4 * S)); col.AddChild(r);
 		if (tr.Orders.Count > 2) B(r, tr.Back ? "There and back" : "Round and round", TurnOrders, K("orders.turn"));
 		B(r, "Times, speed, line", () => ShowTimes(tr), K("orders.more")); if (MapNow == null) B(r, "Map", () => ShowMap(), K("orders.map")); B(r, "Done", MapNow != null ? CloseMap : EndOrders, K("orders.done"), true);
 		if (seen != null) { var sc = oScroll; Callable.From(() => { if (IsInstanceValid(sc) && IsInstanceValid(seen)) { sc.ScrollVertical = (int)keep; sc.EnsureControlVisible(seen); } }).CallDeferred(); }
 	}
-	string Sig() => $"{ordersTr.Line?.No},{ordersTr.Line?.Col},{ordersTr.Line?.Name},{main.World.Trains.Lines.Count},{(ordersTr.Line == null ? 0 : main.World.Trains.On(ordersTr.Line).Count)};{string.Join(",", ordersTr.Orders)};{ordersTr.OrderIdx};{ordersTr.Back};{main.World.Net.Segs.Count};{main.World.Net.Stations.Count};{Pad.Active};{ordersTr.LastStation};{ordersTr.Arrived}";
+	string Sig() => $"{ordersTr.Line?.No},{ordersTr.Line?.Col},{ordersTr.Line?.Name},{main.World.Trains.Lines.Count},{(ordersTr.Line == null ? 0 : main.World.Trains.On(ordersTr.Line).Count)};{string.Join(",", ordersTr.Orders)};{string.Join(",", ordersTr.Conds)};{ordersTr.OrderIdx};{ordersTr.Back};{main.World.Net.Segs.Count};{main.World.Net.Stations.Count};{Pad.Active};{ordersTr.LastStation};{ordersTr.Arrived}";
 	/// from TrainsTick: the train goes on while its stops are chosen
 	void OrdersTick() { if (!OrdersOn) return; if (main.World?.Trains?.List.Contains(ordersTr) != true) { CloseCard(); return; } if (Marked != null && !main.World.Net.Stations.Contains(Marked)) MarkNear(null); if (Sig() != oSig || card == null || !IsInstanceValid(card) || card.IsQueuedForDeletion()) OrdersPanel(); }
 
@@ -165,6 +170,11 @@ public partial class Ui
 		b.AddChild(Slider("Timetable: leave stations", 0, 120, 15, tr.Interval, v => v == 0 ? "when loaded (after the stop)" : $"on the clock, every {v:0} minutes", v => tr.Interval = (int)v));
 		b.AddChild(Slider("Line speed", 15, 120, 5, tr.AutoKmh, v => $"{v:0} km/h", v => tr.AutoKmh = v)); b.AddChild(new HSeparator());
 		if (row >= 0 && row < tr.Orders.Count && SidesOf(row) is { Count: > 1 } sides) b.AddChild(Choice($"Stop {row + 1}, {T.Home(sides[0]).Name}", sides.Select((_, i) => $"Platform {i + 1}").ToArray(), sides.FindIndex(q => q.Id == tr.Orders[row]), i => { while (tr.Orders[row] != sides[i].Id) T.NextPlatform(tr, row); }));
+		if (row >= 0 && row < tr.Orders.Count && N0(tr.Orders[row]) is { } r0 && T.Home(r0) is { } rs)
+		{
+			b.AddChild(Choice($"At stop {row + 1}, {rs.Name}", Trains.CondSays, Trains.Cond(tr, tr.Orders[row]), i => T.SetCond(tr, row, i)));
+			b.AddChild(Slider("Waits at most", Trains.WaitLeast, Trains.WaitMost, 30, tr.WaitMax, v => WaitSays(v), v => T.SetWait(tr, v)));
+		}
 		var L = T.List.Where(t => t != tr).ToList();
 		if (L.Count > 0 && tr.Orders.Count > 0) { int to = 0; b.AddChild(Choice("The same stops for", L.Select(t => t.Name).ToArray(), 0, i => to = i)); b.AddChild(Btn("Copy the stops", () => { T.CopyStops(tr, L[to]); Toast($"{L[to].Name} now has the same {Many(tr.Orders.Count, "stop")}"); }, small: true)); }
 		// its line: the same as the numbers in the panel (the pad comes here for it), and what is set once

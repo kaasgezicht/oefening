@@ -1,0 +1,93 @@
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.318 - Forward Mobile - Using Device #0: Unknown - llvmpipe (LLVM 20.1.2, 256 bits)
+ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
+ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
+ERROR: Condition "status < 0" is true. Returning: ERR_CANT_OPEN
+   at: init_output_device (drivers/alsa/audio_driver_alsa.cpp:97)
+WARNING: All audio drivers failed, falling back to the dummy driver.
+     at: initialize (servers/audio/audio_server.cpp:258)
+
+Trein build 0, Linux GenericDevice, 4 cores, 2 workers
+GPU llvmpipe (LLVM 20.1.2, 256 bits) (Unknown, 1.4.318), renderer mobile, screen (1280, 800), settings {"Quality":"medium","RenderScale":0.67,"Shadows":true,"ShadowDistance":260,"TreeDistance":3000,"Detail":1,"Clouds":true,"VolClouds":true,"CloudSteps":18,"CloudHalf":false,"WaterSimple":false,"PlantShadows":2,"HouseDetail":1,"Life":2,"FxHalf":false,"Msaa":2,"FpsCap":0,"VSync":true,"FullScreen":true,"AutoRes":0,"TallGrass":2,"TextSize":1,"ShowPerf":false,"Music":false,"Volume":0.8,"MusicOn":true,"MusicVolume":0.55,"AmbVolume":0.8,"Tides":false,"SeaMonsters":2,"Fright":1,"TrainWay":true,"SonarWater":false,"BoatSway":0.6,"ShowFps":false,"PayFloat":true,"PayCoin":true,"SoundFx":true,"EvenTrack":false,"Derail":false,"GuideSeen":false,"HintsSeen":"sub,subdive,sublamp,sublook,subclaw,subping,boat","DerailAccel":3,"TrackWear":false,"TownNames":true,"StationNames":false,"TownLabelSize":0.55,"TownLabelRange":2500,"TownShowLevel":true,"TownShowHouses":false,"TownShowGrowth":false,"TownShowRiders":false,"Lighting":1,"ShadowQuality":1,"Ssao":false,"Ssil":false,"Sdfgi":false,"VolFog":false,"Ssr":false,"Fsr2":false,"BestLight":false}
+ui scale 1.00 (dpi 95, density 1.00, text size 1.00, screen 1280×800)
+lighting: F+ False, level 1, shadows 1, AO False, SSIL False, SDFGI False, fog False, SSR False, FSR2 False
+beaches: 2743 cells shaped, nearly level coast 0.3 % -> 0.0 %
+villages: 3 sites from 16 candidates; layouts 77 ms
+villages: 3 laid out (32 houses: Wolkentop cluster 15, Rietmeer hill 12, Molendorp hill 5)
+villages laid out in 89 ms
+world: terrain ms 564, erosion ms 1142, carved cells 65, streams 246, stream points 4490, lakes 1, river cells 32, fall cells 0, trenches 1, deep ms 87, water ms 1674, total ms 1765
+ground: 5 levels, leaves 256 m, ranges 614–9830 m
+ground built (512² cells)
+water built
+track view ready
+wildlife: 121 deer, 69 wild boar, 18 foxes, 83 rabbits, 4 crow flocks
+coast: 1 lighthouses on 1 islands, 3 fishing harbours, 4 wrecks, 40 seagulls; sea life: 8 whales, 5 dolphin pods, 10 fish schools
+fishing: 10 fishing grounds off 3 harbours
+farms: 3 villages, refused wet 146, steep 88, field 1; 5 fields (3 pastures), 11 farm animals
+plants placed (34685 props in 558 tiles, 478 ms)
+dive: no place for a wreck in zone 1 (best 5.1 m uneven)
+dive: no place for a wreck in zone 3 (best -1.0 m uneven)
+dive: no place for a wreck in zone 3 (best -1.0 m uneven)
+dive: no place for a wreck in zone 3 (best -1.0 m uneven)
+monsters: 2 young squids with a garden, 2 lantern fish, an old whale
+charts: A line at 2766,2812, 20 m; B line at 3645,2166, 50 m; C away at 991,581, 115 m
+monsters: a Kraken at (3168.5884, -195.30434, 732.86475), its eyes 39 m off and 12 m up
+monsters: 1 giant squids in 0.9 km² of deep water
+dive: the ferry lies 166 m deep at 3553,692, 19.1 m uneven
+settled round the start in 203 ms (47754 props)
+lighting: F+ False, level 1, shadows 1, AO False, SSIL False, SDFGI False, fog False, SSR False, FSR2 False
+game shown: 4 km, seed 39536
+world loaded
+frame 1 (0.0 s): 41 ms, 4 draws, 0k tris + 0k in shadows, static 68 MB, video 354 MB, textures 50 MB, buffers 269 MB, C# 136 MB, 47754 props, 466 nodes
+origin moved to 2048,3072
+frame 2 (0.2 s): 126 ms, 60 draws, 163k tris + 9k in shadows, static 71 MB, video 410 MB, textures 78 MB, buffers 294 MB, C# 129 MB, 47754 props, 472 nodes
+frame 3 (0.3 s): 140 ms, 69 draws, 182k tris + 9k in shadows, static 73 MB, video 411 MB, textures 78 MB, buffers 295 MB, C# 130 MB, 47754 props, 521 nodes
+villages: 2 houses taken down for the track
+track built: 20 m, up to 4 %, cutting 7 m deep, 1 pieces
+track built: 135 m, curves 345 m radius, up to 4 %, tunnel 135 m, 1 pieces
+track built: 135 m, curves 345 m radius, up to 4 %, tunnel 135 m, 1 pieces
+track built: 20 m, up to 4 %, tunnel 20 m, 1 pieces
+villages: 5 houses taken down for the track
+track built: 135 m, curves 345 m radius, up to 4 %, tunnel 135 m, 1 pieces
+track built: 20 m, up to 4 %, tunnel 20 m, 1 pieces
+villages: 4 houses taken down for the track
+frame 4 (0.4 s): 127 ms, 71 draws, 186k tris + 9k in shadows, static 99 MB, video 411 MB, textures 78 MB, buffers 295 MB, C# 173 MB, 47713 props, 1241 nodes
+frame 5 (0.6 s): 146 ms, 137 draws, 136k tris + 9k in shadows, static 80 MB, video 423 MB, textures 80 MB, buffers 302 MB, C# 156 MB, 47713 props, 628 nodes
+frame 6 (0.7 s): 121 ms, 140 draws, 140k tris + 11k in shadows, static 81 MB, video 423 MB, textures 80 MB, buffers 300 MB, C# 156 MB, 47713 props, 633 nodes
+waves: cascade 96 m: height ±1.20 m, slope 0.39, foam 0.31; cascade 24 m: height ±0.27 m, slope 0.39, foam 0.61; cascade 6 m: height ±0.06 m, slope 0.46, foam 0.50;
+frame 7 (0.8 s): 117 ms, 141 draws, 152k tris + 9k in shadows, static 82 MB, video 423 MB, textures 80 MB, buffers 300 MB, C# 156 MB, 47713 props, 642 nodes
+props drawn (triangles; F = far blocks): tree_birchF 59k, tree_oakF 63k, tree_pineF 21k, tree_spruce2 1k, tree_spruce6 1k, tree_spruceF 5k
+station Halte Heide: track levelled over 53 m (it was 0.88 m off level), steepest beside it 4.0 %
+station Halte Heide built (44 m platform)
+station Halte Bos: track levelled over 53 m (it was 1.04 m off level), steepest beside it 3.9 %
+station Halte Bos built (44 m platform)
+station Halte Meer: track levelled over 53 m (it was 0.04 m off level), steepest beside it 0.0 %
+station Halte Meer built (44 m platform)
+Train 1 added: 4 vehicles, 56 m
+Train 2 added: 3 vehicles, 40 m
+Train 1 at Halte Heide: 0 off, 0 on
+Train 2 at Halte Bos: 0 off, 0 on
+frame 15 (1.8 s): 134 ms, 93 draws, 199k tris + 6k in shadows, static 86 MB, video 425 MB, textures 80 MB, buffers 302 MB, C# 49 MB, 47706 props, 782 nodes
+frame 23 (2.9 s): 140 ms, 119 draws, 260k tris + 6k in shadows, static 93 MB, video 426 MB, textures 80 MB, buffers 303 MB, C# 49 MB, 47706 props, 872 nodes
+frame 31 (3.9 s): 140 ms, 119 draws, 260k tris + 6k in shadows, static 98 MB, video 426 MB, textures 80 MB, buffers 303 MB, C# 49 MB, 47706 props, 872 nodes
+frame 39 (5.0 s): 131 ms, 214 draws, 473k tris + 9k in shadows, static 103 MB, video 426 MB, textures 80 MB, buffers 303 MB, C# 49 MB, 47706 props, 1086 nodes
+frame 47 (6.1 s): 127 ms, 247 draws, 498k tris + 8k in shadows, static 106 MB, video 426 MB, textures 80 MB, buffers 303 MB, C# 50 MB, 47706 props, 1086 nodes
+music: day_waltz_op70_3
+frame 55 (7.1 s): 125 ms, 247 draws, 498k tris + 9k in shadows, static 108 MB, video 428 MB, textures 81 MB, buffers 303 MB, C# 49 MB, 47706 props, 1090 nodes
+frame 63 (8.2 s): 136 ms, 246 draws, 497k tris + 7k in shadows, static 110 MB, video 428 MB, textures 81 MB, buffers 303 MB, C# 50 MB, 47706 props, 1090 nodes
+frame 71 (9.3 s): 138 ms, 247 draws, 498k tris + 9k in shadows, static 112 MB, video 428 MB, textures 81 MB, buffers 303 MB, C# 50 MB, 47706 props, 1090 nodes
+frame 79 (10.3 s): 123 ms, 243 draws, 497k tris + 8k in shadows, static 115 MB, video 428 MB, textures 81 MB, buffers 303 MB, C# 50 MB, 47706 props, 1091 nodes
+frame 87 (11.4 s): 135 ms, 243 draws, 497k tris + 7k in shadows, static 117 MB, video 428 MB, textures 81 MB, buffers 303 MB, C# 50 MB, 47706 props, 1094 nodes
+orders scene: Train 1: where to?|Click the stations in the order you want.|On a line?|N|C|Passes Halte Meer without stopping|O|M|Esc|New line|▸ 1. Halte Heide|▲|▼|✕|Waits until full|2. Halte Bos · until full|▲|▼|✕|Times, speed, line|Map|Done; 1  Halte Heide / 2  Halte Bos / Halte Meer; way 867 m
+frame 95 (12.5 s): 133 ms, 243 draws, 496k tris + 7k in shadows, static 119 MB, video 428 MB, textures 81 MB, buffers 303 MB, C# 50 MB, 47706 props, 1097 nodes
+frame 103 (13.5 s): 122 ms, 242 draws, 497k tris + 6k in shadows, static 122 MB, video 428 MB, textures 81 MB, buffers 303 MB, C# 50 MB, 47706 props, 1095 nodes
+frame 111 (14.6 s): 134 ms, 242 draws, 497k tris + 6k in shadows, static 124 MB, video 428 MB, textures 81 MB, buffers 303 MB, C# 50 MB, 47706 props, 1091 nodes
+saved ../checks/port-conditions.png
+WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)

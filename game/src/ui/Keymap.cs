@@ -75,6 +75,7 @@ public static class Keymap
 		new() { Id = "orders.drop", Sit = new[] { "orders" }, What = "Take the chosen stop off", Mouse = "Click ✕", K = K(Key.Backspace), Alt = K(Key.Delete), P = P(JoyButton.Y) },
 		new() { Id = "orders.go", Sit = new[] { "orders" }, What = "Go to the chosen stop next", K = K(Key.G), P = P(JoyButton.X) },
 		new() { Id = "orders.side", Sit = new[] { "orders" }, What = "The chosen stop's other platform", K = K(Key.P), PadText = "View, there" },
+		new() { Id = "orders.wait", Sit = new[] { "orders" }, What = "The chosen stop: wait until full, for a train, or not", Mouse = "Click", K = K(Key.C), PadText = "View, there" },
 		new() { Id = "orders.map", Sit = new[] { "orders" }, What = "The same on the map, and back", K = K(Key.M), P = P(JoyButton.RightStick) },
 		new() { Id = "orders.turn", Sit = new[] { "orders" }, What = "There and back, or round and round", K = K(Key.T), P = P(JoyButton.LeftStick) },
 		new() { Id = "orders.line", Sit = new[] { "orders" }, What = "Put the train on line 1 to 9, or take it off", Mouse = "Click", K = K(Key.Key1, Key.Key2, Key.Key3, Key.Key4, Key.Key5, Key.Key6, Key.Key7, Key.Key8, Key.Key9), KeyText = "1 to 9", PadText = "View, there" },

@@ -27,14 +27,14 @@ public partial class Trains
 	public void DropStop(Train tr, int i) { if (i < 0 || i >= tr.Orders.Count) return; Edit(tr, () => { tr.Orders.RemoveAt(i); for (int k = tr.Orders.Count - 1; k > 0; k--) if (tr.Orders[k] == tr.Orders[k - 1]) tr.Orders.RemoveAt(k); }); }
 	/// d: one place earlier (-1) or later (1). Where it is now
 	public int MoveStop(Train tr, int i, int d) { int j = i + d; if (i < 0 || j < 0 || i >= tr.Orders.Count || j >= tr.Orders.Count) return i; Edit(tr, () => (tr.Orders[i], tr.Orders[j]) = (tr.Orders[j], tr.Orders[i])); return j; }
-	public void GoNext(Train tr, int i) { if (i < 0 || i >= tr.Orders.Count) return; tr.OrderIdx = i; if (tr.LastStation == tr.Orders[i]) tr.LastStation = 0; tr.StopRem = tr.Arrived ? tr.StopRem : null; onward.Remove(tr.Id); if (tr.Arrived) tr.Dwell = Math.Max(tr.Dwell, DwellTime); }
+	public void GoNext(Train tr, int i) { if (i < 0 || i >= tr.Orders.Count) return; tr.OrderIdx = i; if (tr.LastStation == tr.Orders[i]) tr.LastStation = 0; tr.StopRem = tr.Arrived ? tr.StopRem : null; onward.Remove(tr.Id); if (tr.Arrived) { tr.Dwell = Math.Max(tr.Dwell, DwellTime); tr.CondT = tr.WaitMax; } }
 	public void ThereAndBack(Train tr, bool on) => Edit(tr, () => tr.Back = on);
 	/// the other track of a grand station
 	public void NextPlatform(Train tr, int i) { if (net.Stations.Find(s => s.Id == tr.Orders[i]) is not { } st) return; var P = Platforms(st); if (P.Count < 2) return; int now = P[(P.IndexOf(st) + 1) % P.Count].Id; Edit(tr, () => tr.Orders[i] = now, st.Id, now); }
 	/// the same stops for a train outside the line
-	public void CopyStops(Train from, Train to) { LeaveLine(to); int t = Target(to); to.Orders = from.Orders.ToList(); to.Back = from.Back; Keep(to, t); }
+	public void CopyStops(Train from, Train to) { LeaveLine(to); int t = Target(to); to.Orders = from.Orders.ToList(); to.Back = from.Back; to.Conds = new(from.Conds); to.WaitMax = from.WaitMax; Keep(to, t); }
 	/// for this train alone: it leaves its line
-	public void ClearStops(Train tr) { LeaveLine(tr); tr.Orders.Clear(); tr.OrderIdx = 0; tr.StopRem = tr.Arrived ? tr.StopRem : null; }
+	public void ClearStops(Train tr) { LeaveLine(tr); tr.Orders.Clear(); tr.Conds.Clear(); tr.OrderIdx = 0; tr.StopRem = tr.Arrived ? tr.StopRem : null; }
 
 	/// the whole turn as a line over the track, from where the train is, and per row of the list what is wrong with it (null: it gets there). ring: without the way to the first stop
 	public (List<Stretch> line, string[] bad) Round(Train tr, bool ring = false)
