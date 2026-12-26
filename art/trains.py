@@ -70,15 +70,22 @@ def loco01(level=0):
         M.box((5.09, 1.34, s * 1.0), (.92, .60, .60), BK, 11, .06, 'cylinders'); M.box((5.09, 1.72, s * .74), (.9, .5, .4), BK, 11, .04, 'cylinders'); M.tube([(5.1, 1.85, s * 1.0), (5.1, 2.5, s * .92), (5.15, 2.95, s * .85)], .15, BK, 11, 14, 'cyl')
         for x in (4.62, 5.58): M.tube([(x, .62, z), (x, .44, z), (x + .2 * (1 if x > 5 else -1), .38, z + s * .12)], .022, COPPER, 1, 6, 'pipes')
         for k in range(12): g = 2 * pi * k / 12; M.lathe((5.67, 1 + .34 * cos(g), z + .34 * sin(g)), (1, 0, 0), [(0, .022), (.03, .02), (.03, 0)], ST2, 1, 6, name='rivets'); M.lathe((5.63, 1.70 + .205 * cos(g), z + .205 * sin(g)), (1, 0, 0), [(0, .014), (.022, .012), (.022, 0)], ST2, 1, 5, name='rivets')
-        q = G.main(a); P = (G.R * cos(a), 1 + G.R * sin(a)); zr = s * 1.06
-        M.cyl((q, 1, z), (4.5, 1, z), .045, ST, 1, 12, name='gear'); M.box((q - .02, 1.06, z), (.42, .30, .17), ST2, 1, .03, 'gear'); M.cyl((q, 1, s * .98), (q, 1, s * 1.20), .07, ST, 1, 14, name='gear'); M.box((3.72, 1.272, z), (1.62, .08, .126), ST, 1, .012, 'gear'); M.box((3.0, 1.5, s * 1.0), (.10, .62, .34), RD, 0, .02, 'gear')
-        M.bar(P, (q, 1), zr, .125, .05, ST, 1, .012, 'gear'); M.bar((P[0] + .3, P[1] + (1 - P[1]) * .083), (q - .3, 1 + (P[1] - 1) * .083), zr + s * .028, .06, .012, ST2, 1, 0, 'small'); M.cyl((*P, zr - .055), (*P, zr + .055), .165, ST, 1, 20, name='gear'); M.cyl((q, 1, zr - .045), (q, 1, zr + .045), .11, ST, 1, 16, name='gear')
-        e = a + pi / 2 + G.TILT; E = (G.E * cos(e), 1 + G.E * sin(e)); w = G.link(a); F = (G.LINK[0] + G.FOOT * sin(w), G.LINK[1] - G.FOOT * cos(w)); ze = s * 1.18
-        M.bar(P, E, s * 1.135, .11, .05, ST, 1, .012, 'gear'); M.cyl((*E, s * 1.12), (*E, s * 1.22), .075, ST, 1, 14, name='gear'); M.bar(E, F, ze, .07, .035, ST, 1, .008, 'gear'); M.cyl((*F, ze - .03), (*F, ze + .03), .055, ST, 1, 12, name='gear')
-        o = [(cos(w) * u - sin(w) * v, sin(w) * u + cos(w) * v) for u, v in ((0, -.47), (.04, -.3), (.085, -.24), (.05, 0), (.085, .24), (.03, .32), (-.06, .32), (-.035, .24), (-.07, 0), (-.035, -.24), (-.04, -.3))]; M.plate([(G.LINK[0] + x, G.LINK[1] + y) for x, y in o], s * 1.10, s * 1.15, ST, 1, 'gear')
-        M.box((2.2, 1.95, s * 1.02), (.42, .5, .06), RD, 0, .015, 'gear'); M.cyl((2.2, 1.82, s * 1.0), (2.2, 1.82, s * 1.2), .05, ST2, 1, 12, name='small')
-        D = (2.2 + G.DIE * sin(w), 1.82 - G.DIE * cos(w)); T = (D[0] + G.RADIUS, 1.70); u = (q - .02, .62); M.bar((D[0] - .3, D[1] + .04), T, s * 1.075, .055, .03, ST, 1, .008, 'gear'); M.bar((T[0] + .012, T[1] + .06), (q + .33, .66), s * 1.13, .06, .03, ST, 1, .008, 'gear'); M.bar((q + .33, .66), u, s * 1.165, .045, .025, ST, 1, .006, 'gear'); M.bar((u[0], .6), (u[0], 1.0), s * 1.165, .07, .03, ST, 1, .008, 'gear')
-        M.cyl((T[0] - .05, 1.70, z), (3.95, 1.70, z), .03, ST, 1, 10, name='small'); M.bar((D[0] - .3, D[1] + .04), (D[0] - .32, 2.12), s * 1.05, .045, .025, ST, 1, .006, 'small')
+        # the moving parts: each stands where it is with the crank at a and the reverser full forward; the shader carries it from there (kinds 4-11, 14)
+        mv = lambda t: M.move(t, a, 0, 1.0); q = G.main(a); P = (G.R * cos(a), 1 + G.R * sin(a)); zr = s * 1.06; D, T, S, U, K, f = G.lever(a, G.DIE); w = G.link(a); zl = s * 1.19
+        mv(5); M.cyl((q, 1, z), (q + 1.3, 1, z), .045, ST, 1, 12, name='gear'); M.box((q - .02, 1.06, z), (.42, .30, .17), ST2, 1, .03, 'gear'); M.cyl((q, 1, s * .98), (q, 1, s * 1.20), .07, ST, 1, 14, name='gear'); M.bar((K[0], K[1] - .03), (K[0], 1.0), zl, .07, .03, ST, 1, .008, 'gear')
+        M.move(); M.box((3.72, 1.272, z), (1.62, .08, .126), ST, 1, .012, 'gear'); M.box((3.0, 1.5, s * 1.0), (.10, .62, .34), RD, 0, .02, 'gear')
+        mv(4); M.bar(P, (q, 1), zr, .125, .05, ST, 1, .012, 'gear'); M.bar((P[0] + .3, P[1] + (1 - P[1]) * .083), (q - .3, 1 + (P[1] - 1) * .083), zr + s * .028, .06, .012, ST2, 1, 0, 'small'); M.cyl((*P, zr - .055), (*P, zr + .055), .165, ST, 1, 20, name='gear'); M.cyl((q, 1, zr - .045), (q, 1, zr + .045), .11, ST, 1, 16, name='gear')
+        e = a + pi / 2 + G.TILT; E = (G.E * cos(e), 1 + G.E * sin(e)); F = (G.LINK[0] + G.FOOT * sin(w), G.LINK[1] - G.FOOT * cos(w)); ze = s * 1.18
+        M.move(1, 0, 1.0, 1.0); M.bar(P, E, s * 1.135, .11, .05, ST, 1, .012, 'gear'); M.cyl((*E, s * 1.12), (*E, s * 1.22), .075, ST, 1, 14, name='gear')
+        mv(6); M.bar(E, F, ze, .07, .035, ST, 1, .008, 'gear'); M.cyl((*F, ze - .03), (*F, ze + .03), .055, ST, 1, 12, name='gear')
+        mv(7); o = [(cos(w) * u - sin(w) * v, sin(w) * u + cos(w) * v) for u, v in ((0, -.47), (.04, -.3), (.085, -.24), (.05, 0), (.085, .24), (.03, .32), (-.06, .32), (-.035, .24), (-.07, 0), (-.035, -.24), (-.04, -.3))]; M.plate([(G.LINK[0] + x, G.LINK[1] + y) for x, y in o], s * 1.10, s * 1.15, ST, 1, 'gear')
+        M.move(); M.box((2.2, 1.95, s * 1.02), (.42, .5, .06), RD, 0, .015, 'gear'); M.cyl((2.2, 1.82, s * 1.0), (2.2, 1.82, s * 1.2), .05, ST2, 1, 12, name='small')
+        u = V(T[0] - D[0], T[1] - D[1], 0) / G.RADIUS; tail = (D[0] - .3 * u[0], D[1] - .3 * u[1])
+        mv(8); M.bar(tail, T, s * 1.075, .055, .03, ST, 1, .008, 'gear'); M.cyl((*T, s * 1.06), (*T, s * 1.215), .035, ST, 1, 10, name='small')
+        mv(9); M.bar((T[0] + (T[0] - U[0]) * .04, T[1] + .05), (U[0] - (T[0] - U[0]) * .04, U[1] - .05), zl, .06, .03, ST, 1, .008, 'gear')
+        mv(14); M.bar((K[0] - .04, K[1]), (U[0] + .04, U[1]), s * 1.222, .05, .025, ST, 1, .006, 'gear')
+        mv(10); M.cyl((S[0] - .06, G.SY, z), (4.45, G.SY, z), .03, ST, 1, 10, name='small'); M.cyl((*S, z), (*S, s * 1.215), .03, ST, 1, 10, name='small')
+        mv(11); M.bar(tail, (tail[0] - .02, 2.16), s * 1.05, .045, .025, ST, 1, .006, 'small'); M.move()
     # ---- boiler: smokebox, barrel, firebox; bands; the foot under it
     M.lathe((-5.2, Y, 0), (1, 0, 0), [(0, 0), (0, R), (9.05, R), (9.07, R - .015), (11.62, R - .015), (11.68, R - .05), (11.70, R - .12), (11.70, R - .20)], BK, 11, 56, name='boiler')
     M.lathe((6.50, Y, 0), (1, 0, 0), [(-.02, R - .14), (.03, R - .16), (.06, R - .20), (.12, .62), (.17, .30), (.185, 0)], BK, 11, 44, name='boiler')
@@ -235,8 +242,8 @@ def loco(level=0):
         for p, q in ((2.1, 0), (0, -2.1)): M.bar((p - .1, W), (q + .1, W), s * .905, .10, .035, ST, 1, .008, 'gear')
         for x in AX: M.cyl((x, W, s * .87), (x, W, s * .955), .105, ST, 1, 18, name='gear'); M.box((x, W + .13, s * .91), (.08, .07, .055), BRASS, 1, .01, 'small')
         M.move(); z = s * 1.08; P = (2.1 + .33 * cos(a), W + .33 * sin(a)); q = 2.1 + .33 * cos(a) + sqrt(2.15 ** 2 - (.33 * sin(a)) ** 2)
-        M.bar(P, (q, W), s * 1.05, .115, .05, ST, 1, .012, 'gear'); M.cyl((*P, s * .995), (*P, s * 1.105), .15, ST, 1, 20, name='gear'); M.cyl((q, W, s * 1.0), (q, W, s * 1.15), .09, ST, 1, 16, name='gear')
-        M.cyl((q, W, z), (5.1, W, z), .042, ST, 1, 12, name='gear'); M.box((q, W + .02, z), (.36, .26, .17), ST2, 1, .03, 'gear')
+        M.move(4, a, 1, W); M.bar(P, (q, W), s * 1.05, .115, .05, ST, 1, .012, 'gear'); M.cyl((*P, s * .995), (*P, s * 1.105), .15, ST, 1, 20, name='gear'); M.cyl((q, W, s * 1.0), (q, W, s * 1.0 + s * .1), .09, ST, 1, 16, name='gear')
+        M.move(5, a, 1, W); M.cyl((q, W, z), (q + 1.3, W, z), .042, ST, 1, 12, name='gear'); M.box((q, W + .02, z), (.36, .26, .17), ST2, 1, .03, 'gear'); M.cyl((q, W, z), (q, W, s * 1.19), .06, ST, 1, 12, name='gear'); M.move()
         for y in (W + .19, W - .16): M.box((4.42, y, z), (1.40, .055, .11), ST, 1, .01, 'gear')
         M.box((3.72, 1.22, s * 1.0), (.09, .80, .34), DK, 3, .02, 'gear')
         # cylinder, its chest above it, cocks

@@ -1,17 +1,33 @@
 // The web version's vehicle shader (js/objshaders.js VS_VEH/FS_VEH), materials and moving parts; lighting is Godot's.
 global uniform vec3 world_origin;   // the floating origin: world = local + world_origin
 // CUSTOM0: colour, material · CUSTOM1: moving part (x type, y/z pivot or crank radius, w wheel radius) · INSTANCE_CUSTOM: x distance
-// run (m, turns the wheels), y lamps on (0..1), z seats taken (0..1, coach windows) or how full a wagon is, w spare.
+// run (m, turns the wheels), y lamps on (0..1), z seats taken (0..1, coach windows) or how full a wagon is, w the reverser (-1 full back .. 1 full forward).
 // Materials: 0 paint (matte), 1 metal, 2 glass, 4 lamp, 5 planks, 6 boards, 7 interior, 8 grain, 9 weathered steel, 10 chrome,
-// 11 glossy paint, 12 propeller disc, 13 cabin glass. Moving parts 1 (wheels) and 2/3 (coupling rods) move; the valve gear (4-10) stands still, 12 loose cargo, 13 layers of cargo.
+// 11 glossy paint, 12 propeller disc, 13 cabin glass. Moving parts: 1 wheels,
+// 2/3 coupling rods, 4-11 and 14 the motion (below), 12 loose cargo, 13 layers of cargo.
 vec3 L(vec3 c){return c*c*(c*.31+.69);}
 float h12(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h12(i),h12(i+vec2(1.,0.)),f.x),mix(h12(i+vec2(0.,1.)),h12(i+vec2(1.,1.)),f.x),f.y);}
 float person(vec2 q){return 1.-smoothstep(0.,.025,min(length(q-vec2(0.,.12))-.11,length(vec2(q.x/.22,(q.y+.24)/.17))*.17-.17));}
+// ---- the motion: where a part's own point stands (xy) and how it is turned (z), for the crank at angle a and the reverser at die. The same sums as
+// tools/valve_gear.py; the checks read these numbers (render/Motion.cs). e: 0 class 01, 1 NS 3700 (its valve gear is inside). Axle = where the first axle stands
+const float CRANK=.33,LINKX=2.2,LINKY=1.82,FOOT=.45,DIE=.2,RADIUS=1.87,ECCENTRIC=.2,TILT=0.1666225,ECCROD=2.2398437,SPINDLE=1.7,LEVER=1.16,UNION=.49,ARMX=-.02,ARMY=.62,KEEP=0.1152815;
+const float AXLE0=-.8,ROD0=3.6,AXLE1=-.07,ROD1=2.15;
+vec3 motion(int ty,float a,float die,int e,float W){
+  float ax=e==0?AXLE0:AXLE1,rod=e==0?ROD0:ROD1;vec2 P=vec2(CRANK*cos(a),W+CRANK*sin(a)),o=vec2(ax,0.);float q=P.x+sqrt(rod*rod-CRANK*CRANK*sin(a)*sin(a));
+  if(ty==4)return vec3(P+o,atan(W-P.y,q-P.x));if(ty==5)return vec3(q+ax,W,0.);
+  float g=a+1.5707963+TILT;vec2 EP=vec2(ECCENTRIC*cos(g),W+ECCENTRIC*sin(g)),L=vec2(LINKX,LINKY),d=L-EP;float n=length(d),m=(n*n+ECCROD*ECCROD-FOOT*FOOT)/(2.*n),h=sqrt(ECCROD*ECCROD-m*m);d/=n;
+  vec2 F=EP+d*m+vec2(d.y,-d.x)*h;if(ty==6)return vec3(EP+o,atan(F.y-EP.y,F.x-EP.x));float w=atan(F.x-L.x,L.y-F.y);if(ty==7)return vec3(L+o,w);
+  vec2 D=L+die*DIE*vec2(sin(w),-cos(w)),A=vec2(q+ARMX,ARMY),T,U;float f=0.;
+  for(int i=0;i<4;i++){T.y=SPINDLE+KEEP*LEVER*cos(f);U.y=T.y-LEVER*cos(f);T.x=D.x+sqrt(RADIUS*RADIUS-(D.y-T.y)*(D.y-T.y));U.x=A.x+sqrt(UNION*UNION-(A.y-U.y)*(A.y-U.y));f=asin(clamp((T.x-U.x)/LEVER,-1.,1.));}
+  if(ty==8)return vec3(D+o,atan(T.y-D.y,T.x-D.x));if(ty==9)return vec3(T+o,-f);if(ty==10)return vec3(T.x-KEEP*LEVER*sin(f)+ax,SPINDLE,0.);if(ty==14)return vec3(A+o,atan(U.y-A.y,U.x-A.x));
+  return vec3(D-(T-D)/RADIUS*.3+o,0.);}
 varying vec3 vL;varying vec3 vW;varying flat float vMat;varying vec3 vC;varying flat vec4 vI;
 void vertex(){vec3 p=VERTEX,n=NORMAL;vec4 A=CUSTOM1;int ty=int(A.x+.5);float dist=INSTANCE_CUSTOM.x;
   if(ty==1){float a=-dist/A.w,c=cos(a),s=sin(a);vec2 d=p.xy-A.yz;p.xy=A.yz+vec2(c*d.x-s*d.y,s*d.x+c*d.y);n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y);}
   else if(ty==2||ty==3){float a=-dist/A.w+(ty==3?1.5708:0.);p.x+=cos(a)*A.y;p.y+=sin(a)*A.y;}
+  else if(ty>=4&&ty<=11||ty==14){int e=int(A.z+.5);vec3 r=motion(ty,A.y,1.,e,A.w),t=motion(ty,A.y-dist/A.w,INSTANCE_CUSTOM.w,e,A.w);float g=t.z-r.z,c=cos(g),s=sin(g);   // from where it is modelled to where it is now
+    vec2 d=p.xy-r.xy;p.xy=t.xy+vec2(c*d.x-s*d.y,s*d.x+c*d.y);n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y);}
   else if(ty==12)p.y=max(A.y-.02,mix(A.z,p.y,INSTANCE_CUSTOM.z));   // loose cargo rises with the load, above the floor of the wagon (A.y) under it
   else if(ty==13&&INSTANCE_CUSTOM.z<A.y)p=vec3(0.,A.z,0.);   // a layer of cargo is there from a certain load on
   VERTEX=p;NORMAL=n;vL=p;vW=(MODEL_MATRIX*vec4(p,1.)).xyz+world_origin;vMat=CUSTOM0.w;vC=CUSTOM0.rgb;vI=INSTANCE_CUSTOM;}

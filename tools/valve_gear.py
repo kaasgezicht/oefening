@@ -31,6 +31,15 @@ def cutoff(die, back=False):
             if sg * -valve(a, die) - LAP < 0: break
         out.append(abs(main(a) - main(a0)) / (2 * R))
     return out, (-valve(0, die) - LAP, valve(pi, die) - LAP)
+# The combination lever: its top hangs on the radius rod, its foot on the union link from the crosshead's arm, and it takes the valve spindle (height SY) along
+# where the two motions meet. The shader (game/shaders/web_veh.gdshaderinc) works these out the same way; ENG = where the engines have their first axle there
+SY, LEVER, UNION, ARM = 1.70, 1.16, 0.49, (-.02, .62); K = (LAP + LEAD) / (R + LAP + LEAD)
+def lever(a, die):
+    """die block D, top T, spindle S, foot U, the crosshead's arm A, tilt (rad, + = top forward)"""
+    w = link(a); D = (LINK[0] + die * sin(w), LINK[1] - die * cos(w)); A = (main(a) + ARM[0], ARM[1]); f = 0
+    for _ in range(4):
+        T = SY + K * LEVER * cos(f); U = SY - (1 - K) * LEVER * cos(f); tx = D[0] + sqrt(RADIUS ** 2 - (D[1] - T) ** 2); ux = A[0] + sqrt(UNION ** 2 - (A[1] - U) ** 2); f = asin((tx - ux) / LEVER)
+    return D, (tx, T), (tx - K * LEVER * sin(f), SY), (ux, U), A, f
 if __name__ == '__main__':
     th = [k * tau / 720 for k in range(720)]; sw = [link(a) for a in th]
     print(f'eccentric rod {ECC:.3f} m, slope {degrees(TILT):.1f} deg, link swings {degrees(min(sw)):.1f} to {degrees(max(sw)):.1f} deg, at the ends of the stroke {degrees(link(0)):.2f} and {degrees(link(pi)):.2f}')
@@ -40,4 +49,8 @@ if __name__ == '__main__':
     # the checks: every rod keeps its length, the link stands upright at both ends of the stroke, the lead is the same in every gear, the middle gear travels twice lap + lead
     worst = max(abs(hypot(LINK[0] + FOOT * sin(link(a)) - E * cos(a + pi / 2 + TILT), LINK[1] - FOOT * cos(link(a)) - AY - E * sin(a + pi / 2 + TILT)) - ECC) for a in th); leads = [x for d in (DIE, DIE / 2, 0, -DIE) for x in cutoff(d, d < 0)[1]]; v = [valve(a, 0) for a in th]
     assert worst < 1e-6 and max(abs(link(0)), abs(link(pi))) < 1e-3 and max(leads) - min(leads) < 2e-4 and abs(max(v) - min(v) - 2 * (LAP + LEAD)) < 1e-4 and min(cutoff(DIE)[0]) > .75, 'the gear does not close'
+    for d in (DIE, DIE / 2, 0, -DIE):
+        for a in th:
+            D, T, S, U, A, f = lever(a, d); assert abs(dist(D, T) - RADIUS) < 1e-4 and abs(dist(A, U) - UNION) < 1e-4 and abs(dist(T, U) - LEVER) < 1e-4 and abs(dist(T, S) - K * LEVER) < 1e-4, (d, a)
+    x = [lever(a, DIE)[2][0] for a in th]; print(f'the valve as the lever really moves it: {(max(x) - min(x)) * 1000:.0f} mm at full forward')
     print('all joints close')

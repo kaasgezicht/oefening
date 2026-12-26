@@ -13,12 +13,13 @@ public partial class TrainView : Node3D
 {
 	Trains trains; Main main; SignalView signals;
 	/// what a train's nodes show now: asked or set only when it changes (every call into the engine costs, and most trains stand still or only roll)
-	sealed class Shown { public List<MultiMesh> Mm = new(); public List<MultiMeshInstance3D> Dark = new(); public int[] Lv = Array.Empty<int>(); public Transform3D[] X = Array.Empty<Transform3D>(); public Color[] C = Array.Empty<Color>(); public float Ratio = -1, Run = -1; public bool Spark, Drain, Blow; public Train T; public LocoKind Loco; public int Royal; public readonly List<string> Names = new(); public List<MultiMeshInstance3D> Cars = new(); public GpuParticles3D Smoke, Sparks, DrainL, DrainR, Whistle; public float WhistleT;
+	sealed class Shown { public List<MultiMesh> Mm = new(); public List<MultiMeshInstance3D> Dark = new(); public int[] Lv = Array.Empty<int>(); public Transform3D[] X = Array.Empty<Transform3D>(); public Color[] C = Array.Empty<Color>(); public float Ratio = -1, Run = -1, Gear = 9; public bool Spark, Drain, Blow; public Train T; public LocoKind Loco; public int Royal; public readonly List<string> Names = new(); public List<MultiMeshInstance3D> Cars = new(); public GpuParticles3D Smoke, Sparks, DrainL, DrainR, Whistle; public float WhistleT;
 		public void Free() { foreach (var c in Cars.Concat(Dark)) c?.QueueFree(); foreach (var p in new[] { Smoke, Sparks, DrainL, DrainR, Whistle }) p?.QueueFree(); } }
 	readonly Dictionary<Train, Shown> shown = new();
 	double aspectT;
 	ParticleProcessMaterial smokeProc, sparkProc; QuadMesh smokeQuad, sparkQuad;
-	public Sfx Sfx;
+	public Sfx Sfx; const float CloudLow = 680;   // (Clouds.Base 700)
+	public int SmokeOrder => smokeQuad.Material.RenderPriority;
 	public int Vehicles { get; private set; }
 	Train lit; Material litMat;
 	/// the train under the pointer shines a little (null: none)
@@ -45,10 +46,10 @@ public partial class TrainView : Node3D
 			BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles, VertexColorUseAsAlbedo = true, EmissionEnabled = true, Emission = new Color(1, 0.6f, 0.2f) } };
 		smokeProc = new ParticleProcessMaterial
 		{
-			Direction = new Vector3(0, 1, 0), Spread = 12, InitialVelocityMin = 3.5f, InitialVelocityMax = 6f, Gravity = new Vector3(0.4f, 0.7f, 0),
-			DampingMin = 1.6f, DampingMax = 2.4f, ScaleMin = 0.8f, ScaleMax = 1.3f,
-			ScaleCurve = new CurveTexture { Curve = Curve01(0.35f, 1f) },
-			ColorRamp = new GradientTexture1D { Gradient = new Gradient { Offsets = new[] { 0f, 0.15f, 1f }, Colors = new[] { new Color(0.95f, 0.95f, 0.95f, 0.0f), new Color(0.92f, 0.92f, 0.92f, 0.75f), new Color(0.85f, 0.86f, 0.88f, 0f) } } },
+			Direction = new Vector3(0, 1, 0), Spread = 7, InitialVelocityMin = 6.5f, InitialVelocityMax = 9f, Gravity = new Vector3(0.4f, 0.7f, 0),   // (shot out by the exhaust; dense at once: it took 0.7 s to show, and was behind the engine by then)
+			DampingMin = 3f, DampingMax = 4.5f, ScaleMin = 0.8f, ScaleMax = 1.3f,
+			ScaleCurve = new CurveTexture { Curve = Curve01(0.24f, 1.25f) },
+			ColorRamp = new GradientTexture1D { Gradient = new Gradient { Offsets = new[] { 0f, 0.02f, 0.3f, 1f }, Colors = new[] { new Color(0.95f, 0.95f, 0.95f, 0.0f), new Color(0.90f, 0.90f, 0.91f, 0.85f), new Color(0.90f, 0.90f, 0.91f, 0.42f), new Color(0.85f, 0.86f, 0.88f, 0f) } } },
 		};
 		var puff = new GradientTexture2D { Width = 64, Height = 64, Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.5f), FillTo = new Vector2(1f, 0.5f),
 			Gradient = new Gradient { Offsets = new[] { 0f, 0.55f, 1f }, Colors = new[] { new Color(1, 1, 1, 1), new Color(1, 1, 1, 0.6f), new Color(1, 1, 1, 0) } } };
@@ -77,7 +78,7 @@ public partial class TrainView : Node3D
 		var s = new Shown { T = tr, Loco = LocoKind.Of(tr), Royal = tr.Veh.Count(v => v.Royal) };
 		foreach (var v in tr.Veh) { var mi = WebModels.Place(v.Model, Transform3D.Identity, new Color(0, 0, 0.5f, 0), moves: true); if (mi != null) AddChild(mi); s.Names.Add(v.Model); s.Dark.Add(DarkOf(v.Model, mi)); s.Cars.Add(mi); s.Mm.Add(mi?.Multimesh); }
 		s.X = new Transform3D[s.Cars.Count]; s.C = new Color[s.Cars.Count]; s.Lv = new int[s.Cars.Count]; Array.Fill(s.C, new Color(-1, 0, 0, 0));
-		s.Smoke = new GpuParticles3D { Amount = 90, Lifetime = 4.5, ProcessMaterial = smokeProc, DrawPass1 = smokeQuad, LocalCoords = false, Emitting = true,
+		s.Smoke = new GpuParticles3D { Amount = 90, Lifetime = 3.6, Randomness = 0, ProcessMaterial = smokeProc, DrawPass1 = smokeQuad, LocalCoords = false, Emitting = true,
 			VisibilityAabb = new Aabb(new Vector3(-40, -10, -40), new Vector3(80, 60, 80)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 		AddChild(Speed.Fx(s.Smoke));
 		s.Sparks = new GpuParticles3D { Amount = 40, Lifetime = 0.5, ProcessMaterial = sparkProc, DrawPass1 = sparkQuad, LocalCoords = false, Emitting = false,
@@ -102,15 +103,18 @@ public partial class TrainView : Node3D
 		Sync();
 		float a = Math.Clamp(main.Clock.Alpha, 0, 1), tod = main.Clock.ShownTime; float lamps = tod < 6.5f || tod > 19.5f ? 1 : tod < 7.5f ? 7.5f - tod : tod > 18.5f ? tod - 18.5f : 0;
 		int nv = 0; FarStart();
+		// smoke before the clouds behind it (they are drawn last and painted it out); from above or inside them, and under water, the other way round
+		int first = eye.Y > 0 && eye.Y < CloudLow ? 101 : 0; if (smokeQuad.Material.RenderPriority != first) smokeQuad.Material.RenderPriority = sparkQuad.Material.RenderPriority = first;
 		foreach (var s in shown.Values)
 		{
-			var tr = s.T; float dist = Mathf.Lerp(tr.PrevDist, tr.Dist, a);
+			var tr = s.T; float dist = Mathf.Lerp(tr.PrevDist, tr.Dist, a), turned = dist + Mathf.Lerp(tr.PrevSpin, tr.Spin, a), want = Motion.Reverser(tr);
+			s.Gear = s.Gear > 1 ? want : MathF.Abs(want - s.Gear) < 0.02f ? s.Gear : Mathf.MoveToward(s.Gear, want, (float)delta * Math.Min(main.Clock.Speed, 4)); float gear = MathF.Round(s.Gear * 100) / 100;
 			for (int i = 0; i < s.Cars.Count && i < tr.Pose.Length; i++)
 			{
 				var mi = s.Cars[i]; if (mi == null) continue;
 				var x = Between(tr.Prev[i], tr.Pose[i], a);
 				if (tr.Shake > 0) x.Origin += new Vector3(0, MathF.Sin((float)Time.GetTicksMsec() * 0.06f) * 0.05f * tr.Shake, 0);
-				var col = new Color(dist, lamps, Fill(tr.Veh[i]), 0); nv++;
+				var col = tr.Veh[i].Drive ? new Color(turned, lamps, 0, gear) : new Color(dist, lamps, Fill(tr.Veh[i]), 0); nv++;
 				if (i == 0) SteamStep(s, x, (float)delta);
 				if (Level(s, i, x, col)) { if (s.X[i] != x) { s.X[i] = x; if (i == 0) s.Smoke.Position = x * LocoKind.Of(tr).Chim; } continue; }
 				if (s.X[i] != x) { s.X[i] = x; mi.Transform = x; if (s.Dark[i] != null) s.Dark[i].Transform = x; if (i == 0) s.Smoke.Position = x * LocoKind.Of(tr).Chim; }
@@ -118,6 +122,8 @@ public partial class TrainView : Node3D
 			}
 			// steam: a wisp when standing, a plume when working hard
 			float ratio = Math.Clamp(0.12f + tr.Throttle * 0.88f * (1.2f - MathF.Min(MathF.Abs(tr.V) / 30f, 0.7f)), 0.05f, 1f), go = main.Clock.Speed == 0 ? 0 : 1;
+			// slow and working: a puff at every beat of the exhaust, hardly anything between them
+			var (at, ps) = Motion.Beat(tr, turned); if (tr.Throttle > 0.05f && ps is > 0.2f and < 6) ratio = at < 0.4f ? Math.Min(1, 0.35f + ratio * 1.3f) : 0.05f;
 			if (ratio != s.Ratio) { s.Ratio = ratio; s.Smoke.AmountRatio = ratio; }
 			if (go != s.Run) { s.Run = go; s.Smoke.SpeedScale = s.Sparks.SpeedScale = s.DrainL.SpeedScale = s.DrainR.SpeedScale = s.Whistle.SpeedScale = go; }
 			// sparks from the wheels: braking hard at speed, or running on worn track

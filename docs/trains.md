@@ -52,6 +52,7 @@ The eccentric rod slopes up 9.5°, so the return crank's pin stands 90° off **t
 | middle | 6 % | 86 = 2 × (lap + lead) |
 | full back | 84 % | 199 |
 
+The table is the usual sum for a lever that hangs straight. With the levers as they really stand (`lever()`: radius rod, combination lever 1,160, union link 490) the valve travels 178 mm at full forward and the lead changes by 1.6 mm at most. The game draws that: `motion()` in `game/shaders/web_veh.gdshaderinc`, the same sums for the checks in `render/Motion.cs`.
 The lead is the same in every position. Forward the die block sits below the trunnion, backward above it. In real use 75–80 % at a start, 20–40 % at speed [6].
 NS 3700: four cylinders; inside and outside cranks opposite each other (*assumed*), so its beats fall together: also four a turn. Four small beats sound softer than two big ones.
 

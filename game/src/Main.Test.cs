@@ -1123,6 +1123,7 @@ public partial class Main
 			if (Want("workshop")) await TestWorkshop(Check);
 			if (Want("loco")) await TestLoco(Check);
 			if (Want("rolling")) await TestRolling(Check);
+			if (Want("motion")) await TestMotion(Check);
 			if (Want("museum")) await TestMuseum(Check);
 			if (Want("monsters")) await TestMonsters(Check);
 			if (Want("charts")) await TestCharts(Check);
