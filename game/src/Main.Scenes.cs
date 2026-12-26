@@ -302,6 +302,7 @@ public partial class Main
 			if (view is "sheet" or "village") { ui.Visible = true; ui.Rebuild(); if (view == "sheet") ui.ShowMuseum(); else ui.ShowVillage(v); }
 			if (view is not ("sheet" or "village")) { Clock.Speed = 1; await Frames(20); }
 		}
+		else if (kind == "journey") { b.Close(); await Journey(OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith("--record="))?[9..]); }   // the sounds of a train from station to station, into a file (Main.Journey.cs)
 		else if (kind is "steam" or "derail" or "loco-green")
 		{
 			// steam: starting off with the drain cocks open and the whistle blowing (R5; --before: without); derail: a train that took a curve too fast (R2)

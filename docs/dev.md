@@ -47,6 +47,7 @@ $G --headless … (same) --land=shapes --landmap=<dir>   # the big shapes of six
 $G … -- --preset=Vast --size=8192 --seed=7 --shot=/tmp/x.png,keep --land=<dir>[,mountain|valley|plain|coast|river|lake,near|play|high]   # pictures of the same kinds of places in any world
                                                 # python3 tools/views.py <before> <after> [sheet.png]: mean difference and 16 x 16 blocks that visibly differ (same names in the same order in both runs)
 tools/bench.sh --stalls --quick                 # first the single slow frames on the bench flights: per system its slowest frame, the garbage collector's pauses, models waited for, how near plants and houses were missing
+$G --headless -- --shot=x --build=journey --record=<file.wav>   # the train sounds of one journey as the game mixes them, with <file.wav>.txt: what sounded when
 # menus: --shot=x.png,keep,keep,keep --sheets=<folder>,menu,vehicles,settings:speed,company:stats [--pad]   a picture of each in one run (names: Ui.Open; --pad: with the controller's ring); --sheet=<one name>
 tools/bench-options.sh [secs]                   # what each choice of Settings > Speed saves (ms), both renderers, into bench/options-*.md; on the Deck ~/trein/bench-options.sh; ONLY=village,Shadows for a part
 tools/bench.sh [--set] [--quick]                # benchmark at game speeds (8 + 128 km; --quick 8 km) vs bench/BASELINE.md; run after every feature

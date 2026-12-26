@@ -40,6 +40,10 @@ https://archive.org/details/musopen-chopin (licence: http://creativecommons.org/
 | joint_1…4 | Freesound 470646 (above), 88.0, 88.7, 92.1 and 94.4 s | CC0 |
 | roll, hollow | Freesound 125211 (above), 69.5–82.5 s; hollow: its low part | CC0 |
 | clank_1, clank_2, squeal | Freesound 640448, **KandiKlover**: Train - Loud Metal Slamming.wav, 2.0, 9.4 and 12.9–15.5 s, cut, filtered and levelled https://freesound.org/s/640448/ | **CC BY 4.0** https://creativecommons.org/licenses/by/4.0/ |
+| door_1, door_2 | Freesound 640448, KandiKlover (above), shortened and dulled | **CC BY 4.0** |
+| guard | Freesound 41347, **amabok**: DouroLineDepartureHeadingRegua.wav, 1.1–3.4 s, the whistle filtered out https://freesound.org/s/41347/ | **CC BY 4.0** https://creativecommons.org/licenses/by/4.0/ |
+| pump, injector | put together from 125211 and 470646 (above): no recording of them alone was found free of rights | CC0 |
+| toot, toot_green | the first second of `whistle` and of `sfx/steam_whistle` | CC0 |
 | whistle | Freesound 188240, gadzooks: steam-train-whistle.wav https://freesound.org/s/188240/ | CC0 |
 
 Commons files: https://commons.wikimedia.org/wiki/<File:name>.

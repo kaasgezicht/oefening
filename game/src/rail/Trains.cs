@@ -86,7 +86,7 @@ public partial class Train
 	public float[] Grade = Array.Empty<float>();
 	public float K, PrevDist; public int Beat, Joint;
 	/// the driving wheels turn on their own for a moment: how much farther than the train they went (m), how fast now, how long yet, and until it can happen again. To see and hear only
-	public float Work; public float Spin, PrevSpin, SlipV, SlipT, GripT;
+	public float Work, Held; public float Spin, PrevSpin, SlipV, SlipT, GripT;
 	public float Length { get { float l = 0; foreach (var v in Veh) l += v.Len + Trains.Couple; return l; } }
 	public float Kmh => MathF.Abs(V) * 3.6f;
 	public int Seats => Veh.Count(v => v.Kind == "coach") * global::Trein.Veh.Seats;
@@ -160,6 +160,12 @@ public partial class Trains
 		return (new Vector3(q.x, y, q.z), dir > 0 ? q.h : q.h + MathF.PI, TrackGeo.Grade(s, t) * dir, s.K, s);
 	}
 
+	/// the place so many metres before the train, in the direction it goes (null: the line ends before that)
+	public (Seg seg, float t, Vector3 at, bool tunnel)? Before(Train tr, float d)
+	{
+		var g = Go(Lead(tr), d); if (g.s == null || g.blocked) return null; var p = TrackGeo.Point(g.s, g.t); return (g.s, g.t, new Vector3(p.x, TrackGeo.Y(g.s, g.t), p.z), g.s.Spans?.Exists(q => q.Type == 't' && g.t >= q.T0 && g.t <= q.T1) == true);
+	}
+	public IEnumerable<Station> StationsOn(Seg s) { foreach (var st in net.Stations) if (st.Seg == s.Id) yield return st; }
 	/// what a vehicle of the train runs over ('b' a bridge, 't' a tunnel, else 0), the bridge's kind, and how sharp the curve is there
 	public (char over, int style, float k) Under(Train tr, int car)
 	{
@@ -530,8 +536,10 @@ public partial class Trains
 			float dir = MathF.Abs(v) < 0.05f ? MathF.Sign(Fn) : MathF.Sign(v); nv = v + (Fn - dir * resist) / M * dt;
 			if (MathF.Sign(nv) != MathF.Sign(v) && MathF.Abs(v) >= 0.05f && MathF.Abs(Fn) < resist) nv = 0;
 		}
+		float free = MathF.Abs(nv);
 		if (tr.Auto && tr.VCap != null && MathF.Abs(nv) > tr.VCap + 0.05f) nv = MathF.Sign(nv) * MathF.Max(tr.VCap.Value, MathF.Abs(v) - 1.4f * dt);
 		if (tr.WearCap != null && MathF.Abs(nv) > tr.WearCap + 0.05f) { nv = MathF.Sign(nv) * MathF.Max(tr.WearCap.Value, MathF.Abs(v) - 1.2f * dt); if (MathF.Abs(nv) >= tr.WearCap - 0.3f) tr.Status = "Slow: worn track"; }
+		tr.Held = MathF.Max(0, free - MathF.Abs(nv)) / (dt * 0.14f * 9.81f);   // (how hard a train that drives itself is held back, as a share of the full brake: for the ear)
 		// a red signal is never passed: when the brakes are not enough to stop 3 m before it, brake as hard as it takes
 		if (tr.RedAt != null)
 		{

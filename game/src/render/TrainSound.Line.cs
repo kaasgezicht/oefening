@@ -13,6 +13,7 @@ public partial class TrainSound
 	/// for the self-test: every wheel over a joint (train, vehicle, axle 0..3, joint, seconds to go)
 	public Action<Train, int, int, long, double> Knock;
 
+	public bool Buried;   // (Main.Journey.cs: its tunnel is only there for the ear)
 	bool LineInit()
 	{
 		for (int i = 0; i < 4; i++) joint[i] = Wav($"joint_{i + 1}"); for (int i = 0; i < 2; i++) clank[i] = Wav($"clank_{i + 1}"); roll = Wav("roll", true); hollow = Wav("hollow", true); squeal = Wav("squeal", true);
@@ -25,7 +26,7 @@ public partial class TrainSound
 	/// a tight curve makes the flanges squeal (0..1); rain wets the rails and quiets them
 	public static float Flange(float k, float v) => 0.5f * Mathf.SmoothStep(1 / 330f, 1 / 150f, MathF.Abs(k)) * Mathf.SmoothStep(4, 11, MathF.Abs(v)) * (Trains.Adhesion < 0.9f ? 0.25f : 1);
 	/// the blocks squeal as the train comes to a stand
-	public static float Brakes(Train tr) => tr.Derailed != 0 ? 0 : 0.8f * Mathf.SmoothStep(0.06f, 0.4f, tr.Brake) * (1 - Mathf.SmoothStep(3.5f, 8, MathF.Abs(tr.V))) * Mathf.SmoothStep(0.12f, 0.7f, MathF.Abs(tr.V));
+	public static float Brakes(Train tr) => tr.Derailed != 0 ? 0 : 0.8f * Mathf.SmoothStep(0.06f, 0.4f, MathF.Max(tr.Brake, tr.Held)) * (1 - Mathf.SmoothStep(3.5f, 8, MathF.Abs(tr.V))) * Mathf.SmoothStep(0.12f, 0.7f, MathF.Abs(tr.V));
 	/// how much the pitch shifts for one who stands still, or rides along (v: metres a second away from the listener)
 	public static float Doppler(float away) => 343 / (343 + Math.Clamp(away, -70, 70));
 
@@ -42,12 +43,12 @@ public partial class TrainSound
 		int n = Math.Min(tr.Pose.Length, tr.Veh.Count), c = Math.Min(v.Car, n - 1); float best = tr.Pose[c].Origin.DistanceTo(eye) - 3; for (int i = 0; i < n; i++) if (tr.Pose[i].Origin.DistanceTo(eye) is var d && d < best) { best = d; c = i; } v.Car = c;
 		var x = At(c); var pos = x.Origin + x.Basis.Y; v.Cars.GlobalPosition = v.Roll.GlobalPosition = v.Hollow.GlobalPosition = v.Squeal.GlobalPosition = pos - o; if (!v.Cars.Playing) v.Cars.Play();
 		// ---- where it runs, and where the engine does; from outside a train in a tunnel is dull and faint, from within it rings
-		if ((v.Look -= dt) <= 0) { v.Look = 0.1f; v.There = trains.Under(tr, c); v.Front = c == 0 ? v.There : trains.Under(tr, 0); v.Inside = v.There.over == 't' && best < 40 && main.World.T is { } T && T.LookSurface(eye.X, eye.Z) > eye.Y + 1; }
+		if ((v.Look -= dt) <= 0) { Warn(v, 0.1f); v.Look = 0.1f / Math.Max(1, sp); v.There = trains.Under(tr, c); v.Front = c == 0 ? v.There : trains.Under(tr, 0); v.Inside = v.There.over == 't' && best < 40 && main.World.T is { } T && T.LookSurface(eye.X, eye.Z) > eye.Y + 1 || Buried && v.There.over == 't' && best < 40; }
 		float q = Math.Min(1, dt * 4); float Hide(char over) => over == 't' && !v.Inside ? -12 : 0; v.HideE += (Hide(v.Front.over) - v.HideE) * q; v.HideC += (Hide(v.There.over) - v.HideC) * q;
 		void Put(AudioStreamPlayer3D p, char over, float cut, float hide) { var bus = over == 't' ? Echo : Sfx.Bus; if (p.Bus != bus) p.Bus = bus; p.AttenuationFilterCutoffHz = over == 't' && !v.Inside ? cut * 0.35f : cut; if (p == v.Stack || p == v.Cars) p.VolumeDb = hide; }
 		Put(v.Stack, v.Front.over, 2600, v.HideE); Put(v.Simmer, v.Front.over, 4000, 0); Put(v.Hiss, v.Front.over, 4000, 0); foreach (var p in new[] { v.Cars, v.Roll, v.Hollow, v.Squeal }) Put(p, v.There.over, 3200, v.HideC);
 		// ---- higher as it comes, lower as it goes
-		var to = pos - eye; float f = to.Length() < 0.5f ? 1 : Doppler((x.Basis.X * tr.V - camV).Dot(to.Normalized())); v.Pitch += (f - v.Pitch) * Math.Min(1, dt * 12); v.Stack.PitchScale = v.Cars.PitchScale = v.Simmer.PitchScale = v.Hiss.PitchScale = v.Pitch;
+		var to = pos - eye; float f = to.Length() < 0.5f ? 1 : Doppler((x.Basis.X * tr.V - camV).Dot(to.Normalized())); v.Pitch += (f - v.Pitch) * Math.Min(1, dt * 12); v.Stack.PitchScale = v.Cars.PitchScale = v.Simmer.PitchScale = v.Pitch; v.Hiss.PitchScale = v.Pitch * (v.Blowing ? 0.78f : 1);
 		// ---- rolling: louder and a little higher the faster; a bridge sounds along, one of steel or timber the most
 		float V = MathF.Abs(tr.V), lie = MathF.Pow(10, v.HideC / 20), run = tr.Derailed != 0 ? 0 : MathF.Pow(Math.Min(1, V / 26), 0.8f), bridge = v.There.over == 'b' ? v.There.style is 2 or 3 or 5 ? 1 : 0.45f : 0;
 		v.Roll.PitchScale = (0.72f + 0.45f * Math.Min(1.3f, V / 26)) * v.Pitch; v.Hollow.PitchScale = (0.8f + 0.3f * Math.Min(1.3f, V / 26)) * v.Pitch; Loop(v.Roll, ref v.RollV, V < 0.15f || tr.Derailed != 0 ? 0 : (0.12f + 0.88f * run) * lie, dt, 4); Loop(v.Hollow, ref v.HollowV, V < 0.15f || tr.Derailed != 0 ? 0 : bridge * (0.25f + 0.75f * run), dt, 6);

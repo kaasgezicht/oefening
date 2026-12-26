@@ -32,7 +32,7 @@ public partial class TrainSound : Node3D
 	{
 		public Train T; public AudioStreamPlayer3D Stack, Simmer, Hiss; public readonly BeatClock Beats = new(); public float SimmerV, HissV, Bark, Puff;
 		public AudioStreamPlayer3D Cars, Roll, Hollow, Squeal; public readonly BeatClock[] Wheels = { new(), new(), new(), new(), new(), new(), new(), new() }; public readonly List<(float t, int which, float db)> Slack = new();
-		public int Car, Clanks; public float RollV, HollowV, SquealV, HideE, HideC, Look, Sway, Pitch = 1; public bool Moving, Known, Inside; public (char over, int style, float k) There, Front; public AudioStreamPlayer3D[] Players => new[] { Stack, Simmer, Hiss, Cars, Roll, Hollow, Squeal }; public int Played, Lost;
+		public bool Blowing; public int Car, Clanks; public float RollV, HollowV, SquealV, HideE, HideC, Look, Sway, Pitch = 1; public bool Moving, Known, Known2, Inside; public float InFor = -1, GoIn = 1e9f, Still, Valve, Quiet; public string Coming; public (char over, int style, float k) There, Front; public AudioStreamPlayer3D[] Players => new[] { Stack, Simmer, Hiss, Cars, Roll, Hollow, Squeal }; public int Played, Lost;
 	}
 	readonly List<Voice> voices = new(); readonly AudioStream[] bark = new AudioStream[8], puff = new AudioStream[8]; Main main; Trains trains; readonly List<(float d, Train t)> near = new();
 	public IReadOnlyList<Voice> All => voices; public Voice Of(Train t) => voices.Find(v => v.T == t); public bool Ready { get; private set; }
@@ -48,11 +48,11 @@ public partial class TrainSound : Node3D
 	public void Init(Main m, Trains t)
 	{
 		main = m; trains = t; for (int i = 0; i < 8; i++) { bark[i] = Wav($"bark_{i + 1}"); puff[i] = Wav($"puff_{i + 1}"); }
-		var simmer = Wav("simmer", true); var hiss = Wav("hiss", true); Whistle01 = Wav("whistle"); Ready = bark.All(b => b != null) && puff.All(b => b != null) && simmer != null && hiss != null && LineInit(); if (!Ready) return;
+		var simmer = Wav("simmer", true); var hiss = Wav("hiss", true); Whistle01 = Wav("whistle"); Ready = bark.All(b => b != null) && puff.All(b => b != null) && simmer != null && hiss != null && LineInit() && StandInit(); if (!Ready) return;
 		for (int i = 0; i < Voices; i++)
 		{
 			AudioStreamPlayer3D P(AudioStream s, float size, float cut) { var p = new AudioStreamPlayer3D { Stream = s, UnitSize = size, MaxDistance = Reach, MaxDb = 0, Bus = Sfx.Bus, AttenuationFilterCutoffHz = cut, AttenuationFilterDb = -24 }; AddChild(p); return p; }
-			voices.Add(new Voice { Stack = P(new AudioStreamPolyphonic { Polyphony = Many }, 26, 2600), Simmer = P(simmer, 9, 4000), Hiss = P(hiss, 14, 4000), Cars = P(new AudioStreamPolyphonic { Polyphony = Many }, 13, 3200), Roll = P(roll, 14, 3200), Hollow = P(hollow, 18, 3200), Squeal = P(squeal, 12, 3200) });
+			voices.Add(new Voice { Stack = P(new AudioStreamPolyphonic { Polyphony = Many }, 26, 2600), Simmer = P(simmer, 9, 4000), Hiss = P(hiss, 14, 4000), Cars = P(new AudioStreamPolyphonic { Polyphony = Many }, 18, 3200), Roll = P(roll, 21, 3200), Hollow = P(hollow, 18, 3200), Squeal = P(squeal, 12, 3200) });
 		}
 	}
 	/// how far the driving wheel has rolled as drawn now, and how fast in real time
@@ -68,9 +68,9 @@ public partial class TrainSound : Node3D
 		near.Sort((p, q) => p.d.CompareTo(q.d)); if (near.Count > Voices) near.RemoveRange(Voices, near.Count - Voices);
 		foreach (var v in voices) if (v.T != null && !near.Exists(n => n.t == v.T)) Free(v);
 		foreach (var (_, t) in near) if (Of(t) == null) voices.Find(v => v.T == null).T = t;
-		if (on) Riding(dt, sp); foreach (var v in voices) if (v.T != null) { Run(v, a, dt, sp); Line(v, a, dt, sp, eye); }
+		if (on) Riding(dt, sp); foreach (var v in voices) if (v.T != null) { Run(v, a, dt, sp); Line(v, a, dt, sp, eye); Stand(v, dt, sp); }
 	}
-	void Free(Voice v) { v.T = null; v.SimmerV = v.HissV = v.RollV = v.HollowV = v.SquealV = v.HideE = v.HideC = v.Look = 0; v.Pitch = 1; v.Car = 0; v.Known = false; v.Slack.Clear(); foreach (var p in v.Players) p.Stop(); }
+	void Free(Voice v) { v.T = null; v.SimmerV = v.HissV = v.RollV = v.HollowV = v.SquealV = v.HideE = v.HideC = v.Look = 0; v.Pitch = 1; v.Car = 0; v.Known = v.Known2 = false; v.InFor = -1; v.GoIn = 1e9f; v.Still = v.Valve = v.Quiet = 0; v.Coming = null; v.Slack.Clear(); foreach (var p in v.Players) p.Stop(); }
 
 	void Run(Voice v, float a, float dt, int sp)
 	{
@@ -86,7 +86,7 @@ public partial class TrainSound : Node3D
 		});
 		// ---- the loops: steam round a standing engine, and the cocks open at a start, pulsing with the beat
 		float still = 1 - Mathf.SmoothStep(0.5f, 6, MathF.Abs(tr.V)); Loop(v.Simmer, ref v.SimmerV, 0.25f + 0.75f * still, dt, 2);
-		float at = (float)(Math.Abs(roll) / one % 1); Loop(v.Hiss, ref v.HissV, TrainView.Drains(tr) ? MathF.Abs(tr.V) < 0.05f ? 0.8f : 0.3f + 0.7f * MathF.Exp(-3 * at) : 0, dt, 12);
+		float at = (float)(Math.Abs(roll) / one % 1); v.Blowing = v.Valve > 0 && !TrainView.Drains(tr); Loop(v.Hiss, ref v.HissV, v.Blowing ? 1 : TrainView.Drains(tr) ? MathF.Abs(tr.V) < 0.05f ? 0.8f : 0.3f + 0.7f * MathF.Exp(-3 * at) : 0, dt, 12);
 	}
 	static void Loop(AudioStreamPlayer3D p, ref float now, float want, float dt, float quick)
 	{

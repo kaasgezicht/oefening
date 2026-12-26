@@ -11,7 +11,7 @@ public partial class Main
 	async System.Threading.Tasks.Task TestLineSound(Action<bool, string> Check)
 	{
 		var SN = World.TrainsView.Sound; var TR = World.Trains; var L = TR.List; if (!SN.Ready) { Check(false, "linesound: the recordings are missing"); return; }
-		var had = L.ToList(); L.Clear(); int sp0 = Clock.Speed; Clock.Speed = 0; bool fx0 = Settings.D.SoundFx; Settings.D.SoundFx = true; var cam0 = (Cam.Target, Cam.Dist, Cam.Yaw, Cam.Pitch); float adh0 = Trains.Adhesion; Trains.Adhesion = 1; await Frames(3);
+		var had = L.ToList(); L.Clear(); int sp0 = Clock.Speed; Clock.Speed = 0; bool fx0 = Settings.D.SoundFx; Settings.D.SoundFx = true; var cam0 = (Cam.Target, Cam.Dist, Cam.Yaw, Cam.Pitch); var (follow0, goal0) = (Cam.Follow, Cam.Goal); Cam.Follow = null; Cam.Goal = null; float adh0 = Trains.Adhesion; Trains.Adhesion = 1; await Frames(3);
 		var undo = LineForTest(); var ln = World.Net.Segs.OrderByDescending(q => q.L).First(); var spans0 = ln.Spans; float k0 = ln.K; var m = TrackGeo.Point(ln, ln.L * 0.45f); var tr = TR.Add(new Vector3(m.x, 0, m.z), 3, false, null, "01"); Check(tr != null, "linesound: a train on the line");
 		if (tr != null)
 		{
@@ -67,6 +67,6 @@ public partial class Main
 				tr.V = 14; V(5); var list = Fleet(50, i => new Vector3(eye.X + i % 5 * 40 - 80, eye.Y, eye.Z - 30 - i / 5 * 60)); foreach (var q in list) { q.V = 14; q.Auto = false; } L.AddRange(list); SN.Step(0.5f, 0.016f); double us = 1e9; for (int r = 0; r < 20; r++) { var sw = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 10; i++) SN.Step(0.5f, 0.016f); us = Math.Min(us, sw.Elapsed.TotalMilliseconds * 100); } Check(us < 600, $"linesound: the sounds of 51 trains take {us:0} µs a frame here");
 			}
 		}
-		ln.Spans = spans0; ln.K = k0; Clock.Speed = 0; L.Clear(); undo(); L.AddRange(had); Trains.Adhesion = adh0; Settings.D.SoundFx = fx0; Clock.Speed = sp0; (Cam.Target, Cam.Dist, Cam.Yaw, Cam.Pitch) = cam0; await Frames(3);
+		ln.Spans = spans0; ln.K = k0; Clock.Speed = 0; L.Clear(); undo(); L.AddRange(had); Trains.Adhesion = adh0; Settings.D.SoundFx = fx0; Clock.Speed = sp0; (Cam.Target, Cam.Dist, Cam.Yaw, Cam.Pitch) = cam0; (Cam.Follow, Cam.Goal) = (follow0, goal0); await Frames(3);
 	}
 }

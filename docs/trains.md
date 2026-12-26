@@ -88,6 +88,8 @@ Recordings whose licence was read on their own page (Freesound number; CC0 = fre
 
 On the line (13E2, `TrainSound.Line.cs`), all heard at the vehicle nearest the camera: joints every 18 m, each axle of the two nearest vehicles (a coach: da-dum, da-dum, 2.5 m and 7.3 m apart); rolling by speed; hollow on bridges, most on steel and timber; tunnels ring, and from outside are 12 dB fainter; flanges squeal below about 300 m radius from 15 km/h, a quarter of it in rain; brakes squeal below about 25 km/h; couplings tighten one by one at a start; the pitch shifts as a train passes, not when riding along.
 
+At a stand (13E3, `TrainSound.Stand.cs`): doors 0.8-2.2 s after the stop and 4.4-2.7 s before leaving, the guard 2 s before (trains with coaches only); air pump from 2 to 13 s, injector at 15 s, safety valve from 20 to 28 s at one stop in three, all again after 90 s. A machine-driven train gives a short whistle about 7 s before a tunnel, a level crossing or a station, at most once in 15 s. To listen without playing: `--headless -- --shot=x --build=journey --record=<file.wav>` (2.5 min, real time; beside it a list of what sounded when).
+
 ## Sources
 1. Wikipedia: [DR-Baureihe 01](https://de.wikipedia.org/wiki/DR-Baureihe_01), [DRG Class 01](https://en.wikipedia.org/wiki/DRG_Class_01)
 2. Drawing of 01 005 with T 32 tender: Wikimedia Commons, [BR 01 005, Seitenansicht.png](https://commons.wikimedia.org/wiki/File:BR_01_005,_Seitenansicht.png), DEWAG, drawn by W. Dietmann, public domain

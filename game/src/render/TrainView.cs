@@ -33,7 +33,7 @@ public partial class TrainView : Node3D
 		main = m; trains = t; signals = sv;
 		Sfx = new Sfx(); AddChild(Sfx);
 		// sounds: a chuff per exhaust beat (louder when working), the whistle leaving a station, rail joints near the camera
-		Sound = new TrainSound(); AddChild(Sound); Sound.Init(m, t); if (!Sound.Ready) trains.Puff += tr => { if (tr.Pose.Length > 0 && MathF.Abs(tr.V) < 25) Sfx.Play(Sfx.Chuff, tr.Pose[0] * LocoKind.Of(tr).Chim, -14 + 12 * tr.Throttle, 0.9f + (float)GD.RandRange(0, 0.15)); };   // (without the recordings: a chuff made in code)
+		Sound = new TrainSound(); AddChild(Sound); Sound.Init(m, t); Sound.Tooted = tr => { if (shown.TryGetValue(tr, out var s)) s.WhistleT = 0.9f; }; if (!Sound.Ready) trains.Puff += tr => { if (tr.Pose.Length > 0 && MathF.Abs(tr.V) < 25) Sfx.Play(Sfx.Chuff, tr.Pose[0] * LocoKind.Of(tr).Chim, -14 + 12 * tr.Throttle, 0.9f + (float)GD.RandRange(0, 0.15)); };   // (without the recordings: a chuff made in code)
 		trains.Toot += tr => { if (tr.Pose.Length > 0) { bool three = trains.Fitted("trainwhistle"); Sfx.Play(three ? Sfx.Whistle3 : (LocoKind.Of(tr) == LocoKind.Black ? TrainSound.Whistle01 : null) ?? Audio.Whistle ?? (AudioStream)Sfx.Whistle, tr.Pose[0] * LocoKind.Of(tr).Chim, three || Audio.Whistle != null ? -6 : -2); } if (shown.TryGetValue(tr, out var s)) s.WhistleT = WhistleSteam; };
 		trains.Crash += tr => { if (tr.Pose.Length > 0) Sfx.Play(Sfx.Crash, tr.Pose[0].Origin, 3); };
 		if (!Sound.Ready) trains.JointClick += tr => { if (tr.Pose.Length > 1 && MathF.Abs(tr.V) > 2) Sfx.Play(Sfx.Clack, tr.Pose[1].Origin, -10, 0.8f + MathF.Min(MathF.Abs(tr.V) / 40, 0.5f)); };

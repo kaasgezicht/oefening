@@ -47,6 +47,22 @@ def line():
     loop(even(band(band(take('125211', 69.5, 82.5), 80, 260, 2), 0, 260, 2), .15), 'train/hollow.wav', 2, -20)
     loop(even(band(take('640448', 12.9, 15.5), 2300, 3300, 6), .08), 'train/squeal.wav', .8, -24)
 
+def fade(x, a, b): n = len(x); return x * np.clip(np.arange(n) / (a * SR), 0, 1) * np.clip((n - np.arange(n)) / (b * SR), 0, 1)
+def stand():
+    """at a stand: doors, the guard, a short whistle per engine; the air pump and the injector are put together from the other recordings (none of them alone was found free of rights)"""
+    x = band(take('640448', 0, 12), 90, 1500, 1)
+    for i, (t, p) in enumerate([(2.05, 1.5), (9.38, 1.3)]):   # a slam: the same iron, shorter, duller
+        o = onset(x, int(t * SR)); n = int(.6 * SR); s = np.interp(np.arange(0, n - 1, p), np.arange(n), x[o - 100:o - 100 + n]); s = fade(s, .002, .1) * np.exp(-np.arange(len(s)) / SR / .07); wav(level(s, -17), f'train/door_{i + 1}.wav')
+    wav(level(fade(band(take('41347', 1.12, 3.4), 2100, 6500, 6), .03, .25), -17), 'train/guard.wav')
+    w = band(take('188240', .1, 1.35), 280, 0, 6); wav(level(fade(w, .03, .4), -15), 'train/toot.wav')
+    g = P.load(os.path.join(os.path.abspath(P.OUT), 'sfx/steam_whistle.ogg'), 1)[int(.6 * SR):int(1.7 * SR), 0].astype(float); wav(level(fade(g, .03, .4), -15), 'train/toot_green.wav')
+    hiss = band(take('470646', 70.2, 74.6), 500, 6000, 2); x = band(take('125211', 44, 62), 45); o = onset(x, int((49.84 - 44) * SR)); L = int(.78 * SR); t = np.arange(L) / SR   # one double stroke of the pump: thump, breath, thump, breath
+    s = np.zeros(L)
+    for at, g in ((0, 1), (.36, .8)): k = int(at * SR); q = L - k; s[k:] += g * (band(x[o - 50:o - 50 + q], 60, 420, 2) * np.exp(-t[:q] / .06) * 1.6 + .55 * hiss[k:k + q] / loud(hiss) * loud(x[o:o + L]) * np.clip((t[:q] - .05) / .04, 0, 1) * np.exp(-np.clip(t[:q] - .09, 0, 9) / .06))
+    wav(level(fade(s, .003, .06), -19), 'train/pump.wav')
+    n = int(4.2 * SR); h = hiss[:n]; t = np.arange(n) / SR   # injector: steam that drags the water along, singing
+    s = band(h, 700, 2600, 1) + 5 * band(band(h, 1150, 1300, 8), 1150, 1300, 8) * (1 + .3 * np.sin(2 * np.pi * 5.3 * t)); wav(level(fade(s, .35, .5), -22), 'train/injector.wav')
+
 def loop(x, name, xf, to):
     """x: length + xf seconds; its end runs into its start"""
     X = int(xf * SR); b = x[:-X].copy(); t = np.linspace(0, 1, X); b[:X] = b[:X] * np.sqrt(t) + x[-X:] * np.sqrt(1 - t); r = np.sqrt(np.mean(b * b)); b *= db(to) / r; wav(b, name); return b
@@ -58,5 +74,5 @@ if __name__ == '__main__':
     P.RAW, P.OUT = sys.argv[1], sys.argv[2]; beats()
     loop(even(band(take('125211', 6.5, 13), 250, 5200, 1)), 'train/simmer.wav', 1.5, -26)          # the same engine at the platform: steam from every joint
     loop(even(band(take('470646', 70.2, 74.6), 700, 9000, 2), .12), 'train/hiss.wav', 1.2, -22)     # steam blowing off close by
-    line()
+    line(); stand()
     w = band(take('188240', .1, 4.9), 280, 0, 6); n = len(w); w *= np.clip(np.arange(n) / (.03 * SR), 0, 1); f = int(1.6 * SR); w[-f:] *= np.linspace(1, 0, f) ** 2; wav(level(w, -14), 'train/whistle.wav')

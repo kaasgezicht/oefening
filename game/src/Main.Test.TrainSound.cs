@@ -22,7 +22,7 @@ public partial class Main
 			}
 			foreach (string n in new[] { "simmer", "hiss" }) { var w = GD.Load<AudioStreamWav>($"res://audio/train/{n}.wav"); var x = Pcm(w); float step = 0; for (int i = 1; i < x.Length; i++) step = MathF.Max(step, MathF.Abs(x[i] - x[i - 1])); Check(w.LoopMode == AudioStreamWav.LoopModeEnum.Forward && w.LoopEnd == x.Length && MathF.Abs(x[0] - x[^1]) < step, $"trainsound: {n} goes round without a click ({MathF.Abs(x[0] - x[^1]):0.000}, inside it up to {step:0.000}; {w.LoopEnd} of {x.Length} samples)"); }
 		}
-		var had = L.ToList(); int sp0 = Clock.Speed; bool fx0 = Settings.D.SoundFx; float vol0 = Settings.D.Volume; var cam0 = (Cam.Target, Cam.Dist, Cam.Yaw, Cam.Pitch); L.Clear(); Clock.Speed = 0; await Frames(3);
+		var had = L.ToList(); int sp0 = Clock.Speed; bool fx0 = Settings.D.SoundFx; float vol0 = Settings.D.Volume; var cam0 = (Cam.Target, Cam.Dist, Cam.Yaw, Cam.Pitch); var (follow0, goal0) = (Cam.Follow, Cam.Goal); Cam.Follow = null; Cam.Goal = null; L.Clear(); Clock.Speed = 0; await Frames(3);
 		// ---- a real train starts hard, slips, runs, coasts, brakes and goes back; the picture comes at uneven moments: every beat is handed out once and lies within 20 ms of the wheel
 		{
 			var (_, road) = PassingLine(4000, new[] { (2900f, 3300f) }, new[] { 60f, 3900f }, false); float adh0 = Trains.Adhesion; Trains.Adhesion = 1; 
@@ -61,6 +61,6 @@ public partial class Main
 			Settings.D.Volume = 1; await Frames(2); float full = Db(); Settings.D.Volume = 0.25f; await Frames(2); float quarter = Db(); Settings.D.Volume = 0; await Frames(2); float off = Db(); Check(astray.Count == 0 && MathF.Abs(full) < 0.1f && MathF.Abs(quarter + 12) < 0.2f && off < -70, $"trainsound: Volume 100 / 25 / 0 % puts all effects at {full:0} / {quarter:0} / {off:0} dB; {astray.Count} players outside it {string.Join(" ", astray.Take(3))}");
 			Check(TrainSound.Whistle01 != null && Trein.Audio.Whistle != null && TrainSound.Whistle01 != Trein.Audio.Whistle, "trainsound: the black engine and the green one each have a whistle of their own");
 		}
-		Settings.D.Volume = vol0; Settings.D.SoundFx = fx0; L.Clear(); L.AddRange(had); Clock.Speed = sp0; (Cam.Target, Cam.Dist, Cam.Yaw, Cam.Pitch) = cam0; await Frames(3);
+		Settings.D.Volume = vol0; Settings.D.SoundFx = fx0; L.Clear(); L.AddRange(had); Clock.Speed = sp0; (Cam.Target, Cam.Dist, Cam.Yaw, Cam.Pitch) = cam0; (Cam.Follow, Cam.Goal) = (follow0, goal0); await Frames(3);
 	}
 }
