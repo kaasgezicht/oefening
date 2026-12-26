@@ -19,7 +19,7 @@ public class Fires
 	public readonly List<Fire> List = new(); public readonly HashSet<long> Burnt = new();
 	public Terrain T; public Vegetation Veg; public Villages Vil; public Air Air; public Money Money; public Action<string> Say = _ => { };
 	public Func<float, float, bool> Water = (x, z) => false; public Func<float, float, float> Ground = (x, z) => 0;
-	public Func<float> Rain = () => 0; public Vector2 Wind = new(0.5f, 0.87f); public float WindStrength = 0.55f;
+	public Func<float, float, float> Rain = (_, _) => 0; public Vector2 Wind = new(0.5f, 0.87f); public float WindStrength = 0.55f;
 	public Action<Rect2> KillTrees = _ => { };
 	readonly Dictionary<long, int> treeCount = new(); Random rnd = new(); public int Seed { set => rnd = new Random(value); } float R() => (float)rnd.NextDouble();
 	static long Key(int i, int j) => (long)i * 65536 + j;
@@ -62,11 +62,11 @@ public class Fires
 
 	public void Step(float dt)
 	{
-		if (List.Count == 0) return; dt = Math.Min(dt, 2); float ws = 0.5f + WindStrength * 2, rain = Rain(); var wd = Wind.Normalized();
+		if (List.Count == 0) return; dt = Math.Min(dt, 2); float ws = 0.5f + WindStrength * 2; var wd = Wind.Normalized();
 		(int, int)[] N8 = { (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1) };
 		foreach (var f in List)
 		{
-			if (f.Done) continue; f.El += dt;
+			if (f.Done) continue; f.El += dt; float rain = Rain(f.X, f.Z);
 			if (f.H > 0) f.H = Math.Min(1, f.H + dt * Grow / 60 * (f.Hits > 0 ? 0.5f : 1) * (1 - rain * 0.8f)); f.L = Math.Min(1, f.L + dt * f.H / (f.Budget * 0.9f));
 			var B = new List<Cell>();
 			foreach (var c in f.Cells.Values) { if (c.St == "wet") { c.T -= dt; if (c.T <= 0) c.St = "out"; continue; } if (c.St != "burn") continue; B.Add(c); c.T += dt; c.Int += (Math.Min(1, 0.35f + f.H * 0.75f) - c.Int) * Math.Min(1, dt * 0.3f); }

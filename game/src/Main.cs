@@ -199,7 +199,7 @@ public partial class Main : Node3D
 		Clock.Tick += _ => { if ((moneyT += 1) % 10 == 0) World.Money.Check(World.Net, World.Trains); };
 		Clock.NewDay += () => { World.Money.NewDay(4); World.Trains.NewDay(); };
 		World.Trains.MinuteOfDay = () => Clock.TimeOfDay * 60; World.Trains.TimeSpeed = () => Clock.TimeSpeed;
-		if (save == null) World.Money.Baseline(World.Net, World.Trains);
+		if (save == null) World.Money.Baseline(World.Net, World.Trains); if (save == null && World.Weather is { } wx0) { wx0.Mode = "moving"; wx0.T = wx0.Map.Begin(Cam.Target.X, Cam.Target.Z, wx0.SeasonW); }   // (an older save keeps the weather it had)
 		ApplySettings(); ui.ShowHud(true);
 		Log.Info($"game shown: {p.worldSize / 1024} km, seed {p.seed}" + (save != null ? $", from save day {save.Day + 1}" : "")); Heartbeat();
 	}

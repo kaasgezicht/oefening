@@ -69,10 +69,22 @@ void fragment() {
 #endif
 	// the ray's stretch inside the layer
 	float t0, t1;
+#ifdef REAL
+	// the stretch under the clouds, where rain falls
+	float r0 = 0.0, r1 = 0.0; if (falls > 0.0 && sky_at.z > 0.0) { if (abs(rd.y) < 1e-4) r1 = cam.y < base ? max_dist : 0.0; else { float a = -cam.y / rd.y, b = (base + 90.0 - cam.y) / rd.y; r0 = max(min(a, b), 0.0); r1 = min(max(a, b), max_dist); } }
+	bool rainy = r1 > r0;
+	if (abs(rd.y) < 1e-4) { t0 = 0.0; t1 = cam.y < base || cam.y > base + thick ? -1.0 : max_dist; }
+#else
 	if (abs(rd.y) < 1e-4) { if (cam.y < base || cam.y > base + thick) discard; t0 = 0.0; t1 = max_dist; }
+#endif
 	else { float ta = (base - cam.y) / rd.y, tb = (base + thick - cam.y) / rd.y; t0 = max(min(ta, tb), 0.0); t1 = max(ta, tb); }
 	t1 = min(t1, max_dist); bool whole = scene >= t1; t1 = min(t1, scene);
+#ifdef REAL
+	if (rainy) { whole = whole && scene >= r1; r1 = min(r1, scene); }
+	if (t1 <= t0 && r1 <= r0) discard;
+#else
 	if (t1 <= t0) discard;
+#endif
 	// the place where the cloud begins, for the depth test: what lies in front of that hides it, also on a card where the depth picture stays empty (seen
 	// with MSAA on a software renderer: clouds in front of a mountain). Beyond the camera's far end: at the far end
 	vec4 at = PROJECTION_MATRIX * vec4(normalize(VERTEX) * max(t0, 1.0), 1.0); DEPTH = clamp(at.z / at.w, 0.0, 1.0);
@@ -99,7 +111,7 @@ void fragment() {
 #endif
 		vec3 p = cam + rd * t;
 #ifdef REAL
-		vec3 c = place(p); bool now = false; dt *= c.x > 0.0 || c.z > 0.0 ? 0.6 : 1.5;   // (quick through clear air, careful where cloud can be)
+		vec4 c = place(p); bool now = false; dt *= c.x > 0.0 || c.z > 0.0 ? 0.6 : 1.5;   // (quick through clear air, careful where cloud can be)
 		if (c.x > 0.0 || c.z > 0.0) {
 			float fine = 1.0 - smoothstep(3500.0, 8000.0, t), by = inside_by(p, c, fine), d = thickness(by); if (by <= 0.0 && by > -0.3) dt *= 0.45;
 			// just gone in: back to where the cloud begins, or its skin shows the steps as grain and rings
@@ -109,7 +121,7 @@ void fragment() {
 				float ds = 0.0; for (int k = 1; k <= 3; k++) { vec3 q = p + sd * float(k * k) * 55.0; ds += real_dens(q, place(q), 0.0) * float(2 * k - 1) * 55.0; }
 				float h = clamp((p.y - base) / c.y, 0.0, 1.0), up = smoothstep(0.0, 0.7, h);
 				float ls = (exp(-ds * 0.30) * 0.8 + exp(-ds * 0.06) * 0.2) * (0.55 + 0.45 * (1.0 - exp(-d * 90.0)));   // (light that has bounced about inside reaches deeper)
-				vec3 amb = mix(sky_low, sky_top, 0.35 + 0.4 * h) * (0.55 + 0.45 * up) * (1.0 - 0.35 * max(deck, storm) * (1.0 - up));
+				vec3 amb = mix(sky_low, sky_top, 0.35 + 0.4 * h) * (0.55 + 0.45 * up) * (1.0 - 0.35 * max(c.w, c.z) * (1.0 - up));
 				vec3 lit = sun_col * ls * phase * 1.35 * (1.0 - night * 0.85) + amb * (0.75 - night * 0.55);
 				if (bolt.w > 0.0) { vec3 b = (p - bolt.xyz) / 700.0; lit += vec3(0.75, 0.82, 1.0) * bolt.w * 1.3 * exp(-dot(b, b)); }
 				float a = 1.0 - exp(-d * dt);
@@ -139,10 +151,29 @@ void fragment() {
 #endif
 		t += dt;
 	}
+#ifdef REAL
+	{ float gone = smoothstep(max_dist * 0.8, max_dist, t0); T = mix(T, 1.0, gone); col *= 1.0 - gone; }
+	if (rainy && r1 > r0) {
+		// ten steps, wider ones further off; near the player the rain is drops and fog (WeatherView)
+		float Tr = 1.0, u0 = sqrt(r0), u1 = sqrt(r1), jit = 0.3 + 0.4 * ign(FRAGCOORD.xy); vec3 rc = vec3(0.0); float mean = 0.0;
+		for (int i = 0; i < 10; i++) {
+			float ua = mix(u0, u1, float(i) / 10.0), ub = mix(u0, u1, float(i + 1) / 10.0), u = mix(ua, ub, jit), s = u * u, len = ub * ub - ua * ua; vec3 p = cam + rd * s;
+			float f = falling(p.xz) * smoothstep(500.0, 2200.0, s); if (f <= 0.0) continue;
+			float a = 1.0 - exp(-f * len / 3000.0); vec3 rl = mix(mix(sky_low, fog_col, 0.5) * 0.55, fog_col, smoothstep(5000.0, max_dist, s)); rc += Tr * a * rl; mean += Tr * a * s; Tr *= 1.0 - a;
+		}
+		// for the depth test: where the rain is on average (or where the clouds begin), so that a mountain before it hides it
+		if (Tr < 0.999) { float m = mean / (1.0 - Tr); if (T < 0.99) m = min(m, t0); vec4 q = PROJECTION_MATRIX * vec4(normalize(VERTEX) * max(m, 1.0), 1.0); DEPTH = clamp(q.z / q.w, 0.0, 1.0); }
+		if (cam.y < base) { col = rc + Tr * col; } else col += T * rc; T *= Tr;
+	}
+#endif
 	float alpha = 1.0 - T;
 	if (alpha < 0.004) discard;
 	ALBEDO = col / max(alpha, 1e-3);
+#ifdef REAL
+	ALPHA = alpha;
+#else
 	ALPHA = alpha * (1.0 - smoothstep(max_dist * 0.8, max_dist, t0));
+#endif
 #ifdef HALF
 	}
 #endif

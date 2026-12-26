@@ -100,7 +100,9 @@ public partial class GameWorld : Node3D
 			Trains.Stopped += (tr, st, off, on) => People.Stopped(st.Id, tr.Length, off, on);
 			PeopleView = new PeopleView(); AddChild(PeopleView); PeopleView.Init(main, People);
 			// the weather: wanders with the season; rain, snow, mist, storms with lightning and thunder
-			Weather = new Weather { Season = () => main.Clock.Season, Hour = () => main.Clock.ShownTime, SunY = () => main.Sky.SunState().sun.Y };
+			Weather = new Weather { Season = () => main.Clock.Season, Hour = () => main.Clock.ShownTime, SunY = () => main.Sky.SunState().sun.Y, World = T.W };
+			Weather.Map = new WeatherMap(P.seed, Clouds?.Wind ?? new Vector2(5.2f, 1.8f), T.W, (x, z) => T.SampleH(x, z) - (T.Sea ?? 0)); Weather.T = Weather.Map.Begin(T.W / 2, T.W / 2, Weather.SeasonW);
+			Weather.FarFlash += (x, z, d) => { if (Clouds != null) Clouds.Bolt = new Vector4(x, Clouds.Base + 600, z, 1); if (d < 7000) main.Audio?.Lightning(false, d); };
 			Weather.Strike += (bolt, d) => main.Audio?.Lightning(bolt, d);
 			WeatherView = new WeatherView(); AddChild(WeatherView); WeatherView.Init(main, Weather);
 			// tall grass round the camera (verges, woodland edges, meadows); made again when the track or the villages change
@@ -132,7 +134,7 @@ public partial class GameWorld : Node3D
 			Plane.Pad = c => { if (Air.List.Count == 0) return null; var st = Air.List.OrderBy(q => new Vector2(q.X - c.X, q.Z - c.Z).Length()).First(); float cc = MathF.Cos(st.H), sn = MathF.Sin(st.H); return (st.X + cc * -200 - sn * -40, st.Z + sn * -200 + cc * -40, st.H); };   // on the apron side
 			Rescue.Pad = Plane.Pad;
 			// forest fires for the CL-415: water from its tanks knocks them back; burnt forest loses its trees
-			Fires = new Fires { T = T, Veg = Veg, Vil = Villages, Air = Air, Money = Money, Say = main.Toast, Water = Plane.Water, Ground = Plane.Ground, Rain = () => Weather.Eff().rain,
+			Fires = new Fires { T = T, Veg = Veg, Vil = Villages, Air = Air, Money = Money, Say = main.Toast, Water = Plane.Water, Ground = Plane.Ground, Rain = (x, z) => Weather.Eff(x, z).rain,
 				KillTrees = r => main.Props.RemoveWhere(r, q => true) };
 			// the books: the company's money flows, cash and loan sampled every minute of play
 			Alerts.Trains = Trains; Alerts.Net = Net; Alerts.Money = Money; Alerts.Fishing = Fishing; Alerts.Coast = Coast; Alerts.Village = st => VillageOf(st) != null;

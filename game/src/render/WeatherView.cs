@@ -83,7 +83,8 @@ public partial class WeatherView : Node3D
 	{
 		using var __prof = Prof.S("Weather");
 		if (W == null || main.World?.T == null) return;
-		var e = W.Eff(); var cam = GetViewport().GetCamera3D(); if (cam == null) return;
+		var cam = GetViewport().GetCamera3D(); if (cam == null) return; { var eye = cam.GlobalPosition + Origin.Shift; var see = main.Cam.Target; W.Look(eye.DistanceTo(see) < 1500 ? see : eye, (float)delta); }
+		var e = W.Eff();
 		// precipitation: a box round the eye (ahead of it a little), as much as falls; none high above the clouds
 		// the web's drawPrecip: the box between the eye and what it looks at, as big as the view, drops and flakes scaled with it
 		var tgt = main.Cam.Target; float B = Math.Clamp((cam.GlobalPosition + Origin.Shift).DistanceTo(tgt) * 0.7f, 25f, 300f), sc = B / 28f;
@@ -100,7 +101,7 @@ public partial class WeatherView : Node3D
 		}
 		// sky, clouds, fog: overcast and storm darken, mist and rain close the view in
 		var sky = main.Sky; sky.Overcast = e.overcast; sky.Storm = e.storm; sky.Rainbow = W.Rainbow;
-		if (main.World.Clouds is { } cl) { cl.Coverage = Math.Clamp(e.cover, 0.05f, 1f); cl.Storm = e.storm; }
+		if (main.World.Clouds is { } cl) { cl.Coverage = Math.Clamp(e.cover, 0.05f, 1f); cl.Storm = e.storm; cl.Sky = W.Moving ? W : null; }
 		var env = sky.Env?.Environment;
 		if (env != null)
 		{

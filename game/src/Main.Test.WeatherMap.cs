@@ -1,0 +1,59 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Trein;
+
+// Plan step 13J: weather that travels (self-test "travelweather"; pictures: --build=clouds --sky=<folder> --travel)
+public partial class Main
+{
+	async System.Threading.Tasks.Task TravelPictures(string dir, Camera3D c0)
+	{
+		var W = World.Weather; var M = W.Map; var up = -M.Wind.Normalized(); var t = new Vector3(World.T.W / 2 + up.X * World.T.W * 0.5f, 0, World.T.W / 2 + up.Y * World.T.W * 0.5f); float gy = 20, b = World.Clouds.Base; W.Mode = "moving"; Clock.TimeOfDay = 13; var only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--only="))?[7..].Split(',');
+		double Find(Func<float, float, bool> good) { for (double q = 2000; q < 400000; q += 100) { float here = M.Rank(t.X, t.Z, q), far = M.Rank(t.X + up.X * 7000, t.Z + up.Y * 7000, q); if (good(here, far)) return q; } return W.T; }
+		float yaw = MathF.Atan2(-up.X, -up.Y); double front = Find((h, f) => h < 0.4f && f is > 0.9f and < 0.95f), storm = Find((h, f) => h < 0.55f && f > 0.985f);
+		foreach (var (name, time, at, pitch) in new[] { ("front", front, new Vector3(t.X, gy + 60, t.Z), 0.2f), ("later", front + 500, new Vector3(t.X, gy + 60, t.Z), 0.2f), ("later2", front + 1000, new Vector3(t.X, gy + 60, t.Z), 0.2f), ("cell", storm, new Vector3(t.X, gy + 60, t.Z), 0.22f), ("celltop", storm, new Vector3(t.X, b + 1200, t.Z), 0f), ("map", front, new Vector3(t.X, 15000, t.Z), -1.2f) })
+		{
+			if (only != null && !only.Contains(name)) continue; W.T = time; W.Look(at, 1000); World.Clouds.MapNow(); c0.GlobalPosition = at - Origin.Shift; c0.GlobalBasis = Basis.FromEuler(new Vector3(pitch, yaw, 0)); await Frames(5); W.Look(at, 1000); await Frames(8); if (name.StartsWith("cell")) { World.Clouds.Bolt = new Vector4(at.X + up.X * 7000, b + 600, at.Z + up.Y * 7000, 1.4f); await Frames(1); }
+			GetViewport().GetTexture().GetImage().SavePng($"{dir}/{name}.png"); GD.Print($"travel: {name} t {time} here {W.Name} rain {W.Cur.Rain:0.00} clouds' map falls {World.Clouds.Falls:0.00}");
+		}
+	}
+
+	async System.Threading.Tasks.Task TestTravelWeather(Action<bool, string> Check)
+	{
+		var W = World.Weather; var saved = W.Save(); var cur = W.Cur.Copy(); float wet0 = W.Wet; string se0 = Clock.Season; var sw0 = (float[])W.SeasonW.Clone(); float size = World.T.W; var M = W.Map; var st = new Weather.State(); float[] Se(int i) => Enumerable.Range(0, 4).Select(k => k == i ? 1f : 0).ToArray(); double year = 40000;
+		// ---- places have their own weather; the same seed the same, another seed another
+		int differ = 0, n = 0; for (double t = 0; t < year; t += 400) { var a = M.Get(size * 0.15f, size * 0.2f, t, Se(1), 1, st); var b = M.Get(size * 0.85f, size * 0.8f, t, Se(1), 1, st); if (a != b) differ++; n++; }
+		WeatherMap Again() => new(World.P.seed, M.Wind, size, (x, z) => World.T.SampleH(x, z) - (World.T.Sea ?? 0)); var M1 = Again(); var M2 = Again(); var M3 = new WeatherMap(World.P.seed + 1, M.Wind, size, null); int same = 0, other = 0; for (int i = 0; i < 200; i++) { float x = i % 14 * size / 14, z = i / 14 * size / 15; if (M1.Rank(x, z, i * 777) == M2.Rank(x, z, i * 777)) same++; if (MathF.Abs(M.Rank(x, z, i * 777) - M3.Rank(x, z, i * 777)) > 0.05f) other++; }
+		Check(differ > n / 3 && same == 200 && other > 150, $"travelweather: two ends of the world differ {differ} of {n} times; the same seed gives the same weather ({same} of 200), another seed another ({other})");
+		// ---- a front comes with the wind: what is here now was up the wind so many seconds ago
+		const float D = 4000; var up = -M.Wind.Normalized(); float bestLag = 0, best = 9; for (float lag = 200; lag <= 1400; lag += 20) { float e = 0; for (int i = 0; i < 300; i++) { double t = 3000 + i * 131; e += MathF.Abs(M3.Rank(9000, 9000, t + lag) - M3.Rank(9000 + up.X * D, 9000 + up.Y * D, t)); } e /= 300; if (e < best) { best = e; bestLag = lag; } }
+		float v = D / bestLag; Check(MathF.Abs(v / M.Wind.Length() - 1.05f) < 0.12f && best < 0.08f, $"travelweather: what is seen 4 km up the wind is here {bestLag:0} s later: {v:0.0} m/s, the wind {M.Wind.Length():0.0} m/s (off by {best * 100:0} %)");
+		// a front is steep, its back is long: it gets worse faster than it gets better
+		float rise = 0, fall = 0; for (int i = 0; i < 20000; i++) { float d = M3.Rank(5000, 5000, i * 10 + 60) - M3.Rank(5000, 5000, i * 10); if (d > 0) rise = MathF.Max(rise, d); else fall = MathF.Max(fall, -d); } int up1 = 0, dn1 = 0; for (int i = 0; i < 20000; i++) { float d = M3.Rank(5000, 5000, i * 10 + 60) - M3.Rank(5000, 5000, i * 10); if (d > 0.06f) up1++; if (d < -0.06f) dn1++; } Check(up1 > dn1 * 1.3f, $"travelweather: it turns bad quickly {up1} times, good quickly {dn1} times");
+		// ---- the shares of a year: the same as "Changing" within 20 %
+		var old = Weather.Shares(WeatherMap.Ladder); float Sum(Func<Weather.State, float> f, bool now) { float s = 0; if (!now) { for (int q = 0; q < 4; q++) for (int k = 0; k < 8; k++) s += old[q][k] * f(Weather.WX[WeatherMap.Ladder[k]]) / 4; return s; } int c = 0; for (int q = 0; q < 4; q++) { var se = Se(q); for (int i = 0; i < 12000; i++) { M.Get((i * 37 % 100 + 0.5f) * size / 100, (i * 61 % 97 + 0.5f) * size / 97, i * 173.0, se, 0, st); s += f(st); c++; } } return s / c; }
+		var kinds = new (string, Func<Weather.State, float>)[] { ("sun", s => s.Overcast < 0.2f && s.Mist < 0.5f ? 1 : 0), ("rain", s => s.Rain), ("snow", s => s.Snow), ("storm", s => s.Storm), ("cover", s => s.Cover) }; var rat = kinds.Select(k => (k.Item1, Sum(k.Item2, true) / Sum(k.Item2, false))).ToList(); Check(rat.All(r => MathF.Abs(r.Item2 - 1) < 0.2f), "travelweather: against the changing weather over a year: " + string.Join(", ", rat.Select(r => $"{r.Item1} {r.Item2 * 100:0} %")));
+		// ---- hills: more rain where the wind comes up, less behind
+		var hill = new WeatherMap(5, new Vector2(5.5f, 0), 16000, (x, z) => 900 * MathF.Exp(-((x - 8000) * (x - 8000) + (z - 8000) * (z - 8000)) / 4e6f)); float R(float x) { float s = 0; for (int i = 0; i < 3000; i++) { hill.Get(x, 8000, i * 211.0, Se(2), 1, st); s += st.Rain; } return s / 3000; } float before = R(6700), behind = R(9300); Check(before > behind * 1.4f, $"travelweather: rain on the side the wind comes from {before:0.00}, behind the hill {behind:0.00}");
+		// ---- as a player sees it: it goes on with the clock, stands still when paused, is kept in the save; an older save and the fixed kinds are as before
+		W.Mode = "moving"; Clock.Season = "summer"; W.SeasonW = Se(1); double wetT = 0, dryT = 0; for (double t = 2000; t < 300000 && (wetT == 0 || dryT == 0); t += 50) { float r = M.Rank(size / 2, size / 2, t); if (r is > 0.915f and < 0.945f && M.Rank(size / 2, size / 2, t - 200) > 0.86f && M.Rank(size / 2, size / 2, t - 100) > 0.86f && wetT == 0) wetT = t; if (r is > 0.15f and < 0.3f && dryT == 0) dryT = t; }
+		var mid = new Vector3(size / 2, 0, size / 2); W.T = wetT; W.Look(mid, 1000); float rainW = W.Eff().rain, wetW = W.Wet; W.T = dryT; W.Look(mid, 1000); float rainD = W.Eff().rain; double t0 = W.T; for (int i = 0; i < 100; i++) W.Step(0.1f); bool ran = Math.Abs(W.T - t0 - 10) < 0.01; var sv = System.Text.Json.JsonSerializer.Deserialize<Weather.Saved>(System.Text.Json.JsonSerializer.Serialize(W.Save()));
+		var w2 = new Weather { Map = M, Hour = W.Hour, World = size,   // (made with the world, before any earthworks, also when a save is loaded)
+			 SeasonW = Se(1) }; w2.Load(sv); w2.Look(mid, 1000); bool goes = w2.Moving && w2.T == W.T && MathF.Abs(w2.Cur.Cover - W.Cur.Cover) < 0.05f && w2.Name == W.Name; var w3 = new Weather { Map = M2 }; w3.Load(System.Text.Json.JsonSerializer.Deserialize<Weather.Saved>("{\"Mode\":\"auto\",\"Name\":\"rain\",\"AutoT\":99}")); bool older = !w3.Moving && w3.Name == "rain" && w3.Eff(0, 0) == w3.Eff(size, size) && w3.AutoT == 99; w3.Mode = "storm"; for (int i = 0; i < 3000; i++) w3.Step(0.1f); older &= w3.Cur.Storm > 0.9f;
+		Check(rainW > 0.5f && wetW > 0.5f && rainD < 0.05f && ran && goes && older, $"travelweather: rain at the place ({rainW:0.0}, wet {wetW:0.0}) and later dry ({rainD:0.0}); goes with the clock ({ran}); a save goes on with it ({goes}); an older save and the fixed kinds as before ({older})");
+		// ---- a new game begins dry; a fire is put out by the rain over that fire; lightning elsewhere is shown and heard
+		int good = 0; for (int s = 1; s <= 12; s++) { var m = new WeatherMap(s, M.Wind, size, null); double b0 = m.Begin(size / 2, size / 2, Se(1)); if (m.Get(size / 2, size / 2, b0, Se(1), 1, st) is "fair" or "clear" or "cloudy" && st.Rain < 0.05f) good++; } Check(good == 12, $"travelweather: a new game begins dry in {good} of 12 worlds");
+		Vector2 wetAt = default, dryAt = default; W.T = 0; for (double t = 0; t < 200000 && wetAt == default; t += 200) for (int i = 0; i < 25; i++) { var p = new Vector2((i % 5 + 0.5f) * size / 5, (i / 5 + 0.5f) * size / 5); var q = new Vector2(size - p.X, size - p.Y); if (M.Rank(p.X, p.Y, t) > 0.93f && M.Rank(q.X, q.Y, t) < 0.4f) { (W.T, wetAt, dryAt) = (t, p, q); break; } } float f1 = World.Fires.Rain(wetAt.X, wetAt.Y), f2 = World.Fires.Rain(dryAt.X, dryAt.Y); Check(f1 > 0.5f && f2 < 0.05f, $"travelweather: at the same moment {f1:0.0} rain falls on a fire here and {f2:0.0} on one there");
+		int far = 0; void Seen(float x, float z, float d) { if (M.Rank(x, z, W.T) > 0.8f && d is > 1900 and < 15100) far++; } W.FarFlash += Seen; for (double t = 0; t < 200000 && far < 5; t += 700) { W.T = t; for (int i = 0; i < 40; i++) W.Step(0.1f); } W.FarFlash -= Seen; Check(far >= 5, $"travelweather: lightning in storms elsewhere ({far})");
+		// ---- the clouds: their map has the weather of each place, and they go along with the wind, at the speed of the weather
+		var C = World.Clouds; bool r0 = C.Realistic, v0 = C.Volumetric, vis = C.Visible; C.Visible = C.Volumetric = C.Realistic = true; W.T = wetT; for (ulong t = Time.GetTicksMsec(); (C.Shape?.Sky == null || !C.RealNow) && Time.GetTicksMsec() - t < 20000;) await Frames(2); C.MapNow(); await Frames(20); for (ulong t = Time.GetTicksMsec(); C.MapAt != W.T && Time.GetTicksMsec() - t < 8000;) await Frames(2);
+		var S = C.Shape.Now(); float off = 0; var cp = Cam.GlobalPosition + Origin.Shift; for (int i = 0; i < 100; i++) { float x = cp.X - 15000 + i % 10 * 3000, z = cp.Z - 15000 + i / 10 * 3000; M.Get(x, z, W.T, W.SeasonW, 1, st); var p = S.SkyOf(x, z); off += (MathF.Abs(p.cover - Math.Clamp(st.Cover, 0.05f, 1)) + MathF.Abs(p.storm - st.Storm)) / 100; }
+		S.Sky = null; S.Coverage = 0.45f; S.Storm = S.Deck = 0; float[] Row(Vector2 o) => Enumerable.Range(0, 400).Select(i => S.Dens(new Vector3(3000 + i % 20 * 150 + o.X, S.Base + 200, 3000 + i / 20 * 150 + o.Y))).ToArray(); var r1 = Row(default); S.Off -= M.Wind * 200; var r2 = Row(M.Wind * 200); var r3 = Row(-M.Wind * 200); float along = r1.Zip(r2).Average(q => MathF.Abs(q.First - q.Second)), against = r1.Zip(r3).Average(q => MathF.Abs(q.First - q.Second)); var d0 = C.Drift; W.T += 20; await Frames(3); var d1 = C.Drift - d0;
+		Check(off < 0.08f && along < 0.02f && against > 0.05f && (d1 + M.Wind * 20).Length() < 2, $"travelweather: the clouds' map is off by {off * 100:0} %; they go with the wind ({along:0.000} against {against:0.000}), {(-d1 / 20).Length():0.0} m/s of the weather's time"); (C.Realistic, C.Volumetric, C.Visible) = (r0, v0, vis);
+		// ---- what it costs
+		var sw = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 2000; i++) W.Look(mid, 0.016f); double us = sw.Elapsed.TotalMilliseconds / 2; sw.Restart(); for (int i = 0; i < 65536; i++) M.Get(i % 256 * 30, i / 256 * 30, i, W.SeasonW, 1, st); double map = sw.Elapsed.TotalMilliseconds; Check(us < 60 && map < 120, $"travelweather: {us:0} µs a picture, the clouds' map {map:0.0} ms a second on a worker, in a world of any size");
+		W.Load(saved); W.Cur = cur; W.Wet = wet0; Clock.Season = se0; W.SeasonW = sw0; await Frames(2);
+	}
+}

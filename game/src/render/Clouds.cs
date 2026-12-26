@@ -64,11 +64,28 @@ public partial class Clouds : Node3D
 	}
 	void StepReal(float dt)
 	{
-		evo = (evo + dt * 1.6) % 200100; var S = Shape; S.Off = drift; S.Storm = Mathf.SmoothStep(0, 1, Storm); S.Coverage = Coverage - 0.24f * S.Storm; S.Deck = Mathf.SmoothStep(0.72f, 0.95f, Coverage) * (1 - S.Storm); S.Evo = (float)evo; S.Lean = Wind.Normalized() * 0.42f;
+		evo = (evo + dt * 1.6) % 200100; var S = Shape; S.Off = -drift;   // (the noise is read at place + offs: this way it goes along with the wind, as rain and smoke do)
+		SkyStep(dt); S.Storm = Mathf.SmoothStep(0, 1, Storm); S.Coverage = Coverage - 0.24f * S.Storm; S.Deck = Mathf.SmoothStep(0.72f, 0.95f, Coverage) * (1 - S.Storm); S.Evo = (float)evo; S.Lean = Wind.Normalized() * 0.42f;
 		Set("storm", S.Storm); Set("deck", S.Deck); Set("lean", S.Lean); Set("evo", (float)evo); Set("bolt", Bolt); Set("thick", S.Tallest); Bolt.W = Math.Max(0, Bolt.W - dt * 5);
 	}
+	// ---- weather that travels: a coarse map of it round the camera, made on a worker once a second, and what falls under the clouds is seen from afar
+	public Weather Sky; const float SkySpan = 64000; double skyT, lastT = -1; bool skyBusy; ImageTexture skyTex; public float Falls { get; private set; } public double MapAt { get; private set; } public void MapNow() => skyT = 0;
+	void SkyStep(float dt)
+	{
+		if (Sky == null) { if (Shape.Sky != null) { Shape.Sky = null; Set("sky_at", Vector3.Zero); Falls = 0; Set("falls", 0f); skyT = 0; } return; }
+		if ((skyT -= dt) > 0 || skyBusy) return; skyT = 1; skyBusy = true; var W = Sky; var M = W.Map; double t = W.T; var se = (float[])W.SeasonW.Clone(); var cam = GetViewport().GetCamera3D().GlobalPosition + Origin.Shift; const int n = CloudShape.SN; const float px = SkySpan / n; float x0 = MathF.Floor(cam.X / px) * px - SkySpan / 2, z0 = MathF.Floor(cam.Z / px) * px - SkySpan / 2;
+		Jobs.Run(() =>
+		{
+			var f = new float[n * n * 4]; var s = new Weather.State(); float falls = 0, storm = 0; for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { M.Get(x0 + (i + 0.5f) * px, z0 + (j + 0.5f) * px, t, se, 1, s); int q = (j * n + i) * 4; f[q] = Math.Clamp(s.Cover, 0.05f, 1); f[q + 1] = s.Storm; f[q + 2] = s.Rain / 1.3f; f[q + 3] = s.Snow; falls = Math.Max(falls, Math.Max(s.Rain, s.Snow)); storm = Math.Max(storm, s.Storm); }
+			var by = new byte[f.Length]; for (int i = 0; i < f.Length; i++) by[i] = (byte)MathF.Round(Math.Clamp(f[i], 0, 1) * 255); return (f, by, falls, storm);
+		}, r =>
+		{
+			skyBusy = false; if (Sky == null || Shape == null || !IsInstanceValid(this)) return; var im = Image.CreateFromData(n, n, false, Image.Format.Rgba8, r.by); if (skyTex == null) { skyTex = ImageTexture.CreateFromImage(im); Set("sky_map", skyTex); } else skyTex.Update(im);
+			Shape.Sky = r.f; Shape.SkyAt = new Vector3(x0, z0, SkySpan); Shape.SkyStorm = r.storm; Falls = r.falls; MapAt = t; Set("sky_at", Shape.SkyAt); Set("falls", r.falls);
+		});
+	}
 	/// how much high thin cloud the sky shows: most in fair weather and before rain, none under a closed deck
-	public float Cirrus => !realNow || !Visible || !Volumetric ? 0 : Math.Clamp(1.1f - Shape.Deck - Shape.Storm - MathF.Abs(Coverage - 0.45f) * 1.2f, 0, 1); public Vector2 Drift => drift; public Texture2D WeatherTex { get; private set; }
+	public float Cirrus => !realNow || !Visible || !Volumetric ? 0 : Math.Clamp(1.1f - Shape.Deck - Shape.Storm - MathF.Abs(Coverage - 0.45f) * 1.2f, 0, 1); public Vector2 Drift => -drift; public Texture2D WeatherTex { get; private set; }
 	int seed0;
 	public bool Volumetric = true; public int Steps = 20; public Func<bool> Flying = () => false; public float Thick = 900, Tile = 24000;
 	byte[] shBytes;
@@ -192,14 +209,14 @@ public partial class Clouds : Node3D
 		if (clouds == null) return;
 		var cam = GetViewport().GetCamera3D(); if (cam == null) return;
 		var cp = (cam.GlobalPosition + Origin.Shift); float dt = (float)delta, span = W + 2 * margin;
-		drift += Wind * dt;
+		if (Sky is { } tw) { if (lastT >= 0 && Math.Abs(tw.T - lastT) < 60) drift += Wind * (float)(tw.T - lastT); lastT = tw.T; } else { drift += Wind * dt; lastT = -1; }   // (weather that travels and its clouds go together, at the game's speed)
 		if (vol != null) vol.Visible = Volumetric;
 		if (Volumetric && vol != null)
 		{
 			near.Visible = false; far.Visible = false;
 			float y0 = Math.Min(cp.Y, Base) - 60, y1 = Math.Max(cp.Y, Base + (realNow ? CloudShape.Most : Thick)) + 60; SetKind(Realistic); if (realNow) StepReal(dt);
 			vol.Transform = new Transform3D(Basis.Identity.Scaled(new Vector3(Wide, y1 - y0, Wide)), new Vector3(cp.X, (y0 + y1) / 2, cp.Z));
-			Set("offs", drift); Set("coverage", realNow ? Shape.Coverage : Coverage); Set("steps", Steps);
+			Set("offs", realNow ? -drift : drift); Set("coverage", realNow ? Shape.Coverage : Coverage); Set("steps", Steps);
 			Set("map_fade", Flying() ? 1f : 0.45f);
 			if ((shT -= delta) <= 0) { shT = 0.5; VolShadows(cp); }
 			return;
