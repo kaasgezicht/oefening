@@ -66,6 +66,7 @@ public class Village
 	public List<Vector4> Streets = new();   // every street segment x0, z0, x1, z1
 	public float Gp; public int Level, N0, Trans, IdleLanes, GenHouses, GenWays; public double NextTry;
 	public float ClearR;       // no trees within this of the middle (the square and the houses round it)
+	public Vector2? From; public float X0 => From?.X ?? X; public float Z0 => From?.Y ?? Z;   // where the coarse map had it (choices that must come out the same every time go by that)
 	public bool Sited;         // has its exact place on the real ground (big worlds made in regions: Settle.cs)
 	public bool Ready;         // laid out (big worlds lay a village out when the camera comes near)
 	public readonly List<float[]> Log = new();   // what grew after the village was laid out (ways and houses), replayed on load

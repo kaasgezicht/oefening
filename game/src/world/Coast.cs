@@ -11,9 +11,9 @@ namespace Trein;
 // with fish leaping out. Everything follows from the seed and the world, so nothing is saved. Plain C#; CoastView draws it.
 public partial class Coast
 {
-	public class Lighthouse { public float X, Y, Z, Rot, Ph; public int Isle; public bool Set; }
+	public class Lighthouse { public float X, Y, Z, Rot, Ph; public int Isle; public bool Set; public Vector2? From; public float X0 => From?.X ?? X; public float Z0 => From?.Y ?? Z; public float? FromRot; public float Rot0 => FromRot ?? Rot; }
 	public class Boat { public int K; public int Side; public float At, Ph; public float X, Z, Hd, Y, Pitch, Roll; }
-	public class Harbour { public bool Set; public float X, Z, Rot; public Village V; public List<Boat> Boats = new(); }
+	public class Harbour { public bool Set; public Vector2? From; public float X0 => From?.X ?? X; public float Z0 => From?.Y ?? Z; public float X, Z, Rot; public Village V; public List<Boat> Boats = new(); }
 	public class Gull { public float Cx, Cz, R, Y, A, W, Ph; public Harbour Sit; public float At; public int Side; }
 	public class Whale { public float X, Z, H, T, Y = -6, Pitch, Roll, Fl, FlUp, Hash, Sp, Vy, Blow; public string St = "under"; public bool Splashed; }
 	public class Pod { public float X, Z, H, Sp = 6; public List<(float ox, float oz, float ph, float y, float pitch)> M = new(); }
@@ -100,7 +100,7 @@ public partial class Coast
 
 	public void Init(Terrain t, Villages vil, WorldParams p, float swell)
 	{
-		T = t; byV = null; L.Clear(); H.Clear(); Gulls.Clear(); Wrecks.Clear(); Whales.Clear(); Pods.Clear(); Schools.Clear(); if (T.Sea == null) return;
+		T = t; byV = null; stands = null; L.Clear(); H.Clear(); Gulls.Clear(); Wrecks.Clear(); Whales.Clear(); Pods.Clear(); Schools.Clear(); if (T.Sea == null) return;
 		// places are chosen on the coarse map (sampling the fine ground made fine pages over the whole sea)
 		sea = T.Sea.Value; TideAmp = p.shoreGen >= 1 ? TideNew : TideOld; tideSet = false; Tide = TideMix = 0; Swell = swell; coarse = true; float W = T.W; var rng = new Random(p.seed * 313 + 29); float Rn() => (float)rng.NextDouble();
 		// islands: land components on a coarse grid, with their coast cells

@@ -33,7 +33,7 @@ public partial class Fishing
 	public Func<bool> Night = () => false; public FishMonsters Beasts;   // (Beasts: sea monsters while fishing, world/FishMonsters.cs; without the setting it changes nothing)
 	Coast C; public Coast C0 => C; Terrain T; float sea; readonly Random rnd = new(31); float R() => (float)rnd.NextDouble();
 
-	bool Sea(float x, float z, float d = 1.2f) => x < 0 || z < 0 || x > T.W || z > T.W || T.SampleH(x, z) < sea - d;
+	bool Sea(float x, float z, float d = 1.2f) => x < 0 || z < 0 || x > T.W || z > T.W || T.LookH(x, z, true) < sea - d;   // (a boat never waits for land to be made)
 	bool SeaC(float x, float z, float d) => x < 0 || z < 0 || x > T.W || z > T.W || T.SampleH(x, z, T.H) < sea - d;   // the coarse map: fishing grounds are placed at its scale
 	static float WrapPi(float a) { while (a > MathF.PI) a -= MathF.Tau; while (a < -MathF.PI) a += MathF.Tau; return a; }
 	public BoatState Of(Coast.Boat b) => S.TryGetValue(b, out var s) ? s : null;

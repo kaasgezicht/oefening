@@ -30,7 +30,7 @@ public partial class Terrain
 	/// the ground (with earthworks) at x, z; with `arr` the bilinear sample of a coarse array (the generator's)
 	public float SampleH(float x, float z, float[] arr = null)
 	{
-		if (arr == null && G != null) return Land != null && Planning && !G.HasAt(x, z) ? Coarse(x, z) : G.Sample(x, z);
+		if (arr == null && G != null) return Land != null && (Choosing || Planning && !G.HasAt(x, z)) ? Coarse(x, z) : G.Sample(x, z);
 		float fx = x / cs - 0.5f, fz = z / cs - 0.5f;
 		fx = M.Clamp(fx, 0, N - 1.001f); fz = M.Clamp(fz, 0, N - 1.001f);
 		int i = (int)fx, j = (int)fz; float u = fx - i, v = fz - j; var h = arr ?? H; int k = j * N + i;
@@ -43,7 +43,7 @@ public partial class Terrain
 		if (Rivers != null)
 		{
 			// a world made in regions: lakes and rivers as they are drawn, and the sea wherever the ground lies under it (only near its edge the fine ground has to be asked)
-			var w = Rivers.At(x, z); if (w.presence > 0) return w; if (Sea is not float sl) return (0, 0); float h = Coarse(x, z); if (MathF.Abs(h - sl) < 14 && G != null && (!(plan || Planning) || G.HasAt(x, z))) h = G.Sample0(x, z); return h < sl ? (sl, 1) : (h - 3, 0);
+			var w = Rivers.At(x, z); if (w.presence > 0) return w; if (Sea is not float sl) return (0, 0); float h = Coarse(x, z); if (MathF.Abs(h - sl) < 14 && G != null && !Choosing && (!(plan || Planning) || Known(x, z))) h = (plan || Planning) && !G.HasAt(x, z) ? Land.Height(x, z) : G.Sample0(x, z); return h < sl ? (sl, 1) : (h - 3, 0);
 		}
 		int i = M.Clamp((int)Math.Round(x / cs - 0.5f), 0, N - 1), j = M.Clamp((int)Math.Round(z / cs - 0.5f), 0, N - 1), k = (j * N + i) * 4;
 		return Water != null ? (Water[k], Water[k + 3]) : (0, 0);

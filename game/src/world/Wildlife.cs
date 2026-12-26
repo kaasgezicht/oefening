@@ -11,7 +11,7 @@ namespace Trein;
 // then land on a meadow to peck, and lift off when something comes. Only animals within 1.5 km of the camera move. Plain C#.
 public class Wildlife
 {
-	public class Animal { public string K; public float X, Z, Hx, Hz, H, T, Tx, Tz, V, Ph, Sc; public string St = "graze"; public bool Stag; }
+	public class Animal { public string K; public float X, Z, Hx, Hz, H, T, Tx, Tz, V, Ph, Sc; public string St = "graze"; public bool Stag, Dry; }
 	public class Bird { public float Ph, Oa, Or, Oy, Gx, Gz, Hop; }
 	public class Flock { public float X, Z, Hx, Hz, A, R, Alt, Sp, T, Tx, Tz; public string St = "circle"; public List<Bird> B = new(); }
 	record Kind(int N, int S0, int S1, float Home, float Walk, float Run, float Flee);
@@ -26,7 +26,13 @@ public class Wildlife
 	public Func<float, float, bool> Meadow = (x, z) => true;
 	Terrain T; readonly Random rnd = new(17); float R() => (float)rnd.NextDouble();
 
-	bool Wet(float x, float z) { var w = T.SampleWater(x, z); return w.presence > 0 && w.surface > T.PlanH(x, z) - 0.3f; }
+	/// a big world: its home was chosen on the coarse map; where a brook or the sea turns out to be, it lives on the bank instead
+	void Ashore(Animal a)
+	{
+		if (!Wet(a.X, a.Z) && !Wet(a.Hx, a.Hz)) return;
+		for (float r = 0; r <= 500; r += 25) for (int k = 0; k < 12; k++) { float x = a.Hx + MathF.Cos(k * 0.5236f) * r, z = a.Hz + MathF.Sin(k * 0.5236f) * r; if (x < 40 || z < 40 || x > T.W - 40 || z > T.W - 40 || Wet(x, z) || Wet(x + 6, z) || Wet(x - 6, z) || Wet(x, z + 6) || Wet(x, z - 6)) continue; a.X = a.Hx = a.Tx = x; a.Z = a.Hz = a.Tz = z; return; }
+	}
+	bool Wet(float x, float z) { var w = T.SampleWater(x, z, plan: true); return w.presence > 0 && w.surface > (Terrain.Planning ? T.PlanH(x, z) : T.LookH(x, z)) - 0.3f; }
 
 	public void Init(Terrain t, Villages vil, int seed)
 	{
@@ -74,7 +80,7 @@ public class Wildlife
 		bool Near(float x, float z, float r) => MathF.Abs(x - cam.X) < r && MathF.Abs(z - cam.Z) < r;
 		foreach (var a in L)
 		{
-			if (!Near(a.X, a.Z, 1500)) continue; var W = WILD[a.K];
+			if (!Near(a.X, a.Z, 1500)) continue; if (T.Land != null && !a.Dry) { if (!T.Known(a.X, a.Z)) { T.Land.Ask(a.X, a.Z); continue; } a.Dry = true; Ashore(a); } var W = WILD[a.K];
 			Vector2? th = null; float td = W.Flee; foreach (var q in TH) { float d = new Vector2(q.X - a.X, q.Y - a.Z).Length(); if (d < td) { td = d; th = q; } }
 			if (th is Vector2 tq && a.St != "flee") { a.St = "flee"; a.T = 3 + R() * 3; float ang = MathF.Atan2(a.Z - tq.Y, a.X - tq.X) + (R() - 0.5f) * 0.8f; a.Tx = a.X + MathF.Cos(ang) * W.Run * a.T; a.Tz = a.Z + MathF.Sin(ang) * W.Run * a.T; }
 			a.T -= dt;

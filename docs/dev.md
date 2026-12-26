@@ -14,6 +14,8 @@ timeout 60 $G --headless -- --selftest=plane,building 2>&1 | grep -E "^FAIL|SELF
 tools/check.sh [plane,building] [--preset=green …]   # the same with the build: failures and verdict only, exit code
 tools/shot.sh <scene> <out.png> [yaw,pitch,dist|keep…] [--ui …]   # Linux picture at 1280×800: deletes the old one first, stops when the scene throws
 timeout -k 5 115 $G --headless -- --size=8192 --seed=7 --shot=/tmp/x.png,keep,keep,keep --stalls[=drag,zoom,…] | grep ^stalls   # slowest frame per system on the bench flights (processor time, so it also counts here)
+# a big world in real use (one at a time: 128 km takes some 3 GB): every time the main thread waits for land to be made is named; then the game it saved, opened again (the two "land state" lines must be the same)
+timeout -k 5 280 $G --headless -- --preset=Vast --size=131072 --seed=7 --newland --shot=/tmp/x.png,keep,keep,keep --land=play | grep '^land'   # then the same with --load=bigplay --land=again
 tools/look.sh <png> [x,y,r]                        # small copy, or an enlarged part, to look at
 $G --headless --import                                                         # after new/changed .glb
 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json timeout 500 xvfb-run -a -s "-screen 0 1280x720x24" $G \

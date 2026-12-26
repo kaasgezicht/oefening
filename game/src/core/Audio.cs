@@ -89,7 +89,7 @@ public partial class Audio : Node
 		}
 		// ---- ambience: what is near the camera's target, the time and the weather; quieter higher up
 		var target = main.Cam.Target; var camP = main.Cam.World;
-		float above = inGame ? camP.Y - T.Surface(camP.X, camP.Z) : 200, nearG = 1 - Mathf.SmoothStep(60, 700, above);
+		float above = inGame ? camP.Y - T.LookSurface(camP.X, camP.Z) : 200, nearG = 1 - Mathf.SmoothStep(60, 700, above);
 		float sea = 0, river = 0, stream = 0;
 		if (inGame)
 		{
@@ -98,7 +98,7 @@ public partial class Audio : Node
 			{
 				float a = k * 0.2618f, r = k % 2 == 0 ? 40 : 120, x = target.X + MathF.Cos(a) * r, z = target.Z + MathF.Sin(a) * r; n++;
 				if (x < 0 || z < 0 || x > T.W || z > T.W) { if (T.Sea != null) nSea++; continue; }
-				var w = T.SampleWater(x, z); if (w.presence <= 0) continue;
+				var w = T.SampleWater(x, z, plan: true); if (w.presence <= 0) continue;
 				if (T.Sea is float sl && MathF.Abs(w.surface - sl) < 0.6f) nSea++;
 				else if (T.Rivers != null) { int kind = T.Rivers.Kind(x, z); if (kind == 2) nRiv++; else if (kind == 3) nStr++; }
 				else { int i = Math.Clamp((int)(x / T.cs), 0, T.N - 1), j = Math.Clamp((int)(z / T.cs), 0, T.N - 1), q = (j * T.N + i) * 4; float fl = MathF.Sqrt(T.Water[q + 1] * T.Water[q + 1] + T.Water[q + 2] * T.Water[q + 2]); if (fl > 0.02f) nRiv++; else if (fl > 0.002f) nStr++; }

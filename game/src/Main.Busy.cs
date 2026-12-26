@@ -99,7 +99,7 @@ public partial class Main
 			pl.Sort(); ho.Sort(); if (pl.Count > 0) { all.Plants = MathF.Min(all.Plants, pl[0]); all.Houses = MathF.Min(all.Houses, ho[0]); GD.Print($"stalls {name}: plants missing from {pl[0]:0} m (1 %: {pl[pl.Count / 100]:0}, half: {pl[pl.Count / 2]:0}), houses from {ho[0]:0} m (1 %: {ho[ho.Count / 100]:0})"); }
 			GD.Print($"stalls {name}: workers " + string.Join(", ", Prof.TakeJobs().Select(q => $"{q.name} {q.n}x, at most {q.max:0.0} ms, {q.mb:0} MB")));
 		}
-		Prof.Fine = false; return all;
+		if (World.T.Land != null) GD.Print($"land: {World.T.Land.Made} regions made, {World.T.Land.Read} from disk\n{RegionSet.WaitText()}"); Prof.Fine = false; return all;
 	}
 
 }

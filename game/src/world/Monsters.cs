@@ -25,10 +25,10 @@ public partial class Monsters
 	/// the dens: at the steepest places of the deep water; a sea without deep water has a few where it is deepest
 	public void Init()
 	{
-		All.Clear(); Near = null; Loud = Cool = Shake = Grip = 0; if (C?.On != true || T.Sea is not float sea) return; var rnd = new Random(Seed * 71 + 29); float R() => (float)rnd.NextDouble();
+		All.Clear(); Near = null; Loud = Cool = Shake = Grip = 0; if (C?.On != true || T.Sea is not float sea) return; using var ch = Terrain.Choose(); bedded.Clear(); var rnd = new Random(Seed * 71 + 29); float R() => (float)rnd.NextDouble();
 		float lo = T.DeepSea ? 100 : 30, hi = 236; var spots = new List<(float x, float z, float s)>(); int n0 = 6000; for (int i = 0; i < n0; i++) { float x = 200 + R() * (T.W - 400), z = 200 + R() * (T.W - 400), d = sea - T.SampleH(x, z); if (d < lo || d > hi) continue; float s = 0; for (int k = 0; k < 4; k++) s = Math.Max(s, MathF.Abs(T.SampleH(x + (k == 0 ? 24 : k == 1 ? -24 : 0), z + (k == 2 ? 24 : k == 3 ? -24 : 0)) + d - sea)); spots.Add((x, z, s + R() * 3)); }
 		float km = spots.Count / (float)n0 * T.W * T.W / 1e6f; int want = T.DeepSea ? Math.Clamp((int)MathF.Ceiling(km / 0.75f), 2, 40) : Math.Clamp((int)(km / 14), 1, 6);
-		foreach (var (x, z, _) in spots.OrderByDescending(q => q.s)) { if (All.Count >= want) break; if (All.Any(q => new Vector2(q.Den.X - x, q.Den.Z - z).Length() < 380) || C.H.Any(h => new Vector2(h.X - x, h.Z - z).Length() < 600)) continue; Add(x, z, 0.85f + 0.3f * R()); }
+		foreach (var (x, z, _) in spots.OrderByDescending(q => q.s)) { if (All.Count >= want) break; if (All.Any(q => new Vector2(q.Den.X - x, q.Den.Z - z).Length() < 380) || C.H.Any(h => new Vector2(h.X0 - x, h.Z0 - z).Length() < 600)) continue; Add(x, z, 0.85f + 0.3f * R()); }
 		InitGentle(); InitBig(); Log.Info($"monsters: {All.Count} giant squids in {km:0.0} km² of deep water");
 	}
 	public Squid Add(float x, float z, float size = 1) { var q = new Squid { Id = All.Count, Den = new Vector3(x, Math.Min(T.SampleH(x, z) + 9, C.Level - 16), z), Size = size, Ph = x * 0.37f + z }; q.P = q.Den; All.Add(q); return q; }

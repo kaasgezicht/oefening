@@ -11,7 +11,7 @@ namespace Trein;
 public class Charts
 {
 	public Terrain T; public Coast C; public Sub S; public Dive D; public Villages Vil; public Action<string> Say = _ => { }; public int Seed;
-	public record Mark(string Name, float X, float Z, bool Light);
+	public record Mark(string Name, float X, float Z, bool Light) { public Village V; public Coast.Lighthouse L; }
 	/// Kind: half (between A and B), cross (A due north or south, B due east or west), away (Far metres from A in one of eight directions), line (B before A, out to sea)
 	public class Riddle { public int N; public string Kind; public Mark A, B; public int Dir; public float Far; public int Depth; public float X, Z; public string[] Lines; }
 	public static readonly string[] Names = { "A", "B", "C" }, Winds = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" };
@@ -34,13 +34,13 @@ public class Charts
 	/// what can be read off the map: a village whose name occurs once, a lighthouse that is the only one near its village
 	public static List<Mark> Landmarks(Villages vil, Coast c)
 	{
-		var L = new List<Mark>(); if (vil == null) return L; foreach (var g in vil.List.Where(v => !string.IsNullOrEmpty(v.Name)).GroupBy(v => v.Name)) if (g.Count() == 1) L.Add(new Mark(g.Key, g.First().X, g.First().Z, false)); var one = L.ToList();
-		if (c != null) foreach (var g in c.L.GroupBy(l => LightName(vil, l))) if (g.Count() == 1 && g.Key != null && one.Any(q => g.Key.EndsWith(q.Name))) L.Add(new Mark(g.Key, g.First().X, g.First().Z, true)); return L;
+		var L = new List<Mark>(); if (vil == null) return L; foreach (var g in vil.List.Where(v => !string.IsNullOrEmpty(v.Name)).GroupBy(v => v.Name)) if (g.Count() == 1) L.Add(new Mark(g.Key, g.First().X0, g.First().Z0, false) { V = g.First() }); var one = L.ToList();
+		if (c != null) foreach (var g in c.L.GroupBy(l => LightName(vil, l))) if (g.Count() == 1 && g.Key != null && one.Any(q => g.Key.EndsWith(q.Name))) L.Add(new Mark(g.Key, g.First().X0, g.First().Z0, true) { L = g.First() }); return L;
 	}
-	public static string LightName(Villages vil, Coast.Lighthouse l) => vil?.List.Count > 0 ? "lighthouse of " + vil.List.MinBy(v => new Vector2(v.X - l.X, v.Z - l.Z).LengthSquared()).Name : null;
+	public static string LightName(Villages vil, Coast.Lighthouse l) => vil?.List.Count > 0 ? "lighthouse of " + vil.List.MinBy(v => new Vector2(v.X0 - l.X0, v.Z0 - l.Z0).LengthSquared()).Name : null;
 
 	float Sea => T.Sea ?? 0;   // (without the tide: a place must not move with it)
-	Riddle[] Make() { bool was = Terrain.Planning; Terrain.Planning = true; try { return MakeAll(); } finally { Terrain.Planning = was; } }   // (looks all over the world: see Planning)
+	Riddle[] Make() { bool was = Terrain.Planning; Terrain.Planning = true; using var ch = Terrain.Choose(); try { return MakeAll(); } finally { Terrain.Planning = was; } }   // (looks all over the world: see Planning)
 	Riddle[] MakeAll()
 	{
 		var o = new Riddle[3]; if (C?.On != true) return o; var M = Landmarks(Vil, C); var rnd = new Random(Seed * 91 + 13); (float a, float b)[] want = T.DeepSea ? new[] { (18f, 42f), (50f, 90f), (105f, 160f) } : new[] { (10f, 22f), (16f, 32f), (22f, 44f) }; string[] first = { "half", "cross", "line" };
@@ -49,13 +49,30 @@ public class Charts
 			// the way of telling that belongs to this chart; else any; else, in a sea without such a depth, whatever water there is
 			for (int pass = 0; pass < 3 && o[i] == null; pass++)
 			{
-				var (lo, hi) = pass < 2 ? want[i] : (9f, want[i].b); var L = Tell(M, pass == 0 ? first[i] : null, lo, hi, rnd, o); o[i] = L.OrderBy(q => q.s).Select(q => q.q).FirstOrDefault(q => Spot(q.X, q.Z) != null);
+				var (lo, hi) = pass < 2 ? want[i] : (9f, want[i].b); var L = Tell(M, pass == 0 ? first[i] : null, lo, hi, rnd, o); o[i] = L.OrderBy(q => q.s).Select(q => q.q).FirstOrDefault(q => T.Land != null ? Real(q, lo, hi) : Spot(q.X, q.Z) != null);
 			}
 			if (o[i] is { } r) { r.N = i; r.Lines = Words(r); }
 		}
 		Log.Info($"charts: {string.Join("; ", o.Select((q, i) => q == null ? $"{Names[i]} none" : $"{Names[i]} {q.Kind} at {q.X:0},{q.Z:0}, {q.Depth} m"))}"); return o;
 	}
 	bool Good(float x, float z, float lo, float hi, Riddle[] had) { if (x < 250 || z < 250 || x > T.W - 250 || z > T.W - 250) return false; float d = Sea - T.SampleH(x, z); return d >= lo && d <= hi && !had.Any(q => q != null && new Vector2(q.X - x, q.Z - z).Length() < 500) && !wrecks.Any(s => MathF.Abs(s.X - x) < 90 && MathF.Abs(s.Y - z) < 90) ; }
+	/// a big world: the riddle again with the real places of its villages and lighthouses, on the real sea floor (it was found on the coarse map). False: it doesn't hold there
+	readonly Dictionary<Mark, Mark> real = new();
+	Mark RealOf(Mark m) { if (m == null) return null; if (real.TryGetValue(m, out var o)) return o; var (x, z) = (m.X, m.Z); if (m.V != null && Villages.SiteOf(T, x, z, m.V.R) is { } p) (x, z) = (p.X, p.Y); else if (m.L != null && Coast.LightOf(T, x, z, m.L.Rot0) is { } l) (x, z) = (l.x, l.z); return real[m] = m with { X = x, Z = z }; }
+	bool Real(Riddle q, float lo, float hi)
+	{
+		bool plan = Terrain.Planning; Terrain.Planning = false; using var ch = Terrain.Choose(false);
+		try
+		{
+			var a = RealOf(q.A); var b = RealOf(q.B); lo *= 0.85f; hi *= 1.15f; float x, z;
+			if (q.Kind == "half") (x, z) = ((a.X + b.X) / 2, (a.Z + b.Z) / 2); else if (q.Kind == "cross") { (x, z) = (a.X, b.Z); if (MathF.Abs(a.Z - b.Z) < 300 || MathF.Abs(a.X - b.X) < 300) return false; }
+			else if (q.Kind == "away") { var w = Wind(q.Dir) * q.Far; (x, z) = (a.X + w.X, a.Z + w.Y); }
+			else { var o = Out(T, Sea, a, b, q.Depth, q.Depth); if (o.Count == 0) return false; (x, z) = (o[0].at.X, o[0].at.Y); }
+			if (x < 250 || z < 250 || x > T.W - 250 || z > T.W - 250) return false; float d = Sea - T.SampleH(x, z); if (d < lo || d > hi || Spot(x, z) == null) return false;
+			q.A = a; q.B = b; q.X = x; q.Z = z; if (q.Kind != "line") q.Depth = (int)MathF.Round(d / 5) * 5; return true;
+		}
+		finally { Terrain.Planning = plan; }
+	}
 	/// level ground for the chest, at the place or a few steps from it
 	Vector2? Spot(float x, float z) { for (int k = 0; k < 22; k++) { float a = k * 2.4f, r = k * 1.1f, u = x + r * MathF.Cos(a), v = z + r * MathF.Sin(a); if (D.Lies(u, v)) return new Vector2(u, v); } return null; }
 	List<(float s, Riddle q)> Tell(List<Mark> M, string only, float lo, float hi, Random rnd, Riddle[] had)

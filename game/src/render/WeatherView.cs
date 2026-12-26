@@ -48,7 +48,7 @@ public partial class WeatherView : Node3D
 		var cam = GetViewport()?.GetCamera3D(); if (cam == null || main.World?.T == null) return;
 		var rnd = new Random(); float R() => (float)rnd.NextDouble();
 		var fwd = -cam.GlobalBasis.Z; fwd.Y = 0; fwd = fwd.Normalized(); float a = MathF.Atan2(fwd.Z, fwd.X) + (R() - 0.5f) * 1.6f;
-		float gx = (cam.GlobalPosition + Origin.Shift).X + MathF.Cos(a) * d, gz = (cam.GlobalPosition + Origin.Shift).Z + MathF.Sin(a) * d, gy = main.World.T.SampleH(Math.Clamp(gx, 0, main.World.T.W), Math.Clamp(gz, 0, main.World.T.W));
+		float gx = (cam.GlobalPosition + Origin.Shift).X + MathF.Cos(a) * d, gz = (cam.GlobalPosition + Origin.Shift).Z + MathF.Sin(a) * d, gy = main.World.T.LookH(Math.Clamp(gx, 0, main.World.T.W), Math.Clamp(gz, 0, main.World.T.W));
 		float top = Math.Max(main.World.Clouds?.Base ?? 700, gy + 120);
 		List<Vector3> Mk(Vector3 p, Vector3 q, int depth, float disp)
 		{
@@ -87,7 +87,7 @@ public partial class WeatherView : Node3D
 		// precipitation: a box round the eye (ahead of it a little), as much as falls; none high above the clouds
 		// the web's drawPrecip: the box between the eye and what it looks at, as big as the view, drops and flakes scaled with it
 		var tgt = main.Cam.Target; float B = Math.Clamp((cam.GlobalPosition + Origin.Shift).DistanceTo(tgt) * 0.7f, 25f, 300f), sc = B / 28f;
-		var cp = (cam.GlobalPosition + Origin.Shift).Lerp(tgt, 0.6f); float hAbove = (cam.GlobalPosition + Origin.Shift).Y - main.World.T.Surface((cam.GlobalPosition + Origin.Shift).X, (cam.GlobalPosition + Origin.Shift).Z);
+		var cp = (cam.GlobalPosition + Origin.Shift).Lerp(tgt, 0.6f); float hAbove = (cam.GlobalPosition + Origin.Shift).Y - main.World.T.LookSurface((cam.GlobalPosition + Origin.Shift).X, (cam.GlobalPosition + Origin.Shift).Z);
 		float near = 1 - Mathf.SmoothStep(120, 600, hAbove);
 		RainShown = Math.Clamp(e.rain, 0, 1.3f) * near; SnowShown = Math.Clamp(e.snow, 0, 1) * near;
 		foreach (var (p, amt) in new[] { (rain, RainShown / 1.3f), (snow, SnowShown) })

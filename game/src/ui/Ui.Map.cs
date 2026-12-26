@@ -142,5 +142,5 @@ public partial class Ui
 		LookAt(at.X, at.Y, i?.Kind switch { "village" => 320, "station" => 150, "boat" => 110, "harbour" => 220, "strip" => 420, "light" => 180, "museum" => 90, "wreck" => 200, "sos" or "fire" => 260, _ => 380 });
 	}
 	/// the camera looks at a place on the ground, free of whatever it followed
-	void LookAt(float x, float z, float dist) { if (InCab) LeaveCab(); CloseCard(); main.Cam.Goal = null; main.Cam.Follow = null; main.Cam.Target = new Vector3(x, main.World.T.SampleH(x, z), z); main.Cam.Dist = dist; }
+	void LookAt(float x, float z, float dist) { if (InCab) LeaveCab(); CloseCard(); main.Cam.Goal = null; main.Cam.Follow = null; main.Cam.Target = new Vector3(x, main.World.T.LookH(x, z), z); main.Cam.Dist = dist; }
 }

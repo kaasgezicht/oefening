@@ -11,8 +11,6 @@ namespace Trein;
 
 public partial class Terrain
 {
-	/// the ground was read from the coarse map here: its land is not made yet
-	public bool Rough0(float x, float z) => Land != null && Planning && G?.HasAt(x, z) == false;
 	/// the generated ground (no earthworks) and the water on it, from any thread; big worlds made in regions only
 	public float LandAt(float x, float z) => Land.Height(Math.Clamp(x, 0, W), Math.Clamp(z, 0, W));
 	/// under water, or less than `up` above the sea or the stream beside it
@@ -40,7 +38,7 @@ public partial class Villages
 	(Village v, Vector2? at, Coast.Harbour h, (float x, float z, float rot)? quay) Look1(Village v) { var at = SiteOf(T, v.X, v.Z, v.R); var h = Shore?.HarbourAt(v); var p = at ?? new Vector2(v.X, v.Z); return (v, at, h, h == null ? null : Coast.QuayOf(T, p.X, p.Y, v.R)); }
 	void Sit((Village v, Vector2? at, Coast.Harbour h, (float x, float z, float rot)? quay) q)
 	{
-		if (q.v.Sited) return; q.v.Sited = true; if (q.at is { } p && !q.v.Ready) { q.v.X = p.X; q.v.Z = p.Y; Reg(q.v); }
+		if (q.v.Sited) return; q.v.Sited = true; if (q.at is { } p && !q.v.Ready) { q.v.From = new(q.v.X, q.v.Z); q.v.X = p.X; q.v.Z = p.Y; Reg(q.v); }
 		if (q.h != null) Shore.Put(q.h, q.quay);
 	}
 	/// their exact places at once (behind the loading screen)
@@ -85,12 +83,19 @@ public partial class Coast
 		}
 		return best is { } b ? (b.x, b.z, b.rot) : null;
 	}
+	/// where a quay or a lighthouse stands no plant grows. By cells of 64 m: walking past the 2,000 harbours of a 128 km world for every plant held the game for 40 ms when a village was laid out (asked from workers too: the table is only ever replaced)
+	Dictionary<(int, int), List<(float x, float z, float r)>> stands;
+	public bool StandsAt(float x, float z)
+	{
+		var t = stands; if (t == null) { t = new(); void Add(float a, float b, float r) { for (int j = (int)MathF.Floor((b - r) / 64); j <= (int)MathF.Floor((b + r) / 64); j++) for (int i = (int)MathF.Floor((a - r) / 64); i <= (int)MathF.Floor((a + r) / 64); i++) { if (!t.TryGetValue((i, j), out var l)) t[(i, j)] = l = new(); l.Add((a, b, r)); } } foreach (var h in H.ToArray()) Add(h.X, h.Z, 20); foreach (var l in L.ToArray()) Add(l.X, l.Z, 12); stands = t; }
+		if (t.TryGetValue(((int)MathF.Floor(x / 64), (int)MathF.Floor(z / 64)), out var q)) foreach (var o in q) if (MathF.Abs(o.x - x) < o.r && MathF.Abs(o.z - z) < o.r) return true; return false;
+	}
 	/// null: no shore there takes a quay, the village has no harbour after all
 	public void Put(Harbour h, (float x, float z, float rot)? q)
 	{
-		h.Set = true; if (q is not { } p) { H.Remove(h); Gulls.RemoveAll(g => g.Sit == h); Went?.Invoke(h); return; }
+		h.Set = true; if (q is not { } p) { H.Remove(h); stands = null; Gulls.RemoveAll(g => g.Sit == h); Went?.Invoke(h); return; }
 		var was = new Vector2(h.X, h.Z); foreach (var g in Gulls) if (g.Sit == null && MathF.Abs(g.Cx - h.X) < 25 && MathF.Abs(g.Cz - h.Z) < 25) { g.Cx = p.x + MathF.Cos(p.rot) * 20; g.Cz = p.z + MathF.Sin(p.rot) * 20; }
-		h.X = p.x; h.Z = p.z; h.Rot = p.rot; Moved?.Invoke(h, was);
+		h.From = was; h.X = p.x; h.Z = p.z; h.Rot = p.rot; stands = null; Moved?.Invoke(h, was);
 	}
 
 	/// a lighthouse on the real headland: on fairly level rock, close behind the edge
@@ -136,7 +141,54 @@ public partial class Coast
 	}
 	public void Stand(Lighthouse l, (float x, float y, float z, float rot)? q)
 	{
-		if (l.Set) return; l.Set = true; if (q is { } p) { foreach (var g in Gulls) if (g.Sit == null && MathF.Abs(g.Cx - l.X - MathF.Cos(l.Rot) * 40) < 1 && MathF.Abs(g.Cz - l.Z - MathF.Sin(l.Rot) * 40) < 1) { g.Cx = p.x + MathF.Cos(p.rot) * 40; g.Cz = p.z + MathF.Sin(p.rot) * 40; g.Y += p.y - l.Y; } l.X = p.x; l.Y = p.y; l.Z = p.z; l.Rot = p.rot; } else l.Y = T.LandAt(l.X, l.Z); Lit?.Invoke(l);
+		if (l.Set) return; l.Set = true; if (q is { } p) { foreach (var g in Gulls) if (g.Sit == null && MathF.Abs(g.Cx - l.X - MathF.Cos(l.Rot) * 40) < 1 && MathF.Abs(g.Cz - l.Z - MathF.Sin(l.Rot) * 40) < 1) { g.Cx = p.x + MathF.Cos(p.rot) * 40; g.Cz = p.z + MathF.Sin(p.rot) * 40; g.Y += p.y - l.Y; } l.From = new(l.X, l.Z); l.FromRot = l.Rot; l.X = p.x; l.Y = p.y; l.Z = p.z; l.Rot = p.rot; } else l.Y = T.LandAt(l.X, l.Z); stands = null; Lit?.Invoke(l);
 	}
 	public void Sink(Wreck w, Vector3 to) { if (w.Set) return; w.Set = true; var was = new Vector2(w.X, w.Z); w.Y += to.Y - T.PlanH(w.X, w.Z); w.X = to.X; w.Z = to.Z; Sunk?.Invoke(w, was); }
+}
+
+// what lies in the deep: chosen by the coarse map, put on the real floor within 2.6 km of the camera
+public partial class Dive
+{
+	bool bedding; float bedT;
+	/// a level piece of the real floor near where the coarse map had a wreck of this size, in the same water (x, z, turned, floor)
+	static (float x, float z, float rot, float y) FloorOf(Terrain T, Site s)
+	{
+		float sea = T.Sea ?? 0, want = sea - T.PlanH(s.X, s.Z), du = s.Ferry ? 9 : s.Ship ? 12.5f : 5.5f, dv = s.Ferry || s.Ship ? 6 : 4; int U = s.Ferry ? 3 : 2; (float s, float x, float z, float rot, float y)? best = null; float lo0 = s.Zone == 0 ? want * 0.7f : s.Zone == 1 ? 45 : s.Zone == 2 ? 95 : 165, hi0 = s.Zone == 1 ? 95 : s.Zone == 2 ? 165 : 236;
+		if (!T.DeepSea) { lo0 = want * 0.7f; hi0 = want * 1.3f + 4; } if (s.Ship) hi0 = Math.Min(hi0, 82);
+		for (float d = 0; d <= 330; d += 30) for (int a = 0, n = d == 0 ? 1 : 12; a < n; a++)
+			{
+				if (best is { } b0 && d / 80 >= b0.s) goto done; float x = s.X + MathF.Cos(a * MathF.Tau / 12) * d, z = s.Z + MathF.Sin(a * MathF.Tau / 12) * d; if (x < 150 || z < 150 || x > T.W - 150 || z > T.W - 150) continue; float g = T.LandAt(x, z), dp = sea - g; if (dp < lo0 + 1 || dp > hi0 - 1) continue;
+				for (int w = 0; w < 8; w++)
+				{
+					float rot = s.W.Rot + w * MathF.PI / 8, c = MathF.Cos(rot), q = MathF.Sin(rot), lo = 1e9f, hi = -1e9f; for (int u = -U; u <= U; u++) for (int v = -1; v <= 1; v++) { float h = T.LandAt(x + c * u * du - q * v * dv, z + q * u * du + c * v * dv); lo = Math.Min(lo, h); hi = Math.Max(hi, h); }
+					float sc = Math.Max(0, hi - lo - 1) + d / 80; if (best == null || sc < best.Value.s) best = (sc, x, z, rot, s.Ferry ? Math.Max(g, hi - 1.2f) : s.Ship ? Math.Max(g, hi) : g);
+				}
+			}
+		done: return best is { } b ? (b.x, b.z, b.rot, b.y) : (s.X, s.Z, s.W.Rot, T.LandAt(s.X, s.Z));
+	}
+	static void Bed(Site s, (float x, float z, float rot, float y) p) { if (s.Bedded) return; s.Bedded = true; float up = s.Ship || s.Ferry ? 0 : 2.6f; s.X = s.W.X = p.x; s.Z = s.W.Z = p.z; s.W.Rot = p.rot; s.Y = s.W.Y = p.y + up; }
+	bool Loose1(Site s) => s.Own && s.W != null && !s.Bedded && !s.Open;
+	public void BedNow(IEnumerable<(float x, float z)> at) { if (T?.Land == null) return; var p = at.ToList(); var l = Sites.Where(s => Loose1(s) && p.Exists(o => MathF.Abs(o.x - s.X) < 380 && MathF.Abs(o.z - s.Z) < 380)).ToList(); var r = new (float, float, float, float)[l.Count]; Trein.Jobs.For(l.Count, i => r[i] = FloorOf(T, l[i])); for (int i = 0; i < l.Count; i++) Bed(l[i], r[i]); }
+	public void BedStep(float x, float z, float dt)
+	{
+		if (T?.Land == null || bedding || (bedT -= dt) > 0) return; bedT = 0.4f; var l = Sites.Where(s => Loose1(s) && MathF.Abs(s.X - x) < Coast.WreckR && MathF.Abs(s.Z - z) < Coast.WreckR).Take(3).ToList(); if (l.Count == 0) return;
+		bedding = true; Trein.Jobs.Run(() => { try { return l.Select(s => FloorOf(T, s)).ToList(); } catch (Exception e) { Log.Warn("dive: " + e.Message); return null; } }, r => { bedding = false; for (int i = 0; i < l.Count; i++) if (r == null) l[i].Bedded = true; else Bed(l[i], r[i]); });
+	}
+}
+
+public partial class Monsters
+{
+	readonly HashSet<object> bedded = new(); public bool Bedded(object q) => T?.Land == null || bedded.Contains(q); bool bedding; float bedT;
+	/// dens, gardens and the Kraken's ring: as high as the real floor there (their place stays: gardens and saved games know them by it)
+	public void BedStep(float x, float z, float dt)
+	{
+		if (T?.Land == null || bedding || (bedT -= dt) > 0) return; bedT = 0.4f; bool In(Vector3 p) => MathF.Abs(p.X - x) < Coast.WreckR && MathF.Abs(p.Z - z) < Coast.WreckR;
+		var q = All.Concat(Kids).Concat(Lanterns).Where(o => !bedded.Contains(o) && In(o.Den)).Take(4).ToList(); var l = Lairs.Where(o => !bedded.Contains(o) && In(o.At)).ToList(); if (q.Count + l.Count == 0) return;
+		float Off(Vector3 p) => T.LandAt(p.X, p.Z) - T.PlanH(p.X, p.Z); bedding = true;
+		Jobs.Run(() => { try { return (q.Select(o => Off(o.Den)).ToList(), l.Select(o => (Off(o.At), T.LandAt(o.Eyes.X, o.Eyes.Z) + 2.2f)).ToList()); } catch (Exception e) { Log.Warn("monsters: " + e.Message); return (null, null); } }, r =>
+		{
+			bedding = false; for (int i = 0; i < q.Count; i++) { bedded.Add(q[i]); if (r.Item1 == null) continue; float y = Math.Min(q[i].Den.Y + r.Item1[i], C.Level - 16), d = y - q[i].Den.Y; q[i].Den.Y = y; if (q[i].St == "den") q[i].P.Y += d; }
+			for (int i = 0; i < l.Count; i++) { bedded.Add(l[i]); if (r.Item2 == null) continue; l[i].At.Y += r.Item2[i].Item1; l[i].Eyes.Y = Math.Max(r.Item2[i].Item2, l[i].At.Y + 8); }
+		});
+	}
 }

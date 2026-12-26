@@ -254,7 +254,7 @@ public partial class CoastView : Node3D
 		{
 			var L = new Vector3(l.X, l.Y + Lamp, l.Z); if (L.DistanceTo(cp) > BeamRange + 9000) continue;
 			float a = rot + l.Ph; var d = new Vector3(MathF.Cos(a), -0.004f, MathF.Sin(a));
-			float re = BeamRange; for (int i = 1; i <= 48; i++) { float s = i * BeamRange / 48; var q = L + d * s; if (q.X < 0 || q.Z < 0 || q.X >= T.W || q.Z >= T.W) break; if (T.SampleH(q.X, q.Z) > q.Y + 0.5f) { re = Math.Max(8, s - BeamRange / 96); break; } }
+			float re = BeamRange; for (int i = 1; i <= 48; i++) { float s = i * BeamRange / 48; var q = L + d * s; if (q.X < 0 || q.Z < 0 || q.X >= T.W || q.Z >= T.W) break; if (T.LookH(q.X, q.Z) > q.Y + 0.5f) { re = Math.Max(8, s - BeamRange / 96); break; } }
 			Vector3? pa = null, pb = null; float pal = 0; const int n = 14;
 			for (int i = 0; i <= n; i++)
 			{

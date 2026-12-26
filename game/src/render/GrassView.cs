@@ -117,7 +117,7 @@ public partial class GrassView : Node3D
 		mat.SetShaderParameter("uWindV", new Vector4(cw.X, Math.Min(1.5f, w?.wind ?? 0.4f), cw.Y, 0));
 		if (Level <= 0 || !main.InGame) { if (Shown > 0) { near.VisibleInstanceCount = 0; far.VisibleInstanceCount = 0; Shown = 0; } return; }
 		var L = LV[Level]; float zf = Math.Clamp(MathF.Tan(25 * MathF.PI / 180) / MathF.Tan(Mathf.DegToRad(cam.Fov) / 2), 0.8f, 2.5f);
-		float R = Math.Min(L.R * zf, 240); var cp = (cam.GlobalPosition + Origin.Shift); float gy = T.SampleH(Math.Clamp(cp.X, 0, T.W), Math.Clamp(cp.Z, 0, T.W)), hgt = Math.Max(0, cp.Y - gy); Radius = R;
+		float R = Math.Min(L.R * zf, 240); var cp = (cam.GlobalPosition + Origin.Shift); float gy = T.LookH(Math.Clamp(cp.X, 0, T.W), Math.Clamp(cp.Z, 0, T.W)), hgt = Math.Max(0, cp.Y - gy); Radius = R;
 		mat.SetShaderParameter("uGrass", new Vector4(0, R, L.far, 0));
 		if (hgt > R) { if (Shown > 0) { near.VisibleInstanceCount = 0; far.VisibleInstanceCount = 0; Shown = 0; key = ""; } return; }
 		float rh = MathF.Sqrt(R * R - hgt * hgt);

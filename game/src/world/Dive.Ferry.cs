@@ -21,7 +21,7 @@ public partial class Dive
 	/// called when the monsters have their places (they were there first: nothing in a world you already play may move)
 	public void PlaceFerry()
 	{
-		if (Keep == null || C?.On != true || Last != null) return; var away = Keep().ToList(); var rnd = new Random(Seed * 67 + 41); float R() => (float)rnd.NextDouble(); float sea = T.Sea ?? 0; (float x, float z, float s, float rot, float un)? best = null; float deepest = 0; for (int i = 0; i < 4000; i++) deepest = Math.Max(deepest, sea - T.SampleH(200 + R() * (T.W - 400), 200 + R() * (T.W - 400)));
+		if (Keep == null || C?.On != true || Last != null) return; using var ch = Terrain.Choose(); var away = Keep().ToList(); var rnd = new Random(Seed * 67 + 41); float R() => (float)rnd.NextDouble(); float sea = T.Sea ?? 0; (float x, float z, float s, float rot, float un)? best = null; float deepest = 0; for (int i = 0; i < 4000; i++) deepest = Math.Max(deepest, sea - T.SampleH(200 + R() * (T.W - 400), 200 + R() * (T.W - 400)));
 		float lo = T.DeepSea ? 168 : Math.Max(12, Math.Min(deepest * 0.7f, 26)), hi = T.DeepSea ? 236 : 60; for (int pass = 0; pass < 4 && best == null; pass++, lo *= 0.75f)
 			for (int k = 0, good = 0; k < 14000 && good < 90; k++)
 			{

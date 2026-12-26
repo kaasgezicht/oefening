@@ -15,6 +15,15 @@ public partial class Terrain
 	public RegionSet Land; public float[] Lift, Open; public Rivers Rivers; public LandCover Cover;   // a big world made in regions (WorldParams.landGen), and what the coarse map adds to their formula
 	/// on while the things of a new world are given their places (this thread only): ground of a big world that is not made yet is then read from the coarse map, not made for one look
 	[ThreadStatic] public static bool Planning;
+	/// on while places are chosen all over the world that must come out the same every time the game is opened: only the coarse map is read then, also where the land happens to be made already
+	[ThreadStatic] public static bool Choosing;
+	public readonly struct Choice : IDisposable { readonly bool was; public Choice(bool on) { was = Choosing; Choosing = on; } public void Dispose() => Choosing = was; }
+	public static Choice Choose(bool on = true) => new(on);
+	/// the ground as far as it is known: nothing is made for a look at it (a light beam over far hills)
+	public float LookH(float x, float z, bool ask = false) { if (Known(x, z)) return SampleH(x, z); if (ask) Land.Ask(x, z); return Coarse(x, z); }
+	/// the real ground is there to be read without waiting
+	public bool Known(float x, float z) => Land == null || Land.Has(x, z) || G.HasAt(Math.Max(x - G.cs, 0), Math.Max(z - G.cs, 0)) && G.HasAt(Math.Min(x + G.cs, W - 1), Math.Min(z + G.cs, W - 1)) && G.HasAt(Math.Max(x - G.cs, 0), Math.Min(z + G.cs, W - 1)) && G.HasAt(Math.Min(x + G.cs, W - 1), Math.Max(z - G.cs, 0));
+	public float LookSurface(float x, float z) { if (Known(x, z)) return Surface(x, z); Land.Ask(x, z); float h = Coarse(x, z); var w = SampleWater(x, z, plan: true); return w.presence > 0 ? Math.Max(h, w.surface) : h; }
 	/// the height to choose places with, anywhere in the world: in a big world made in regions the coarse map, or every place looked at would have its land made first
 	public float PlanH(float x, float z) => Land != null ? Coarse(x, z) : SampleH(x, z);
 	static float Cub(float a, float b, float c, float d, float t) => b + 0.5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));

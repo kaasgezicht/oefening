@@ -164,8 +164,8 @@ public partial class GameWorld : Node3D
 			Coast.Moved += (h, _) => { Fishing.Moved(h); Sub?.Forget(h); Clear1(h.X, h.Z, 20); }; Coast.Went += h => { Fishing.Moved(h); Sub?.Forget(h); }; Coast.Lit += l => Clear1(l.X, l.Z, 12); Coast.Sunk += (w, was) => { if (Dive?.Sites.Find(s => s.W == w) is { } s) (s.X, s.Y, s.Z) = (w.X, w.Y, w.Z); if (Fishing.G.Find(g => Fishing.IsWreck(g) && g.X == was.X && g.Z == was.Y) is { } g) (g.X, g.Z) = (w.X, w.Z); };
 			{ var c0 = main.Cam.World; Villages.EnsureNow(c0.X, c0.Z, 3000); }
 			Veg.Keep = KeepPlant; var swp = System.Diagnostics.Stopwatch.StartNew(); main.Props.Prefill(main.Cam.World); Log.Info($"plants placed ({main.Props.Count} props in {main.Props.Tiles} tiles, {swp.ElapsedMilliseconds} ms)");
-			main.Cam.Bed = (x, z) => T.SampleH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W));
-			main.Cam.Sea = (x, z) => Coast?.On != true || x < 20 || z < 20 || x > T.W - 20 || z > T.W - 20 || T.SampleWater(x, z) is var w && !(w.presence > 0 && MathF.Abs(w.surface - T.Sea.Value) < 0.6f) ? null : Coast.Height(x, z, Coast.ShaderTime);
+			main.Cam.Bed = (x, z) => T.LookH(Math.Clamp(x, 0, T.W), Math.Clamp(z, 0, T.W), true);   // (a jump over the map doesn't wait for the land there)
+			main.Cam.Sea = (x, z) => Coast?.On != true || x < 20 || z < 20 || x > T.W - 20 || z > T.W - 20 || T.SampleWater(x, z, plan: true) is var w && !(w.presence > 0 && MathF.Abs(w.surface - T.Sea.Value) < 0.6f) ? null : Coast.Height(x, z, Coast.ShaderTime);
 			UnderView = new UnderView(); AddChild(UnderView); UnderView.Init(main, this);
 			Sub = new Sub { T = T, C = Coast, Money = Money, Gear = Store, Say = main.Toast }; SubView = new SubView(); AddChild(SubView); SubView.Init(main, Sub); PingView = new PingView(); AddChild(PingView); PingView.Init(main, Sub); SubFx = new SubFx(); AddChild(SubFx); SubFx.Init(main, Sub);
 			Dive = new Dive { T = T, C = Coast, S = Sub, Money = Money, Say = main.Toast, Seed = P.seed, Seen = w => { if (Fishing?.G.Find(g => Fishing.IsWreck(g) && g.X == w.X && g.Z == w.Z) is { } g) Fishing.Known.Add(g); } }; Dive.StormNow = () => Weather?.Cur.Storm ?? 0; Dive.Init(); Sub.Solid = Dive.Solid; Sub.Hold = Dive.InHold; DiveView = new DiveView(); AddChild(DiveView); DiveView.Init(main, Dive);
@@ -175,8 +175,8 @@ public partial class GameWorld : Node3D
 			Dive.Jobs = Contracts = new Contracts { T = T, C = Coast, S = Sub, D = Dive, Net = Net, Vil = Villages, Money = Money, Say = main.Toast, Sing = () => Monsters.Songs++, Day = () => main.Clock.Day, Seed = P.seed };
 			Dive.Museum = Museum = new Museum { D = Dive, F = Farms, C = Coast, Money = Money, Gear = Store, Trains = Trains, Say = main.Toast }; MuseumView = new MuseumView(); AddChild(MuseumView); MuseumView.Init(main, Museum);
 			Trains.ForMuseum = st => Museum.Site is { } ms && VillageOf(st) == ms.V; Trains.MuseumDay = () => Museum.PerDay; Trains.AtMuseum = (n, id) => Museum.Came(n, id); Villages.OnTrack = (x, z) => Museum.At(x, z, 3); Planner.Blocked = (x, z) => Museum.At(x, z, 3) ? "The sea museum is in the way" : null;
-			main.Cam.Ground = (x, z) => T.Surface(x, z); main.Cam.Waves = (x, z) => Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : -1e9f;
-			Terrain.Planning = false; Loaded?.Invoke(); Log.Info("world loaded");
+			main.Cam.Ground = (x, z) => T.LookSurface(x, z); main.Cam.Waves = (x, z) => Coast?.On == true ? Coast.Height(x, z, Coast.ShaderTime) : -1e9f;
+			Terrain.Planning = false; Loaded?.Invoke(); RegionSet.MainId = System.Environment.CurrentManagedThreadId; RegionSet.Waits.Clear(); Log.Info("world loaded");
 		});
 	}
 
@@ -225,7 +225,7 @@ public partial class GameWorld : Node3D
 		if (Air != null) { if (Air.At(x, z) != null) return false; foreach (var s in Air.List) if (new Vector2(x - s.X, z - s.Z).Length() < 340 && MathF.Abs(-(x - s.X) * MathF.Sin(s.H) + (z - s.Z) * MathF.Cos(s.H)) < 60) return false; }
 		if (Farms != null) { if (Farms.FieldAt(x, z) != null) return false; foreach (var s in Farms.Sites) { float r = Farms.HalfOf(s.Kind) + 4; if (MathF.Abs(s.X - x) < r && MathF.Abs(s.Z - z) < r) return false; } }
 		if (Fires != null && Fires.BurntAt(x, z)) return false;
-		if (Coast != null) { foreach (var h in Coast.H) if (MathF.Abs(h.X - x) < 20 && MathF.Abs(h.Z - z) < 20) return false; foreach (var l in Coast.L) if (MathF.Abs(l.X - x) < 12 && MathF.Abs(l.Z - z) < 12) return false; }
+		if (Coast?.StandsAt(x, z) == true) return false;
 		return true;
 	}
 
@@ -251,7 +251,7 @@ public partial class GameWorld : Node3D
 		var cam = main.Cam.World;
 		using (Prof.S("Detail")) Detail.Fit(GetViewport()); Detail.Step(cam);
 		using (Prof.S("Ground")) Ground.Update(cam);
-		using (Prof.S("VillageLayout")) { Villages?.Ensure(cam.X, cam.Z); Coast?.SettleStep(cam.X, cam.Z, (float)delta); }
+		using (Prof.S("VillageLayout")) { Villages?.Ensure(cam.X, cam.Z); Coast?.SettleStep(cam.X, cam.Z, (float)delta); Dive?.BedStep(cam.X, cam.Z, (float)delta); Monsters?.BedStep(cam.X, cam.Z, (float)delta); }
 		using (Prof.S("Water")) Water.Update(cam);
 		using (Prof.S("Sky")) { main.Sky.Update(); Water.SetSky(main.Sky); Clouds?.SetSky(main.Sky); }
 	}
