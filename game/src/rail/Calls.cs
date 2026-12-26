@@ -121,6 +121,22 @@ public partial class Trains
 		return null;
 	}
 
+	/// a train bought at a depot: its engine under the roof, the rest sticks out along the line (null: `why` it can't)
+	public Train AddAtDepot(Station dp, int coaches, IList<Veh> cars, out string why, string loco = null)
+	{
+		why = null; if (Money?.Short(Money.TrainPrice((cars?.Count ?? coaches) + 2)) is { } dear) { why = dear; return null; }
+		var veh = LocoKind.Of(loco).Pair(); if (cars != null) veh.AddRange(cars); else for (int i = 0; i < coaches; i++) veh.Add(Veh.Coach(List.Count));
+		float L = veh.Sum(v => v.Len + Couple); why = $"The track at {dp.Name} is too short: this train needs {L:0} m";
+		foreach (int dir in new[] { 1, -1 })
+		{
+			var a = Advance(new TPos { Sid = dp.Seg, T = dp.T, Dir = dir }, 9); var head = a.blocked ? Advance(a.pos, -6).pos : a.pos; if (Advance(head, -L) is { blocked: true } back) { var on = Advance(back.pos, L + 1); if (on.blocked || Advance(on.pos, -L).blocked) continue; head = on.pos; }   // (no room behind it: it sticks out at the front)
+			if (Overlaps(head, L, null)) { why = $"Another train stands at {dp.Name}"; continue; }
+			if (Holder(head, L) is { } who) { why = $"{who.Name} is using the track at {dp.Name}: wait until it has gone"; continue; }
+			why = null; return Put(head, veh, true);
+		}
+		return null;
+	}
+
 	// ---- names
 	public const int NameMax = 24;
 	public static string CleanName(string s) { s = string.Join(" ", (s ?? "").Split((char[])null, StringSplitOptions.RemoveEmptyEntries)); return s.Length > NameMax ? s[..NameMax].TrimEnd() : s; }
@@ -131,7 +147,7 @@ public partial class Trains
 	}
 	public bool Rename(Station st, string to)
 	{
-		to = CleanName(to); if (to == "" || to == st.Name) return false; Log.Info($"station {st.Name} is now called {to}"); foreach (var s in Platforms(st)) s.Name = to; return true;
+		to = CleanName(to); if (to == "" || to == st.Name) return false; Log.Info($"station {st.Name} is now called {to}"); if (st.Depot) st.Name = to; foreach (var s in Platforms(st)) s.Name = to; return true;
 	}
 	static readonly string[] TrainNames = { "Zilvermeeuw", "Old Smoky", "De Snelle Slak", "Night Owl", "Pannenkoek", "Little Thunder", "Zeemeermin", "Foggy Morning", "Stoomwolkje", "Captain Kettle", "Dennenappel", "The Late One" };
 	/// a name nobody has yet, the next one in a row of ideas

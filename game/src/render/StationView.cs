@@ -27,7 +27,7 @@ public partial class StationView : Node3D
 	public void Sync()
 	{
 		foreach (var c in built.GetChildren()) { built.RemoveChild(c); c.QueueFree(); } roots.Clear(); names.Clear();
-		foreach (var st in net.Stations) { var n = Make(st, null); if (n == null) continue; built.AddChild(n); roots[st] = n; if (st.TwinOf == 0) Board(st, n); }
+		foreach (var st in net.Stands) { var n = Make(st, null); if (n == null) continue; built.AddChild(n); roots[st] = n; if (st.TwinOf == 0) Board(st, n); }
 		Names(); Light(lit);
 	}
 
@@ -105,6 +105,7 @@ public partial class StationView : Node3D
 				root.AddChild(Detail.Whole(mi));   // (three levels of its own; an automatic one drops the white corner stones)
 			}
 		}
+		if (st.Depot) { Add("depot", fr.Value, BuildingEnds); return root; }
 		if (st.TwinOf == 0) Add(st.Town ? "stationT" : "station", fr.Value, BuildingEnds);
 		var xs = TrackNet.PlatformXs(st);
 		for (int k = 0; k < xs.Length; k++) { var pf = net.PlatformFrame(st, xs[k]); if (pf != null) Add(PieceAt(st, xs[k], Math.Min(k, xs.Length - 1 - k)), pf.Value, PieceEnds); }

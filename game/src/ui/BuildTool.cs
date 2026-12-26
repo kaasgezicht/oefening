@@ -163,8 +163,8 @@ public partial class BuildTool : Node
 	{
 		if (SG == null) return;
 		var (ok, msg) = sideBad != null && SidePlan != null ? (false, sideBad) : Net.CheckStation(SG); SGOk = ok; sgWhy = msg;
-		if (SidePlan != null) Info = ok ? $"A station with its own {SidePlan.Length:0} m of track: drag it, ⟲ ⟳ turn it, ⇅ puts the building on the other side. ✓ builds it; join its gold ends to your line later." : msg + ". Drag it somewhere else or turn it.";
-		else Info = ok ? "This is where the station will be. Drag it along the line, ⇅ puts the building on the other side, Grand makes it a town station. ✓ builds it." : msg + ". Drag it somewhere else.";
+		if (SidePlan != null) Info = ok ? $"A {(SG.Depot ? "depot" : "station")} with its own {SidePlan.Length:0} m of track: drag it, ⟲ ⟳ turn it, ⇅ puts the building on the other side. ✓ builds it; join its gold ends to your line later." : msg + ". Drag it somewhere else or turn it.";
+		else Info = ok ? SG.Depot ? "This is where the depot will be: trains are bought there. Best beside a track of its own, off the main line. ⇅ puts the workshop on the other side. ✓ builds it." : "This is where the station will be. Drag it along the line, ⇅ puts the building on the other side, Grand makes it a town station. ✓ builds it." : msg + ". Drag it somewhere else.";
 		main.World.StationsView.ShowGhost(SG, ok); Show();
 	}
 
@@ -175,10 +175,13 @@ public partial class BuildTool : Node
 		SG.Side = -SG.Side; sgSideSet = true; Net.FitPlatform(SG); StationCheck();
 	}
 
-	public void StationLen(int d) { if (SG == null) return; SG.Len = Math.Clamp(SG.Len + d * 16, SG.Town ? 60 : 44, 172); if (SidingFree) SidingMake(); else Net.FitPlatform(SG); StationCheck(); }
+	/// a depot in place of a station: an engine shed, where trains are bought
+	public void StationDepot() { if (SG == null) return; SG.Depot = !SG.Depot; SG.Town = false; SG.Len = SG.Depot ? TrackNet.DepotLen : 44; if (SidingFree) SidingMake(); else Net.FitPlatform(SG); StationCheck(); }
+
+	public void StationLen(int d) { if (SG == null || SG.Depot) return; SG.Len = Math.Clamp(SG.Len + d * 16, SG.Town ? 60 : 44, 172); if (SidingFree) SidingMake(); else Net.FitPlatform(SG); StationCheck(); }
 
 	/// the grand station: clock tower, an island platform across the line and a footbridge (its platform is at least 60 m)
-	public void StationGrand() { if (SG == null) return; SG.Town = !SG.Town; if (SG.Town && SG.Len < 60) SG.Len = 60; if (SidingFree) SidingMake(); else Net.FitPlatform(SG); StationCheck(); }
+	public void StationGrand() { if (SG == null) return; if (SG.Depot) StationDepot(); SG.Town = !SG.Town; if (SG.Town && SG.Len < 60) SG.Len = 60; if (SidingFree) SidingMake(); else Net.FitPlatform(SG); StationCheck(); }
 
 	/// the grand station without a second track nearest the view's centre (or null)
 	public Station TwinCandidate()
@@ -205,7 +208,7 @@ public partial class BuildTool : Node
 		if (SG == null) return;
 		if (!SGOk) { Nope(Info); return; }
 		bool own = SidingFree; var st = Net.PlaceStation(SG); StationClear(); Fx(s => s.Place);
-		Info = own ? $"Station {st.Name} built with its own track: join its two gold ends to your line (Route or Pieces)." : $"Station {st.Name} built. Build it near a village and people will come and ride."; Show();
+		Info = st.Depot ? $"{st.Name} built{(own ? " with its own track: join its two gold ends to your line" : "")}. Close the build tool and click it to buy a train." : own ? $"Station {st.Name} built with its own track: join its two gold ends to your line (Route or Pieces)." : $"Station {st.Name} built. Build it near a village and people will come and ride."; Show();
 	}
 
 	/// the ghost's handle on screen (the building's front over the platform)
@@ -252,7 +255,7 @@ public partial class BuildTool : Node
 	/// builds the ghost (pieces: and moves on to its end)
 	public void Confirm()
 	{
-		if (!CanClose && !(Lift is { } lf && lf.Cost < 1) && TooDear(Lift != null ? Lift.Cost : Tool == Mode.Station ? (SG == null || !SGOk ? 0 : Money.StationCost + (SidePlan != null ? Money.PlanCost(SidePlan) : 0)) : Plan?.Ok == true ? Money.PlanCost(Plan) : 0)) return;
+		if (!CanClose && !(Lift is { } lf && lf.Cost < 1) && TooDear(Lift != null ? Lift.Cost : Tool == Mode.Station ? (SG == null || !SGOk ? 0 : Money.Price(SG) + (SidePlan != null ? Money.PlanCost(SidePlan) : 0)) : Plan?.Ok == true ? Money.PlanCost(Plan) : 0)) return;
 		if (Lift != null) { LiftBuild(); return; }
 		if (Tool == Mode.Parallel) { ParBuild(); return; }
 		if (Tool == Mode.Station) { StationBuild(); return; }

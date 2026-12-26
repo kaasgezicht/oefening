@@ -16,9 +16,9 @@ public partial class Ui
 	public Station PickStation(Vector2 at, bool near = true)
 	{
 		var N = main.World?.Net; var cam = GetViewport().GetCamera3D(); if (N == null || cam == null) return null;
-		if (main.World.StationsView.NameAt(at, cam, S) is { } named) return main.World.Trains.Home(named);
+		if (main.World.StationsView.NameAt(at, cam, S) is { } named && !(named.Depot && ordersTr != null)) return main.World.Trains.Home(named);
 		var o = cam.ProjectRayOrigin(at) + Origin.Shift; var dir = cam.ProjectRayNormal(at); Station best = null; float bd = 1e9f;
-		foreach (var st in N.Stations)
+		foreach (var st in ordersTr != null ? N.Stations : N.Stands)
 		{
 			if (N.StationFrame(st) is not { } fr) continue; var inv = fr.AffineInverse(); var lo = inv * o; var ld = inv.Basis * dir; float hl = TrackNet.PlatformHalf(st);
 			void Box(Vector3 a, Vector3 b)   // where the ray through the pointer enters it
@@ -26,12 +26,12 @@ public partial class Ui
 				float t0 = 0, t1 = 6000; for (int i = 0; i < 3; i++) { if (MathF.Abs(ld[i]) < 1e-6f) { if (lo[i] < a[i] || lo[i] > b[i]) return; continue; } float p = (a[i] - lo[i]) / ld[i], q = (b[i] - lo[i]) / ld[i]; t0 = Math.Max(t0, Math.Min(p, q)); t1 = Math.Min(t1, Math.Max(p, q)); }
 				if (t0 <= t1 && t0 < bd) { bd = t0; best = st; }
 			}
-			if (st.TwinOf == 0) Box(new Vector3(-16, 0, 4), new Vector3(st.Town ? 24 : 13, st.Town ? 13 : 9, 14)); Box(new Vector3(-hl, 0, 1.4f), new Vector3(hl, 1.6f, 6)); if (st.Town) Box(new Vector3(-hl, 0, -7), new Vector3(hl, 4, -1.4f));
+			if (st.Depot) { Box(new Vector3(-8, 0, -2.6f), new Vector3(8, 8, 11)); Box(new Vector3(10, 0, 5), new Vector3(13.2f, 6, 8)); continue; } if (st.TwinOf == 0) Box(new Vector3(-16, 0, 4), new Vector3(st.Town ? 24 : 13, st.Town ? 13 : 9, 14)); Box(new Vector3(-hl, 0, 1.4f), new Vector3(hl, 1.6f, 6)); if (st.Town) Box(new Vector3(-hl, 0, -7), new Vector3(hl, 4, -1.4f));
 		}
 		if (best == null && near)
 		{
 			float r = 24 * S;
-			foreach (var st in N.Stations)
+			foreach (var st in ordersTr != null ? N.Stations : N.Stands)
 			{
 				if (N.StationFrame(st) is not { } fr) continue; float hl = TrackNet.PlatformHalf(st); var a = Px(cam, fr * new Vector3(-hl, 1, 4)); var b = Px(cam, fr * new Vector3(hl, 1, 4)); if (a.X > 1e8f || b.X > 1e8f) continue;
 				float d = Geometry2D.GetClosestPointToSegment(at, a, b).DistanceTo(at); if (st.TwinOf == 0) d = Math.Min(d, Px(cam, fr * new Vector3(0, 4, 9)).DistanceTo(at)); if (d < r) { r = d; best = st; }
@@ -64,7 +64,7 @@ public partial class Ui
 			if (now == null) return; hoverTip = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; hoverText = Val("", 14); hoverText.MouseFilter = Control.MouseFilterEnum.Ignore; hoverTip.AddChild(hoverText); hud.AddChild(hoverTip);
 		}
 		hoverTip.Visible = now != null; if (now == null) return;
-		hoverText.Text = now is Station so && ordersTr != null ? $"{so.Name}\n{(pad ? "A" : "Click")}: stop {ordersTr.Orders.Count + 1}" : now is Station st ? $"{st.Name}\n{WaitLine(st)}" : now is Train tr ? $"{tr.Name}\n{tr.Status}" : ""; hoverTip.ResetSize(); TipPlace(at, pad);
+		hoverText.Text = now is Station so && ordersTr != null ? $"{so.Name}\n{(pad ? "A" : "Click")}: stop {ordersTr.Orders.Count + 1}" : now is Station { Depot: true } dp ? $"{dp.Name}\nTrains are bought here" : now is Station st ? $"{st.Name}\n{WaitLine(st)}" : now is Train tr ? $"{tr.Name}\n{tr.Status}" : ""; hoverTip.ResetSize(); TipPlace(at, pad);
 	}
 	void TipPlace(Vector2 at, bool pad)
 	{
@@ -103,6 +103,7 @@ public partial class Ui
 
 	public void ShowStation(Station st)
 	{
+		if (st.Depot) { ShowDepot(st); return; }
 		var W = main.World; var T = W.Trains; st = T.Home(st); void Again() => ShowStation(st); var pt = W.Net.StationFrame(st) is { } fr ? fr * new Vector3(0, 3, 5) : Vector3.Zero;
 		var v = W.Villages?.Nearest(pt.X, pt.Z); var page = Sheet(st.Name, wide: 900); sheetStation = st; live.Clear(); var (a, b) = Cols(page);
 
@@ -129,11 +130,12 @@ public partial class Ui
 			c.AddChild(Text($"{t.Name}: {Consist(t)}", 14)); var w = Text("", 13); c.AddChild(w); live.Add(() => w.Text = Comes(t, st));
 			r.AddChild(Btn("Show", () => { CloseSheet(); SelectTrain(t); }, small: true, wrap: false)); r.AddChild(Btn("Orders", () => StartOrders(t), small: true, wrap: false));
 		}, Again);
-		b.AddChild(Text("A new train at this platform", 15, true)); NewTrain(b, Again, (n, cars) => { var tr = T.AddAt(st, n, cars, out var why, newLoco); if (tr == null) Toast(why); return tr; }, tight: true);
+		if (DepotFor(pt) is { } depot) { b.AddChild(Text("A new train", 15, true)); b.AddChild(Text("Trains are bought at the depot now.", 13)); Flow(b).AddChild(Btn(depot.Name, () => ShowDepot(depot), small: true, wrap: false)); }
+		else { b.AddChild(Text("A new train at this platform", 15, true)); NewTrain(b, Again, (n, cars) => { var tr = T.AddAt(st, n, cars, out var why, newLoco); if (tr == null) Toast(why); return tr; }, tight: true); }
 		LiveTick();
 	}
 	public void RefreshLive() => LiveTick();
-	void LiveTick() { if (sheet == null || !IsInstanceValid(sheet)) return; if (SheetStation is { } st && !main.World.Net.Stations.Contains(st)) { CloseSheet(); return; } foreach (var a in live) a(); }
+	void LiveTick() { if (sheet == null || !IsInstanceValid(sheet)) return; if (SheetStation is { } st && !main.World.Net.Stands.Contains(st)) { CloseSheet(); return; } foreach (var a in live) a(); }
 
 	/// (tight: length and locomotive on one row, the station sheet is full) kind, length and the button to buy a train; add puts it on the line (null: it said why not)
 	void NewTrain(VBoxContainer to, Action again, Func<int, IList<Veh>, Train> add, bool tight = false)
@@ -205,7 +207,7 @@ public partial class Ui
 	{
 		var b = Sheet(title, true, back, wide: 440); void Done(string s) { if (Trains.CleanName(s) == "") { Toast("A name needs at least one letter"); return; } set(s); back(); }
 		var ed = new LineEdit { Text = now, MaxLength = Trains.NameMax, CustomMinimumSize = new Vector2(0, 46 * S), SelectAllOnFocus = true }; b.AddChild(ed); ed.TextSubmitted += Done;
-		var r = Flow(b); r.AddChild(Btn("OK", () => Done(ed.Text), primary: true, small: true, wrap: false)); r.AddChild(Btn("Another idea", () => ed.Text = idea(ed.Text), small: true, wrap: false));
+		var r = Flow(b); r.AddChild(Btn("OK", () => Done(ed.Text), primary: true, small: true, wrap: false)); if (idea != null) r.AddChild(Btn("Another idea", () => ed.Text = idea(ed.Text), small: true, wrap: false));
 		if (!Pad.Active) ed.CallDeferred(Control.MethodName.GrabFocus);
 	}
 }

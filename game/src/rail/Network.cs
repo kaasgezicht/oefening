@@ -13,13 +13,15 @@ public partial class TrackNet
 {
 	public List<TNode> Nodes = new();
 	public List<Seg> Segs = new();
-	public List<Station> Stations = new();
+	public List<Station> Stations = new(), Depots = new();
+	/// all that stands beside the line: stations and depots
+	public IEnumerable<Station> Stands => Stations.Concat(Depots);
 	public List<Signal> Signals = new();
 	public int NextId = 1;
 	public event Action Changed;
 	public event Action PointsChanged;   // points thrown by a train (lighter than Changed: no rebuild)
 	public void PointsMoved() => PointsChanged?.Invoke();
-	readonly Stack<(List<TNode>, List<Seg>, int, List<Station>, List<Signal>)> undo = new();
+	readonly Stack<(List<TNode>, List<Seg>, int, List<Station>, List<Signal>, List<Station>)> undo = new();
 	public static float FormationWidth = 5f, EmbSlope = 0.65f, CutSlope = 1.2f, TrackCutSlope = 2.6f;   // the line cuts in steeply: only its own width, the scenery stays (stations keep CutSlope)
 
 	// where each id stands in its list: checked on every use and found again when it moved, so it is right after any change
@@ -49,10 +51,10 @@ public partial class TrackNet
 	public int UndoCount => undo.Count;
 
 	public void PushUndo() { Settle?.Invoke(); paid.Push(0); undo.Push((Nodes.Select(n => new TNode { Id = n.Id, X = n.X, Z = n.Z, Y = n.Y, H = n.H, G = n.G, Sw = n.Sw }).ToList(), Segs.ToList(), NextId,
-		Stations.Select(q => q.Clone()).ToList(), Signals.Select(q => q.Clone()).ToList())); }
+		Stations.Select(q => q.Clone()).ToList(), Signals.Select(q => q.Clone()).ToList(), Depots.Select(q => q.Clone()).ToList())); }
 	/// what the last change cost (Money.Check tells): undoing it gives exactly that back
 	public Action Settle; public Action<double, List<Station>> Undone; readonly Stack<double> paid = new(); public void Paid(double c) { if (paid.Count > 0 && c != 0) paid.Push(paid.Pop() + c); }
-	public bool Undo() { if (undo.Count == 0) return false; Settle?.Invoke(); double back = paid.Pop(); var st0 = Stations; var named = Stations.ToDictionary(s => s.Id, s => s.Name); (Nodes, Segs, NextId, Stations, Signals) = undo.Pop(); foreach (var s in Stations) if (named.TryGetValue(s.Id, out var n)) s.Name = n; Undone?.Invoke(back, st0); Reopen(); RaiseChanged(); return true; }
+	public bool Undo() { if (undo.Count == 0) return false; Settle?.Invoke(); double back = paid.Pop(); var st0 = Stands.ToList(); var named = Stands.ToDictionary(s => s.Id, s => s.Name); (Nodes, Segs, NextId, Stations, Signals, Depots) = undo.Pop(); foreach (var s in Stands) if (named.TryGetValue(s.Id, out var n)) s.Name = n; Undone?.Invoke(back, st0); Reopen(); RaiseChanged(); return true; }
 
 	/// adds the planned pieces from a start (an existing node, or a free point) to an end (snap: an existing node to join, or null)
 	public TNode AddPieces(TNode start, List<Piece> pieces, TNode snap = null, bool pend = false, bool pushUndo = true)
@@ -97,7 +99,7 @@ public partial class TrackNet
 		var a = new Seg { Id = NextId++, A = s.A, B = n.Id, X0 = s.X0, Z0 = s.Z0, H0 = s.H0, K = s.K, L = t, Prof = p1, Y0 = p1[0], Y1 = p1[^1], Spans = Spans(0, t), Wear = s.Wear, Shut = s.Shut };
 		var b = new Seg { Id = NextId++, A = n.Id, B = s.B, X0 = q.x, Z0 = q.z, H0 = q.h, K = s.K, L = s.L - t, Prof = p2, Y0 = p2[0], Y1 = p2[^1], Spans = Spans(t, s.L), Wear = s.Wear, Shut = s.Shut };
 		int i = Segs.IndexOf(s); Segs[i] = a; Segs.Insert(i + 1, b);
-		foreach (var st in Stations) if (st.Seg == s.Id) { if (st.T <= t) st.Seg = a.Id; else { st.Seg = b.Id; st.T -= t; } }
+		foreach (var st in Stands) if (st.Seg == s.Id) { if (st.T <= t) st.Seg = a.Id; else { st.Seg = b.Id; st.T -= t; } }
 		foreach (var g in Signals) if (g.Seg == s.Id) { if (g.T <= t) g.Seg = a.Id; else { g.Seg = b.Id; g.T -= t; } }
 		return n;
 	}
@@ -119,7 +121,7 @@ public partial class TrackNet
 	{
 		PushUndo();
 		var s = Segs.Find(q => q.Id == id); Segs.RemoveAll(q => q.Id == id);
-		int ns = Stations.RemoveAll(q => q.Seg == id); TidyTwins(); Signals.RemoveAll(q => q.Seg == id); if (ns > 0) Log.Info($"{ns} station(s) on it removed too");
+		int ns = Stations.RemoveAll(q => q.Seg == id) + Depots.RemoveAll(q => q.Seg == id); TidyTwins(); Signals.RemoveAll(q => q.Seg == id); if (ns > 0) Log.Info($"{ns} station(s) on it removed too");
 		Nodes.RemoveAll(n => Links(n.Id) == 0);
 		// a new free end looks out of the track (the node before a piece looked along it: the next piece would run back over the line)
 		if (s != null) foreach (var n in Nodes) if ((n.Id == s.A || n.Id == s.B) && LastPiece(n) is { } q)

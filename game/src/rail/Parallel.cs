@@ -96,7 +96,7 @@ public partial class TrackNet
 		void Need(float g, string w) { if (P.Gap < g) { P.Gap = g; why = w; } }
 		// what stands along the line
 		foreach (var w in path)
-			foreach (var st in Stations)
+			foreach (var st in Stands)
 			{
 				if (st.Seg != w.Seg.Id) continue; float d = w.D0 + (st.T - w.T0) * w.Dir, h = PlatformHalf(st) + 4; if (d < -h || d > len + h) continue;
 				if (st.Side * w.Dir == side) P.Bad ??= $"The building and platform of {st.Name} are on this side: ⇅ takes the other side";
@@ -172,7 +172,7 @@ public partial class TrackNet
 		{
 			foreach (var e in Segs) if (!own.Contains(e.Id)) foreach (var (ta, tb, angle) in Meets(new Seg { X0 = p.X0, Z0 = p.Z0, H0 = p.H0, K = p.K, L = p.L }, e))
 					{
-						if (MathF.Abs(TrackGeo.Y(p, ta) - TrackGeo.Y(e, tb)) > DiamondStep || angle < DiamondAngle || AtLooseEnd(e, tb) || TrackGeo.SpanAt(e.Spans, tb) != null || TrackGeo.SpanAt(p.Spans, ta) != null || Stations.Any(o => o.Seg == e.Id && MathF.Abs(o.T - tb) < o.Len / 2 + ReachOf(angle))) continue;
+						if (MathF.Abs(TrackGeo.Y(p, ta) - TrackGeo.Y(e, tb)) > DiamondStep || angle < DiamondAngle || AtLooseEnd(e, tb) || TrackGeo.SpanAt(e.Spans, tb) != null || TrackGeo.SpanAt(p.Spans, ta) != null || Stands.Any(o => o.Seg == e.Id && MathF.Abs(o.T - tb) < o.Len / 2 + ReachOf(angle))) continue;
 						int i = pts.FindIndex(q => q.d >= s + ta - 1.6f); if (i < 0) continue; float most = ReachOf(angle) * 1.7f + 4; Pass(i, 1, most); Pass(i, -1, most);
 					}
 			s += p.L;
@@ -182,7 +182,7 @@ public partial class TrackNet
 			if (own.Contains(e.Id)) continue; var m = TrackGeo.Point(e, e.L / 2); float r = e.L / 2 + 6; if (m.x < x0 - r || m.x > x1 + r || m.z < z0 - r || m.z > z1 + r) continue;
 			for (int k = 0; k < pts.Count; k++) { var p = pts[k]; if (ok[k] || MathF.Abs(p.x - m.x) > r || MathF.Abs(p.z - m.z) > r) continue; var (t, d) = TrackGeo.Nearest(e, p.x, p.z); if (d < 4.2f && t > -2 && t < e.L + 2 && MathF.Abs(TrackGeo.Y(e, Math.Clamp(t, 0, e.L)) - p.y) < 5.5f) return $"Other track is in the way, {p.d:0} m along"; }
 		}
-		foreach (var st in Stations)
+		foreach (var st in Stands)
 		{
 			var f = StationFrame(st); if (f == null) continue; var inv = f.Value.AffineInverse(); float h = PlatformHalf(st) + 2; bool mine = own.Contains(st.Seg); if (mine && pts.Count == 0) continue;
 			foreach (var p in pts) { var l = inv * new Vector3(p.x, p.y, p.z); if (MathF.Abs(l.X) > h || MathF.Abs(l.Y) > 9) continue; if (l.Z > (mine ? 1 : -3) && l.Z < 15.5f) return $"{st.Name} is in the way"; if (mine && l.Z > -TwinGap + 0.2f && l.Z < 1) return $"The crossover would run beside the platform of {st.Name}: start further away from it"; }

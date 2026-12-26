@@ -59,10 +59,11 @@ public class Money
 	}
 	/// what building a plan costs (the ghost label)
 	public static double PlanCost(Plan p) => p?.Pieces == null ? 0 : p.Pieces.Sum(q => Cost(q.L, q.Spans)) + (p.Mends?.Sum(m => SegCost(m.neu) - SegCost(m.old)) ?? 0);
-	public const double StationCost = 25000, TrainCost = 40000, CarCost = 15000;
+	public const double StationCost = 25000, DepotCost = 20000, TrainCost = 40000, CarCost = 15000;
 	public static double TrainPrice(int vehicles) => TrainCost + vehicles * CarCost;
 
 	/// compares the network with what was paid for: more track is paid, less gives half back; new stations and trains are paid
+	public static double Price(Station st) => st.Depot ? DepotCost : StationCost;
 	public void Check(TrackNet net, Trains trains)
 	{
 		double v = net.Segs.Where(s => !s.Pend).Sum(SegCost);
@@ -70,21 +71,21 @@ public class Money
 		double had = Cash - Loan; if (v > trackValue + 1) Spend(Math.Round(v - trackValue), "track");
 		else if (v < trackValue - 1 && !Free) Earn(Math.Round((trackValue - v) * 0.5), "track taken up (half back)");
 		trackValue = v;
-		foreach (var st in net.Stations) if (paidSt.Add(st.Id)) Spend(StationCost, $"station {st.Name}");
+		foreach (var st in net.Stands) if (paidSt.Add(st.Id)) Spend(Price(st), st.Depot ? st.Name : $"station {st.Name}");
 		net.Paid(had - (Cash - Loan));
 		foreach (var t in trains.List) if (paidTr.Add(t.Id)) Spend(TrainPrice(t.Veh.Count), t.Name);
 	}
 	/// a change of the network undone: what it cost comes back whole (and what taking up track gave is paid back); stations it took away are to be paid again
 	public void Undone(TrackNet net, double cost, List<Station> before)
 	{
-		if (trackValue < 0) return; trackValue = net.Segs.Where(s => !s.Pend).Sum(SegCost); foreach (var st in before) if (!net.Stations.Any(q => q.Id == st.Id)) paidSt.Remove(st.Id); foreach (var st in net.Stations) paidSt.Add(st.Id);
+		if (trackValue < 0) return; trackValue = net.Segs.Where(s => !s.Pend).Sum(SegCost); foreach (var st in before) if (!net.Stands.Any(q => q.Id == st.Id)) paidSt.Remove(st.Id); foreach (var st in net.Stands) paidSt.Add(st.Id);
 		if (cost > 0) { if (!Free) Earn(cost, "undone"); } else Spend(-cost, "undone");
 	}
 	/// what exists now counts as paid (a loaded game)
 	public void Baseline(TrackNet net, Trains trains)
 	{
 		trackValue = net.Segs.Where(s => !s.Pend).Sum(SegCost);
-		foreach (var st in net.Stations) paidSt.Add(st.Id);
+		foreach (var st in net.Stands) paidSt.Add(st.Id);
 		foreach (var t in trains.List) paidTr.Add(t.Id);
 	}
 	public void Sold(Train t) { paidTr.Remove(t.Id); Earn(Math.Round(TrainPrice(t.Veh.Count) * 0.5), $"{t.Name} sold"); }

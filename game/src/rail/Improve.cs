@@ -58,7 +58,7 @@ public static class Improve
 			for (int i = 0; i < n; i++)
 			{
 				float d = (i + 0.5f) * Step; var (s, t) = r.At(d); var p = TrackGeo.Point(s, t); x[i] = p.x; z[i] = p.z; h[i] = p.h + (r.L.First(q => q.s == s).fwd ? 0 : Mathf.Pi); y[i] = TrackGeo.Y(s, t); k[i] = s.K;
-				bool st = net.Stations.Any(o => o.Seg == s.Id && MathF.Abs(o.T - t) < o.Len / 2 + 15) || TrackNet.JoinAt(s, t) == null; shut[i + 1] = shut[i] + (net.Stations.Any(o => o.Seg == s.Id && MathF.Abs(o.T - t) < o.Len / 2 + 15) ? 1 : 0);
+				bool st = net.Stands.Any(o => o.Seg == s.Id && MathF.Abs(o.T - t) < o.Len / 2 + 15) || TrackNet.JoinAt(s, t) == null; shut[i + 1] = shut[i] + (net.Stands.Any(o => o.Seg == s.Id && MathF.Abs(o.T - t) < o.Len / 2 + 15) ? 1 : 0);
 			}
 			var c = new float[n]; for (int i = 0; i < n; i++) c[i] = MathF.Min(v, Trains.CurveSpeed(k[i])); for (int i = 1; i < n; i++) c[i] = MathF.Min(c[i], MathF.Sqrt(c[i - 1] * c[i - 1] + 2 * Pull * Step)); for (int i = n - 2; i >= 0; i--) c[i] = MathF.Min(c[i], MathF.Sqrt(c[i + 1] * c[i + 1] + 2 * Dec * Step)); for (int i = 0; i < n; i++) T[i + 1] = T[i] + Step / MathF.Max(1, c[i]);
 			for (int i = 0; i < n; i++)

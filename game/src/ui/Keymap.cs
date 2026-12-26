@@ -62,6 +62,7 @@ public static class Keymap
 		new() { Id = "station.turn", Sit = new[] { "build" }, Head = "Station", What = "Turn it (away from a line)", K = K(Key.Bracketleft, Key.Bracketright), P = P(JoyButton.DpadLeft, JoyButton.DpadRight) },
 		new() { Id = "station.side", Sit = new[] { "build" }, Head = "Station", What = "Other side of the track", K = K(Key.O) },
 		new() { Id = "station.grand", Sit = new[] { "build" }, Head = "Station", What = "Grand station", K = K(Key.G) },
+		new() { Id = "station.depot", Sit = new[] { "build" }, Head = "Station", What = "A depot instead of a station", K = K(Key.H) },
 		new() { Id = "station.len", Sit = new[] { "build" }, Head = "Station", What = "Platform shorter, longer", K = K(Key.K, Key.L), P = P(JoyButton.DpadLeft, JoyButton.DpadRight) },
 		new() { Id = "par.side", Sit = new[] { "build" }, Head = "Parallel", What = "Other side of the line", K = K(Key.O) },
 		new() { Id = "par.gap", Sit = new[] { "build" }, Head = "Parallel", What = "Closer, further apart", K = K(Key.Bracketleft, Key.Bracketright), P = P(JoyButton.DpadLeft, JoyButton.DpadRight) },

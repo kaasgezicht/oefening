@@ -239,7 +239,7 @@ public partial class Main : Node3D
 		{
 			World = World.P, Preset = Preset, SimTime = Clock.SimTime, Day = Clock.Day, TimeOfDay = Clock.TimeOfDay, TimeSpeed = Clock.TimeSpeed,
 			Season = Clock.Season, Speed = Clock.Speed, Guide = Guide, Camera = new[] { Cam.Target.X, Cam.Target.Y, Cam.Target.Z, Cam.Dist, Cam.Yaw, Cam.Pitch },
-			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), Stations = N.Stations.ToList(), Signals = N.Signals.ToList(), NextId = N.NextId, MinRadius = RailSettings.MinRadius, MaxGrade = RailSettings.MaxGrade,
+			Nodes = N.Nodes.ToList(), Segs = N.Segs.Where(s => !s.Pend).ToList(), Stations = N.Stations.ToList(), Depots = N.Depots.ToList(), Signals = N.Signals.ToList(), NextId = N.NextId, MinRadius = RailSettings.MinRadius, MaxGrade = RailSettings.MaxGrade,
 			Muted = World.Alerts.Save(), Goals = World.Goals.Save(), Trains = World.Trains?.Save(), Stops = World.Trains?.SaveStops(), Money = World.Money.Save(), Villages = World.Villages?.Save(), Weather = World.Weather?.Save(), Airstrips = World.Air?.Save(), Ledger = World.Ledger.Save(), Farms = World.Farms?.Save(), Owned = World.Store.Owned.ToList(), Fishing = World.Fishing?.Save(), Sub = World.Sub?.Save(), Dive = World.Dive?.Save(), Museum = World.Museum?.Save(), Monsters = World.Monsters?.Save(), Charts = World.Charts?.Save(), Contracts = World.Contracts?.Save(),
 		};
 	}
@@ -257,7 +257,7 @@ public partial class Main : Node3D
 		Clock = new GameClock { SimTime = d.SimTime, Day = d.Day, TimeOfDay = d.TimeOfDay, TimeSpeed = d.TimeSpeed, Season = d.Season ?? "summer", Speed = Math.Clamp(d.Speed, 0, 8) };
 		if (d.Camera?.Length >= 6) { Cam.Target = new Vector3(d.Camera[0], d.Camera[1], d.Camera[2]); Cam.Dist = d.Camera[3]; Cam.Yaw = d.Camera[4]; Cam.Pitch = d.Camera[5]; }
 		else StartView();
-		var N = World.Net; N.Nodes = d.Nodes ?? new(); N.Segs = d.Segs ?? new(); N.Stations = d.Stations ?? new(); N.Signals = d.Signals ?? new(); N.NextId = Math.Max(d.NextId, 1);
+		var N = World.Net; N.Nodes = d.Nodes ?? new(); N.Segs = d.Segs ?? new(); N.Stations = d.Stations ?? new(); N.Depots = d.Depots ?? new(); N.Signals = d.Signals ?? new(); N.NextId = Math.Max(d.NextId, 1);
 		if (N.Segs.Count > 0) N.RaiseChanged();
 		World.Trains?.Load(d.Trains); World.Trains?.LoadStops(d.Stops); World.Alerts.Load(d.Muted); World.Money.Load(d.Money); foreach (var q in (d.Fishing?.Holds ?? new()).Select(o => (o.X, o.Z)).Concat((d.Fishing?.Markets ?? new()).Select(o => (o.X, o.Z)))) World.Villages?.SiteNow(q.X, q.Z, 1100); World.Coast?.WrecksNow((d.Fishing?.Wrecks ?? new()).Where(o => o?.Length == 2).Select(o => (o[0], o[1])).Concat((d.Dive?.Sites ?? new()).Where(o => o != null).Select(o => (o.X, o.Z)))); World.Dive?.BedNow((d.Dive?.Sites ?? new()).Where(o => o != null).Select(o => (o.X, o.Z))); World.Villages?.Load(d.Villages); World.Weather?.Load(d.Weather); World.Air?.Load(d.Airstrips); World.Ledger.Load(d.Ledger); World.Farms?.Load(d.Farms); World.Store.Load(d.Owned); World.Sub?.Load(d.Sub); World.Dive?.Load(d.Dive); World.Museum?.Load(d.Museum); World.Monsters?.Load(d.Monsters); World.Charts?.Load(d.Charts); World.Contracts?.Load(d.Contracts); World.Fishing?.Load(d.Fishing); World.Goals.Load(d.Goals); World.Money.Baseline(N, World.Trains);
 		Log.Info($"loaded: day {d.Day + 1}, {N.Segs.Count} track pieces");

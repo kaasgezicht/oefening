@@ -34,7 +34,7 @@ public partial class TrackNet
 				end += n2.L; seg = n2; node = fromA ? n2.B : n2.A;
 			}
 			float stop = Math.Min(end, reach); L.Fixed[s] = !open || loop || end > reach; L.Stop[s] = FormattableString.Invariant($"the {(open ? "line ends" : "next junction is")} {stop:0} m on");
-			foreach (var o in Stations)
+			foreach (var o in Stands)
 			{
 				if (o == but || but != null && (o.Id == but.Id || o.TwinOf == but.Id && but.Id != 0)) continue;
 				foreach (var (q, d) in L.On) if (q.Id == o.Seg) { float od = d(o.T) * sg - PlatformHalf(o) - 4; if (d(o.T) * sg > 0 && od < stop) { stop = Math.Max(0, od); L.Fixed[s] = true; L.Stop[s] = FormattableString.Invariant($"{o.Name} is {stop:0} m on and its platform has to stay level"); } }

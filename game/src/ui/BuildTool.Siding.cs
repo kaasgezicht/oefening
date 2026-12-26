@@ -15,7 +15,7 @@ public partial class BuildTool
 	string sideBad;               // why it cannot lie here
 	public bool SidingFree => SG != null && SidePlan != null;
 	/// room for the platform with 11 m or more of plain track at both ends
-	static float SidingL(Station g) => Math.Max(SidingLen, 2 * TrackNet.PlatformHalf(g) + 24);
+	static float SidingL(Station g) => g.Depot ? 140 : Math.Max(SidingLen, 2 * TrackNet.PlatformHalf(g) + 24);
 
 	/// the ghost on open ground: its siding lies across the view, or along the nearest line when there is one within 250 m, the building behind it
 	void SidingAt(Vector3 h)
@@ -60,8 +60,8 @@ public partial class BuildTool
 	public string StationLabel()
 	{
 		if (SG == null) return ""; if (!SGOk) return "Cannot build\n" + sgWhy;
-		var M = main.World?.Money; double c = Money.StationCost + (SidePlan != null ? Money.PlanCost(SidePlan) : 0);
+		var M = main.World?.Money; double c = Money.Price(SG) + (SidePlan != null ? Money.PlanCost(SidePlan) : 0);
 		string price = M?.Tag(c) ?? "€ " + Money.F(c);
-		return price + $"\n{(SG.Town ? "Grand station" : "Station")} · platform {SG.Len:0} m" + (SidePlan != null ? $"\nwith its own {SidePlan.Length:0} m of level track" : "");
+		return price + $"\n{(SG.Depot ? "Depot" : $"{(SG.Town ? "Grand station" : "Station")} · platform {SG.Len:0} m")}" + (SidePlan != null ? $"\nwith its own {SidePlan.Length:0} m of level track" : "");
 	}
 }

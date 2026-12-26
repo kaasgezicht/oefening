@@ -95,7 +95,7 @@ public partial class TrackNet
 	/// how far from a junction two lines may still lie side by side: until the gentlest curve piece has left the room of the other
 	static float Parting => 20 + MathF.Sqrt(2 * (SideRoom + 0.5f) * Math.Max(Math.Max(RailSettings.MinRadius, 20) * 2.3f, 160));
 
-	Near All() { if (nearVer != ver || nearAll == null) { nearAll = new Near(Segs) { Ends = FreeEnds().ToList(), Stops = Stations.ToList() }; nearVer = ver; } return nearAll; }
+	Near All() { if (nearVer != ver || nearAll == null) { nearAll = new Near(Segs) { Ends = FreeEnds().ToList(), Stops = Stands.ToList() }; nearVer = ver; } return nearAll; }
 	/// the track in the way of a line from a (to b), each a node or a point on a line, or nothing
 	public Near NearFor(TNode an, Seg aseg, float at, TNode bn = null, Seg bseg = null, float bt = 0)
 	{

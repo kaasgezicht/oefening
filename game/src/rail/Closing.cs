@@ -16,7 +16,7 @@ public partial class TrackNet
 		foreach (var s0 in Segs.Where(s => (s.A == a || s.B == a) && s != laid[0]))
 		{
 			var l = new List<Seg>(); var s = s0; int n = a;
-			for (int g = 0; g < 4000; g++) { l.Add(s); n = s.A == n ? s.B : s.A; if (n == b) return l.Any(q => laid.Contains(q) || Stations.Any(o => o.Seg == q.Id)) ? null : l; if (Links(n) != 2) break; s = Segs.First(q => q != s && (q.A == n || q.B == n)); }
+			for (int g = 0; g < 4000; g++) { l.Add(s); n = s.A == n ? s.B : s.A; if (n == b) return l.Any(q => laid.Contains(q) || Stands.Any(o => o.Seg == q.Id)) ? null : l; if (Links(n) != 2) break; s = Segs.First(q => q != s && (q.A == n || q.B == n)); }
 		}
 		return null;
 	}

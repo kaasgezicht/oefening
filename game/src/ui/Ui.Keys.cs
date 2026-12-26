@@ -50,6 +50,7 @@ public partial class Ui
 			case Key.N when !building && !flying && sheet == null && !cmd: NeedNext(); break;
 			case Key.N when flying && sheet == null && !cmd: NextGoal(k.ShiftPressed ? -1 : 1); break;
 			case Key.Backspace when main.World?.Plane?.On == true && sheet == null: AskLeave(); break;
+			case Key.H when building && b.Tool == BuildTool.Mode.Station && b.SG != null && !b.Remove && sheet == null && !cmd: b.StationDepot(); break;
 			case Key.H when !flying && sheet == null && !cmd: if (!GuideShow()) return false; break;
 			case Key.G when !building && !flying && sheet == null && !cmd: return OrdersNow();
 			case Key.O when !building && !flying && sheet == null && !cmd: ShowClock(); break;

@@ -94,7 +94,7 @@ public partial class MapView : Control
 	}
 	/// the train whose stops are being chosen (Ui.Orders.cs): only what matters for that is shown, and a click on a station adds it
 	Train Orders => Main.UiNode.OrdersOf;
-	public Station StopAt(Vector2 p) => Shown.Where(q => q.I.Ref is Station).Select(q => (q, d: q.Label is { } r && r.HasPoint(p) ? 0 : q.P.DistanceTo(p))).Where(q => q.d < 22 * S).OrderBy(q => q.d).Select(q => (Station)q.q.I.Ref).FirstOrDefault();
+	public Station StopAt(Vector2 p) => Shown.Where(q => q.I.Ref is Station { Depot: false }).Select(q => (q, d: q.Label is { } r && r.HasPoint(p) ? 0 : q.P.DistanceTo(p))).Where(q => q.d < 22 * S).OrderBy(q => q.d).Select(q => (Station)q.q.I.Ref).FirstOrDefault();
 	void DrawOrders()
 	{
 		var U = Main.UiNode; foreach (var (c, w) in new[] { (new Color(0.35f, 0.2f, 0.02f, 0.9f), 6.5f), (Orders.Line?.Color ?? new Color(1f, 0.76f, 0.2f), 4f) }) foreach (var q in U.OrdersWay.line)
@@ -140,6 +140,7 @@ public partial class MapView : Control
 					var o = t.Pose[0].Origin; var f = t.Pose[0].Basis.X * (t.V < 0 ? -1 : 1); int st = W.Alerts.State(t); Add("train", t.Name, V(o.X, o.Z), t, st == 2 ? 3 : 6, st == 2 ? Ui.DotBad : st == 1 ? Ui.DotWait : Ui.DotRun, MathF.Atan2(f.Z, f.X), K > 0.08f * S || st == 2);
 				}
 		if (On("rail")) foreach (var s in W.Net.Stations) if (s.TwinOf == 0 && W.Net.StationFrame(s) is { } fr) Add("station", s.Name, V(fr.Origin.X, fr.Origin.Z), s, far ? 9 : 5, new Color("fff6e0"), 0, !far);
+		if (On("rail")) foreach (var s in W.Net.Depots) if (W.Net.StationFrame(s) is { } df) Add("depot", s.Name, V(df.Origin.X, df.Origin.Z), s, far ? 10 : 6, new Color("e8b98a"), 0, !far);
 		if (On("villages")) foreach (var v in W.Villages.List) Add("village", v.Name, V(v.X, v.Z), v, (far ? 5 : 8) - Math.Min(2, v.Level) * 0.3f, new Color("fff1d0"), v.Level);
 		if (On("air") && W.Air != null) foreach (var a in W.Air.List) Add("strip", $"Airstrip {a.N}", V(a.X, a.Z), a, 9, Air.Colour(a.N), a.H, K > 0.02f * S, a.N.ToString());
 		if (On("villages") && W.Museum?.Site is { } mu) Add("museum", "Sea museum", V(mu.X, mu.Z), W.Museum, 5, new Color("ffe2a0"), 0, K > 0.02f * S);
@@ -252,6 +253,7 @@ public partial class MapView : Control
 			case "train": Dart(9); break;
 			case "boat": Dart(i.Name == "You" ? 11 : 6); break;
 			case "plane": Dart(12); break;
+			case "depot": Disc(7); DrawRect(new Rect2(c + new Vector2(-3.8f, -1.5f) * s, new Vector2(7.6f, 5) * s), ink); G(ink, -4.4f, -1.5f, 0, -4.8f, 4.4f, -1.5f); DrawRect(new Rect2(c + new Vector2(-1.6f, 0) * s, new Vector2(3.2f, 3.5f) * s), new Color("fff6e0")); break;   // (a shed with its door)
 			case "station": Disc(7); G(ink, -4, -1, 0, -4.5f, 4, -1); DrawRect(new Rect2(c + new Vector2(-3, -1) * s, new Vector2(6, 4.5f) * s), ink); break;
 			case "village": { float r = 5 + i.Turn * 1.2f; Disc(r); G(new Color(0.72f, 0.36f, 0.26f), -4, 0.5f, 0, -3.6f, 4, 0.5f); DrawRect(new Rect2(c + new Vector2(-2.8f, 0.5f) * s, new Vector2(5.6f, 3) * s), new Color(0.72f, 0.36f, 0.26f)); break; }
 			case "harbour": Disc(7); DrawLine(c + new Vector2(0, -4) * s, c + new Vector2(0, 4) * s, ink, 1.6f * s, true); DrawLine(c + new Vector2(-2.5f, -2) * s, c + new Vector2(2.5f, -2) * s, ink, 1.4f * s, true); DrawArc(c, 4 * s, 0.3f, MathF.PI - 0.3f, 12, ink, 1.6f * s, true); break;

@@ -97,8 +97,8 @@ public partial class Ui
 			var r = Row();
 			if (b.SidingFree) { var t = Group(r); B(t, "⟲", () => b.StationTurn(-1), id: "station.turn"); B(t, "⟳", () => b.StationTurn(1), id: "station.turn", at: 1); }
 			B(r, "⇅ Other side", b.StationFlip, id: "station.side");
-			B(r, "Grand", b.StationGrand, on: b.SG.Town, id: "station.grand");
-			{ var g = Group(r); B(g, "−", () => b.StationLen(-1), enabled: b.SG.Len > 44, id: b.SidingFree && Pad.Active ? null : "station.len"); g.AddChild(Val($"Platform {b.SG.Len:0} m")); B(g, "+", () => b.StationLen(1), enabled: b.SG.Len < 172, id: b.SidingFree && Pad.Active ? null : "station.len", at: 1); }
+			B(r, "Grand", b.StationGrand, on: b.SG.Town, id: "station.grand"); B(r, "Depot", b.StationDepot, on: b.SG.Depot, id: "station.depot");
+			if (!b.SG.Depot) { var g = Group(r); B(g, "−", () => b.StationLen(-1), enabled: b.SG.Len > 44, id: b.SidingFree && Pad.Active ? null : "station.len"); g.AddChild(Val($"Platform {b.SG.Len:0} m")); B(g, "+", () => b.StationLen(1), enabled: b.SG.Len < 172, id: b.SidingFree && Pad.Active ? null : "station.len", at: 1); }
 			B(r, "✓ Build", b.Confirm, primary: true, enabled: b.SGOk, id: "build.ok");
 			B(r, "✕", b.Discard, id: "build.cancel");
 			return;

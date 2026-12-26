@@ -12,6 +12,7 @@ namespace Trein;
 // and the ground under the platform and building is levelled when the station is built.
 public partial class TrackNet
 {
+	public const float DepotLen = 28;   // the length of line beside a depot (it stands 14 m either way)
 	public const float PlatY = 1.0f, PlatPiece = 4.1f;
 	public static readonly string[] HaltNames = { "Halte Heide", "Halte Bos", "Halte Meer", "Kruispunt", "Halte Berg", "Halte Veld", "Halte Duin", "Halte Beek" };
 
@@ -130,17 +131,17 @@ public partial class TrackNet
 		{
 			var s = SegById(st.Seg); var a = Advance(s, st.T, 1, x * st.Side);
 			foreach (var o in DiamondsOn(a.seg.Id)) if (MathF.Abs(o.T(a.seg) - a.t) < o.R + 1) return (false, "Another line crosses here");
-			if (TrackGeo.SpanAt(a.seg.Spans, a.t) != null) return (false, "The platform would stand on a bridge or in a tunnel");
+			if (TrackGeo.SpanAt(a.seg.Spans, a.t) != null) return (false, st.Depot ? "The depot would stand on a bridge or in a tunnel" : "The platform would stand on a bridge or in a tunnel");
 		}
 		// other stations: their footprints
-		foreach (var o in Stations)
+		foreach (var o in Stands)
 		{
 			if (o.Id == st.Id || o.TwinOf == st.Id) continue; var of = StationFrame(o); if (of == null) continue;
 			var inv = of.Value.AffineInverse(); float oh = PlatformHalf(o);
 			for (float a = -hl - 3; a <= hl + 3.01f; a += 3) foreach (float b in st.Town ? new[] { -12f, -8, -3.6f, -1, 2.5f, 5, 8, 12 } : new[] { -1f, 2.5f, 5, 8, 12 })
 				{
 					var l = inv * (F * new Vector3(a, 0, b));
-					if (MathF.Abs(l.X) < oh + 6 && l.Z > (o.Town ? -14 : -5) && l.Z < 16) return (false, "Another station is in the way");
+					if (MathF.Abs(l.X) < oh + 6 && l.Z > (o.Town ? -14 : -5) && l.Z < 16) return (false, o.Depot ? "A depot is in the way" : "Another station is in the way");
 				}
 		}
 		// other track where the building and its platform stand (not the station's own line: it may have a joint here)
@@ -151,6 +152,7 @@ public partial class TrackNet
 				var w = F * new Vector3(a, 0, b); var n = NearestOnTrack(w.X, w.Z, 3.5f); if (Planner.Blocked?.Invoke(w.X, w.Z) is { } inWay) return (false, inWay);
 				if (n != null && !Mine(n.Value.seg, n.Value.t) && Math.Abs(TrackGeo.Y(n.Value.seg, n.Value.t) - F.Origin.Y) < 9) return (false, "Other track is in the way");
 			}
+		if (st.Depot && MathF.Abs(SegById(st.Seg)?.K ?? 0) > 1f / 120) return (false, "The curve is too tight here: the depot's roof is straight");
 		if (WhyNotLevel(st) is { } steep) return (false, steep);
 		return (true, "");
 	}
@@ -165,6 +167,11 @@ public partial class TrackNet
 			var a = new TNode { Id = NextId++, X = ax, Z = az, Y = s.Y0, H = TrackGeo.WrapPi(ah + Mathf.Pi) }; var b = new TNode { Id = NextId++, X = bx, Z = bz, Y = s.Y1, H = TrackGeo.WrapPi(bh) }; Nodes.Add(a); Nodes.Add(b);
 			s.Id = NextId++; s.A = a.Id; s.B = b.Id; Segs.Add(s); g.Seg = s.Id; Log.Info($"station siding laid ({s.L:0} m)");
 		}
+		if (g.Depot)
+		{
+			string dn = "Depot"; for (int k = 2; Depots.Any(q => q.Name == dn); k++) dn = $"Depot {k}";
+			var dp = new Station { Id = NextId++, Seg = g.Seg, T = g.T, Side = g.Side, Len = DepotLen, Name = dn, Depot = true }; Depots.Add(dp); LevelStation(dp); Log.Info($"{dn} built"); RaiseChanged(); return dp;
+		}
 		int n = Stations.Count;
 		string name = HaltNames[n % HaltNames.Length]; if (Stations.Any(q => q.Name == name)) name += " " + (Stations.Count(q => q.Name.StartsWith(name)) + 1);
 		var st = new Station { Id = NextId++, Seg = g.Seg, T = g.T, Side = g.Side, Len = g.Len, Name = name, Town = g.Town };
@@ -176,13 +183,13 @@ public partial class TrackNet
 	public Station StationNear(float x, float z, float reach)
 	{
 		Station best = null; float bd = reach;
-		foreach (var o in Stations) { var f = StationFrame(o); if (f == null) continue; var p = f.Value * new Vector3(0, 0, 6); float d = new Vector2(p.X - x, p.Z - z).Length(); if (d < bd) { bd = d; best = o; } }
+		foreach (var o in Stands) { var f = StationFrame(o); if (f == null) continue; var p = f.Value * new Vector3(0, 0, 6); float d = new Vector2(p.X - x, p.Z - z).Length(); if (d < bd) { bd = d; best = o; } }
 		return best;
 	}
 	public bool RemoveStationNear(float x, float z, float reach)
 	{
 		var best = StationNear(x, z, reach); if (best == null) return false;
-		PushUndo(); Stations.Remove(best); Log.Info($"station {best.Name} removed"); RaiseChanged(); return true;
+		PushUndo(); if (!Depots.Remove(best)) Stations.Remove(best); Log.Info($"station {best.Name} removed"); RaiseChanged(); return true;
 	}
 
 	/// the ground under a station's platform back and building: level at the rail top − 0.25 m, then banks back to the land round it
@@ -190,10 +197,10 @@ public partial class TrackNet
 	void CarveStations(Terrain T)
 	{
 		var G = T.G; int N = G.N; float cs = G.cs;
-		foreach (var st in Stations)
+		foreach (var st in Stands)
 		{
 			var fr = StationFrame(st); if (fr == null) continue; var F = fr.Value; var inv = F.AffineInverse();
-			float hl = PlatformHalf(st), x0 = st.TwinOf != 0 ? -hl : Math.Min(-hl, st.Town ? -25 : -22), x1 = st.TwinOf != 0 ? hl : Math.Max(hl, st.Town ? 26 : 17), z0 = 1.6f, z1 = st.TwinOf != 0 ? 7 : st.Town ? 16 : 14.5f, yG = F.Origin.Y - 0.25f, blend = MaxRise / EmbSlope + 6;
+			float hl = PlatformHalf(st), x0 = st.TwinOf != 0 ? -hl : Math.Min(-hl, st.Depot ? -15 : st.Town ? -25 : -22), x1 = st.TwinOf != 0 ? hl : Math.Max(hl, st.Depot ? 15 : st.Town ? 26 : 17), z0 = 1.6f, z1 = st.TwinOf != 0 ? 7 : st.Town ? 16 : 14.5f, yG = F.Origin.Y - 0.25f, blend = MaxRise / EmbSlope + 6;
 			float r = Math.Max(-x0, x1) + z1 + blend; var o = F.Origin;
 			int i0 = Math.Clamp((int)((o.X - r) / cs), 0, N - 1), i1 = Math.Clamp((int)((o.X + r) / cs), 0, N - 1), j0 = Math.Clamp((int)((o.Z - r) / cs), 0, N - 1), j1 = Math.Clamp((int)((o.Z + r) / cs), 0, N - 1);
 			for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)

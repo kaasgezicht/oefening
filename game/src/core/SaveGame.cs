@@ -27,6 +27,7 @@ public class SaveData
 	public List<TNode> Nodes { get; set; } = new();
 	public List<Seg> Segs { get; set; } = new();
 	public List<Station> Stations { get; set; } = new();
+	public List<Station> Depots { get; set; } = new();
 	public List<Signal> Signals { get; set; } = new();
 	public int NextId { get; set; } = 1;
 	public float? MinRadius { get; set; }          // the limits for new track (RailSettings); null: a game from before the limits

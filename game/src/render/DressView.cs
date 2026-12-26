@@ -56,7 +56,7 @@ public partial class DressView : Node3D
 
 	public override void _Process(double delta)
 	{
-		if (net == null || !moved || making) return; moved = false; making = true; var segs = net.Segs.ToArray(); var ports = net.Portals; var st = net.Stations.Select(s => net.Segs.Find(g => g.Id == s.Seg) is { } g ? TrackGeo.Point(g, s.T) : default).Select(q => new Vector2(q.x, q.z)).ToList();
+		if (net == null || !moved || making) return; moved = false; making = true; var segs = net.Segs.ToArray(); var ports = net.Portals; var st = net.Stands.Select(s => net.Segs.Find(g => g.Id == s.Seg) is { } g ? TrackGeo.Point(g, s.T) : default).Select(q => new Vector2(q.x, q.z)).ToList();
 		Jobs.Run(() => { try { return Make(segs, ports, st, T, farms); } catch (Exception e) { Log.Error("dressing: " + e.Message); return null; } }, l => { making = false; if (l != null) Show(l); });
 	}
 	void Show(List<Spot> l)

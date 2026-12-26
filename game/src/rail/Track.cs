@@ -34,7 +34,7 @@ public class Seg
 /// (a station without a building, TwinOf the grand one)
 public class Station
 {
-	public int Id, Seg; public float T; public string Name = ""; public int Side = 1; public float Len = 44; public bool Town; public int Twin, TwinOf;
+	public int Id, Seg; public float T; public string Name = ""; public int Side = 1; public float Len = 44; public bool Town, Depot; public int Twin, TwinOf;   // (Depot: an engine shed, kept in TrackNet.Depots: no passengers, no orders, no village)
 	public Station Clone() => (Station)MemberwiseClone();
 }
 

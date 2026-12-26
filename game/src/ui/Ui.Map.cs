@@ -99,6 +99,7 @@ public partial class Ui
 		switch (i?.Ref)
 		{
 			case Village v: return (v.Name, $"{Villages.Levels[v.Level].name}, {Many(v.Houses.Count(h => !h.Gone && h.Done), "house")}{(W.Net.Stations.Count(s => s.TwinOf == 0 && W.Net.StationFrame(s) is { } f && W.Villages.Nearest(f.Origin.X, f.Origin.Z) == v) is > 0 and var n ? $" · {Many(n, "station")}" : " · no station yet")}");
+			case Station { Depot: true } dpt: return (dpt.Name, "Depot · trains are bought here");
 			case Station s: return (s.Name, $"Station · {WaitLine(s)}");
 			case Train t: return (t.Name, W.Alerts.Of(t)?.Text is { } bad ? bad[(bad.StartsWith(t.Name + " ") ? t.Name.Length + 1 : 0)..] : $"{Consist(t)} · {Line(t)}{(T.Dest(t) is { } d ? $" · to {d.Name}" : "")}");
 			case Coast.Harbour h: { var o = W.Fishing?.MarketOf(h).O; return (i.Name, $"{Many(h.Boats.Count, "boat")}{(o != null ? $" · wants {o.Kg:0} kg of {o.Fish}" : "")}"); }
@@ -127,7 +128,7 @@ public partial class Ui
 		var v = new VBoxContainer(); v.AddThemeConstantOverride("separation", (int)(5 * S)); p.AddChild(v); v.AddChild(Text(title, 16, true)); var t = Text(text, 13); t.CustomMinimumSize = new Vector2(w - 26 * S, 0); v.AddChild(t);
 		var r = Flow(v); void B(string s, Action a, bool first = false, string key = null) { var b = Btn(s, a, small: true, wrap: false); SlimButton(b, first, key); b.FocusMode = Control.FocusModeEnum.None; r.AddChild(b); }
 		bool own = i?.Ref is Plane || i?.Ref is Sub { On: true } || i?.Ref is Coast.Boat bt && bt == main.World.Fishing?.Drv; if (!own) B(Steering ? "Set as objective" : "Go there", () => MapGo(map.Sel, map.SelAt), true, Pad.Active ? "X" : "G");
-		if (i?.Ref is Station st) B("Station", () => ShowStation(st)); if (i?.Ref is Village vl) B("Village", () => ShowVillage(vl));
+		if (i?.Ref is Station st) B(st.Depot ? "Depot" : "Station", () => ShowStation(st)); if (i?.Ref is Village vl) B("Village", () => ShowVillage(vl));
 	}
 
 	/// the camera goes there; at the wheel or the stick: the compass leads there
@@ -139,7 +140,7 @@ public partial class Ui
 			mapMark = new Mark { X = at.X, Z = at.Y, Kind = "text", Label = "◎", Name = i != null ? i.Name : MapWords(null, at).title, Col = new Color("ffd27a"), Id = "map" }; CloseSheet(); marks = CompassMarks(); marks.Add(mapMark); SetGoal(mapMark); return;
 		}
 		CloseSheet(); if (i?.Ref is Train t && main.World.Trains.List.Contains(t)) { SelectTrain(t); return; }
-		LookAt(at.X, at.Y, i?.Kind switch { "village" => 320, "station" => 150, "boat" => 110, "harbour" => 220, "strip" => 420, "light" => 180, "museum" => 90, "wreck" => 200, "sos" or "fire" => 260, _ => 380 });
+		LookAt(at.X, at.Y, i?.Kind switch { "village" => 320, "station" => 150, "depot" => 100, "boat" => 110, "harbour" => 220, "strip" => 420, "light" => 180, "museum" => 90, "wreck" => 200, "sos" or "fire" => 260, _ => 380 });
 	}
 	/// the camera looks at a place on the ground, free of whatever it followed
 	void LookAt(float x, float z, float dist) { if (InCab) LeaveCab(); CloseCard(); main.Cam.Goal = null; main.Cam.Follow = null; main.Cam.Target = new Vector3(x, main.World.T.LookH(x, z), z); main.Cam.Dist = dist; }
