@@ -11,6 +11,8 @@ public class BeatClock
 {
 	public const double Late = 0.06; public const int Fastest = 22;   // (more beats a second than this can't be told apart: every second or fourth one then)
 	long last; int dir; public double Ahead { get; private set; } = 0.04;
+	/// for another wheel: what this one counted says nothing about it
+	public void Fresh() => dir = 0;
 	/// x: how far the wheel has rolled (m), u: how fast now (m/s of real time, signed), one: metres between two beats, dt: how long the last frame took;
 	/// end: where the wheel stands when the present tick is over (known already), and then: how fast it goes on from there
 	public void Due(double x, double u, double one, double dt, double end, double then, Action<long, double> play)
@@ -31,7 +33,7 @@ public partial class TrainSound : Node3D
 	public sealed class Voice
 	{
 		public Train T; public AudioStreamPlayer3D Stack, Simmer, Hiss; public readonly BeatClock Beats = new(); public float SimmerV, HissV, Bark, Puff;
-		public AudioStreamPlayer3D Cars, Roll, Hollow, Squeal; public readonly BeatClock[] Wheels = { new(), new(), new(), new(), new(), new(), new(), new() }; public readonly List<(float t, int which, float db)> Slack = new();
+		public AudioStreamPlayer3D Cars, Roll, Hollow, Squeal; public readonly BeatClock[] Wheels = { new(), new(), new(), new(), new(), new(), new(), new() }; public readonly int[] On = { -1, -1 }; public readonly List<(float t, int which, float db)> Slack = new();
 		public bool Blowing; public int Car, Clanks; public float RollV, HollowV, SquealV, HideE, HideC, Look, Sway, Pitch = 1; public bool Moving, Known, Known2, Inside; public float InFor = -1, GoIn = 1e9f, Still, Valve, Quiet; public string Coming; public (char over, int style, float k) There, Front; public AudioStreamPlayer3D[] Players => new[] { Stack, Simmer, Hiss, Cars, Roll, Hollow, Squeal }; public int Played, Lost;
 	}
 	readonly List<Voice> voices = new(); readonly AudioStream[] bark = new AudioStream[8], puff = new AudioStream[8]; Main main; Trains trains; readonly List<(float d, Train t)> near = new();
@@ -70,7 +72,7 @@ public partial class TrainSound : Node3D
 		foreach (var (_, t) in near) if (Of(t) == null) voices.Find(v => v.T == null).T = t;
 		if (on) Riding(dt, sp); foreach (var v in voices) if (v.T != null) { Run(v, a, dt, sp); Line(v, a, dt, sp, eye); Stand(v, dt, sp); }
 	}
-	void Free(Voice v) { v.T = null; v.SimmerV = v.HissV = v.RollV = v.HollowV = v.SquealV = v.HideE = v.HideC = v.Look = 0; v.Pitch = 1; v.Car = 0; v.Known = v.Known2 = false; v.InFor = -1; v.GoIn = 1e9f; v.Still = v.Valve = v.Quiet = 0; v.Coming = null; v.Slack.Clear(); foreach (var p in v.Players) p.Stop(); }
+	void Free(Voice v) { v.T = null; v.SimmerV = v.HissV = v.RollV = v.HollowV = v.SquealV = v.HideE = v.HideC = v.Look = 0; v.Pitch = 1; v.Car = 0; v.Known = v.Known2 = false; v.InFor = -1; v.GoIn = 1e9f; v.Still = v.Valve = v.Quiet = 0; v.Coming = null; v.Slack.Clear(); v.Beats.Fresh(); v.On[0] = v.On[1] = -1; foreach (var p in v.Players) p.Stop(); }
 
 	void Run(Voice v, float a, float dt, int sp)
 	{

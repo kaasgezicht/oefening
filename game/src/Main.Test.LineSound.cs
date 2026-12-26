@@ -34,6 +34,12 @@ public partial class Main
 				Check(same && once && worst < 0.02 && full.Count >= 2 && knocks.Select(q => q.car).Distinct().Count() == 2, $"linesound: at 50 km/h the wheels of vehicles {string.Join(" and ", knocks.Select(q => q.car).Distinct())} knock {knocks.Count} times, each axle once a joint, at most {worst * 1000:0.0} ms off; the four of one coach {beat} ms apart");
 				knocks.Clear(); SN.Knock = (t, c, e, k, dt) => knocks.Add((c, e, k, 0)); tr.V = 0; tr.PrevDist = tr.Dist; V(20); Check(knocks.Count == 0, "linesound: a standing train knocks on nothing"); SN.Knock = null;
 			}
+			// ---- a voice that goes from one train to another, or to another vehicle, begins afresh: nothing of what the last one counted (it was silent for up to six joints)
+			{
+				int Heard(float from, Action before) { int n = 0; before(); tr.Dist = tr.PrevDist = from; tr.V = 14; SN.Knock = (t, c, e, k, dt) => n++; for (int i = 0; i < 26; i++) { tr.PrevDist = tr.Dist; tr.Dist += 1.4f; for (int f = 0; f < 6; f++) SN.Step(f / 6f, 1 / 60f); } SN.Knock = null; return n; }   // (36 m: two joints, eight axles)
+				float d1 = tr.Dist; int first = Heard(1000, () => { }), next = Heard(1000 + 36.4f - 80, () => { L.Clear(); SN.Step(0.5f, 0.05f); L.Add(tr); });
+				Check(first is >= 14 and <= 18 && next is >= 14 and <= 18, $"linesound: two joints are {first} knocks, and as many for the next train that gets the voice, though it has run less far ({next})"); tr.Dist = tr.PrevDist = d1; tr.V = 0; V(5);
+			}
 			// ---- open line, bridge, tunnel
 			{
 				tr.V = 14; tr.Brake = 0; ln.K = 0; var v = V(); (float roll, float hollow, float squeal, StringName bus, float db) S() => (v.RollV, v.HollowV, v.SquealV, v.Cars.Bus, v.Cars.VolumeDb); var open = S(); Span Sp(char t, int style) => new() { T0 = 0, T1 = ln.L, Type = t, Style = style };

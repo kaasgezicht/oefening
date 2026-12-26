@@ -60,7 +60,7 @@ public partial class TrainSound
 			int side = c + 1 < n && (c == 0 || tr.Pose[c + 1].Origin.DistanceTo(eye) < tr.Pose[c - 1].Origin.DistanceTo(eye)) ? c + 1 : c - 1; double p0 = tr.PrevDist, p1 = tr.Dist, at = p0 + (p1 - p0) * a, u = (p1 - p0) / GameClock.Step * sp;
 			for (int m = 0; m < 2; m++)
 			{
-				int i = m == 0 ? c : side; if (i < 0 || i >= n) continue; var w = tr.Veh[i]; float back = 0; for (int j = 0; j < i; j++) back += tr.Veh[j].Len + Trains.Couple; back += w.Front; bool two = w.Kind == "wagon";
+				int i = m == 0 ? c : side; if (i < 0 || i >= n) continue; if (v.On[m] != i) { v.On[m] = i; for (int e = 0; e < 4; e++) v.Wheels[m * 4 + e].Fresh(); } var w = tr.Veh[i]; float back = 0; for (int j = 0; j < i; j++) back += tr.Veh[j].Len + Trains.Couple; back += w.Front; bool two = w.Kind == "wagon";
 				for (int e = 0; e < (two ? 2 : 4); e++)
 				{
 					double off = back - (two ? e == 0 ? w.Pf : w.Pr : (e < 2 ? w.Pf : w.Pr) + (e % 2 == 0 ? Axle : -Axle)); int ax = e, car = i;
