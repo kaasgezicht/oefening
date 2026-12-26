@@ -48,8 +48,8 @@ public record LocoKind(string Id, string Name, string Text, string Model, string
 {
 	public static readonly LocoKind Black = new("01", "Black Pacific", "Big and strong: long trains, steep lines", "loco01", "tender01", new(4.3f, 4.55f, 0), new(4.8f, 0.45f, 1.25f), new(-5.4f, 4.46f, -0.35f), new(-6.42f, 3.34f, 1.24f), 1.35f, 1, Veh.Loco01, Veh.Tender01);
 	// (both a little shorter than in the web version, where the tender rolled more than two metres behind the cab)
-	public static readonly LocoKind Green = new("green", "Green engine", "Small, light and loved: tickets bring 10 % more", "loco", "tender", new(4.55f, 3.95f, 0), new(3.9f, 0.9f, 1.3f), new(-0.9f, 3.75f, 0), new(-1.5f, 3.35f, 0.95f), 1, 0.8f,
-		() => new Veh { Kind = "loco", Model = "loco", Len = 9.6f, Nose = 5.6f, Pf = 3.4f, Pr = -1.6f, M = 72000, Drive = true }, () => new Veh { Kind = "tender", Model = "tender", Len = 7.4f, Nose = 3.6f, Pf = 2.2f, Pr = -2.2f, M = 38000 });
+	public static readonly LocoKind Green = new("green", "Green engine", "Small, light and loved: tickets bring 10 % more", "loco", "tender", new(3.48f, 4.52f, 0), new(3.95f, 0.46f, 1.15f), new(-3.92f, 4.05f, 0.3f), new(-4.72f, 3.12f, 1.14f), 1, 0.925f,
+		() => new Veh { Kind = "loco", Model = "loco", Len = 9.6f, Nose = 5.6f, Pf = 3.48f, Pr = -2.6f, M = 72000, Drive = true }, () => new Veh { Kind = "tender", Model = "tender", Len = 7.4f, Nose = 3.6f, Pf = 1.18f, Pr = -2.59f, M = 38000 });
 	public static readonly LocoKind[] All = { Black, Green }; public const float Fare = 1.1f;
 	public static LocoKind Of(string id) => id == "green" ? Green : Black; public static LocoKind Of(Train t) => t.Veh.Count > 0 && t.Veh[0].Id == "green" ? Green : Black;
 	/// engine and tender

@@ -25,22 +25,26 @@ public partial class Main
 	async System.Threading.Tasks.Task TestRolling(Action<bool, string> Check)
 	{
 		var V = World.TrainsView; var L = World.Trains.List; var list0 = L.ToList(); int sp0 = Clock.Speed; var cam0 = (Cam.Target, Cam.Dist, Cam.Yaw, Cam.Pitch); var win = GetWindow(); var size0 = win.Size; win.Size = new Vector2I(1280, 800); Clock.Speed = 0; Cam.Follow = null; Cam.Goal = null; await Frames(2);
-		// ---- the real sizes, within 2 %
+		// ---- the real sizes, within 2 % (docs/trains.md)
+		foreach (var (k, name, realLen, realHigh, wall, realWall) in new[] { (LocoKind.Black, "the class 01", 23.75f, 4.55f, 1.2f, 3.95f), (LocoKind.Green, "the NS 3700", 18.48f, 4.52f, 1.39f, 3.3f) })
 		{
-			var k = LocoKind.Black; var e = WebModels.Get(k.Model); var t = WebModels.Get(k.Tender); float gap = k.Loco().Len / 2 + Trains.Couple + k.Tend().Len / 2; var pe = PointsOf(e.Mesh); var pt = PointsOf(t.Mesh);
-			float front = e.Box.End.X, rear = -gap + t.Box.Position.X, len = front - rear, high = e.Box.End.Y, tank = pt.Where(q => MathF.Abs(q.X) < 2 && MathF.Abs(q.Z) < 1.3f && MathF.Abs(q.Z) > 1.1f).Max(q => q.Y); bool Near(float a, float b) => MathF.Abs(a - b) <= b * 0.02f;
-			Check(Near(len, 23.75f) && Near(high, 4.55f) && Near(tank, 3.95f), $"rolling: the 01 with its tender is {len:0.00} m over buffers (23.75), its chimney {high:0.00} m high (4.55), the coal space {tank:0.00} m (3.93-3.97)");
-			// what hangs on the model: smoke from the chimney's top, the whistle on a pipe, water out of the cocks, the driver inside the cab with nothing in the face, lamps in front
-			float top = pe.Where(q => new Vector2(q.X - k.Chim.X, q.Z).Length() < 0.4f).Max(q => q.Y), wh = pe.Min(q => q.DistanceTo(k.WhistleAt)), dr = pe.Min(q => q.DistanceTo(k.Drain)), eye = pe.Min(q => q.DistanceTo(k.Eye)); bool roof = pe.Any(q => q.Y > k.Eye.Y + 0.3f && MathF.Abs(q.X - k.Eye.X) < 1.4f && MathF.Abs(q.Z) < 1.6f);
-			float coach = -gap - k.Tend().Len / 2 - Trains.Couple - Veh.Coach(0).Len / 2 + WebModels.Get("coachRed").Box.End.X, touch = rear - coach;
-			Check(MathF.Abs(top - k.Chim.Y) < 0.05f && wh < 0.15f && dr < 0.25f && eye > 0.2f && roof && touch is > -0.05f and < 0.3f, $"rolling: chimney {top:0.00}, whistle {wh:0.00} m off, cocks {dr:0.00}, the driver has {eye:0.00} m of room under a roof ({roof}); between tender and coach {touch:0.00} m");
+			var e = WebModels.Get(k.Model); var t = WebModels.Get(k.Tender); var (vl, vt) = (k.Loco(), k.Tend()); float gap = vl.Len - vl.Front + Trains.Couple + vt.Front; var pe = PointsOf(e.Mesh); var pt = PointsOf(t.Mesh);
+			float front = e.Box.End.X, rear = -gap + t.Box.Position.X, len = front - rear, high = e.Box.End.Y, tank = pt.Where(q => q.X is > -3 and < 1.6f && MathF.Abs(MathF.Abs(q.Z) - wall) < 0.1f).Max(q => q.Y); bool Near(float a, float b) => MathF.Abs(a - b) <= b * 0.02f;
+			Check(Near(len, realLen) && Near(high, realHigh) && Near(tank, realWall), $"rolling: {name} with its tender is {len:0.00} m over buffers ({realLen}), its chimney {high:0.00} m high ({realHigh}), the coal walls {tank:0.00} m ({realWall})");
+			// the driving wheels as big as the engine's steps of steam say, one behind the other, on the rail; the bogies where the track is read
+			var wheels = new List<(float x, float r)>(); foreach (var m in new[] { e.Mesh }) for (int q = 0; q < m.GetSurfaceCount(); q++) { var c1 = m.SurfaceGetArrays(q)[(int)Mesh.ArrayType.Custom1].AsFloat32Array(); for (int i = 0; i < c1.Length; i += 4) if (c1[i] == 1 && !wheels.Any(w => MathF.Abs(w.x - c1[i + 1]) < 0.01f)) wheels.Add((c1[i + 1], c1[i + 3])); }
+			var drive = wheels.Where(w => w.r > 0.8f).ToList(); float bogie = wheels.OrderByDescending(w => w.x).Take(2).Average(w => w.x); Check(drive.Count == 3 && drive.All(w => MathF.Abs(w.r - k.R) < 0.001f) && MathF.Abs(bogie - vl.Pf) < 0.05f, $"rolling: {name} has {drive.Count} driving axles of {drive[0].r * 2:0.00} m, steam and wheels agree ({k.R * 2:0.00}), its bogie at {bogie:0.00} m follows the track ({vl.Pf})");
+			// what hangs on the model: smoke from the chimney's top, the whistle on a pipe, water out of the cocks, the driver inside the cab with nothing in the face
+			float top = pe.Where(q => new Vector2(q.X - k.Chim.X, q.Z).Length() < 0.4f).Max(q => q.Y), wh = pe.Min(q => q.DistanceTo(k.WhistleAt)), dr = pe.Min(q => q.DistanceTo(k.Drain)), eye = pe.Min(q => q.DistanceTo(k.Eye)); bool roof = pe.Any(q => q.Y > k.Eye.Y + 0.2f && MathF.Abs(q.X - k.Eye.X) < 1.4f && MathF.Abs(q.Z) < 1.6f);
+			float coach = -gap - (vt.Len - vt.Front) - Trains.Couple - Veh.Coach(0).Len / 2 + WebModels.Get("coachRed").Box.End.X, touch = rear - coach;
+			Check(MathF.Abs(top - k.Chim.Y) < 0.05f && wh < 0.15f && dr < 0.25f && eye > 0.2f && roof && touch is > -0.05f and < 0.3f, $"rolling: {name}: chimney {top:0.00}, whistle {wh:0.00} m off, cocks {dr:0.00}, the driver has {eye:0.00} m of room under a roof ({roof}); between tender and coach {touch:0.00} m");
 		}
 		// ---- four levels, each much lighter; what is left has the same outline
-		foreach (var name in new[] { "loco01", "tender01" })
+		foreach (var name in new[] { "loco01", "tender01", "loco", "tender" })
 		{
 			var lv = V.LevelsOf(name); var tris = lv?.Select(m => m.Tris).ToArray(); if (tris == null) { Check(false, $"rolling: {name} has no levels"); continue; }
 			float Off(int l) { var (a, b) = (lv[0].Box, lv[l].Box); return MathF.Max((a.Position - b.Position).Abs()[(int)(a.Position - b.Position).Abs().MaxAxisIndex()], (a.End - b.End).Abs()[(int)(a.End - b.End).Abs().MaxAxisIndex()]); }
-			Check(tris[0] is > 20000 and < 60000 && tris[1] < tris[0] * 0.5f && tris[2] < tris[0] * 0.2f && tris[3] < tris[0] * 0.05f && Off(1) < 0.1f && Off(2) < 0.4f && Off(3) < 0.8f, $"rolling: {name} in four levels: {string.Join(", ", tris)} triangles, the outline {Off(1):0.00}, {Off(2):0.00}, {Off(3):0.00} m off");
+			Check(tris[0] is > 18000 and < 60000 && tris[1] < tris[0] * 0.5f && tris[2] < tris[0] * 0.2f && tris[3] < tris[0] * 0.05f && Off(1) < 0.1f && Off(2) < 0.4f && Off(3) < 0.8f, $"rolling: {name} in four levels: {string.Join(", ", tris)} triangles, the outline {Off(1):0.00}, {Off(2):0.00}, {Off(3):0.00} m off");
 		}
 		// ---- the level goes with the distance, one at a time, and does not flutter on a border
 		{

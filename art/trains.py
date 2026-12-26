@@ -10,7 +10,7 @@ BK, DK, RD, RD2, ST, ST2, BR, GD = (.125, .13, .145), (.10, .10, .11), (.66, .10
 IN, LIN, WD, CO, LAMP, GLASS, COPPER = (.36, .38, .33), (.62, .66, .56), (.42, .29, .18), (.05, .05, .055), (1, .92, .75), (.75, .84, .86), (.72, .42, .26)
 # what each level leaves out: 1 what is smaller than 4 cm, 2 what is smaller than 15 cm, 3 all but the outline
 S1 = ('rivets', 'gauges', 'figures', 'hoses', 'small', 'handrail')
-S2 = S1 + ('coupling', 'pipes', 'axles', 'springs', 'hubs', 'bands', 'steps', 'valves', 'brakes', 'glassbars', 'inside')
+S2 = S1 + ('coupling', 'pipes', 'axles', 'springs', 'hubs', 'bands', 'steps', 'valves', 'brakes', 'glassbars', 'inside', 'lines')
 S3 = S2 + ('spokes', 'foot', 'floor', 'cylinders', 'weights', 'gear', 'lamps', 'plates', 'rims', 'buffers', 'cyl', 'bogie', 'glass', 'pans')
 SKIP = ((), S1, S2, S3)
 
@@ -197,7 +197,165 @@ def tender01(level=0):
     if level == 3: M.box((X(4.0), .62, 0), (6.6, .6, 1.5), RD, 0, 0, 'far')
     return M
 
+# ---- the green engine: Dutch NS 3700 "Jumbo", 3737 (1911). Axle distances worked out from a photo by perspective (docs/trains.md)
+GR, GR2, GRD, YL, BRASS, CAP = (.27, .40, .17), (.22, .33, .14), (.17, .24, .12), (.86, .74, .34), (.86, .68, .30), (.80, .45, .28)
+def lantern(M, x, y, z, e, r=.15):
+    """a brass oil lamp with its little chimney and handle"""
+    M.box((x, y - .01, z), (.20, 2.1 * r, 2.0 * r), BRASS, 1, .02, 'lamps'); M.lathe((x + e * .09, y, z), (e, 0, 0), [(0, r * 1.02), (.07, r * 1.08), (.09, r * 1.08), (.09, r * .92)], BRASS, 1, 20, name='lamps'); M.lathe((x + e * .175, y, z), (e, 0, 0), [(0, r * .92), (.015, r * .6), (.02, 0)], LAMP, 4, 18, name='lamps')
+    M.lathe((x, y + r, z), (0, 1, 0), [(0, .07), (.05, .07), (.06, .045), (.13, .045), (.15, .06), (.17, 0)], BRASS, 1, 12, name='small'); M.tube([(x, y + r, z - .10), (x, y + r + .22, z - .09), (x, y + r + .22, z + .09), (x, y + r, z + .10)], .009, ST2, 1, 5, 'small'); M.box((x, y - r - .045, z), (.16, .06, .14), DK, 3, .01, 'small')
+
+def loco(level=0):
+    """NS 3737: a four-cylinder 4-6-0, olive green, copper and brass"""
+    M = Model(level, SKIP[level]); Y, R, W, AX = 2.88, .80, .925, (2.1, 0, -2.1); far = level == 3
+    # frame, beam, platform before the smokebox
+    for s in (-1, 1): M.plate([(7.45, .78), (7.45, 1.36), (5.0, 1.62), (-3.9, 1.62), (-3.9, .95), (-2.9, .80), (3.2, .80), (3.9, 1.0), (6.6, 1.0), (6.9, .78)][::-1], s * .50, s * .58, DK, 3, 'frame')
+    for x in (3.2, 1.05, -1.05): M.box((x, 1.2, 0), (.12, .6, 1.0), DK, 3, .015, 'inside')
+    M.box((7.50, 1.05, 0), (.10, .52, 2.96), RD, 0, .02, 'beam'); M.rivets((7.555, 1.27, -1.42), (7.555, 1.27, 1.42), 18, (1, 0, 0), RD, 0, .013); M.rivets((7.555, .83, -1.42), (7.555, .83, 1.42), 18, (1, 0, 0), RD, 0, .013)
+    for z in (-.875, .875): M.buffer(7.55, 1, z, y=1.05)
+    M.coupling(7.55, 1, 1.05)
+    if level < 1: M.text('37', (7.553, 1.14, -.30), (0, 0, -1), (0, 1, 0), .15, (.92, .90, .82), 0, .006); M.text('37', (7.553, 1.14, .30), (0, 0, -1), (0, 1, 0), .15, (.92, .90, .82), 0, .006)
+    M.box((7.0, 1.36, 0), (.96, .05, 2.96), GRD, 3, .008, 'boards'); M.box((6.50, 1.545, 0), (.05, .36, 2.0), GR2, 11, .01, 'boards')
+    for s in (-1, 1):
+        M.cyl((7.40, 1.36, s * 1.42), (7.40, 1.98, s * 1.42), .017, DK, 3, 6, bevel=0, name='small'); lantern(M, 7.28, 1.60, s * 1.02, 1); M.bar((7.25, .80), (7.15, .16), s * .76, .14, .035, DK, 3, name='bogie')
+        M.box((7.28, .48, s * 1.36), (.28, .035, .26), DK, 3, .01, 'steps'); M.box((7.16, .72, s * 1.36), (.03, .52, .24), DK, 3, .008, 'steps')
+    # wheels: bogie, drivers with their cranks, coupling and connecting rods (all four cylinders on the first driving axle; the valve gear is inside)
+    for x in (6.75, 4.55):
+        M.axle(x, .4575, DK)
+        for z in (-.75, .75): M.wheel(x, .4575, z, GRD, 10)
+    for s in (-1, 1):
+        M.plate([(7.1, .60), (6.75, .74), (6.0, .66), (5.3, .66), (4.55, .74), (4.2, .60), (4.2, .40), (4.9, .36), (6.4, .36), (7.1, .40)][::-1], s * .60, s * .635, DK, 3, 'bogie')
+        for x in (6.75, 4.55): M.box((x, .4575, s * .88), (.27, .28, .13), GRD, 3, .03, 'bogie')
+        for k in range(5): M.box((5.65, .30 + k * .028, s * .70), (1.2 - k * .2, .024, .09), DK, 3, .004, 'springs')
+    for x in AX:
+        M.axle(x, W, DK, .1)
+        for s, a in ((1, 0), (-1, pi / 2)): e = (cos(a), sin(a)); M.wheel(x, W, s * .75, GR2, 18, (.33, a), 1.7 if x == 2.1 else 1.1); M.move(1, x, W, W); M.cyl((x + .33 * e[0], W + .33 * e[1], s * .80), (x + .33 * e[0], W + .33 * e[1], s * (1.10 if x == 2.1 else .985)), .055, ST, 1, 12, name='gear'); M.move()
+    for s, t, a in ((1, 2, 0), (-1, 3, pi / 2)):
+        M.move(t, .33, 0, W)
+        for p, q in ((2.1, 0), (0, -2.1)): M.bar((p - .1, W), (q + .1, W), s * .905, .10, .035, ST, 1, .008, 'gear')
+        for x in AX: M.cyl((x, W, s * .87), (x, W, s * .955), .105, ST, 1, 18, name='gear'); M.box((x, W + .13, s * .91), (.08, .07, .055), BRASS, 1, .01, 'small')
+        M.move(); z = s * 1.08; P = (2.1 + .33 * cos(a), W + .33 * sin(a)); q = 2.1 + .33 * cos(a) + sqrt(2.15 ** 2 - (.33 * sin(a)) ** 2)
+        M.bar(P, (q, W), s * 1.05, .115, .05, ST, 1, .012, 'gear'); M.cyl((*P, s * .995), (*P, s * 1.105), .15, ST, 1, 20, name='gear'); M.cyl((q, W, s * 1.0), (q, W, s * 1.15), .09, ST, 1, 16, name='gear')
+        M.cyl((q, W, z), (5.1, W, z), .042, ST, 1, 12, name='gear'); M.box((q, W + .02, z), (.36, .26, .17), ST2, 1, .03, 'gear')
+        for y in (W + .19, W - .16): M.box((4.42, y, z), (1.40, .055, .11), ST, 1, .01, 'gear')
+        M.box((3.72, 1.22, s * 1.0), (.09, .80, .34), DK, 3, .02, 'gear')
+        # cylinder, its chest above it, cocks
+        M.lathe((5.0, W + .03, z), (1, 0, 0), [(0, 0), (0, .18), (.07, .22), (.07, .32), (.12, .34), (1.10, .34), (1.15, .32), (1.15, .25), (1.21, .2), (1.24, .08), (1.24, 0)], GR, 11, 28, name='cylinders')
+        for x in (5.14, 6.06): M.lathe((x - .02, W + .03, z), (1, 0, 0), [(0, .34), (.004, .347), (.036, .347), (.04, .34)], BRASS, 1, 28, name='bands')
+        M.box((5.62, 1.42, s * .98), (.96, .46, .56), GR, 11, .06, 'cylinders'); M.lathe((4.95, 1.42, s * 1.06), (1, 0, 0), [(0, 0), (.02, .12), (.08, .15), (1.26, .15), (1.32, .12), (1.34, 0)], DK, 11, 18, name='cyl')
+        for x in (5.1, 6.1): M.tube([(x, .66, z), (x, .48, z), (x + .18 * (1 if x > 5.5 else -1), .42, z + s * .1)], .02, CAP, 1, 6, 'pipes')
+        for x in AX: M.plate([(x - .92, 1.08), (x - 1.0, 1.08), (x - 1.08, .84), (x - 1.07, .58), (x - .97, .58), (x - .955, .84)], s * .69, s * .80, DK, 3, 'brakes')
+        M.tube([(2.75, 1.70, s * .80), (3.10, .9, s * .80), (3.16, .14, s * .75)], .022, DK, 3, 6, 'pipes')
+    # running board, high over the wheels: they show above it behind green splashers with a brass rim
+    for s in (-1, 1):
+        M.box((1.30, 1.72, s * 1.15), (10.4, .045, .62), GRD, 3, .008, 'boards'); M.box((1.30, 1.645, s * 1.445), (10.4, .13, .03), GR2, 11, .008, 'boards'); M.box((1.30, 1.645, s * 1.462), (10.3, .02, .008), YL, 0, 0, 'lines')
+        for x in (2.1, 0):
+            k = (18, 10, 6, 5)[level]; g = [pi * i / k for i in range(k + 1)]; o = [(x + 1.02 * cos(q), 1.74 + .50 * sin(q)) for q in g]; M.plate(o, s * .60, s * 1.02, GR, 11, 'splashers')
+            for i in range(k): M.bar(o[i], o[i + 1], s * 1.03, .055, .03, BRASS, 1, .006 if level < 1 else 0, 'rims')
+            if level < 1: M.box((x, 1.90, s * 1.024), (.62, .13, .012), BRASS, 1, .004, 'plates')
+        M.box((-1.2, 1.74, s * .9), (.5, .01, .1), GRD, 3, 0, 'small')
+        for x in (3.6, 1.05, -1.05): M.plate([(x - .02, 1.70), (x + .02, 1.70), (x + .02, 1.3), (x - .02, 1.3)], s * .58, s * 1.4, DK, 3, 'brakes')
+    # boiler with brass bands, smokebox with its winged foot, the big door with a bright rim, two hinges, bar and hand wheel
+    M.lathe((-2.05, Y, 0), (1, 0, 0), [(0, 0), (0, R), (6.75, R)], GR, 11, 56, name='boiler'); M.lathe((4.65, Y, 0), (1, 0, 0), [(0, R), (.02, R + .055), (1.90, R + .055), (1.96, R + .03), (1.96, 0)], BK, 11, 56, name='boiler')
+    for x in (4.60, 3.30, 1.95, .60, -.75, -2.0): M.lathe((x - .03, Y, 0), (1, 0, 0), [(0, R), (.004, R + .012), (.056, R + .012), (.06, R)], BRASS, 1, 56, name='bands')
+    n = (12, 8, 5, 4)[level]; M.plate([(6.60, 1.62), (6.60, 2.4), (4.7, 2.4), (4.7, 1.62)], -.62, .62, BK, 11, 'foot')
+    wing = [(Y + (R + .05) * sin(q), (R + .05) * cos(q)) for q in [-.25 - (.95 * i / n) for i in range(n + 1)]] + [(1.95, .62), (1.75, .74), (1.60, .80)]
+    for s in (-1, 1): M.add([V(6.60, y, s * z) for y, z in wing] + [V(6.60, y, 0) for y, z in wing], [V(1, 0, 0)] * (2 * len(wing)), [t for i in range(len(wing) - 1) for t in ((i, i + 1, len(wing) + i + 1), (i, len(wing) + i + 1, len(wing) + i))], BK, 11, 'foot')
+    M.lathe((6.605, Y, 0), (1, 0, 0), [(0, .74), (.02, .735), (.035, .72), (.035, .70)], ST, 1, 48, name='door'); M.lathe((6.605, Y, 0), (1, 0, 0), [(.0, .70), (.03, .69), (.075, .45), (.09, 0)], BK, 11, 44, name='boiler')
+    M.rivets((6.60, 1.80, -.55), (6.60, 1.80, .55), 9, (1, 0, 0), BK, 11, .012); [M.lathe((6.605, Y + .80 * cos(q), .80 * sin(q)), (1, 0, 0), [(0, .014), (.010, .010), (.013, 0)], BK, 11, 5, sharp=80, name='rivets') for q in [2 * pi * k / 40 for k in range(40)]]
+    for y in (.24, -.24): M.obox((6.70, Y + y, -.44), V(.014, 0, 0), V(0, .035, 0), V(0, 0, .28), ST, 1, .01, 'small'); M.cyl((6.66, Y + y - .07, -.76), (6.66, Y + y + .07, -.76), .03, ST, 1, 10, name='small')
+    M.cyl((6.74, Y + .16, -.52), (6.74, Y + .16, .52), .016, ST, 1, 8, name='handrail'); M.lathe((6.70, Y, 0), (1, 0, 0), [(0, .045), (.08, .04), (.08, 0)], ST, 1, 12, name='small'); M.lathe((6.76, Y, 0), (1, 0, 0), [(0, .10), (.02, .12), (.03, .10), (.02, .085), (0, .10)], ST, 1, 20, name='small'); M.bar((6.80, Y), (6.80, Y - .27), 0, .03, .025, ST, 1, .006, 'small')
+    for k in range(4): q = pi * k / 4; M.obox((6.775, Y, 0), V(.006, 0, 0), V(0, cos(q), sin(q)) * .10, V(0, -sin(q), cos(q)) * .01, ST, 1, 0, 'small')
+    M.box((6.45, 3.74, 0), (.16, .10, .16), DK, 3, .01, 'small'); lantern(M, 6.50, 3.93, .0, 1)
+    # chimney with its copper cap, brass dome, safety valves on the firebox, whistle
+    M.lathe((5.65, Y, 0), (0, 1, 0), [(.80, .50), (.86, .38), (.93, .29), (1.02, .255), (1.40, .235), (1.41, .235)], BK, 11, 32, name='chimney'); M.lathe((5.65, Y, 0), (0, 1, 0), [(1.40, .24), (1.46, .245), (1.53, .28), (1.59, .345), (1.625, .36), (1.64, .345), (1.64, .23), (1.2, .21)], CAP, 1, 32, name='chimney'); M.lathe((5.65, 4.1, 0), (0, 1, 0), [(0, 0), (0, .22)], CO, 3, 16, name='inside')
+    M.lathe((2.75, Y, 0), (0, 1, 0), [(.70, .52), (.80, .43), (.88, .385), (1.18, .375), (1.27, .35), (1.34, .28), (1.38, .17), (1.39, 0)], BRASS, 1, 32, name='domes')
+    M.lathe((-.35, Y, 0), (0, 1, 0), [(.72, .34), (.82, .29), (.98, .28), (.99, .31), (1.02, .31), (1.03, .0)], GR, 11, 24, name='domes'); [M.lathe((-.35 + a, Y + 1.0, b), (0, 1, 0), [(0, .055), (.10, .055), (.12, .035), (.20, .035), (.21, 0)], BRASS, 1, 12, name='valves') for a, b in ((-.10, 0), (.10, 0))]
+    M.tube([(-1.75, 3.62, .30), (-1.75, 3.86, .30)], .025, CAP, 1, 8, 'valves'); M.lathe((-1.75, 3.84, .30), (0, 1, 0), [(0, 0), (0, .045), (.04, .05), (.05, .02), (.07, .02), (.075, .05), (.19, .045), (.22, 0)], BRASS, 1, 14, name='valves')
+    # copper pipes, handrails; left the feed heater, right the two air pumps
+    for s in (-1, 1):
+        rail(M, [(6.3, 3.28, s * .87), (-1.9, 3.28, s * .87)], .018, 9, (0, -.03, -s * .13), BRASS); M.box((1.75, 3.24, s * .76), (.16, .20, .14), CAP, 1, .03, 'valves')
+        M.tube([(1.75, 3.24, s * .84), (1.75, 2.95, s * .98), (1.35, 2.72, s * .98), (1.35, 2.45, s * .94), (1.0, 2.35, s * .94), (-.95, 2.35, s * .94), (-.95, 1.76, s * .98)], .032, CAP, 1, 9, 'pipes')
+        M.tube([(5.2, 3.18, s * .82), (3.4, 3.12, s * .86), (-1.95, 3.12, s * .86)], .02, CAP, 1, 7, 'pipes')
+        for y in (2.38, 2.54, 2.70): M.lathe((-1.4, y, s * .78), (0, 0, s), [(0, .05), (.03, .05), (.035, .03), (.05, .028), (.05, 0)], BRASS, 1, 12, name='small')
+    M.lathe((2.35, 2.36, -1.10), (1, 0, 0), [(0, 0), (.03, .10), (.06, .16), (.06, .19), (.10, .19), (.10, .17), (1.40, .17), (1.40, .19), (1.44, .19), (1.44, .16), (1.47, .10), (1.5, 0)], BK, 11, 24, name='pans'); M.box((3.0, 2.0, -1.08), (.9, .5, .10), DK, 3, .02, 'pans')
+    M.tube([(2.32, 2.36, -1.10), (2.18, 2.40, -1.06), (2.18, 2.9, -.98), (2.6, 3.1, -.88)], .035, CAP, 1, 9, 'pipes'); M.tube([(3.88, 2.36, -1.10), (4.05, 2.3, -1.08), (4.05, 1.76, -1.0)], .035, CAP, 1, 9, 'pipes')
+    for x, r in ((-1.45, .15), (-1.12, .12)):
+        M.lathe((x, 1.76, 1.22), (0, 1, 0), [(0, 0), (0, r), (.02, r + .02), (.36, r + .02), (.38, r * .5), (.50, r * .5), (.52, r + .02), (.92, r + .02), (.95, r), (1.0, r * .5), (1.02, 0)], GR, 11, 18, name='pans'); [M.lathe((x, 1.76 + y, 1.22), (0, 1, 0), [(0, r + .02), (.004, r + .03), (.026, r + .03), (.03, r + .02)], BRASS, 1, 18, name='bands') for y in (.04, .30, .56, .86)]
+    M.tube([(-1.45, 2.80, 1.22), (-1.45, 2.86, 1.12), (-1.45, 2.86, .78)], .03, CAP, 1, 8, 'pipes'); M.box((-1.3, 2.2, 1.02), (.6, .8, .08), DK, 3, .02, 'pans')
+    # firebox between the wheels, ash pan
+    M.box((-1.55, 1.85, 0), (2.9, 1.5, 1.14), GR2, 11, .05, 'foot'); M.box((-2.0, .85, 0), (1.5, .6, .96), DK, 3, .02, 'pans')
+    # ---- cab: round-topped side windows, an arched roof that comes forward and far back over the tender
+    x0, x1, cz, y0, ey, top = -2.10, -3.55, 1.42, 1.66, 3.46, 3.98; roof = lambda z: top - (top - ey) * (abs(z) / 1.46) ** 2; n = (14, 8, 6, 6)[level]
+    for s in (-1, 1):
+        if level > 1: M.box(((x0 + x1) / 2, (y0 + ey) / 2, s * cz), (x0 - x1, ey - y0, .04), GR, 11, 0, 'cab'); [M.box((x, 3.0, s * (cz + .022)), (.42, .66, .012), (.3, .36, .38), 11, 0, 'glass') for x in (-2.48, -3.08)]
+        else:
+            for a, b, c, d in ((x0, x1, y0, 2.66), (x0, -2.27, 2.66, 3.34), (-2.69, -2.87, 2.66, 3.34), (-3.29, x1, 2.66, 3.34), (x0, x1, 3.34, ey)):
+                for z, w, m, name in ((cz, cz + .02, GR, 11), (cz - .02, cz, LIN, 3)): M.plate([(b, c), (a, c), (a, d), (b, d)], s * z, s * w, m, name, 'cab')
+            for a, b in ((-2.27, -2.69), (-2.87, -3.29)):
+                c, h = (a + b) / 2, (a - b) / 2; k = 8 if level < 1 else 4; arc = [(c + h * cos(pi * i / k), 3.13 + .21 * sin(pi * i / k)) for i in range(k + 1)]
+                for e, f in ((a, 0), (b, 1)):   # the corners above the arch
+                    half = arc[:k // 2 + 1] if not f else arc[k // 2:][::-1]
+                    for i in range(len(half) - 1): [M.plate([half[i], half[i + 1], (half[i + 1][0], 3.34), (half[i][0], 3.34)], s * z, s * w, m, q, 'cab') for z, w, m, q in ((cz, cz + .02, GR, 11), (cz - .02, cz, LIN, 3))]
+                M.box((c, 3.0, s * cz), (2 * h, .67, .01), GLASS, 13, 0, 'glass')
+                if level < 1: rim = [(a, 2.67), (a, 3.13), *arc[1:-1], (b, 3.13), (b, 2.67)]; [M.bar(p, q, s * (cz + .025), .035, .014, BRASS, 1, .003, 'glassbars') for p, q in zip(rim, rim[1:] + rim[:1])]
+        # yellow lining, number, handrail, steps
+        for a, b, c, d in ((-2.2, -3.45, 1.80, 1.82), (-2.2, -3.45, 2.52, 2.54), (-2.2, -2.22, 1.80, 2.54), (-3.43, -3.45, 1.80, 2.54)): M.box(((a + b) / 2, (c + d) / 2, s * (cz + .0235)), (a - b, d - c, .007), YL, 0, 0, 'lines')
+        M.lathe((-2.83, 2.17, s * (cz + .02)), (0, 0, s), [(0, .20), (.012, .19), (.014, 0)], BRASS, 1, 24, name='plates')
+        if level < 1: M.text('3737', (-2.83, 2.17, s * (cz + .034)), (s, 0, 0), (0, 1, 0), .11, DK, 3, .006)
+        rail(M, [(x1 - .05, 1.8, s * (cz + .02)), (x1 - .05, 2.9, s * (cz + .02))], .017, 2, (.07, 0, 0), BRASS); ladder(M, -3.32, s * 1.32, .46, 1.62, .42, 3)
+        if level < 2:   # the wall beside the boiler with its look-out window (no glass: the driver sees better)
+            for a, b, c, d in ((.50, 1.40, y0, 2.86), (.50, .96, 2.86, 3.38), (1.32, 1.40, 2.86, 3.38)): M.box((x0 - .01, (c + d) / 2, s * (a + b) / 2), (.02, d - c, b - a), GR, 11, 0, 'cab'); M.box((x0 - .03, (c + d) / 2, s * (a + b) / 2), (.02, d - c, b - a), LIN, 3, 0, 'cab')
+        M.box((-2.9, 2.42, s * 1.05), (.40, .08, .38), WD, 7, .02, 'inside'); M.box((-2.9, 2.05, s * 1.12), (.08, .7, .10), DK, 7, .01, 'inside')
+    if level < 2:
+        zz = [-1.40 + 2.80 * i / n for i in range(n + 1)]
+        for x, e, c, m in ((x0, 1, GR, 11), (x0 - .046, -1, LIN, 3)): M.add([p for z in zz for p in (V(x, 3.36, z), V(x, roof(z), z))], [V(e, 0, 0)] * (2 * n + 2), [t for i in range(n) for t in ((2 * i, 2 * i + 1, 2 * i + 3), (2 * i, 2 * i + 3, 2 * i + 2))], c, m, 'cab')
+    else: M.box((x0 - .02, 2.7, 0), (.04, 2.0, 2.8), GR, 11, 0, 'cab')
+    r0, r1 = -1.92, -4.35; zs = [-1.50 + 3.0 * i / n for i in range(n + 1)]; M.loft([[(x, roof(z) + .03, z) for z in zs] for x in (r0, r1)], (.20, .21, .20), 3, 1, 'roof'); M.loft([[(x, roof(z) - .01, z) for z in zs] for x in (r0, r1)], LIN, 3, -1, 'roof')
+    for x, e in ((r0, 1), (r1, -1)): M.add([V(x, roof(z) + d, z) for z in zs for d in (-.01, .03)], [V(e, 0, 0)] * (2 * n + 2), [t for i in range(n) for t in ((2 * i, 2 * i + 1, 2 * i + 3), (2 * i, 2 * i + 3, 2 * i + 2))], DK, 3, 'roof')
+    M.box((-2.85, 4.02, 0), (.8, .07, .6), (.20, .21, .20), 3, .02, 'valves'); M.box((-3.0, 1.68, 0), (1.9, .05, 2.76), WD, 7, 0, 'floor')
+    M.lathe((-2.12, Y - .1, 0), (-1, 0, 0), [(0, .78), (.14, .76), (.18, .7), (.19, 0)], DK, 7, 30, name='inside'); M.box((-2.33, 2.30, 0), (.05, .32, .44), (1, .45, .12), 4, .01, 'inside')
+    for y, z in ((3.50, -.24), (3.50, 0), (3.50, .24)): M.lathe((-2.17, y, z), (-1, 0, 0), [(0, .09), (.05, .09), (.055, .075)], BRASS, 1, 16, name='gauges'); M.lathe((-2.215, y, z), (-1, 0, 0), [(0, .075), (.004, 0)], (.92, .90, .82), 7, 16, name='gauges')
+    for z in (-.28, .28): M.cyl((-2.38, 2.75, z), (-2.38, 3.08, z), .02, GLASS, 7, 8, name='gauges'); M.box((-2.36, 3.11, z), (.08, .06, .08), BRASS, 1, .01, 'gauges'); M.box((-2.36, 2.72, z), (.08, .06, .08), BRASS, 1, .01, 'gauges')
+    M.tube([(-2.34, 3.22, -.1), (-2.46, 3.22, .1), (-2.46, 3.14, .40)], .02, RD, 7, 7, 'gauges')
+    if far: [M.box((5.62, 1.1, z), (1.2, 1.1, .7), GR, 11, 0, 'far') for z in (-1.05, 1.05)]; M.box((1.2, 1.0, 0), (8.6, .9, 1.2), DK, 3, 0, 'far')
+    M.shift(-2.17); return M
+
+def tender(level=0):
+    """its tender: three axles, a high tank, the coal walls sweeping down at both ends"""
+    M = Model(level, SKIP[level]); D = 8.3 - 2.17; X = lambda q: q + D; z0, top = 1.42, 2.78; f, r = -4.05, -9.55   # (q: from the engine's middle driving axle, as in the photo)
+    M.box((X((f + r) / 2), (1.32 + top) / 2, 0), (f - r - .1, top - 1.32, 2 * z0), GR, 11, .05, 'tank'); M.box((X((f + r) / 2), 1.24, 0), (f - r, .14, 2.9), GRD, 3, .015, 'boards'); M.box((X((f + r) / 2), top + .012, 0), (f - r - .06, .03, 2.9), GRD, 11, .006, 'tank')
+    M.box((X(r - .02), 1.05, 0), (.10, .50, 2.86), RD, 0, .02, 'beam'); M.box((X(f + .02), 1.05, 0), (.10, .44, 2.5), DK, 3, .02, 'beam'); M.box((X(f + .15), 1.0, 0), (.4, .14, .22), DK, 3, .02, 'coupling')
+    for z in (-.875, .875): M.buffer(X(r - .07), -1, z, y=1.05)
+    M.coupling(X(r - .07), -1, 1.05)
+    # coal walls, swept at both ends
+    k = (6, 4, 2, 1)[level]; end = lambda x, e: [(x + e * .62 * (1 - i / k) , top + .52 * sin(pi / 2 * i / k)) for i in range(k + 1)]
+    for s in (-1, 1): M.plate([(X(f - .10), top)] + end(X(f - .72), 1)[1:] + end(X(r + 1.35), -1)[::-1], s * (z0 - .05), s * (z0 - .01), GR, 11, 'coal'); M.box((X((f + r) / 2 + .32), top + .52, s * (z0 - .03)), (f - r - 2.07, .045, .07), BRASS, 1, .012, 'bands')
+    a, b = X(f - .75), X(r + 1.4); M.box((b - .04, top + .26, 0), (.05, .52, 2 * z0 - .10), GR, 11, .01, 'coal'); M.box(((a + b) / 2, top + .10, 0), (a - b, .16, 2 * z0 - .12), CO, 3, 0, 'coal')
+    n = (80, 36, 14, 0)[level]
+    for i in range(n):
+        u, v = (i * .6180339) % 1, (i * .3819 * 1.9 + .13) % 1; q = (.12 + .1 * ((i * .29) % 1)) * (1, 1.35, 2.1, 1)[level]; x = b + .25 + u * (a - b - .5); z = (v - .5) * 2.35; h = top + .18 + .42 * (1 - (abs(z) / 1.3) ** 2) * (.5 + .5 * sin(u * pi)); g = i * 1.7
+        M.obox((x, h, z), V(cos(g), .3 * sin(g * 2), sin(g)) * q, V(-.3 * cos(g), 1, .2) * q * .7, V(-sin(g), .2, cos(g)) * q * .9, CO, 3, q * .35, 'lumps')
+    if level > 1: M.box(((a + b) / 2, top + .28, 0), (a - b - .3, .3, 2.0), CO, 3, 0, 'heap')
+    for s in (-1, 1):   # lining, plate, rivets, rails, steps, lamps
+        w = s * (z0 + .0035)
+        for p, q, c, d in ((-4.35, -9.25, 1.50, 1.52), (-4.35, -9.25, 2.60, 2.62), (-4.35, -4.37, 1.50, 2.62), (-9.23, -9.25, 1.50, 2.62)): M.box((X((p + q) / 2), (c + d) / 2, w), (p - q, d - c, .007), YL, 0, 0, 'lines')
+        for y in (1.40, 2.71): M.rivets((X(-4.2), y, s * z0), (X(-9.4), y, s * z0), 34, (0, 0, s), GR, 11, .010)
+        rail(M, [(X(f + .02), 1.45, s * 1.40), (X(f + .02), 2.7, s * 1.40)], .017, 2, (-.08, 0, 0), BRASS); rail(M, [(X(r - .02), 1.45, s * 1.34), (X(r - .02), 2.6, s * 1.34)], .017, 2, (.08, 0, 0), BRASS); ladder(M, X(f - .32), s * 1.36, .46, 1.18, .42, 2); ladder(M, X(r + .25), s * 1.36, .46, 1.18, .36, 2)
+        lantern(M, X(r - .02), 1.52, s * 1.0, -1, .13); M.box((X(-6.8), .98, s * 1.16), (5.2, .40, .05), DK, 3, .01, 'frame'); M.box((X(r + .5), top + .11, s * .8), (.5, .2, .46), DK, 11, .03, 'valves')
+    M.lathe((X(r + .75), top, 0), (0, 1, 0), [(0, .28), (.16, .28), (.18, .25), (.20, 0)], DK, 11, 22, name='valves'); M.cyl((X(f - .1), 1.35, 1.15), (X(f - .1), 2.45, 1.15), .025, ST, 1, 8, name='small'); M.box((X(f - .02), 2.05, 0), (.04, .7, .8), DK, 7, .01, 'inside')
+    if level < 1: M.text('3737', (X(r + .045), 2.15, 0), (0, 0, 1), (0, 1, 0), .16, YL, 0, .008)
+    for x in (X(-4.95), X(-6.85), X(-8.72)):
+        M.axle(x, .61, DK, .08, 1.0)
+        for z in (-.75, .75): M.wheel(x, .61, z, GR2, 12)
+        for s in (-1, 1):
+            M.box((x, .62, s * 1.20), (.32, .36, .16), GRD, 3, .03, 'bogie'); M.cyl((x, .62, s * 1.28), (x, .62, s * 1.31), .10, BRASS, 1, 14, name='small'); [M.plate([(x + e * .20, .80), (x + e * .42, .80), (x + e * .28, .34), (x + e * .20, .34)][::e], s * 1.14, s * 1.18, DK, 3, 'bogie') for e in (-1, 1)]
+            for i in range(6): M.box((x, .84 + i * .028, s * 1.25), (1.15 - i * .16, .024, .09), DK, 3, .004, 'springs')
+            M.plate([(x - .66, .84), (x - .74, .84), (x - .76, .46), (x - .68, .46)], s * .70, s * .80, DK, 3, 'brakes')
+    if level == 3: M.box((X(-6.8), .75, 0), (5.2, .7, 1.4), DK, 3, 0, 'far')
+    return M
+
 def check(n, M):
+    if n not in ('loco01', 'tender01'): return
     """the model's side view (red) over the drawing: <scratch or .>/check-<name>.png"""
     from PIL import Image, ImageDraw
     src, sx, sy, x0, y0 = {'loco01': ('br01-side.png', -1 / .01405, -1 / .01398, 708 - .80 / .01405, 408), 'tender01': ('br01-side.png', -1 / .0141, -1 / .01398, 1214 + 4.35 / .0141, 408)}[n]
@@ -205,7 +363,7 @@ def check(n, M):
     for t in M.t: d.polygon([(x0 + M.p[q][0] * sx, y0 + M.p[q][1] * sy) for q in t], fill=255)
     red = Image.new('RGB', im.size, (255, 90, 70)); im = Image.composite(Image.blend(im, red, .45), im, o); f = os.path.join(os.environ.get('OUT', '.'), f'check-{n}.png'); im.save(f); lo, hi = M.bounds(); print(n, 'length', round(hi[0] - lo[0], 3), 'height', round(hi[1], 3), 'width', round(hi[2] - lo[2], 3), '→', f)
 
-ALL = {'loco01': loco01, 'tender01': tender01}
+ALL = {'loco01': loco01, 'tender01': tender01, 'loco': loco, 'tender': tender}
 if __name__ == '__main__':
     op = [a for a in sys.argv[1:] if a[:2] == '--']
     for n in [a for a in sys.argv[1:] if a[:2] != '--'] or ALL:

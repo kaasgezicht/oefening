@@ -26,7 +26,8 @@ Sizes in mm unless said otherwise. *Assumed* = no source found, a usual value. [
 **Class 01, axle by axle** (dimensioned drawing, public domain: `docs/ref/br01-side.png` [2]): buffer 650 · 1,000 to axle 1 · 2,200 · 1,800 · 2,300 · 2,300 · 3,800 · 900 to the frame's end · 150 gap · 1,170 to the tender's axle 1 · 1,900 · 1,900 · 1,900 · 1,130 · 650 buffer.
 Measured in that drawing (± 30), x forward from the middle driving axle, height over the rail: chimney and cylinders x 5,100, chimney top 4,550 (ours stands 800 too far forward) · smokebox front 6,500 · boiler axis 3,100 high, radius 1,040 · feed dome x 1,970, sand 670, steam −730, tops 4,320 · running board 2,210 high · smoke deflectors x 3,600 to 7,400, 2,220 to 3,630 high · cab x −5,230 to −6,950, roof 4,250 · tender body 2,980 high, coal 3,930 · buffers 1,025 high.
 **Wagons** [4]: A2 9,600 over buffers with brakeman's cabin, axles 4,500 apart, 15 t load (ours 9,400 and 5,600: move the axles in).
-**Still open**: axle distances and exact colours of the NS 3700 (measure them in a side photo of 3737 in 13C).
+**NS 3700, axle by axle** (13C2): no dimensioned drawing found. Worked out from a photo of 3737 seen from the side and behind [8]: where the eight wheels begin and end, with their known diameters, fixes the perspective; the fit is within 3 pixels (± 0.1 m): tender 1.9 · 1.9 · 2.85 to the last driving axle · 2.1 · 2.1 · 2.45 · 2.2. With 1.45 m in front and 1.56 m behind that makes the 18.48 m of [3]. Heights from a front photo [9]: boiler axis 2.88, radius 0.80 (*± 0.05*), running board 1.72, coal walls 3.3.
+Colours in the museum: olive green, black smokebox with a bright door ring, copper chimney cap and pipes, brass dome, bands, lamps and splasher rims, red beam "No 3737". Ours is a little brighter. *Assumed*: all four cylinders drive the first axle, valve gear inside.
 
 ## The motion (class 01)
 Two cylinders, cranks a quarter turn apart; Walschaerts (Heusinger) gear. `python3 tools/valve_gear.py` works out every joint and checks it.
@@ -84,3 +85,5 @@ Recordings whose licence was read on their own page (Freesound number; CC0 = fre
 5. Wikipedia: [Walschaerts valve gear](https://en.wikipedia.org/wiki/Walschaerts_valve_gear)
 6. Wikipedia: [Cutoff](https://en.wikipedia.org/wiki/Cutoff_(steam_engine)); Trains Magazine: [What makes a steam locomotive chuff sound?](https://www.trains.com/?p=194527)
 7. Trains Magazine: [Spacing of steam chuffs](https://trains.com/?p=39527)
+8. Het Utrechts Archief 155457: 3737 behind diesel 2234, Wikimedia Commons, CC BY 4.0 (looked at, not copied)
+9. Spoorwegmuseum Malieveld loc 3737.jpg, Wikimedia Commons, CC BY-SA 4.0 (looked at, not copied)
