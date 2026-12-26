@@ -8,7 +8,7 @@ namespace Trein;
 // Orders (plan step RW7): the world stays in sight and a click on a station makes it the next stop. A small panel at the side holds the
 // stops in order: earlier, later, take off, go there next, the other platform; there and back or round. The way over the track is drawn
 // with the numbers (render/WayView.cs). What is seldom needed (timetable, speed, copying to another train) is one button further.
-// The same with keys and pad (Keymap: "orders").
+// The same with keys and pad (Keymap: "orders"), and on the map (M): the panel lies there too, and everything works the same.
 public partial class Ui
 {
 	Train ordersTr; int oRow = -1; VBoxContainer oList; Label oHead; ScrollContainer oScroll; string oSig; double oT; Button oBack;
@@ -50,18 +50,19 @@ public partial class Ui
 	/// the station to the left or right of it on the screen
 	void StepMark(int d)
 	{
-		var r = new Vector3(MathF.Cos(main.Cam.Yaw), 0, -MathF.Sin(main.Cam.Yaw)); var H = Homes.OrderBy(s => AtStop(s).Dot(r)).ToList(); if (H.Count == 0) { Toast("There are no stations yet"); return; }
-		int i = Marked == null ? 0 : H.IndexOf(Marked); Marked = H[(i + d + H.Count) % H.Count]; ShowMark();
+		var r = MapNow != null ? Vector3.Right : new Vector3(MathF.Cos(main.Cam.Yaw), 0, -MathF.Sin(main.Cam.Yaw)); var H = Homes.OrderBy(s => AtStop(s).Dot(r)).ToList(); if (H.Count == 0) { Toast("There are no stations yet"); return; }
+		int i = Marked == null ? 0 : H.IndexOf(Marked); Marked = H[(i + d + H.Count) % H.Count]; mapStill = MapNow != null ? map.C : default; ShowMark(); MapNow?.QueueRedraw();
 	}
 	void ShowMark()
 	{
-		if (Marked == null) return; var p = AtStop(Marked); var q = Px(main.Cam, p); var vp = GetViewport().GetVisibleRect().Size; if (Pad.Active || q.X < 60 * S || q.X > vp.X - 380 * S || q.Y < 80 * S || q.Y > vp.Y - 60 * S) { main.Cam.Follow = null; main.Cam.Goal = p; }
+		if (Marked == null) return; var p = AtStop(Marked); var on = new Vector2(p.X, p.Z); var q = MapNow != null ? map.ToScreen(on) : Px(main.Cam, p); var vp = GetViewport().GetVisibleRect().Size; if ((!Pad.Active || MapNow != null) && q.X > 60 * S && q.X < vp.X - 380 * S && q.Y > 120 * S && q.Y < vp.Y - 60 * S) return;
+		if (MapNow != null) { map.Show(on, map.K); mapStill = map.C; } else { main.Cam.Follow = null; main.Cam.Goal = p; }
 	}
 
 	public void AddOrder(Station st)
 	{
 		var T = main.World.Trains; var err = T.AddStop(ordersTr, st); if (err != null) { Toast(err); return; }
-		oRow = ordersTr.Orders.Count - 1; MarkNear(st); if (Pad.Active) ShowMark(); OrdersPanel(); if (OrdersWay.bad.Length > oRow && OrdersWay.bad[oRow] is { } bad) Toast($"{st.Name}: {bad}");
+		oRow = ordersTr.Orders.Count - 1; MarkNear(st); mapStill = MapNow != null ? map.C : default; if (Pad.Active) ShowMark(); OrdersPanel(); if (OrdersWay.bad.Length > oRow && OrdersWay.bad[oRow] is { } bad) Toast($"{st.Name}: {bad}");
 	}
 	bool RowOk() { if (ordersTr.Orders.Count == 0) { Toast("There are no stops yet"); return false; } oRow = Math.Clamp(oRow, 0, ordersTr.Orders.Count - 1); return true; }
 	void DropRow(int i) { var s = main.World.Net.Stations.Find(q => q.Id == ordersTr.Orders[i]); main.World.Trains.DropStop(ordersTr, i); oRow = Math.Min(i, ordersTr.Orders.Count - 1); Toast($"{s?.Name} is off the list"); OrdersPanel(); }
@@ -84,25 +85,29 @@ public partial class Ui
 			case Key.P: if (RowOk()) SideRow(oRow); return true;
 			case Key.T: TurnOrders(); return true;
 			case Key.O: ShowTimes(ordersTr); return true;
-			case Key.Escape: EndOrders(); return true;
+			case Key.M: if (MapNow != null) CloseMap(); else ShowMap(); return true;
+			case Key.Escape: if (MapNow != null) CloseMap(); else EndOrders(); return true;
 		}
 		return false;
 	}
 	/// the pad's buttons while the stops are chosen; null: not chosen now
-	public bool? OrdersPad(JoyButton j) => ordersTr == null || sheet != null ? null : j switch
+	public bool? OrdersPad(JoyButton j) => !OrdersOn ? null : j switch
 	{
 		JoyButton.A => AddAtCross(), JoyButton.DpadLeft => OrdersKey(Key.Bracketleft), JoyButton.DpadRight => OrdersKey(Key.Bracketright), JoyButton.DpadUp => OrdersKey(Key.Pageup), JoyButton.DpadDown => OrdersKey(Key.Pagedown), JoyButton.LeftShoulder => OrdersKey(Key.K), JoyButton.RightShoulder => OrdersKey(Key.L),
-		JoyButton.Y => OrdersKey(Key.Backspace), JoyButton.X => OrdersKey(Key.G), JoyButton.LeftStick => OrdersKey(Key.T), JoyButton.RightStick => OrdersKey(Key.P), JoyButton.Back => OrdersKey(Key.O), JoyButton.B => OrdersKey(Key.Escape), _ => false
+		JoyButton.Y => OrdersKey(Key.Backspace), JoyButton.X => OrdersKey(Key.G), JoyButton.LeftStick => OrdersKey(Key.T), JoyButton.RightStick => OrdersKey(Key.M), JoyButton.Back => OrdersKey(Key.O), JoyButton.B => OrdersKey(Key.Escape), _ => false
 	};
-	bool AddAtCross() { if (PickStation(GetViewport().GetVisibleRect().Size / 2) is { } s) { AddOrder(s); return true; } return OrdersKey(Key.Enter); }
+	/// they are being chosen now: in the world or on the map, with no other sheet over it
+	bool OrdersOn => ordersTr != null && (sheet == null || MapNow != null);
+	Vector2 mapStill;   // the map as it lay when a station was last marked: moved since, the cross chooses
+	bool AddAtCross() { if (MapNow != null && map.C.DistanceTo(mapStill) * map.K < 4 * S) return OrdersKey(Key.Enter); if ((MapNow != null ? map.StopAt(map.Size / 2) : PickStation(GetViewport().GetVisibleRect().Size / 2)) is { } s) { AddOrder(s); return true; } return OrdersKey(Key.Enter); }
 	/// the card's Orders by key or pad. False: no card, or it needs rerailing first
 	public bool OrdersNow() { if (cardTrain == null || cardTrain.Derailed != 0) return false; StartOrders(cardTrain); return true; }
 
 	void OrdersPanel()
 	{
-		var tr = ordersTr; if (tr == null) return; var N = main.World.Net; float keep = oScroll != null && IsInstanceValid(oScroll) ? oScroll.ScrollVertical : 0; OrdersWay = main.World.Trains.Round(tr); oSig = Sig(); bool pad = Pad.Active;
+		var tr = ordersTr; if (tr == null) return; var N = main.World.Net; float keep = oScroll != null && IsInstanceValid(oScroll) ? oScroll.ScrollVertical : 0; OrdersWay = main.World.Trains.Round(tr); oSig = Sig(); MapNow?.QueueRedraw(); bool pad = Pad.Active;
 		if (card != null && IsInstanceValid(card)) card.QueueFree(); var vp = GetViewport().GetVisibleRect().Size; var safe = SafeInsets(); float w = 350 * S;
-		var panel = new PanelContainer { CustomMinimumSize = new Vector2(w, 0) }; card = panel; panel.SetAnchorsPreset(Control.LayoutPreset.BottomRight); panel.OffsetRight = -8 * S - safe.Size.X; panel.OffsetLeft = panel.OffsetRight - w; panel.OffsetBottom = -8 * S - safe.Size.Y; panel.OffsetTop = panel.OffsetBottom; panel.GrowVertical = Control.GrowDirection.Begin; hud.AddChild(panel);
+		var panel = new PanelContainer { CustomMinimumSize = new Vector2(w, 0) }; card = panel; panel.SetAnchorsPreset(Control.LayoutPreset.BottomRight); panel.OffsetRight = -8 * S - safe.Size.X; panel.OffsetLeft = panel.OffsetRight - w; panel.OffsetBottom = -8 * S - safe.Size.Y; panel.OffsetTop = panel.OffsetBottom; panel.GrowVertical = Control.GrowDirection.Begin; (MapNow != null ? sheet : hud).AddChild(panel);
 		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", (int)(4 * S)); panel.AddChild(col);
 		Button B(Control to, string t, Action a, string key = null, bool first = false) { var x = Btn(t, a, small: true, wrap: false); SlimButton(x, first, key); x.FocusMode = Control.FocusModeEnum.None; to.AddChild(x); return x; }
 		string K(string id) => Keymap.Tag(id);
@@ -121,19 +126,20 @@ public partial class Ui
 		float high = Math.Min(oList.GetCombinedMinimumSize().Y + 2, vp.Y - 330 * S); oScroll.CustomMinimumSize = new Vector2(0, Math.Max(0, high)); oScroll.Visible = tr.Orders.Count > 0;
 		var r = new HFlowContainer(); r.AddThemeConstantOverride("h_separation", (int)(5 * S)); r.AddThemeConstantOverride("v_separation", (int)(4 * S)); col.AddChild(r);
 		if (tr.Orders.Count > 2) B(r, tr.Back ? "There and back" : "Round and round", TurnOrders, K("orders.turn"));
-		B(r, "Times, speed, copy", () => ShowTimes(tr), K("orders.more")); B(r, "Done", EndOrders, K("orders.done"), true);
+		B(r, "Times, speed, copy", () => ShowTimes(tr), K("orders.more")); if (MapNow == null) B(r, "Map", () => ShowMap(), K("orders.map")); B(r, "Done", MapNow != null ? CloseMap : EndOrders, K("orders.done"), true);
 		if (seen != null) { var sc = oScroll; Callable.From(() => { if (IsInstanceValid(sc) && IsInstanceValid(seen)) { sc.ScrollVertical = (int)keep; sc.EnsureControlVisible(seen); } }).CallDeferred(); }
 	}
 	string Sig() => $"{string.Join(",", ordersTr.Orders)};{ordersTr.OrderIdx};{ordersTr.Back};{main.World.Net.Segs.Count};{main.World.Net.Stations.Count};{Pad.Active};{ordersTr.LastStation};{ordersTr.Arrived}";
 	/// from TrainsTick: the train goes on while its stops are chosen
-	void OrdersTick() { if (ordersTr == null || sheet != null) return; if (main.World?.Trains?.List.Contains(ordersTr) != true) { CloseCard(); return; } if (Marked != null && !main.World.Net.Stations.Contains(Marked)) MarkNear(null); if (Sig() != oSig) OrdersPanel(); }
+	void OrdersTick() { if (!OrdersOn) return; if (main.World?.Trains?.List.Contains(ordersTr) != true) { CloseCard(); return; } if (Marked != null && !main.World.Net.Stations.Contains(Marked)) MarkNear(null); if (Sig() != oSig || card == null || !IsInstanceValid(card) || card.IsQueuedForDeletion()) OrdersPanel(); }
 
 	/// what is seldom needed: the timetable, the speed, the same stops for another train, none at all
 	void ShowTimes(Train tr)
 	{
-		void Back() => StartOrders(tr, false); var b = Sheet($"{tr.Name}: times and speed", true, Back); var T = main.World.Trains;
+		bool onMap = MapNow != null; int row = oRow; void Back() { StartOrders(tr, false); if (onMap) ShowMap(); } var b = Sheet($"{tr.Name}: times and speed", true, Back); var T = main.World.Trains;
 		b.AddChild(Slider("Timetable: leave stations", 0, 120, 15, tr.Interval, v => v == 0 ? "when loaded (after the stop)" : $"on the clock, every {v:0} minutes", v => tr.Interval = (int)v));
 		b.AddChild(Slider("Line speed", 15, 120, 5, tr.AutoKmh, v => $"{v:0} km/h", v => tr.AutoKmh = v)); b.AddChild(new HSeparator());
+		if (row >= 0 && row < tr.Orders.Count && SidesOf(row) is { Count: > 1 } sides) b.AddChild(Choice($"Stop {row + 1}, {T.Home(sides[0]).Name}", sides.Select((_, i) => $"Platform {i + 1}").ToArray(), sides.FindIndex(q => q.Id == tr.Orders[row]), i => { while (tr.Orders[row] != sides[i].Id) T.NextPlatform(tr, row); }));
 		var L = T.List.Where(t => t != tr).ToList();
 		if (L.Count > 0 && tr.Orders.Count > 0) { int to = 0; b.AddChild(Choice("The same stops for", L.Select(t => t.Name).ToArray(), 0, i => to = i)); b.AddChild(Btn("Copy the stops", () => { T.CopyStops(tr, L[to]); Toast($"{L[to].Name} now has the same {Many(tr.Orders.Count, "stop")}"); }, small: true)); }
 		if (tr.Orders.Count > 0) b.AddChild(Btn("Take all stops off", () => { T.ClearStops(tr); oRow = -1; Toast($"{tr.Name} calls at every station again"); Back(); }, small: true));

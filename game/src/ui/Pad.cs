@@ -53,9 +53,9 @@ public partial class Pad : CanvasLayer
 	{
 		var ui = main.UiNode; var B = main.Builder; bool right = j is JoyButton.RightShoulder or JoyButton.DpadRight or JoyButton.RightStick;
 		if (j == JoyButton.Start) { if (!Sheet) ui.ShowGameMenu(); else ui.Back(); return true; }
+		if (ui.OrdersPad(j) is { } did) return did;
 		if (ui.MapPad(j)) return true;
 		if (Sheet) { if (j == JoyButton.B) { ui.Back(); return true; } return j is JoyButton.LeftShoulder or JoyButton.RightShoulder && ui.SheetPage(right ? 1 : -1); }
-		if (ui.OrdersPad(j) is { } did) return did;
 		if (ui.BoatPad(j) || ui.SubPad(j)) return true;
 		if (Flying) { if (j is JoyButton.DpadLeft or JoyButton.DpadRight) { ui.NextGoal(right ? 1 : -1); return true; } if (j == JoyButton.Back) { ui.AskLeave(); return true; } return j == JoyButton.LeftStick && ui.ShowMap(); }
 		switch (j)

@@ -22,10 +22,10 @@ public partial class Ui
 		if (k.Keycode == Key.F1 || k.Unicode == '?') { ToggleHelp(); return true; }
 		if (k.Keycode == Key.F11) { main.FullScreen = !main.FullScreen; return true; }
 		if (sheet != null && k.Keycode is Key.Comma or Key.Period && GetViewport().GuiGetFocusOwner() is not LineEdit && SheetPage(k.Keycode == Key.Period ? 1 : -1)) return true;
-		if (!main.InGame) return false; if (!k.MetaPressed && !k.CtrlPressed && MapKey(k.Keycode)) return true;
+		if (!main.InGame) return false; if (OrdersOn && !k.MetaPressed && !k.CtrlPressed && OrdersKey(k.Keycode)) return true; if (!k.MetaPressed && !k.CtrlPressed && MapKey(k.Keycode)) return true;
 		var b = main.Builder; bool building = b != null && b.Active, flying = Steering;
 		bool cmd = k.MetaPressed || k.CtrlPressed;
-		if (sheet == null && ordersTr != null) return !cmd && OrdersKey(k.Keycode);
+		if (sheet == null && ordersTr != null) return false;
 		if (sheet == null && !cmd && (BoatKey(k.Keycode) || SubKey(k.Keycode))) return true;
 		switch (k.Keycode)
 		{

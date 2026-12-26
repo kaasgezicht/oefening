@@ -8,7 +8,7 @@ namespace Trein;
 // The self-test "orders" (plan step RW7): the rules (rail/Orders.cs) on made-up lines, then a new player's run in the game (ui/Ui.Orders.cs) by mouse, keys and pad.
 public partial class Main
 {
-	/// --build=orders [--view=empty|list|bad|times|help|map]: a train, four stations, the stops being chosen
+	/// --build=orders [--view=empty|list|bad|times|help|card|map]: a train, four stations, the stops being chosen
 	async System.Threading.Tasks.Task OrdersScene(Seg s1, Seg s2)
 	{
 		var view = OS.GetCmdlineUserArgs().FirstOrDefault(q => q.StartsWith("--view="))?[7..] ?? "list"; var n = World.Net; var T = World.Trains; CloseBuild(); var L = new List<Station>();
@@ -17,7 +17,7 @@ public partial class Main
 		T.AddAt(L[0], 2, null, out _); T.AddAt(L[1], 1, null, out _); for (int i = 0; i < 100; i++) T.Step(0.1); Clock.Speed = 0; ui.ShowHud(true); await Frames(20); var tr = T.List[0];
 		if (view != "empty") foreach (int i in new[] { 0, 2, 1, 3, 1 }) if (i < L.Count) T.AddStop(tr, L[i]);
 		if (view == "bad") { n.AddPieces(null, new List<Piece> { new() { X0 = Cam.Target.X + 150, Z0 = Cam.Target.Z + 250, L = 200, Y0 = World.T.SampleH(Cam.Target.X, Cam.Target.Z) + 4, Y1 = World.T.SampleH(Cam.Target.X, Cam.Target.Z) + 4 } }); var f = n.PlaceStation(new Station { Seg = n.Segs[^1].Id, T = 100, Len = 44 }); T.AddStop(tr, f); }
-		ui.StartOrders(tr); if (view == "times") ui.PressCard("Times"); if (view == "help") ui.ShowHelp(); if (view == "card") ui.OnKey(new InputEventKey { Keycode = Key.Escape, Pressed = true }); await Frames(40); Log.Info($"orders scene: {ui.OrdersSay}; {string.Join(" / ", World.Ways.StopSays)}; way {ui.OrdersWay.line.Sum(q => q.Len):0} m");
+		ui.StartOrders(tr); if (view == "times") ui.PressCard("Times"); if (view == "map") { ui.ShowMap(); await Frames(60); } if (view == "help") ui.ShowHelp(); if (view == "card") ui.OnKey(new InputEventKey { Keycode = Key.Escape, Pressed = true }); await Frames(40); Log.Info($"orders scene: {ui.OrdersSay}; {string.Join(" / ", World.Ways.StopSays)}; way {ui.OrdersWay.line.Sum(q => q.Len):0} m");
 	}
 
 	async System.Threading.Tasks.Task TestOrders(Action<bool, string> Check)
@@ -68,7 +68,21 @@ public partial class Main
 		for (int i = 0; i < 8; i++) { var off = Cam.Unproject(tr.Pose[0].Origin + Vector3.Up * 2) - GetViewport().GetVisibleRect().Size / 2; float k = 2 * Cam.Dist * MathF.Tan(Mathf.DegToRad(Cam.Fov) / 2) / 800; Cam.Target += (new Vector3(MathF.Cos(Cam.Yaw), 0, -MathF.Sin(Cam.Yaw)) * off.X + new Vector3(MathF.Sin(Cam.Yaw), 0, MathF.Cos(Cam.Yaw)) * off.Y) * k; await Frames(2); }   // the stick: the cross on the engine
 		await Push(JoyButton.A); await Push(JoyButton.X); await Frames(3); bool open = ui.OrdersOf == tr; foreach (int _ in new[] { 1, 2, 3 }) { await Push(JoyButton.A); await Frames(60); } int pp = presses; string got3 = List(); three = tr.Orders.Distinct().Count() == 3; await Push(JoyButton.Back); bool times = ui.SheetOpen; await Push(JoyButton.B); bool toList = ui.OrdersOf == tr && !ui.SheetOpen; await Push(JoyButton.B); toList &= ui.OrdersOf == null && ui.Selected == tr;
 		Check(open && three && pp <= 6 && times && toList, $"orders: by pad: A, X, A three times: {pp} presses give {got3}; times and speed {times}, and back {toList}"); Pad.Active = false;
-		TR.CopyStops(tr, t3); Check(t3.Orders.Count > 1 && t3.Orders.SequenceEqual(tr.Orders) && t3.Back == tr.Back, $"orders: the other train has the same stops ({t3.Orders.Count})"); ui.StartOrders(tr); await Frames(2); TR.List.Remove(tr); for (ulong t0 = Time.GetTicksMsec(); ui.OrdersOf != null && Time.GetTicksMsec() - t0 < 3000;) await Frames(5); Check(ui.OrdersOf == null, "orders: a train that is gone closes them");
+		// the same on the map: M or its button, three stations, and back to the list
+		foreach (string by in new[] { "mouse", "keys", "pad" })
+		{
+			Near(); Pad.Active = by == "pad"; ui.StartOrders(tr); await Frames(4); presses = 0;
+			if (by == "mouse") { await Click(On("Map")); for (int i = 0; i < 2000 && !MapView.Have(World.T); i++) await Frames(1); } else if (by == "keys") await Type(Key.M); else await Push(JoyButton.RightStick);
+			await Frames(4); var mp = ui.MapNow; bool shown = mp != null && st.All(s => mp.Shown.Any(q => q.I.Ref == s)); Vector2 Sign(Station s) => mp.Shown.First(q => q.I.Ref == s).P;
+			foreach (int i in new[] { 2, 0, 1 }) if (by == "mouse") await Click(Sign(st[i])); else if (by == "keys") await Type(Key.Enter); else await Push(JoyButton.A);
+			await Frames(8); int pn = presses; string got4 = List(); bool num = mp != null && Enumerable.Range(0, 3).All(i => tr.Orders.Count == 3 && mp.Shown.Any(q => q.I.Ref is Station s && s.Id == tr.Orders[i] && q.I.Name == $"{i + 1}  {s.Name}")); string where = mp == null ? "" : string.Join(", ", st.Select(q => { var p0 = N.StationFrame(q).Value.Origin; var p = mp.ToScreen(new Vector2(p0.X, p0.Z)); return $"{mp.Gather().Find(i => i.Ref == q)?.Name} at {p.X:0},{p.Y:0}{(mp.Shown.Any(i => i.I.Ref == q) ? "" : " not drawn")}"; })); bool list4 = ui.OrdersSay?.Contains("3. ") == true, info = ui.MapInfo == null;
+			if (by == "mouse") { ui.Messages.Clear(); await Click(new Vector2(120, 700)); list4 &= ui.Messages.Any(q => q.Item2.StartsWith("Click a station")) && ui.MapNow != null; await Click(On("Done")); } else if (by == "keys") await Type(Key.Escape); else await Push(JoyButton.B);
+			await Frames(2); bool world = ui.MapNow == null && !ui.SheetOpen && ui.OrdersOf == tr && ui.OrdersSay?.Contains("3. ") == true && !GetViewport().Disable3D;
+			Check(shown && tr.Orders.Distinct().Count() == 3 && (by != "mouse" || got4 == "2,0,1") && pn <= 6 && num && list4 && info && world, $"orders: on the map by {by}: {pn} presses from the list give {got4}; all stations on it {shown}, their numbers {num} ({where}), the list beside it {list4}, then back in the world {world}");
+		}
+		Near(); Pad.Active = true; ui.StartOrders(tr); await Push(JoyButton.RightStick); await Frames(4); var mv = ui.MapNow; var last = N.StationFrame(st[3]).Value.Origin; mv.Show(new Vector2(last.X, last.Z), mv.K); await Frames(4); await Push(JoyButton.A); string moved = List(); Check(moved == "3", $"orders: on the map by pad: the cross moved to another station, A takes that one ({moved})");
+		Pad.Active = false; ui.CloseCard(); ui.ShowMap(); await Frames(4); var plain = ui.MapNow; bool asBefore = plain.Shown.All(q => q.I.Ref is not Station s || q.I.Name == s.Name); ui.CloseSheet(); Check(asBefore && ui.OrdersOf == null, $"orders: without choosing stops the map is as it was {asBefore}");
+		TR.AddStop(tr, st[0]); TR.AddStop(tr, st[1]); TR.CopyStops(tr, t3); Check(t3.Orders.Count > 1 && t3.Orders.SequenceEqual(tr.Orders) && t3.Back == tr.Back, $"orders: the other train has the same stops ({t3.Orders.Count})"); ui.StartOrders(tr); await Frames(2); TR.List.Remove(tr); for (ulong t0 = Time.GetTicksMsec(); ui.OrdersOf != null && Time.GetTicksMsec() - t0 < 3000;) await Frames(5); Check(ui.OrdersOf == null, "orders: a train that is gone closes them");
 		ui.CloseSheet(); ui.CloseCard(); TR.List.Clear(); N.Stations.Clear(); N.Stations.AddRange(had); TR.List.AddRange(trains0); N.RaiseChanged(); undoLine(); M.Cash = cash0; M.Loan = loan0; M.Baseline(N, TR); Settings.D = Settings.Parse(set0); win.Size = size0; Guide = guide0; Pad.Active = pad0; ui.Visible = vis0; ui.Rebuild(); Clock.Speed = speed0; Cam.Follow = null; Cam.Goal = null; (Cam.Target, Cam.Dist, Cam.Pitch, Cam.Yaw) = cam0; await Frames(2);
 	}
 }

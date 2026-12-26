@@ -86,10 +86,23 @@ public partial class MapView : Control
 	/// what is it? A click on the same thing (or the same bare place) again: go there
 	public void Click(Vector2 p)
 	{
+		if (Orders != null) { if (StopAt(p) is { } stop) Main.UiNode.AddOrder(stop); else Main.UiNode.Toast("Click a station to make it the next stop"); return; }
 		var i = Hit(p); var w = i?.At ?? ToWorld(p); if (w.X < 0 || w.Y < 0 || w.X > W.T.W || w.Y > W.T.W) return;
 		bool again = HasSel && (i != null ? Sel?.Ref != null && Equals(Sel.Ref, i.Ref) : Sel == null && ToScreen(SelAt).DistanceTo(p) < 16 * S);
 		if (again) { Go?.Invoke(Sel, SelAt); return; }
 		Sel = i; SelAt = w; HasSel = true; QueueRedraw(); Picked?.Invoke(i, w);
+	}
+	/// the train whose stops are being chosen (Ui.Orders.cs): only what matters for that is shown, and a click on a station adds it
+	Train Orders => Main.UiNode.OrdersOf;
+	public Station StopAt(Vector2 p) => Shown.Where(q => q.I.Ref is Station).Select(q => (q, d: q.Label is { } r && r.HasPoint(p) ? 0 : q.P.DistanceTo(p))).Where(q => q.d < 22 * S).OrderBy(q => q.d).Select(q => (Station)q.q.I.Ref).FirstOrDefault();
+	void DrawOrders()
+	{
+		var U = Main.UiNode; foreach (var (c, w) in new[] { (new Color(0.35f, 0.2f, 0.02f, 0.9f), 6.5f), (new Color(1f, 0.76f, 0.2f), 4f) }) foreach (var q in U.OrdersWay.line)
+		{
+			if (q.Len < 0.2f) continue; int n = q.S.K == 0 ? 1 : Math.Max(1, (int)MathF.Ceiling(q.Len / 15)); var pts = new Vector2[n + 1]; for (int i = 0; i <= n; i++) { var e = TrackGeo.Point(q.S, Mathf.Lerp(q.A, q.B, i / (float)n)); pts[i] = ToScreen(new Vector2(e.x, e.z)); }
+			DrawPolyline(pts, c, w * S, true);
+		}
+		if (U.Marked is { } m && W.Net.StationFrame(m) is { } f) DrawArc(ToScreen(new Vector2(f.Origin.X, f.Origin.Z)), 15 * S, 0, MathF.Tau, 32, new Color(0.85f, 0.35f, 0.05f), 3 * S, true);
 	}
 	/// the thing drawn at this point of the screen: its sign or its name
 	public Item Hit(Vector2 p)
@@ -104,6 +117,16 @@ public partial class MapView : Control
 	{
 		var L = new List<Item>(); var TR = W.Trains; var F = W.Fishing; var CO = W.Coast; var PL = W.Plane; Vector2 V(float x, float z) => new(x, z); bool far = K < 0.1f * S;   // from far away you find your way by the villages, near by by the stations
 		void Add(string kind, string name, Vector2 at, object r, float pri, Color col, float turn = 0, bool say = true, string glyph = null) => L.Add(new Item { Kind = kind, Name = name, At = at, Ref = r, Pri = pri, Col = col, Turn = turn, Say = say, Glyph = glyph });
+		if (Orders is { } ot)
+		{
+			var bad = Main.UiNode.OrdersWay.bad; foreach (var s in W.Net.Stations) if (s.TwinOf == 0 && W.Net.StationFrame(s) is { } sf)
+			{
+				var P = TR.Platforms(s).Select(q => q.Id).ToHashSet(); var at = Enumerable.Range(0, ot.Orders.Count).Where(i => P.Contains(ot.Orders[i])).ToList(); bool no = at.Any(i => i < bad.Length && bad[i] != null);
+				Add("station", (at.Count > 0 ? string.Join(" · ", at.Select(i => i + 1)) + (no ? " ⚠" : "") + "  " : "") + s.Name, V(sf.Origin.X, sf.Origin.Z), s, at.Count > 0 ? 0 : 1, at.Count == 0 ? new Color("fff6e0") : no ? new Color("ff7a5a") : new Color("ffc94a"));
+			}
+			if (ot.Pose.Length > 0) { var o = ot.Pose[0].Origin; var f = ot.Pose[0].Basis.X * (ot.V < 0 ? -1 : 1); Add("train", ot.Name, V(o.X, o.Z), ot, 6, Ui.DotRun, MathF.Atan2(f.Z, f.X), false); }
+			foreach (var v in W.Villages.List) Add("village", v.Name, V(v.X, v.Z), v, 8, new Color("fff1d0"), v.Level); return L;
+		}
 		if (PL?.On == true) { var f = PL.Q * Vector3.Right; Add("plane", "You", V(PL.P.X, PL.P.Z), PL, 0, new Color("ffd27a"), MathF.Atan2(f.Z, f.X)); }
 		if (W.Sub is { On: true } sm) Add("boat", "You", V(sm.X, sm.Z), sm, 0, new Color("ffd27a"), sm.Hd); else if (W.SubView?.Parked is { } pk) Add("boat", "Your submarine", V(pk.X, pk.Z), W.Sub, 5, new Color("f5c542"), W.SubView.ParkedHd);
 		if (F?.Drv is { } mine) Add("boat", "You", V(mine.X, mine.Z), mine, 0, new Color("ffd27a"), mine.Hd);
@@ -167,12 +190,13 @@ public partial class MapView : Control
 		// where the crew thinks a chart leads
 		if (W.Charts != null && On("sea")) for (int i = 0; i < 3; i++) if (W.Charts.Circle(i) is { r: > 0 } ci) { var p = ToScreen(ci.at); DrawCircle(p, ci.r * K, new Color(1, 0.45f, 0.7f, 0.16f)); DrawArc(p, ci.r * K, 0, MathF.Tau, 72, new Color("c2286e"), 2.5f * S, true); }
 		// what you were looking at before the map opened
-		if (!W.AtHelm)
+		if (!W.AtHelm && Orders == null)
 		{
 			var cam = Main.Cam; var p = ToScreen(new Vector2(cam.Target.X, cam.Target.Z)); var a = new Vector2(-MathF.Sin(cam.Yaw), -MathF.Cos(cam.Yaw)); float r = Math.Clamp(cam.Dist * K, 26 * S, 220 * S);
 			DrawColoredPolygon(new[] { p - a * r * 0.5f, p + a.Rotated(0.42f) * r, p + a.Rotated(-0.42f) * r }, new Color(1, 0.93f, 0.5f, 0.55f)); DrawArc(p, 4 * S, 0, MathF.Tau, 16, new Color(0.45f, 0.3f, 0.05f), 2 * S, true);
 		}
-		if (HasSel) { if (Sel != null && items.Find(i => Equals(i.Ref, Sel.Ref)) is { } now) { Sel = now; SelAt = now.At; } DrawArc(ToScreen(SelAt), 15 * S, 0, MathF.Tau, 32, new Color(0.85f, 0.35f, 0.05f), 3 * S, true); }
+		if (Orders != null) DrawOrders();
+		else if (HasSel) { if (Sel != null && items.Find(i => Equals(i.Ref, Sel.Ref)) is { } now) { Sel = now; SelAt = now.At; } DrawArc(ToScreen(SelAt), 15 * S, 0, MathF.Tau, 32, new Color(0.85f, 0.35f, 0.05f), 3 * S, true); }
 		foreach (var q in Shown) if (q.I.Kind != "train") Sign(q); foreach (var q in Enumerable.Reverse(Shown)) if (q.I.Kind == "train") Sign(q);   // trains over the stations they stand at
 		foreach (var q in Shown) if (q.Label is { } l)
 			{

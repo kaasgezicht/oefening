@@ -16,26 +16,36 @@ public partial class Ui
 	public bool ShowMap()
 	{
 		var W = main.World; if (!main.InGame || W?.T == null) return false; CloseSheet(); sheetTitle = "Map";
-		sheet = new Control(); sheet.SetAnchorsPreset(Control.LayoutPreset.FullRect); root.AddChild(sheet); sheetBack = CloseSheet; root.MoveChild(toast, -1);
+		sheet = new Control(); sheet.SetAnchorsPreset(Control.LayoutPreset.FullRect); root.AddChild(sheet); sheetBack = CloseMap; root.MoveChild(toast, -1);
 		if (!GetViewport().Disable3D) { map3D = true; GetViewport().Disable3D = true; }
 		if ((W.Plane?.On == true || W.Sub?.On == true) && main.Clock.Speed > 0) { mapHold = main.Clock.Speed; main.Clock.Speed = 0; }
 		var at = W.Plane?.On == true ? new Vector2(W.Plane.P.X, W.Plane.P.Z) : W.Fishing?.Drv is { } b ? new Vector2(b.X, b.Z) : W.Sub is { On: true } sm ? new Vector2(sm.X, sm.Z) : new Vector2(main.Cam.Target.X, main.Cam.Target.Z); var vp = GetViewport().GetVisibleRect().Size;
-		map = new MapView { Main = main, S = S, Off = mapOff, C = at, K = mapK > 0 ? mapK : vp.X / Math.Min(W.T.W * 1.4f, 9000), Picked = MapPicked, Go = MapGo, Covered = () => new[] { mapBar, MapInfo }.Where(c => c != null && IsInstanceValid(c)).Select(c => c.GetGlobalRect()).ToList() };
+		map = new MapView { Main = main, S = S, Off = mapOff, C = at, K = mapK > 0 ? mapK : vp.X / Math.Min(W.T.W * 1.4f, 9000), Picked = MapPicked, Go = MapGo, Covered = () => new[] { mapBar, MapInfo, ordersTr != null ? card : null }.Where(c => c != null && IsInstanceValid(c)).Select(c => c.GetGlobalRect()).ToList() };
 		sheet.AddChild(map); map.Size = vp; map.Show(at, map.K); mapInfo = null;
 
 		var bar = new PanelContainer(); bar.AddThemeStyleboxOverride("panel", Box(new Color(0.96f, 0.94f, 0.88f, 0.95f), 12, 10, 6)); mapBar = bar; sheet.AddChild(bar); bar.Position = new Vector2(10 * S, 8 * S) + SafeInsets().Position;
 		var row = new HFlowContainer { CustomMinimumSize = new Vector2(Math.Min(vp.X - 40 * S, 790 * S), 0) }; row.AddThemeConstantOverride("h_separation", (int)(6 * S)); row.AddThemeConstantOverride("v_separation", (int)(4 * S)); bar.AddChild(row);
 		Button B(string t, Action a, bool first = false, string key = null) { var x = Btn(t, a, small: true, wrap: false); SlimButton(x, first, key); x.FocusMode = Control.FocusModeEnum.None; row.AddChild(x); return x; }
 		mapClock = Val("", 13); mapClock.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter; mapClock.CustomMinimumSize = new Vector2(96 * S, 0); row.AddChild(mapClock); chips.Clear(); chip = 0;
-		for (int i = 0; i < MapView.Layers.Length; i++) { int k = i; var x = B(MapView.Layers[i].name, () => MapLayer(k)); x.TooltipText = $"Show or hide ({i + 1})"; chips.Add(x); }
-		B("−", () => map.Zoom(1 / 1.6f, map.Size / 2)); B("+", () => map.Zoom(1.6f, map.Size / 2)); B("Whole world", () => MapKey(Key.H), false, Pad.Active ? null : "H"); B("Here", () => MapKey(Key.C), false, Pad.Active ? null : "C"); B("Close", CloseSheet, true, Pad.Active ? "B" : "M");
-		Chips(); MapTick(); return true;
+		for (int i = 0; i < MapView.Layers.Length; i++) { int k = i; var x = B(MapView.Layers[i].name, () => MapLayer(k)); x.TooltipText = $"Show or hide ({i + 1})"; x.Visible = ordersTr == null; chips.Add(x); }
+		B("−", () => map.Zoom(1 / 1.6f, map.Size / 2)); B("+", () => map.Zoom(1.6f, map.Size / 2)); B("Whole world", () => MapKey(Key.H), false, Pad.Active ? null : "H"); B("Here", () => MapKey(Key.C), false, Pad.Active ? null : "C"); B("Close", CloseMap, true, Pad.Active ? "B" : "M");
+		Chips(); MapTick(); if (ordersTr != null) { OrdersPanel(); MapStops(); } return true;
+	}
+
+	/// the map put away; while a train's stops are chosen: back to their list in the world
+	void CloseMap() { CloseSheet(); if (ordersTr != null) OrdersPanel(); }
+	/// all the stations its train can reach in view, left of the list
+	void MapStops()
+	{
+		var P = Homes.Where(s => Reach(ordersTr, s) || ordersTr.Orders.Contains(s.Id)).DefaultIfEmpty(Homes.FirstOrDefault()).Where(s => s != null).Select(AtStop).ToList(); if (ordersTr.Pose.Length > 0) P.Add(ordersTr.Pose[0].Origin); if (P.Count == 0) return; var vp = GetViewport().GetVisibleRect().Size;
+		float x0 = P.Min(p => p.X), x1 = P.Max(p => p.X), z0 = P.Min(p => p.Z), z1 = P.Max(p => p.Z), k = Math.Clamp(Math.Min((vp.X - 540 * S) / Math.Max(1, x1 - x0), (vp.Y - 220 * S) / Math.Max(1, z1 - z0)), map.KMin, 0.6f * S);
+		map.Show(new Vector2((x0 + x1) / 2 + 180 * S / k, (z0 + z1) / 2 - 30 * S / k), k); mapStill = map.C;
 	}
 
 	/// from CloseSheet: the 3D view is drawn again, a waiting aircraft flies on
 	void MapClosed()
 	{
-		if (map != null && IsInstanceValid(map)) mapK = map.KTo; map = null; mapInfo = null; mapBar = null;
+		if (map != null && IsInstanceValid(map) && ordersTr == null) mapK = map.KTo; map = null; mapInfo = null; mapBar = null;
 		if (map3D) { map3D = false; if (GetViewport() is { } v) v.Disable3D = false; }
 		if (mapHold > 0) { if (main.Clock.Speed == 0) main.Clock.Speed = mapHold; mapHold = -1; RefreshSpeed(); }
 	}
@@ -49,7 +59,7 @@ public partial class Ui
 			x.AddThemeColorOverride("font_color", on ? new Color(0.16f, 0.14f, 0.12f) : new Color(0.45f, 0.42f, 0.38f));
 		}
 	}
-	void MapLayer(int i) { var id = MapView.Layers[i].id; if (!mapOff.Remove(id)) mapOff.Add(id); chip = i; Chips(); map.Relayer(); }
+	void MapLayer(int i) { if (ordersTr != null) return; var id = MapView.Layers[i].id; if (!mapOff.Remove(id)) mapOff.Add(id); chip = i; Chips(); map.Relayer(); }
 
 	/// the map's own keys. False: not one of them
 	public bool MapKey(Key k)
@@ -57,7 +67,7 @@ public partial class Ui
 		if (MapNow == null) return false; var c = main.Cam.Target;
 		switch (k)
 		{
-			case Key.M: CloseSheet(); return true;
+			case Key.M: CloseMap(); return true;
 			case >= Key.Key1 and <= Key.Key6: MapLayer((int)(k - Key.Key1)); return true;
 			case Key.H: map.Show(Vector2.One * main.World.T.W / 2, 0); return true;
 			case Key.C: { var P = main.World.Plane; var b = main.World.Fishing?.Drv; map.Show(P?.On == true ? new Vector2(P.P.X, P.P.Z) : main.World.Sub is { On: true } sm ? new Vector2(sm.X, sm.Z) : b != null ? new Vector2(b.X, b.Z) : new Vector2(c.X, c.Z), Math.Max(map.K, map.Size.X / 6000)); return true; }
@@ -77,7 +87,7 @@ public partial class Ui
 			case JoyButton.Y: MapLayer(chip); return true;
 			case JoyButton.DpadUp: return MapKey(Key.H);
 			case JoyButton.DpadDown: return MapKey(Key.C);
-			case JoyButton.RightStick: CloseSheet(); return true;
+			case JoyButton.RightStick: CloseMap(); return true;
 		}
 		return false;
 	}
