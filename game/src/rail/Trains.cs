@@ -86,7 +86,7 @@ public partial class Train
 	public float[] Grade = Array.Empty<float>();
 	public float K, PrevDist; public int Beat, Joint;
 	/// the driving wheels turn on their own for a moment: how much farther than the train they went (m), how fast now, how long yet, and until it can happen again. To see and hear only
-	public float Spin, PrevSpin, SlipV, SlipT, GripT;
+	public float Work; public float Spin, PrevSpin, SlipV, SlipT, GripT;
 	public float Length { get { float l = 0; foreach (var v in Veh) l += v.Len + Trains.Couple; return l; } }
 	public float Kmh => MathF.Abs(V) * 3.6f;
 	public int Seats => Veh.Count(v => v.Kind == "coach") * global::Trein.Veh.Seats;
@@ -512,7 +512,7 @@ public partial class Trains
 		float Fg = 0; for (int i = 0; i < tr.Veh.Count && i < tr.Grade.Length; i++) { float gr = tr.Grade[i]; Fg -= tr.Veh[i].Mass * g * gr / MathF.Sqrt(1 + gr * gr); }
 		float vs = MathF.Max(MathF.Abs(v), 1.2f);
 		float Ft = tr.Throttle * MathF.Min(TE * 1000, Power * PowerMul * 1000 / vs) * tr.Rev * LocoKind.Of(tr).Te;
-		float adh = 0.26f * (tr.Veh[0].M + 10000) * 9.81f * Adhesion, pull = MathF.Abs(Ft) / adh; if (MathF.Abs(Ft) > adh) Ft = MathF.Sign(Ft) * adh * 0.75f;
+		float adh = 0.26f * (tr.Veh[0].M + 10000) * 9.81f * Adhesion, pull = MathF.Abs(Ft) / adh; if (MathF.Abs(Ft) > adh) Ft = MathF.Sign(Ft) * adh * 0.75f; tr.Work = MathF.Abs(Ft) / (TE * 1000);   // (Work: the share of its full pull; for the ear)
 		float Rr = MathF.Abs(tr.K) > 1e-6f ? 1 / MathF.Abs(tr.K) : 1e9f;
 		float resist = M * g * RollingRes * RollMul + M * g * MathF.Min(0.012f, 0.5f / MathF.Max(Rr, 60)) + tr.Brake * 0.14f * M * g * BrakeStrength + (tr.Derailed != 0 ? M * 9.81f * 0.55f : 0);
 		float Fa = 0.5f * 1.2f * (9 + 2.5f * (tr.Veh.Count - 2)) * v * MathF.Abs(v), Fn = Ft + Fg - Fa;
@@ -558,9 +558,13 @@ public partial class Trains
 	{
 		float v = MathF.Abs(tr.V); tr.SlipT -= dt; tr.GripT -= dt;
 		if (tr.SlipT <= 0 && tr.GripT <= 0 && tr.Derailed == 0 && tr.Throttle > 0.6f && (pull > 1 && v < 6 || pull > 0.7f && v < 1.5f && M > 250000)) { tr.SlipT = 0.9f; tr.GripT = 4; }
-		if (tr.Throttle < 0.05f) tr.SlipT = 0; float to = tr.SlipT > 0 ? 5 : 0; if (tr.SlipV == 0 && to == 0) return;
-		tr.SlipV = tr.SlipV < to ? MathF.Min(to, tr.SlipV + 9 * dt) : MathF.Max(to, tr.SlipV - 14 * dt); tr.Spin += tr.Rev * tr.SlipV * dt;
+		if (tr.Throttle < 0.05f) tr.SlipT = 0; if (tr.SlipV == 0 && tr.SlipT <= 0) return;
+		tr.SlipV = SlipTo(tr, tr.SlipT, dt); tr.Spin += tr.Rev * tr.SlipV * dt;
 	}
+
+	static float SlipTo(Train tr, float left, float dt) { float to = left > 0 ? 5 : 0; return tr.SlipV < to ? MathF.Min(to, tr.SlipV + 9 * dt) : MathF.Max(to, tr.SlipV - 14 * dt); }
+	/// how fast the wheels will slip in the next step (the sound looks a little ahead)
+	public static float SlipNext(Train tr, float dt) => SlipTo(tr, tr.SlipT - dt, dt);
 
 	/// worn track under the train slows it: past 75 % to 40 km/h, past 95 % to 15 km/h
 	void WearCheck(Train tr)

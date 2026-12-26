@@ -31,4 +31,12 @@ https://archive.org/details/musopen-chopin (licence: http://creativecommons.org/
 | gull_1, gull_2 | Commons: File:Gull 1.ogg | Public domain |
 | gull_3 | Commons: File:XC707075 - European Herring Gull - Larus argentatus.mp3 | CC0 |
 
+## Trains (`train/`), made by `tools/audio/trains.py`; licences read on the sounds' own pages, 26 Dec 2026 (the Ogg previews of Freesound were used)
+| file | source | licence |
+|---|---|---|
+| bark_1…8, puff_1…8 | Freesound 125211, keithpeter: steam-train-leaving-moor-st-station.wav (beats at 46.5–51.8 s; puff: the same, duller and shorter) https://freesound.org/s/125211/ | CC0 |
+| simmer | the same, 6.5–13 s | CC0 |
+| hiss | Freesound 470646, ralph.whitehead: Steam Train Engine Pass (Stereo).wav, 70.2–74.6 s https://freesound.org/s/470646/ | CC0 |
+| whistle | Freesound 188240, gadzooks: steam-train-whistle.wav https://freesound.org/s/188240/ | CC0 |
+
 Commons files: https://commons.wikimedia.org/wiki/<File:name>.

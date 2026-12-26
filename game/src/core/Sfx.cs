@@ -13,6 +13,10 @@ public partial class Sfx : Node3D
 	AudioStreamPlayer ui;
 	readonly List<AudioStreamPlayer3D> pool = new(); int next;
 	const int Rate = 22050;
+	/// every effect plays on this bus: the Volume slider holds for all of them, and a limiter keeps many at once from shouting
+	public static StringName Bus { get { if (AudioServer.GetBusIndex(bus) < 0) { int i = AudioServer.BusCount; AudioServer.AddBus(i); AudioServer.SetBusName(i, bus); AudioServer.SetBusSend(i, "Master"); AudioServer.AddBusEffect(i, new AudioEffectHardLimiter { CeilingDb = -2 }); } return bus; } }
+	static readonly StringName bus = "Effects";
+	public static void SetVolume(float v) { int i = AudioServer.GetBusIndex(Bus); float db = Mathf.LinearToDb(Math.Max(v, 1e-4f)); if (MathF.Abs(AudioServer.GetBusVolumeDb(i) - db) > 0.01f) AudioServer.SetBusVolumeDb(i, db); }
 
 	public override void _Ready()
 	{
@@ -47,8 +51,8 @@ public partial class Sfx : Node3D
 			return MathF.Min(1, u * 200) * MathF.Min(1, (0.11f - u) * 60) * 0.55f * MathF.Sign(MathF.Sin(2 * MathF.PI * 130 * t));
 		}, 0.12f);
 		Undo = Make(0.14f, (t, rnd) => { float f = 760 - 2200 * t; return MathF.Min(1, t * 400) * MathF.Exp(-t * 22) * 0.6f * MathF.Sin(2 * MathF.PI * f * t); }, 0.7f);
-		ui = new AudioStreamPlayer { VolumeDb = -8 }; AddChild(ui);
-		for (int i = 0; i < 14; i++) { var p = new AudioStreamPlayer3D { UnitSize = 18, MaxDistance = 450, AttenuationFilterCutoffHz = 9000 }; AddChild(p); pool.Add(p); }
+		ui = new AudioStreamPlayer { Bus = Bus, VolumeDb = -8 }; AddChild(ui);
+		for (int i = 0; i < 14; i++) { var p = new AudioStreamPlayer3D { Bus = Bus, UnitSize = 18, MaxDistance = 450, AttenuationFilterCutoffHz = 9000 }; AddChild(p); pool.Add(p); }
 	}
 
 	/// a soft coin: two small bells, the second a fifth higher

@@ -18,7 +18,7 @@ public partial class TrainView : Node3D
 	readonly Dictionary<Train, Shown> shown = new();
 	double aspectT;
 	ParticleProcessMaterial smokeProc, sparkProc; QuadMesh smokeQuad, sparkQuad;
-	public Sfx Sfx; const float CloudLow = 680;   // (Clouds.Base 700)
+	public Sfx Sfx; public TrainSound Sound; const float CloudLow = 680;   // (Clouds.Base 700)
 	public int SmokeOrder => smokeQuad.Material.RenderPriority;
 	public int Vehicles { get; private set; }
 	Train lit; Material litMat;
@@ -33,8 +33,8 @@ public partial class TrainView : Node3D
 		main = m; trains = t; signals = sv;
 		Sfx = new Sfx(); AddChild(Sfx);
 		// sounds: a chuff per exhaust beat (louder when working), the whistle leaving a station, rail joints near the camera
-		trains.Puff += tr => { if (tr.Pose.Length > 0 && MathF.Abs(tr.V) < 25) Sfx.Play(Sfx.Chuff, tr.Pose[0] * LocoKind.Of(tr).Chim, -14 + 12 * tr.Throttle, 0.9f + (float)GD.RandRange(0, 0.15)); };
-		trains.Toot += tr => { if (tr.Pose.Length > 0) { bool three = trains.Fitted("trainwhistle"); Sfx.Play(three ? Sfx.Whistle3 : Audio.Whistle ?? (AudioStream)Sfx.Whistle, tr.Pose[0] * LocoKind.Of(tr).Chim, three || Audio.Whistle != null ? -6 : -2); } if (shown.TryGetValue(tr, out var s)) s.WhistleT = WhistleSteam; };
+		Sound = new TrainSound(); AddChild(Sound); Sound.Init(m, t); if (!Sound.Ready) trains.Puff += tr => { if (tr.Pose.Length > 0 && MathF.Abs(tr.V) < 25) Sfx.Play(Sfx.Chuff, tr.Pose[0] * LocoKind.Of(tr).Chim, -14 + 12 * tr.Throttle, 0.9f + (float)GD.RandRange(0, 0.15)); };   // (without the recordings: a chuff made in code)
+		trains.Toot += tr => { if (tr.Pose.Length > 0) { bool three = trains.Fitted("trainwhistle"); Sfx.Play(three ? Sfx.Whistle3 : (LocoKind.Of(tr) == LocoKind.Black ? TrainSound.Whistle01 : null) ?? Audio.Whistle ?? (AudioStream)Sfx.Whistle, tr.Pose[0] * LocoKind.Of(tr).Chim, three || Audio.Whistle != null ? -6 : -2); } if (shown.TryGetValue(tr, out var s)) s.WhistleT = WhistleSteam; };
 		trains.Crash += tr => { if (tr.Pose.Length > 0) Sfx.Play(Sfx.Crash, tr.Pose[0].Origin, 3); };
 		trains.JointClick += tr => { if (tr.Pose.Length > 1 && MathF.Abs(tr.V) > 2) Sfx.Play(Sfx.Clack, tr.Pose[1].Origin, -10, 0.8f + MathF.Min(MathF.Abs(tr.V) / 40, 0.5f)); };
 		sparkProc = new ParticleProcessMaterial
@@ -102,7 +102,7 @@ public partial class TrainView : Node3D
 		if (trains == null) return;
 		Sync();
 		float a = Math.Clamp(main.Clock.Alpha, 0, 1), tod = main.Clock.ShownTime; float lamps = tod < 6.5f || tod > 19.5f ? 1 : tod < 7.5f ? 7.5f - tod : tod > 18.5f ? tod - 18.5f : 0;
-		int nv = 0; FarStart();
+		int nv = 0; FarStart(); Sound.Step(a, (float)delta);
 		// smoke before the clouds behind it (they are drawn last and painted it out); from above or inside them, and under water, the other way round
 		int first = eye.Y > 0 && eye.Y < CloudLow ? 101 : 0; if (smokeQuad.Material.RenderPriority != first) smokeQuad.Material.RenderPriority = sparkQuad.Material.RenderPriority = first;
 		foreach (var s in shown.Values)

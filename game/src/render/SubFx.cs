@@ -14,15 +14,15 @@ public partial class SubFx : Node3D
 	void Build()
 	{
 		// (under water all sound is dulled above 900 Hz: these lie below it)
-		motor = new AudioStreamPlayer { Stream = Sfx.Loop(1, t => 0.30f * Sin(55, t) + 0.20f * Sin(110, t) * (0.8f + 0.2f * Sin(6, t)) + 0.08f * Sin(165, t) + 0.05f * Sin(331, t) * (0.6f + 0.4f * Sin(11, t))), VolumeDb = -80 }; AddChild(motor);
+		motor = new AudioStreamPlayer { Bus = Sfx.Bus, Stream = Sfx.Loop(1, t => 0.30f * Sin(55, t) + 0.20f * Sin(110, t) * (0.8f + 0.2f * Sin(6, t)) + 0.08f * Sin(165, t) + 0.05f * Sin(331, t) * (0.6f + 0.4f * Sin(11, t))), VolumeDb = -80 }; AddChild(motor);
 		ping = Sfx.Make(1.8f, (t, r) => MathF.Min(1, t * 60) * MathF.Exp(-t * 3.0f) * MathF.Min(1, (1.8f - t) * 6) * 0.5f * (Sin(740, t) + 0.25f * Sin(743, t)), 0.9f);
 		echo = Sfx.Make(1.4f, (t, r) => MathF.Min(1, t * 14) * MathF.Exp(-t * 3.6f) * MathF.Min(1, (1.4f - t) * 6) * 0.45f * (Sin(587, t) + 0.3f * Sin(590, t)), 0.8f);
 		creak = Sfx.Make(1.1f, (t, r) => { float e = MathF.Min(1, t * 9) * MathF.Min(1, (1.1f - t) * 3), f = 95 + 38 * MathF.Sin(t * 3.1f) + 14 * MathF.Sin(t * 17); float ph = f * t % 1; return e * 0.5f * (MathF.Exp(-ph * 7) - 0.14f) * (0.75f + 0.25f * Sin(9, t)); }, 0.22f);
 		hiss = Sfx.Make(2.2f, (t, r) => MathF.Min(1, t * 5) * MathF.Min(1, (2.2f - t) * 0.9f) * (0.5f + 0.5f * MathF.Pow(MathF.Abs(MathF.Sin(t * 21 + 3 * MathF.Sin(t * 8))), 3)) * (float)(r.NextDouble() * 2 - 1), 0.10f);
 		// the claw: a small motor, and two soft bells when it has something
-		whirr = Sfx.Loop(0.5f, t => 0.16f * Sin(180, t) + 0.10f * Sin(362, t) * (0.7f + 0.3f * Sin(14, t)) + 0.05f * Sin(540, t)); arm = new AudioStreamPlayer { Stream = whirr, VolumeDb = -14 }; AddChild(arm); coin = Sfx.Coin();
+		whirr = Sfx.Loop(0.5f, t => 0.16f * Sin(180, t) + 0.10f * Sin(362, t) * (0.7f + 0.3f * Sin(14, t)) + 0.05f * Sin(540, t)); arm = new AudioStreamPlayer { Bus = Sfx.Bus, Stream = whirr, VolumeDb = -14 }; AddChild(arm); coin = Sfx.Coin();
 		grab = Sfx.Make(0.9f, (t, r) => 0.5f * MathF.Exp(-t * 40) * Sin(120, t) + 0.3f * Bell(t - 0.10f, 523) + 0.3f * Bell(t - 0.22f, 784), 0.8f); static float Bell(float u, float f) => u < 0 ? 0 : MathF.Min(1, u * 120) * MathF.Exp(-u * 7) * Sin(f, u) * MathF.Min(1, Math.Max(0, 0.68f - u) * 10);
-		one = new AudioStreamPlayer(); air = new AudioStreamPlayer(); AddChild(one); AddChild(air);
+		one = new AudioStreamPlayer { Bus = Sfx.Bus }; air = new AudioStreamPlayer { Bus = Sfx.Bus }; AddChild(one); AddChild(air);
 		mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = new QuadMesh { Size = Vector2.One }, InstanceCount = Max, VisibleInstanceCount = 0 };
 		mi = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/sub_bubbles.gdshader") }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-60, -60, -60), new Vector3(120, 120, 120)) }; AddChild(mi);
 		static float Sin(float f, float t) => MathF.Sin(2 * MathF.PI * f * t);

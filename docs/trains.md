@@ -78,7 +78,13 @@ Recordings whose licence was read on their own page (Freesound number; CC0 = fre
 | 248098 | GWR 3205 | Keith Selmes | BY 4.0 | 0:34 |
 | 855534 | riding in a steam train | kevp888 | BY | 17:55 |
 
-**Not allowed** (NonCommercial): 274966, 332413, 326375. **Not found yet**: air pump, injector, wheel squeal, couplings, guard's whistle, doors. Freesound stopped answering the cloud session after a few dozen pages: look again in 13E, slowly; otherwise the user fetches them.
+| 640448 | Loud metal slamming (train) | KandiKlover | BY 4.0 | 0:30 |
+| 41347 | Douro line, departure | amabok | BY 4.0 | 0:38 |
+| 103011 | Aldershot station | Liam125 | CC0 | 10:17 |
+
+**Not allowed** (NonCommercial): 274966, 332413, 326375, 273536, 240247, 273818, 265603, 237561, 274964. **Not found** (13E1 searched again): air pump, injector, wheel squeal, couplings, guard's whistle by themselves under a free licence.
+
+**In the game** (13E1, `render/TrainSound.cs`): the four nearest trains within 900 m have a voice. Two sets of eight beats, bark (hard) and puff (light), mixed by `Train.Work` (pull as a share of the most it can). A frame comes too seldom to start a beat on time: `BeatClock` works out when the wheel gets there and cuts the silence before the beat to fit (self-test: 1–2 ms off on level track, under 10 on a short hilly line; only a dead stop at the end of the track can prove one beat wrong). Above 22 a second every second beat is left out.
 
 ## Sources
 1. Wikipedia: [DR-Baureihe 01](https://de.wikipedia.org/wiki/DR-Baureihe_01), [DRG Class 01](https://en.wikipedia.org/wiki/DRG_Class_01)

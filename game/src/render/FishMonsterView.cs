@@ -11,7 +11,7 @@ public partial class FishMonsterView : Node3D
 	public void Init(Main m, FishMonsters b) { main = m; B = b; }
 	void Build()
 	{
-		mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/squid.gdshader") }; body = new MeshInstance3D { Mesh = MonsterView.Squid(out Tris), MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-13, -9, -9), new Vector3(32, 18, 18)) }; AddChild(body); one = new AudioStreamPlayer(); AddChild(one);
+		mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/squid.gdshader") }; body = new MeshInstance3D { Mesh = MonsterView.Squid(out Tris), MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-13, -9, -9), new Vector3(32, 18, 18)) }; AddChild(body); one = new AudioStreamPlayer { Bus = Sfx.Bus }; AddChild(one);
 		static float Sin(float f, float t) => MathF.Sin(2 * MathF.PI * f * t); knock = Sfx.Make(1.0f, (t, r) => { float H(float u) => u < 0 ? 0 : MathF.Min(1, u * 80) * MathF.Exp(-u * 9) * (Sin(84 - 16 * Math.Min(u, 0.3f), u) + 0.3f * Sin(166, u)); return 0.45f * (H(t) + 0.7f * H(t - 0.3f)) * MathF.Min(1, (1 - t) * 5); }, 0.6f); plop = Sfx.Make(0.6f, (t, r) => 0.5f * MathF.Min(1, t * 80) * MathF.Exp(-t * 9) * Sin(150 + 260 * t, t), 0.7f);
 		float ph = 0; song = Sfx.Make(4.2f, (t, r) => { float f = 118 + 34 * MathF.Sin(t * 1.3f) + 3 * MathF.Sin(t * 27); ph += f / 22050f; return 0.30f * MathF.Min(1, t * 1.2f) * MathF.Min(1, (4.2f - t) * 0.8f) * (Sin(ph, 1) + 0.3f * Sin(ph * 2, 1)); }, 0.7f);
 	}
