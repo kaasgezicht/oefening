@@ -67,7 +67,7 @@ public partial class Ui
 	void MakePreview()
 	{
 		if (previewBusy) { previewDirty = true; return; }
-		previewBusy = true; previewDirty = false; var p = np.Clone(); var t0 = Time.GetTicksMsec();
+		previewBusy = true; previewDirty = false; var p = np.Clone(); p.landGen = Main.NewLand ? 1 : null; var t0 = Time.GetTicksMsec();
 		if (previewNote != null && IsInstanceValid(previewNote)) previewNote.Text = "Drawing the land…";
 		Jobs.Run(() => WorldGen.Preview(p, 200), img =>
 		{

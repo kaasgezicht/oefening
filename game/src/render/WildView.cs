@@ -40,20 +40,20 @@ public partial class WildView : Node3D
 		{
 			if (!Speed.Shown(nr++)) continue;
 			if (!Near(a.X, a.Z, a.K == "rabbit" ? 350 : 900)) continue;
-			float g = T.SampleH(a.X, a.Z); bool mv = a.V > 0.1f;
+			float g = T.LookH(a.X, a.Z, true); bool mv = a.V > 0.1f;
 			float bob = a.K == "rabbit" ? (mv ? MathF.Abs(MathF.Sin(a.Ph)) * 0.35f : 0) : (mv ? MathF.Abs(MathF.Sin(a.Ph)) * (a.St == "flee" ? 0.12f : 0.03f) : 0);
 			float pitch = a.K == "rabbit" && mv ? MathF.Cos(a.Ph) * 0.3f : (a.St == "flee" ? MathF.Sin(a.Ph) * 0.08f : 0) + (a.St == "graze" && a.K != "rabbit" ? -0.06f : 0);
 			buf[a.Stag ? "stag" : a.K].Add(Mat(a.X, g + bob, a.Z, a.H, pitch, 0, a.Sc));
 		}
 		foreach (var f in W.Flocks)
 		{
-			if (!Near(f.X, f.Z, 900)) continue; float g0 = T.SampleH(f.X, f.Z);
+			if (!Near(f.X, f.Z, 900)) continue; float g0 = T.LookH(f.X, f.Z, true);
 			int nb = 0;
 			foreach (var b in f.B)
 			{
 				if (!Speed.Shown(nb++)) continue;
 				float x, y, z, h, flap;
-				if (f.St == "ground") { x = f.X + b.Gx; z = f.Z + b.Gz; float hop = Math.Max(0, MathF.Sin(t * 3 + b.Ph)) * 0.12f * (b.Hop < 0 ? 1 : 0); y = T.SampleH(x, z) + 0.12f + hop; h = b.Oa + MathF.Sin(t * 0.5f + b.Ph) * 0.6f; flap = 0.1f; }
+				if (f.St == "ground") { x = f.X + b.Gx; z = f.Z + b.Gz; float hop = Math.Max(0, MathF.Sin(t * 3 + b.Ph)) * 0.12f * (b.Hop < 0 ? 1 : 0); y = T.LookH(x, z) + 0.12f + hop; h = b.Oa + MathF.Sin(t * 0.5f + b.Ph) * 0.6f; flap = 0.1f; }
 				else { float an = f.A * (f.St == "circle" ? 1 : 0.3f) + b.Oa, r = (f.St == "circle" ? f.R : 6) + b.Or * 0.5f; x = f.X + MathF.Cos(an) * r; z = f.Z + MathF.Sin(an) * r; y = g0 + (f.St == "circle" ? f.Alt : 16) + b.Oy + MathF.Sin(t * 0.7f + b.Ph) * 2; h = an + MathF.PI / 2; flap = MathF.Sin(t * 9 + b.Ph) * 0.8f; }
 				var F = Mat(x, y, z, h, 0, 0, 1.2f); buf["crow"].Add(F);
 				foreach (int e in new[] { -1, 1 }) { var wq = F.Basis * new Basis(Vector3.Right, e * flap * (f.St == "ground" ? 0 : 1)); buf["wing"].Add(new Transform3D(wq * Basis.FromScale(new Vector3(1, 1, e)), F.Origin)); }

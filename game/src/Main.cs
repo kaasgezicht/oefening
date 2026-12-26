@@ -171,12 +171,13 @@ public partial class Main : Node3D
 		World.Generate(p, null);
 	}
 
+	public static bool NewLand => !OS.GetCmdlineUserArgs().Contains("--oldland");
 	async System.Threading.Tasks.Task StartGame(WorldParams p, string preset, SaveData save)
 	{
 		Origin.Move(Vector3.Zero);   // a new world starts unshifted
 		if (save == null) p.shoreGen = OS.GetCmdlineUserArgs().Contains("--oldshore") ? null : 1;   // a new game gets sloping beaches; a saved one keeps its land (--oldshore: as before, to compare)
 		if (save == null) p.deepGen = OS.GetCmdlineUserArgs().Contains("--olddeep") ? null : 1;   // and a deep sea
-		if (save == null) p.landGen = OS.GetCmdlineUserArgs().Contains("--newland") ? 1 : null;   // big worlds made in regions: not for new games before its rivers and coasts are done (plan BW3 to BW5)
+		if (save == null) p.landGen = NewLand ? 1 : null;   // big worlds (cells over 8 m: 32 km and more) made in regions; a saved one keeps its land (--oldland: as before, to compare)
 		InGame = true; Preset = preset ?? ""; TrackLimits(save); ui.CloseSheet(); ui.ShowHud(false);
 		World = new GameWorld(this); AddChild(World); World.Position = -Origin.Shift;
 		var loaded = new System.Threading.Tasks.TaskCompletionSource();

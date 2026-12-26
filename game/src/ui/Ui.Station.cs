@@ -153,8 +153,8 @@ public partial class Ui
 	/// what it is, what it needs for the next size (bars), and what belongs to it: stations, farm, sawmill, harbour, airstrip, each a button away
 	public void ShowVillage(Village v)
 	{
-		var W = main.World; var VL = W.Villages; var T = W.Trains; void Again() => ShowVillage(v); var (a, b) = Cols(Sheet(v.Name, wide: 900));
-		void Look(float x, float z, float dist) { CloseSheet(); if (InCab) LeaveCab(); CloseCard(); main.Cam.Follow = null; main.Cam.Target = new Vector3(x, W.T.SampleH(x, z), z); main.Cam.Dist = dist; }
+		var W = main.World; var VL = W.Villages; var T = W.Trains; W.T.Land?.Ask(v.X, v.Z, 1400); void Again() => ShowVillage(v); var (a, b) = Cols(Sheet(v.Name, wide: 900));
+		void Look(float x, float z, float dist) { CloseSheet(); if (InCab) LeaveCab(); CloseCard(); main.Cam.Follow = null; main.Cam.Target = new Vector3(x, W.T.LookH(x, z, true), z); main.Cam.Dist = dist; }
 		HBoxContainer Row(string t, string under = null)
 		{
 			var r = new HBoxContainer(); b.AddChild(r); var c = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter }; c.AddThemeConstantOverride("separation", 0); r.AddChild(c); c.AddChild(Text(t, 14)); if (under != null) c.AddChild(Text(under, 13)); return r;

@@ -15,7 +15,7 @@ tools/check.sh [plane,building] [--preset=green …]   # the same with the build
 tools/shot.sh <scene> <out.png> [yaw,pitch,dist|keep…] [--ui …]   # Linux picture at 1280×800: deletes the old one first, stops when the scene throws
 timeout -k 5 115 $G --headless -- --size=8192 --seed=7 --shot=/tmp/x.png,keep,keep,keep --stalls[=drag,zoom,…] | grep ^stalls   # slowest frame per system on the bench flights (processor time, so it also counts here)
 # a big world in real use (one at a time: 128 km takes some 3 GB): every time the main thread waits for land to be made is named; then the game it saved, opened again (the two "land state" lines must be the same)
-timeout -k 5 280 $G --headless -- --preset=Vast --size=131072 --seed=7 --newland --shot=/tmp/x.png,keep,keep,keep --land=play | grep '^land'   # then the same with --load=bigplay --land=again
+timeout -k 5 280 $G --headless -- --preset=Vast --size=131072 --seed=7 --shot=/tmp/x.png,keep,keep,keep --land=play | grep '^land'   # then the same with --load=bigplay --land=again
 tools/look.sh <png> [x,y,r]                        # small copy, or an enlarged part, to look at
 $G --headless --import                                                         # after new/changed .glb
 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json timeout 500 xvfb-run -a -s "-screen 0 1280x720x24" $G \
@@ -41,7 +41,8 @@ $G … -- --size=8192 --seed=7 --shot=/tmp/x.png,keep --views=<dir>[,village,har
 $G --headless … -- --preset=Vast --size=131072 --seed=7 --shot=/tmp/x.png,keep --land=numbers [--landmap=<dir>]   # only makes the land and measures it (steepness, hollows, streams, shores); shaded maps of the world and of 4 km round six places
 $G --headless … (same) --land=regions --places=mountain:20640:88480,valley:12256:65696 [--landmap=<dir>]   # only the 2 km regions round those places: time, numbers, maps
 $G --headless … (same) --land=shapes --landmap=<dir>   # the big shapes of six seeds, old and new: maps, islands, coasts, peaks, plains
-# --newland with any of these (or a new game of 32 km and more): the land made in regions, not on for new games yet (plan BW2 to BW5)
+# big worlds (32 km and more) are made in regions of 2 km; --oldland with any of these: the way before, to compare
+# --covermap=<file>,x:z with --land=numbers: wetness, gravel, sand and forest round a place, side by side in grey
 $G … -- --preset=Vast --size=8192 --seed=7 --shot=/tmp/x.png,keep --land=<dir>[,mountain|valley|plain|coast|river|lake,near|play|high]   # pictures of the same kinds of places in any world
                                                 # python3 tools/views.py <before> <after> [sheet.png]: mean difference and 16 x 16 blocks that visibly differ (same names in the same order in both runs)
 tools/bench.sh --stalls --quick                 # first the single slow frames on the bench flights: per system its slowest frame, the garbage collector's pauses, models waited for, how near plants and houses were missing

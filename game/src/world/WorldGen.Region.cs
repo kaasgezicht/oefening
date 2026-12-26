@@ -168,10 +168,11 @@ public sealed class RegionSet
 	public bool Has(float x, float z) { const float m = Melt * 8 + 264;   /* (a look at one point makes the page of 256 m round it) */ int a0 = (int)((x - m) / 2048), a1 = (int)((x + m) / 2048), b0 = (int)((z - m) / 2048), b1 = (int)((z + m) / 2048); for (int b = b0; b <= b1; b++) for (int a = a0; a <= a1; a++) if (a >= 0 && b >= 0 && a * 2048 < p.worldSize && b * 2048 < p.worldSize && !(all.TryGetValue((a, b), out var s) && s.R.IsValueCreated)) return false; return true; }
 	readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int), bool> asked = new();
 	/// make it on a worker, for whoever comes there soon
-	public void Ask(float x, float z)
+	public void Ask(float x, float z) => Ask(x, z, 0);
+	public void Ask(float x, float z, float round)
 	{
-		var k = ((int)(x / 2048), (int)(z / 2048)); if (asked.Count > 3 || !asked.TryAdd(k, true)) return;
-		Jobs.Run(() => { try { const float m = Melt * 8 + 264; for (int b = (int)((z - m) / 2048); b <= (int)((z + m) / 2048); b++) for (int a = (int)((x - m) / 2048); a <= (int)((x + m) / 2048); a++) if (a >= 0 && b >= 0 && a * 2048 < p.worldSize && b * 2048 < p.worldSize) Get(a, b); } finally { asked.TryRemove(k, out _); } return 0; });
+		var k = ((int)(x / 2048), (int)(z / 2048)); if (asked.Count > 3 && round == 0 || !asked.TryAdd(k, true)) return;
+		Jobs.Run(() => { try { float m = Melt * 8 + 264 + round; for (int b = (int)((z - m) / 2048); b <= (int)((z + m) / 2048); b++) for (int a = (int)((x - m) / 2048); a <= (int)((x + m) / 2048); a++) if (a >= 0 && b >= 0 && a * 2048 < p.worldSize && b * 2048 < p.worldSize) Get(a, b); } finally { asked.TryRemove(k, out _); } return 0; });
 	}
 	/// the main thread once play has begun: land made while it waits is a hitch. Who asked for it, how often, and for how long (ms) in all (--stalls, self-test)
 	public static int MainId; public static readonly Dictionary<string, (int n, double ms)> Waits = new();

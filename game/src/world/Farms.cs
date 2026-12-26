@@ -58,7 +58,7 @@ public class Farms
 			for (float u = -1; u <= 1; u += 0.5f) for (float w = -1; w <= 1; w += 0.5f)
 				{
 					float lx = u * f.HX, lz = w * f.HZ, x = f.X + c * lx - s * lz, z = f.Z + s * lx + c * lz; if (x < 20 || z < 20 || x > W - 20 || z > W - 20) { Why("edge"); return false; }
-					float h = T.SampleH(x, z); mn = Math.Min(mn, h); mx = Math.Max(mx, h); if (Wet(x, z)) { Why("wet"); return false; } if (OnTrack(x, z)) { Why("track"); return false; }
+					float h = T.SampleH(x, z); mn = Math.Min(mn, h); mx = Math.Max(mx, h); if (Wet(x, z)) { Why("wet"); return false; } if (OnTrack(x, z)) { Why("track"); return false; } if (T.Cover != null && T.Cover.Shore(x, z, h) > 0.4f) { Why("sand"); return false; }
 				}
 			if (mx - mn > 9) { Why("steep"); return false; } float rad = MathF.Sqrt(f.HX * f.HX + f.HZ * f.HZ);
 			foreach (var o in FieldsNear(f.X, f.Z, rad + 80)) if (new Vector2(o.X - f.X, o.Z - f.Z).Length() < (rad + MathF.Sqrt(o.HX * o.HX + o.HZ * o.HZ)) * 0.72f) { Why("field"); return false; }

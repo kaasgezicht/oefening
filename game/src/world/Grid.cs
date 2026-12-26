@@ -1,3 +1,4 @@
+using Godot;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -73,6 +74,8 @@ public sealed class Grid
 		float a = gen ? H0(i, j) : H(i, j), b = gen ? H0(i + 1, j) : H(i + 1, j), c = gen ? H0(i, j + 1) : H(i, j + 1), d = gen ? H0(i + 1, j + 1) : H(i + 1, j + 1);
 		return a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v;
 	}
+	/// whether earthworks of a railway lie in these cells
+	public bool AnyMask(Rect2I r) { for (int j = Math.Max(0, r.Position.Y); j <= Math.Min(N - 1, r.End.Y); j++) for (int i = Math.Max(0, r.Position.X); i <= Math.Min(N - 1, r.End.X); i++) if (Mask(i, j) > 0) return true; return false; }
 	public byte MaskAt(float x, float z) => Mask(Cell(x), Cell(z));
 	public byte HoleAt(float x, float z) => Hole(Cell(x), Cell(z));
 

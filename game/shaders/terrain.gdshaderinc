@@ -124,9 +124,9 @@ void fragment() {
 	vec3 earth = srgb(vec3(0.58, 0.47, 0.34)) * (0.85 + 0.3 * fine);
 	c = mix(c, earth, smoothstep(0.05, 0.6, tm) * (1.0 - smoothstep(0.85, 1.0, tm)) * smoothstep(0.08, 0.3, slope) * 0.85);
 	c = mix(c, earth, smoothstep(0.9, 1.0, tm) * 0.7);   // under the bed itself (only seen where the coarse ground peeps out)
-	// sand: lake shores and the sea coast
+	// sand: lake shores and the sea coast (a big world made in regions: above the water only where its map says so, LandCover.Shore)
 	float sea = step(-900.0, sea_level);
-	float beach = sea * (1.0 - smoothstep(sea_level + 1.2, sea_level + 3.5 + 1.5 * mid, wpos.y)) * (1.0 - smoothstep(0.25, 0.45, slope));
+	float beach = sea * (1.0 - fine_land * step(sea_level, wpos.y)) * (1.0 - smoothstep(sea_level + 1.2, sea_level + 3.5 + 1.5 * mid, wpos.y)) * (1.0 - smoothstep(0.25, 0.45, slope));
 	float sand = max(smoothstep(0.25, 0.75, shore) * (1.0 - fine_land * smoothstep(0.22, 0.4, slope)), beach);
 	c = mix(c, srgb(vec3(0.90, 0.82, 0.62)) * (0.92 + 0.16 * fine), sand);
 	// tides: between low and high water the ground is wet (darkest at the water), rock grows weed, and high water leaves a line of wrack on the sand
