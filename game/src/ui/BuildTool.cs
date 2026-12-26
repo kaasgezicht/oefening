@@ -244,7 +244,7 @@ public partial class BuildTool : Node
 	public void AddLen(float d) { Len = Math.Clamp(Len + d, 10, 120); Refresh(); }
 	public void RotStart(int s) { if (Cur != null && !Cur.Fixed) { Cur.H = TrackGeo.WrapPi(Cur.H + s * Planner.Turn); Refresh(); } }
 	public void ToggleNewLine() { NewLine = !NewLine; Branch = false; Remove = false; if (NewLine) { Cur = null; Plan = null; } Refresh(); Hint(); }
-	public void ToggleBranch() { Lift = null; Branch = !Branch; NewLine = false; Remove = false; if (Branch) { Cur = null; Plan = null; } Refresh(); Hint(); }
+	public void ToggleBranch() { if (!Branch && Tool != Mode.Pieces) SetTool(Mode.Pieces); Lift = null; Branch = !Branch; NewLine = false; Remove = false; if (Branch) { Cur = null; Plan = null; } Refresh(); Hint(); }
 	public void ToggleRemove() { Lift = null; Remove = !Remove; Branch = false; NewLine = false; Discard(); Refresh(); Hint(); }
 
 	/// builds the ghost (pieces: and moves on to its end)

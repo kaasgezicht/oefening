@@ -64,7 +64,7 @@ public partial class TrackView : Node3D
 				AddChild(near); AddChild(far); if (st != null) AddChild(st); shown[seg.Id] = (near, far, st, h);
 			}, meshes: true);
 		}
-		foreach (var id in new List<int>(shown.Keys)) if (!live.Contains(id)) { shown[id].near.QueueFree(); shown[id].far.QueueFree(); shown[id].st?.QueueFree(); shown.Remove(id); versions.Remove(id); }
+		foreach (var id in new List<int>(versions.Keys)) if (!live.Contains(id)) { versions.Remove(id); if (shown.Remove(id, out var o)) { o.near.QueueFree(); o.far.QueueFree(); o.st?.QueueFree(); } }   // (one still being made too: it must not come after all)
 	}
 
 	class Buf

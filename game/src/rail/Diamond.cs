@@ -29,6 +29,12 @@ public partial class TrackNet
 		}
 	}
 
+	/// so near the loose end of a line that a train there would stand on the crossing
+	bool AtLooseEnd(Seg s, float t) => t < 5 && Links(s.A) == 1 || t > s.L - 5 && Links(s.B) == 1;
+
+	/// how far from the crossing a train on a still stands in the way of one on b: on a curve further than the angle says
+	static float Foul(Seg a, float t, Seg b) { float r = 0; foreach (int dir in new[] { 1, -1 }) for (float d = 2; d < 60; d += 2) { float at = t + d * dir; if (at < 0 || at > a.L) break; var q = TrackGeo.Point(a, at); var (u, e) = TrackGeo.Nearest(b, q.x, q.z); if (e > 3.9f || u < 0 || u > b.L) break; r = Math.Max(r, d + 1); } return r; }
+
 	/// all of them, until the track changes
 	public List<Diamond> Diamonds
 	{
@@ -41,7 +47,7 @@ public partial class TrackNet
 					foreach (var (ta, tb, angle) in Meets(a, b))
 					{
 						float y = TrackGeo.Y(a, ta); if (angle < DiamondAngle - 0.01f || MathF.Abs(y - TrackGeo.Y(b, tb)) > DiamondStep + 0.05f || TrackGeo.SpanAt(a.Spans, ta) != null || TrackGeo.SpanAt(b.Spans, tb) != null) continue;
-						var q = TrackGeo.Point(a, ta); l.Add(new Diamond { A = a, B = b, Ta = ta, Tb = tb, X = q.x, Z = q.z, Y = y, Angle = angle, R = ReachOf(angle), Key = $"x{a.Id}:{b.Id}:{(int)ta}" });
+						var q = TrackGeo.Point(a, ta); l.Add(new Diamond { A = a, B = b, Ta = ta, Tb = tb, X = q.x, Z = q.z, Y = y, Angle = angle, R = Math.Max(ReachOf(angle), Math.Max(Foul(a, ta, b), Foul(b, tb, a))), Key = $"x{a.Id}:{b.Id}:{(int)ta}" });
 					}
 				}
 			foreach (var d in l) foreach (var s in new[] { d.A, d.B }) { if (!diamondsOn.TryGetValue(s.Id, out var k)) diamondsOn[s.Id] = k = new(); k.Add(d); }
@@ -52,11 +58,12 @@ public partial class TrackNet
 
 	public partial class Near
 	{
-		internal List<Seg> All = new(); internal List<Station> Stops = new(); List<(float x, float z, float h, float r)> open;
+		internal List<Seg> All = new(); internal List<Station> Stops = new(); List<(float x, float z, float h, float k, float r)> open;   // k: how it curves there
+		
 		/// the same track, but with room for the lines that cross here
-		internal Near Crossed(List<(float x, float z, float h, float r)> at) { var n = (Near)MemberwiseClone(); n.open = at; return n; }
+		internal Near Crossed(List<(float x, float z, float h, float k, float r)> at) { var n = (Near)MemberwiseClone(); n.open = at; return n; }
 		internal int Opens => open?.Count ?? 0;
-		bool Opened(float x, float z) { if (open != null) foreach (var o in open) { float dx = x - o.x, dz = z - o.z, a = dx * MathF.Cos(o.h) + dz * MathF.Sin(o.h), l = dz * MathF.Cos(o.h) - dx * MathF.Sin(o.h); if (MathF.Abs(a) < o.r && MathF.Abs(l) < 1.2f + a * a / 160) return true; } return false; }
+		bool Opened(float x, float z) { if (open != null) foreach (var o in open) { float dx = x - o.x, dz = z - o.z, a = dx * MathF.Cos(o.h) + dz * MathF.Sin(o.h), l = dz * MathF.Cos(o.h) - dx * MathF.Sin(o.h); if (MathF.Abs(a) < o.r && MathF.Abs(l - o.k * a * a / 2) < 1.2f) return true; } return false; }
 	}
 }
 
@@ -65,7 +72,7 @@ public static partial class Planner
 	/// brings a line to the height of the lines it crosses, where that is not far off (most: metres) and not too steep: what is then left out of the track in its way, or null
 	static TrackNet.Near Across(BuildStart st, List<Piece> pieces, TNode snap, TrackNet.Near near, float most, float gmax, out string why)
 	{
-		why = null; if (near == null || near.Empty) return null; var hit = new List<(float s, float dy)>(); var open = new List<(float, float, float, float)>(); float s0 = 0, Lt = pieces.Sum(p => p.L);
+		why = null; if (near == null || near.Empty) return null; var hit = new List<(float s, float dy)>(); var open = new List<(float, float, float, float, float)>(); float s0 = 0, Lt = pieces.Sum(p => p.L);
 		foreach (var p in pieces)
 		{
 			var a = new Seg { X0 = p.X0, Z0 = p.Z0, H0 = p.H0, K = p.K, L = p.L };
@@ -76,7 +83,7 @@ public static partial class Planner
 					if (MathF.Abs(dy) > most) { why = $"Other track is in the way{at}, {MathF.Abs(dy):0.0} m {(dy > 0 ? "higher" : "lower")}: go over it with Up pieces, or come to its height and cross it there"; return null; }
 					if (TrackGeo.SpanAt(b.Spans, tb) != null) { why = $"Lines can't cross at one height on a bridge or in a tunnel{at}"; return null; }
 					if (near.Stops.Any(o => o.Seg == b.Id && MathF.Abs(o.T - tb) < o.Len / 2 + TrackNet.SideRoom / MathF.Sin(angle) + 2)) { why = $"A station is in the way{at}"; return null; }
-					var q = TrackGeo.Point(b, tb); float sin = MathF.Sin(angle); hit.Add((s0 + ta, dy)); open.Add((q.x, q.z, q.h, (TrackNet.SideRoom + 1.5f) / sin + 3));
+					var q = TrackGeo.Point(b, tb); float sin = MathF.Sin(angle); hit.Add((s0 + ta, dy)); open.Add((q.x, q.z, q.h, b.K, (TrackNet.SideRoom + 1.5f) / sin * 1.7f + 4));
 				}
 			s0 += p.L;
 		}

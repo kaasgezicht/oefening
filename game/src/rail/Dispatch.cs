@@ -15,6 +15,7 @@ namespace Trein;
 //  4. With no track free a train waits before the points, not on them, and chooses again as soon as one is free.
 //  6. First come, first served: every step the train that has waited longest at a red asks first (Trains.Step).
 //  7. A signal shows its lamps one way, but it divides the track for both: a train that comes from behind it also waits until the track beyond is free.
+//  8. A stretch with signals for one way only is a one-way track: trains follow each other over it signal by signal, and rules 2 and 3 (about who comes the other way) don't count.
 //  5. Trains that wait for each other in a circle all the same (an old save, a loop without enough signals): one backs up. Where that has not helped
 //     (every track of two termini full, each train on its way to the other one) one goes to the nearest free track, out of the way, and on from there.
 public partial class Trains
@@ -53,8 +54,11 @@ public partial class Trains
 	{
 		var b0 = net.BlockAt(s.Id, s.A == node ? 0 : s.L); int dir = s.A == node ? 1 : -1; var own = new List<string>(); float d = 0;
 		List<int> By(string but = null) { List<int> r = null; foreach (var b in own) if (b != but) foreach (int q in Holders(b, tr.Id)) { r ??= new(); if (!r.Contains(q)) r.Add(q); } return r; }
+		int with = 0, against = 0;   // signals on it for us, and for trains the other way
 		for (int g = 0; g < 20 && d < 3000; g++)
 		{
+			foreach (var q in net.SignalsOn(s.Id, dir)) if (q.Dir == dir) with++; else against++;
+			if (with > 1 && against == 0) { var b1 = own.Count > 0 ? own[0] : net.BlocksOn(s.Id).FirstOrDefault(b => b != b0); return (RedFor(b1, tr.Id) ? Holders(b1, tr.Id) : null, 0); }
 			foreach (var b in net.BlocksOn(s.Id)) if (b != b0 && !own.Contains(b)) own.Add(b);
 			d += s.L; int end = dir > 0 ? s.B : s.A; var J = net.Junction(end);
 			if (J != null)
@@ -98,7 +102,7 @@ public partial class Trains
 		var need = new List<string> { cur }; if (here == null && RedFor(cur, tr.Id)) return (need, Holders(cur, tr.Id));
 		if (!tr.Auto) return (need, Crosses(tr, e));
 		float clear = 0;   // the train's tail must come at least this far: past the signal and past the last points
-		bool fits = false; List<int> ahead = null;   // it has a place to stand; then only: who is on the line from there to the next choice
+		int with = 0, against = 0; bool fits = false; List<int> ahead = null;   // it has a place to stand; then only: who is on the line from there to the next choice
 		// the crossings on this piece as far as `to`: one it has to pass before it can stand must be free, and its tail must get clear of it
 		float seen = 0; bool own = here == null;   // own: still in the block this signal guards, where every crossing counts
 		List<int> Cross(float to)
@@ -109,7 +113,7 @@ public partial class Trains
 		{
 			seen = -99; foreach (var q in net.SignalsOn(s.Id, dir))
 			{
-				float at = (q.T - t) * dir; if (at < 0.5f) continue; if (Cross(at) is { } taken) return (need, taken); own = false;
+				float at = (q.T - t) * dir; if (at < 0.5f) continue; if (q.Dir == dir) with++; else against++; if (Cross(at) is { } taken) return (need, taken); own = false;
 				if (d + at - 8 - L >= clear) fits = true;   // room to stand before the next signal
 				var nb = net.BlockAt(s.Id, q.T + dir * 0.2f); if (nb == cur) continue;
 				if (fits) { cur = nb; if (RedFor(nb, tr.Id)) foreach (int o in Holders(nb, tr.Id)) { ahead ??= new(); if (!ahead.Contains(o)) ahead.Add(o); } continue; }
@@ -120,6 +124,7 @@ public partial class Trains
 			if (fits && J != null && s != J.Trunk) return (need, null);   // it stands on a track of its own, others can pass
 			if (J != null && s == J.Trunk)
 			{
+				if (fits && with > 0 && against == 0 && (ahead == null || ahead.All(o => ById(o) is not { } t || Onward(t).first == node))) return (need, null);   // a one-way track: it can stand at the next signal
 				var (i, by) = D == null ? (-1, null) : Pick(tr, J, node, D); if (by != null) return (need, by);
 				if (fits)
 				{
