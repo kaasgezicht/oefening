@@ -3,7 +3,8 @@ and moving part per vertex. Plain Python: no bake; Blender (bpy) is only used fo
 x forward, y up, z sideways, metres, rail top at y = 0. Edges are rounded by a small chamfer whose normals run on from the faces beside it (44 triangles a box).
 Materials: 0 matte paint, 1 metal, 2 glass, 3 dull, 4 lamp, 7 inside, 8 grain, 11 glossy paint.
 Moving parts (M.move): 1 turns with a wheel (axle x, y, radius) · 2 / 3 coupling rods (crank radius, 0, wheel radius), left / right · 4 connecting rod · 5 crosshead,
-piston rod, union link · 6 eccentric rod · 7 expansion link · 8 radius rod · 9 combination lever · 10 valve spindle (side 0 or 1, height, wheel radius)"""
+piston rod, union link · 6 eccentric rod · 7 expansion link · 8 radius rod · 9 combination lever · 10 valve spindle (side 0 or 1, height, wheel radius)
+12 loose cargo (floor under it, lowest level) · 13 a layer of cargo (from which load, where it hides)"""
 import gzip, math, os, struct
 import numpy as np
 V = lambda *a: np.array(a, float)
@@ -149,10 +150,11 @@ class Model:
         for z in (-.36, .36): M.tube([(x, y - .02, z), (x + e * .14, y - .04, z), (x + e * .2, y - .3, z * 1.05), (x + e * .16, y - .46, z * 1.1)], .028, (.07, .07, .075), 3, 7, 'hoses'); M.cyl((x + e * .165, y - .44, z * 1.1), (x + e * .15, y - .52, z * 1.1), .042, red, 0, 8, name='hoses')
     def text(M, s, o, right, up, h, col, mat=1, d=.012, bevel=.004):
         """figures of flat strokes: o = middle, right and up = the way they read"""
-        R, U = unit(right), unit(up); O = V(*o); nz = np.cross(R, U); w, t = h * .56, h * .15; seg = {'0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgcde', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg'}
-        P = {'a': (0, 1, 1, 0), 'd': (0, -1, 1, 0), 'g': (0, 0, 1, 0), 'b': (1, .5, 0, 1), 'c': (1, -.5, 0, 1), 'e': (-1, -.5, 0, 1), 'f': (-1, .5, 0, 1)}; adv = [h * (.35 if q in ' 1' else .82) for q in s]; x = -sum(adv) / 2
+        R, U = unit(right), unit(up); O = V(*o); nz = np.cross(R, U); w, t = h * .56, h * .15; seg = {'0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgcde', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg', 'A': 'abcefg', 'B': 'abcdefg', 'G': 'acdef', 'N': 'abcef', 'O': 'abcdef', 'P': 'abefg', 'R': 'abefgk', 'S': 'acdfg', 'T': 'amn'}
+        P = {'a': (0, 1, 1, 0), 'd': (0, -1, 1, 0), 'g': (0, 0, 1, 0), 'b': (1, .5, 0, 1), 'c': (1, -.5, 0, 1), 'e': (-1, -.5, 0, 1), 'f': (-1, .5, 0, 1), 'm': (0, .5, 0, 1), 'n': (0, -.5, 0, 1)}; adv = [h * (.35 if q in ' 1' else .82) for q in s]; x = -sum(adv) / 2
         for q, a in zip(s, adv):
             for g in seg.get(q, ''):
+                if g == 'k': d1 = R * (w - t) / 2 - U * (h - t) / 2; M.obox(O + R * (x + a / 2 + w * .12) - U * (h - t) * .25 + nz * d / 2, d1 * .5 * 1.1, unit(np.cross(nz, d1)) * t * .5, nz * d / 2, col, mat, bevel, 'figures'); continue
                 i, j, hz, vt = P[g]; cx = x + a / 2 + (0 if q == '1' else i * (w - t) / 2); M.obox(O + R * cx + U * j * (h - t) / 2 + nz * d / 2, R * (w / 2 if hz else t / 2), U * (h / 4 + t / 4 if vt else t / 2), nz * d / 2, col, mat, bevel, 'figures')
             x += a
 
@@ -162,7 +164,7 @@ class Model:
         boards with corners only where things meet: they are measured in their middle, or the whole wall goes dark"""
         try: import bpy; from mathutils.bvhtree import BVHTree; from mathutils import Vector
         except ImportError: print('no bpy: without soft shadow'); return
-        tree = BVHTree.FromPolygons([tuple(q) for q in M.p], M.t); ga = math.pi * (3 - 5 ** .5); done = {}; mid = {}
+        tree = BVHTree.FromPolygons([tuple(q) for q in M.p], [t for t in M.t if M.a[t[0]][0] not in (12, 13)]); ga = math.pi * (3 - 5 ** .5); done = {}; mid = {}
         for i, t in enumerate(M.t):
             if M.of[i][1] in flat: [mid.setdefault(int(q), []).append(sum(M.p[k] for k in t) / 3) for q in t]
         dirs = [(math.sqrt((k + .5) / rays), k * ga, math.sqrt(1 - (k + .5) / rays)) for k in range(rays)]

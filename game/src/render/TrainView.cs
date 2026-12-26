@@ -86,6 +86,8 @@ public partial class TrainView : Node3D
 		return s;
 	}
 
+	/// people at a coach's windows; how full a wagon is (its load is a part of the model: art/trains.py), in steps of 1 %
+	public static float Fill(Veh v) => v.Kind == "coach" ? 0.55f : v.Kind == "wagon" && v.Cargo is "grain" or "wood" ? MathF.Round(Math.Clamp(v.Load / Veh.WagonCap, 0, 1) * 100) / 100 : 0;
 	/// the place between two ticks: a tick turns a vehicle by a degree at most, so its axes are simply mixed (InterpolateWith works out whole rotations, which is far dearer)
 	static Transform3D Between(in Transform3D p, in Transform3D q, float a)
 	{
@@ -108,7 +110,7 @@ public partial class TrainView : Node3D
 				var mi = s.Cars[i]; if (mi == null) continue;
 				var x = Between(tr.Prev[i], tr.Pose[i], a);
 				if (tr.Shake > 0) x.Origin += new Vector3(0, MathF.Sin((float)Time.GetTicksMsec() * 0.06f) * 0.05f * tr.Shake, 0);
-				var col = new Color(dist, lamps, tr.Veh[i].Kind == "coach" ? 0.55f : 0, 0); nv++;
+				var col = new Color(dist, lamps, Fill(tr.Veh[i]), 0); nv++;
 				if (i == 0) SteamStep(s, x, (float)delta);
 				if (Level(s, i, x, col)) { if (s.X[i] != x) { s.X[i] = x; if (i == 0) s.Smoke.Position = x * LocoKind.Of(tr).Chim; } continue; }
 				if (s.X[i] != x) { s.X[i] = x; mi.Transform = x; if (s.Dark[i] != null) s.Dark[i].Transform = x; if (i == 0) s.Smoke.Position = x * LocoKind.Of(tr).Chim; }

@@ -4,14 +4,15 @@ vehicle's own middle at the end (rail/Trains.cs: Veh.Len). A second or two per m
 import os, sys
 from math import pi, cos, sin, sqrt, hypot, atan2
 H = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [H + '/lib', H + '/../tools']
+import numpy as np
 import veh, valve_gear as G
 from veh import V, Model
 BK, DK, RD, RD2, ST, ST2, BR, GD = (.125, .13, .145), (.10, .10, .11), (.66, .10, .085), (.52, .08, .065), (.60, .61, .64), (.40, .41, .43), (.84, .66, .32), (.88, .72, .36)
 IN, LIN, WD, CO, LAMP, GLASS, COPPER = (.36, .38, .33), (.62, .66, .56), (.42, .29, .18), (.05, .05, .055), (1, .92, .75), (.75, .84, .86), (.72, .42, .26)
 # what each level leaves out: 1 what is smaller than 4 cm, 2 what is smaller than 15 cm, 3 all but the outline
 S1 = ('rivets', 'gauges', 'figures', 'hoses', 'small', 'handrail')
-S2 = S1 + ('coupling', 'pipes', 'axles', 'springs', 'hubs', 'bands', 'steps', 'valves', 'brakes', 'glassbars', 'inside', 'lines', 'seats', 'panels')
-S3 = S2 + ('spokes', 'foot', 'floor', 'cylinders', 'weights', 'gear', 'lamps', 'plates', 'rims', 'buffers', 'cyl', 'bogie', 'glass', 'pans', 'posts', 'clear', 'lights', 'seats', 'panels')
+S2 = S1 + ('rings', 'coupling', 'pipes', 'axles', 'springs', 'hubs', 'bands', 'steps', 'valves', 'brakes', 'glassbars', 'inside', 'lines', 'seats', 'panels')
+S3 = S2 + ('spokes', 'rims2', 'foot', 'floor', 'cylinders', 'weights', 'gear', 'lamps', 'plates', 'rims', 'buffers', 'cyl', 'bogie', 'glass', 'pans', 'posts', 'clear', 'lights', 'seats', 'panels')
 SKIP = ((), S1, S2, S3)
 
 def lamp(M, x, y, z, e, r=.115):
@@ -460,6 +461,157 @@ def coach(c1, c2, no, royal=False):
     return make
 
 
+# ---- goods wagons on two axles: 10.1 m over buffers, as our couplings ask (the A2 had 9.6). What they carry is part of the model and follows how full they are (moves 12, 13)
+BROWN, GREY = (.47, .22, .15), (.36, .37, .37)
+def under(M, ax, frame=DK):
+    """what all wagons stand on: solebars, headstocks, buffers, axles in W-irons under leaf springs, brake blocks and their rods"""
+    for s in (-1, 1):
+        M.box((0, 1.06, s * 1.02), (8.84, .24, .08), frame, 3, .012, 'frame'); M.box((0, .945, s * .99), (8.84, .02, .15), frame, 3, 0, 'bands')
+        for x in (-ax, ax):
+            for d in (-1, 1):
+                M.bar((x + d * .52, .95), (x + d * .17, .34), s * 1.03, .09, .035, frame, 3, name='bogie'); M.tube([(x + d * .72, .93, s * 1.05), (x + d * .60, .80, s * 1.05)], .022, DK, 3, 5, 'small'); M.box((x + d * .575, .52, s * .75), (.07, .34, .12), DK, 3, .01, 'brakes')
+            M.box((x, .34, s * 1.03), (.46, .05, .035), DK, 3, 0, 'brakes'); M.box((x, .52, s * 1.05), (.27, .30, .15), DK, 3, .02, 'bogie'); M.cyl((x, .52, s * 1.12), (x, .52, s * 1.15), .085, ST2, 1, 12, name='small')
+            for k in range(5) if M.level < 1 else (2,): M.box((x, .705 + k * .028, s * 1.05), (1.24 - k * .21, .024, .09), DK, 3, 0, 'springs')
+    for x in (-ax, ax):
+        M.axle(x, .5, DK, .07, 1.0)
+        for z in (-.75, .75): M.wheel(x, .5, z, (.16, .15, .15), lite=True)
+    for x in (-ax * .5, ax * .5): M.box((x, 1.02, 0), (.12, .2, 2.0), DK, 3, 0, 'frame')
+    M.tube([(-ax + .6, .55, .1), (ax - .6, .55, .1)], .025, DK, 3, 6, 'pipes'); M.lathe((.5, .74, -.35), (1, 0, 0), [(0, 0), (0, .15), (.40, .15), (.42, .05), (.7, .03), (.7, 0)], DK, 3, 12, name='valves')
+    for s in (-1, 1): M.bar((-.9, .72), (1.5, .62), s * 1.12, .05, .025, DK, 3, 0, 'pipes')
+    for e in (-1, 1):
+        M.box((e * 4.46, 1.05, 0), (.10, .30, 2.56), frame, 3, .015, 'beam'); M.coupling(e * 4.50, e, 1.03)
+        for z in (-.875, .875): M.buffer(e * 4.51, e, z, y=1.05, L=.54)
+        M.tube([(e * 4.52, .92, 1.15), (e * 4.52, .52, 1.15), (e * 4.52, .52, .80)], .018, DK, 3, 6, 'steps')
+
+def covered(col, no, mail=False):
+    def make(level=0):
+        """the German standard covered wagon A2 (docs/trains.md): upright boards behind a steel frame with diagonals, a sliding door, hatches, a round roof and a brakeman's cabin"""
+        M = Model(level, SKIP[level]); under(M, 2.25); z, dk, roofc = 1.35, tuple(q * .72 for q in col), (.40, .39, .37); a, b = (-4.36, 3.55) if not mail else (-4.36, 4.36); m = (a + b) / 2; low = level > 1; white = (.88, .86, .78)
+        M.box((0, 1.21, 0), (8.86, .07, 2.6), (.36, .28, .20), 3, .008, 'boards')
+        posts = [a + .05, a + 1.35, a + 2.62, b - 2.62, b - 1.35, b - .05]; dl, dr = posts[2], posts[3]; [M.box(((p + q) / 2, 2.34, 0), (q - p, 2.2, 2 * z), col, 0, 0, 'side') for p, q in ((a, dl), (dl, dr), (dr, b))]   # (three: the shade behind the door stays there)
+        win = (-2.3, 2.3) if mail else ()
+        for s in (-1, 1):
+            n = round((b - a) / .16)
+            for k in range(1, n):
+                x = a + (b - a) * k / n
+                if not dl < x < dr and not any(abs(x - w) < .56 for w in win): M.face((x, 2.34, s * (z + .004)), .016, 2.18, s, dk, 0, 'lines')
+            for x in posts: M.box((x, 2.34, s * (z + .025)), (.075, 2.2, .05), dk, 3, 0, 'bands')
+            for y in (1.29, 3.42): M.box((m, y, s * (z + .025)), (b - a, .075, .05), dk, 3, 0, 'bands')
+            if not mail:
+                for p, q in ((posts[0], posts[1]), (posts[5], posts[4])): M.bar((p, 1.32), (q, 3.38), s * (z + .02), .06, .035, dk, 3, 0, 'bands')
+                for x in ((posts[1] + dl) / 2, (dr + posts[4]) / 2):   # hatches with slats
+                    M.box((x, 3.02, s * (z + .02)), (.86, .52, .04), dk, 3, .006, 'plates')
+                    for k in range(4): M.obox((x, 2.84 + k * .12, s * (z + .045)), (.38, 0, 0), (0, .035, s * .022), (0, -.006, .006), col, 0, 0, 'small')
+            # the door on its rail
+            c, h = (dl + dr) / 2, (dr - dl) / 2 - .12
+            M.box((c, 2.33, s * (z + .055)), (2 * h, 2.1, .05), col, 0, .008, 'plates')
+            for k in range(1, 12): M.face((c - h + 2 * h * k / 12, 2.33, s * (z + .083)), .014, 2.02, s, dk, 0, 'lines')
+            for x, y, w, q in ((c, 1.31, 2 * h, .07), (c, 3.35, 2 * h, .07), (c - h + .04, 2.33, .07, 2.1), (c + h - .04, 2.33, .07, 2.1), (c, 2.33, 2 * h, .07)): M.box((x, y, s * (z + .09)), (w, q, .03), dk, 3, 0, 'bands')
+            M.box((c + h, 3.46, s * (z + .08)), (4 * h, .05, .04), DK, 3, 0, 'pipes'); M.tube([(c - h + .12, 1.9, s * (z + .10)), (c - h + .12, 1.95, s * (z + .16)), (c - h + .12, 2.25, s * (z + .16)), (c - h + .12, 2.3, s * (z + .10))], .015, ST2, 1, 6, 'handrail')
+            for x in (c - h + .2, c + h - .2): M.cyl((x, 3.45, s * (z + .10)), (x, 3.45, s * (z + .13)), .07, DK, 3, 10, bevel=0, name='small')
+            M.box((c, 1.13, s * (z + .02)), (2 * h, .04, .22), (.36, .28, .20), 3, .006, 'steps')
+            if mail:
+                M.face((m, 1.62, s * (z + .012)), b - a, .24, s, (.93, .72, .14), 0, 'windows'); M.face((c, 1.62, s * (z + .092)), 2 * h - .14, .24, s, (.93, .72, .14), 0, 'windows')
+                for x in win:
+                    M.face((x, 2.80, s * (z + .012)), .96, .52, s, GLASS, 2, 'windows')
+                    for d in (-.5, 0, .5): M.box((x + d, 2.80, s * (z + .02)), (.05, .58, .03), dk, 11, 0, 'glassbars')
+                    for d in (-.28, .28): M.box((x, 2.80 + d, s * (z + .02)), (1.04, .05, .03), dk, 11, 0, 'glassbars')
+                    M.text('POST', (x, 2.18, s * (z + .008)), (s, 0, 0), (0, 1, 0), .26, (.93, .72, .14), 0, .008, 0)
+            else: M.text(no, (posts[1] + .62, 1.98, s * (z + .008)), (s, 0, 0), (0, 1, 0), .17, white, 0, .008, 0); M.text('15 T', (posts[4] - .62, 1.98, s * (z + .008)), (s, 0, 0), (0, 1, 0), .13, white, 0, .008, 0)
+        n = (7, 5, 3, 2)[level]; arc = [(3.44 + .34 * (1 - (2 * t - 1) ** 2), -1.44 + 2.88 * t) for t in [i / n for i in range(n + 1)]]; x0, x1 = a - .08, b + .08
+        M.loft([[(x, y, q) for y, q in arc] for x in (x0, x1)], roofc, 3, -1, 'roof'); M.loft([[(x, y - .05, q) for y, q in arc] for x in (x0, x1)], roofc, 3, 1, 'roof')
+        for e, x in ((-1, x0), (1, x1)): M.add([V(x, y, q) for y, q in arc] + [V(x, 3.38, 1.44), V(x, 3.38, -1.44)], [V(e, 0, 0)] * (n + 3), [(0, i, i + 1) for i in range(1, n + 2)], dk, 0, 'roof')
+        for s in (-1, 1): M.box(((x0 + x1) / 2, 3.42, s * 1.44), (x1 - x0, .07, .03), dk, 3, 0, 'roof')
+        for x in (m - 2, m + 2) if mail else (): M.lathe((x, 3.76, 0), (0, 1, 0), [(0, .08), (.08, .07), (.08, .15), (.12, .16), (.18, 0)], DK, 3, 12, name='valves')
+        for e, x in ((-1, a), (1, b)):   # ends
+            for q in (-.7, .7): M.box((x + e * .03, 2.36, q), (.06, 2.2, .08), dk, 3, 0, 'bands')
+            for k in range(1, 16): M.obox((x + e * .004, 2.34, -z + 2 * z * k / 16), (0, 1.08, 0), (0, 0, .008), (e * .002, 0, 0), dk, 0, 0, 'lines')
+            M.lathe((x + e * .02, 1.9, 1.18), (e, 0, 0), [(0, .03), (.06, .03), (.07, .07), (.20, .09), (.21, .06), (.15, 0)], (.55, .10, .08), 0, 10, name='small')
+        if not mail:   # the brakeman sits high enough to look along the roofs
+            x = 3.98; w = .40
+            M.box((x, 2.95, 0), (2 * w, 1.70, 1.10), col, 0, 0, 'side')
+            for q in (-.55, .55):
+                for d in (-w + .02, w - .02): M.box((x + d, 2.95, q), (.06, 1.70, .05), dk, 3, 0, 'bands')
+                M.face((x, 3.40, q + (.012 if q > 0 else -.012)), .46, .46, 1 if q > 0 else -1, GLASS, 2, 'windows'); s = 1 if q > 0 else -1
+                M.tube([(x + .30, 1.25, s * .72), (x + .30, 2.75, s * .72), (x + .30, 2.85, s * .57)], .016, DK, 3, 6, 'small')
+                for y in (1.55, 1.85): M.box((x, y, s * .78), (.46, .03, .26), (.36, .28, .20), 3, 0, 'steps')
+            M.box((x + w + .006, 3.42, 0), (.012, .40, .60), GLASS, 2, 0, 'windows'); M.box((x, 2.06, 0), (.86, .08, 1.7), DK, 3, 0, 'boards')
+            for d in (-.75, .75): M.box((x + .36, 1.64, d), (.05, .84, .05), DK, 3, 0, 'posts')
+            q = [(3.80 + .16 * (1 - (2 * i / n - 1) ** 2), -.66 + 1.32 * i / n) for i in range(n + 1)]
+            M.loft([[(u, y, v) for y, v in q] for u in (x - .5, x + .5)], roofc, 3, -1, 'roof'); M.loft([[(u, y - .04, v) for y, v in q] for u in (x - .5, x + .5)], roofc, 3, 1, 'roof')
+        return M
+    return make
+
+GRAIN = (.86, .68, .36)
+def hopper(level=0):
+    """a self-emptying hopper: two chutes with doors between the wheels, open on top; the grain in it rises with the load"""
+    M = Model(level, SKIP[level]); under(M, 2.8); C, C2, IC = (.44, .25, .18), (.33, .19, .14), (.30, .20, .15); yB, yT, zO, zI = 2.42, 3.62, 1.40, 1.18; n9 = 0
+    prof = [(-4.22, yB), (-2.7, 1.35), (-.75, 1.35), (0, 2.1), (.75, 1.35), (2.7, 1.35), (4.22, yB)]
+    for s in (-1, 1):
+        M.plate([(-4.22, yB), (4.22, yB), (4.40, yT), (-4.40, yT)], s * (zO - .05), s * zO, C, n9, 'side')
+        for p, q in zip(prof, prof[1:]): M.plate([p, q, (q[0], yB), (p[0], yB)] if p[1] < yB and q[1] < yB else [p, q, (q[0], yB)] if p[1] == yB else [p, q, (p[0], yB)], s * (zI - .04), s * zI, C, n9, 'side')
+        M.box((0, yB, s * (zO + zI - .02) / 2), (8.44, .05, zO - zI + .06), C2, n9, 0, 'side'); M.box((0, yB + .03, s * (zO + .03)), (8.5, .09, .08), C2, n9, .01, 'bands'); M.box((0, yT - .02, s * (zO + .03)), (8.9, .09, .10), C2, n9, .012, 'rims2')
+        for x in (-3.4, -2.04, -.68, .68, 2.04, 3.4): M.box((x, (yB + yT) / 2, s * (zO + .03)), (.09, yT - yB, .06), C2, n9, 0, 'bands')
+        for x in (-2.7, -.75, .75, 2.7): M.box((x, (1.35 + yB) / 2, s * (zI + .03)), (.08, yB - 1.35, .06), C2, n9, 0, 'bands')
+        for p, q in (((-4.1, 2.38), (-2.72, 1.42)), ((4.1, 2.38), (2.72, 1.42)), ((-.72, 1.40), (0, 2.08)), ((.72, 1.40), (0, 2.08))): M.bar(p, q, s * (zI + .03), .08, .05, C2, n9, 0, 'bands')
+        for y in (yB + .10, yT - .10): M.rivets((-4.2, y, s * (zO + .004)), (4.2, y, s * (zO + .004)), 34, (0, 0, s), C2, n9, .014)
+        M.text('GRAAN', (-1.36, 3.12, s * (zO + .008)), (s, 0, 0), (0, 1, 0), .26, (.90, .80, .52), 0, .008, 0); M.text('20 T', (1.36, 3.12, s * (zO + .008)), (s, 0, 0), (0, 1, 0), .18, (.90, .86, .76), 0, .008, 0)
+        for x in (-1.72, 1.72):   # the doors and their gear
+            M.obox((x, 1.24, s * .60), (.95, 0, 0), (0, .10, s * .22), (0, -.02, s * .01), C2, n9, .01, 'pans'); M.cyl((x - .8, 1.22, s * .86), (x + .8, 1.22, s * .86), .035, DK, 3, 8, name='pipes')
+        for x in (3.62, 4.02): M.tube([(x, 1.2, s * (zO + .13)), (x, yT + .14, s * (zO + .13)), (x, yT + .14, s * (zO + .02))], .018, C2, n9, 6, 'small')
+        for k in range(8): M.tube([(3.62, 1.35 + k * .30, s * (zO + .13)), (4.02, 1.35 + k * .30, s * (zO + .13))], .014, C2, n9, 5, 'small')
+    for p, q in zip(prof, prof[1:]): M.bar(p, q, 0, .04, 2 * zI, IC, n9, 0, 'side')
+    for e in (-1, 1):
+        M.bar((e * 4.22, yB), (e * 4.40, yT), 0, .05, 2 * zO, C, n9, 0, 'side'); M.box((e * 4.40, yT - .02, 0), (.10, .09, 2 * zO + .16), C2, n9, .012, 'rims2'); M.box((e * 4.25, yB + .03, 0), (.10, .09, 2 * zO + .1), C2, n9, 0, 'bands')
+        for z in (-.9, 0, .9): M.bar((e * 4.27, yB), (e * 4.44, yT), z, .05, .08, C2, n9, 0, 'bands'); M.bar((e * 4.1, 2.38), (e * 4.1, 1.18), z, .08, .08, C2, n9, 0, 'posts') if z else None
+    M.box((0, 1.40, 0), (1.0, .46, 1.3), C2, n9, .02, 'pans'); M.lathe((-4.46, 2.0, -.72), (-1, 0, 0), [(0, .15), (.02, .17), (.04, .15), (.02, .13), (0, .15)], ST2, 1, 16, name='small')
+    # grain: over each chute a heap; every point knows the floor below it
+    nx, nz = ((40, 12), (24, 8), (12, 4), (8, 2))[level]; X, Z = 4.33, 1.345
+    def floor(x, z):
+        if abs(z) > zI - .04 or abs(x) >= 4.22: return yB + .025
+        return next(p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0]) for p, q in zip(prof, prof[1:]) if x <= q[0])
+    H = lambda x, z: 3.36 + .42 * max(0, *(1 - (abs(x - c) / 2.7) ** 1.6 - (abs(z) / 1.75) ** 2 * .8 for c in (-1.72, 1.72))) + .018 * sin(x * 3.1 + z * 5.7) * sin(x * 1.7 - z * 2.3)
+    zs = sorted({-Z, Z, -zI + .03, zI - .03, *[(-1 + 2 * j / (nz - 2)) * (zI - .05) for j in range(nz - 1)]}) if nz > 2 else [-Z, -zI + .03, -zI + .05, 0, zI - .05, zI - .03, Z]   # (a line on either side of the ledge, and of every bend in the chutes)
+    xs = sorted({round(q, 3) for q in [-X + 2 * X * i / nx for i in range(nx + 1)] + [p[0] for p in prof]})
+    if level > 2: xs, zs = [-X, -2.7, -1.72, -.75, 0, .75, 1.72, 2.7, X], [-zI + .05, 0, zI - .05]
+    nx, nz = len(xs) - 1, len(zs) - 1; P, N, T, A = [], [], [], []
+    for j in range(nz + 1):
+        for i in range(nx + 1):
+            x, z = xs[i], zs[j]; h = .05; n = V((H(x - h, z) - H(x + h, z)) / (2 * h), 1, (H(x, z - h) - H(x, z + h)) / (2 * h)); P.append(V(x, H(x, z), z)); N.append(n / np.linalg.norm(n)); A.append(floor(x, z))
+    for j in range(nz):
+        for i in range(nx): k = j * (nx + 1) + i; T += [(k, k + nx + 1, k + nx + 2), (k, k + nx + 2, k + 1)]
+    at = len(M.p); M.move(12, 0, 1.33, 1); M.add(P, N, T, GRAIN, 8, 'load'); M.move()
+    for i, y in enumerate(A): M.a[at + i] = (12, y, 1.33, 1)
+    return M
+
+def stake(level=0):
+    """a flat wagon with stakes; logs lie on it in three layers (5, 4, 3), as the sawmill's crane counts them"""
+    M = Model(level, SKIP[level]); under(M, 2.8); W2 = (.45, .33, .23)
+    M.box((0, 1.175, 0), (8.86, .05, 2.6), W2, 3, 0, 'deck')
+    for k in range(1, 40): M.obox((-4.43 + k * .2215, 1.2025, 0), (.008, 0, 0), (0, .002, 0), (0, 0, 1.28), (.24, .17, .12), 3, 0, 'lines')
+    for s in (-1, 1):
+        M.box((0, 1.16, s * 1.315), (8.86, .13, .03), DK, 3, 0, 'bands')
+        for x in (-3.9, -2.34, -.78, .78, 2.34, 3.9):
+            M.box((x, 1.86, s * 1.27), (.09, 1.42, .08), DK, 3, .008 if level < 1 else 0, 'stakes'); M.box((x, 1.16, s * 1.35), (.20, .20, .08), DK, 3, 0, 'bands'); M.lathe((x, 2.57, s * 1.27), (0, 1, 0), [(0, .035), (.04, .035), (.05, .055), (.07, .055), (.08, 0)], RD, 0, 8, name='small')
+        M.text('B 2042', (0, 1.06, s * 1.064), (s, 0, 0), (0, 1, 0), .13, (.88, .86, .78), 0, .006, 0)
+    for e in (-1, 1): M.box((e * 4.40, 1.33, 0), (.05, .26, 2.5), W2, 3, .01, 'boards'); M.lathe((e * 4.44, 1.75, -.8), (e, 0, 0), [(0, .13), (.02, .15), (.03, .13), (.01, .12), (0, .13)], ST2, 1, 16, name='small'); M.tube([(e * 4.45, 1.1, -.8), (e * 4.45, 1.75, -.8)], .018, DK, 3, 6, 'small')
+    for x in (-2.8, 0, 2.8): M.box((x, 1.225, 0), (.16, .06, 2.3), (.30, .22, .16), 3, 0, 'boards')
+    bark, wood = (.43, .30, .20), (.84, .66, .43); r = .21
+    for k in range(3):
+        n = 5 - k; y = 1.255 + r + k * .364; M.move(13, (.02, .36, .69)[k], 1.18, 1)
+        if level > 2: M.box((0, y, 0), (7.6, .38, n * .42 - .02), bark, 0, 0, 'load')
+        else:
+            for i in range(n):
+                z = (i - (n - 1) / 2) * .422; q = (i * 7 + k * 5) % 4; x0, x1 = -3.8 + (i % 2) * .12, 3.8 - (i + k) % 3 * .11; rs = r * (1 - .02 * q); tint = tuple(c * (.88 + .08 * q) for c in bark)
+                prof = [(0, rs), (x1 - x0, rs * .95)] if level else [(0, rs - .015), (.02, rs), ((x1 - x0) * .5, rs * .985), (x1 - x0 - .02, rs * .94), (x1 - x0, rs * .94 - .015)]
+                M.lathe((x0, y, z), (1, 0, 0), prof, tint, 0, (12, 8, 6)[level], name='load')
+                for e, x, R in ((-1, x0, prof[0][1]), (1, x1, prof[-1][1])):
+                    M.lathe((x - e * .001, y, z), (e, 0, 0), [(0, R), (.0015, R * .97), (.002, 0)] if level else [(.001, R), (.002, 0)], wood, 0, (12, 8, 6)[level], name='load')
+                    if level < 1: M.lathe((x, y, z), (e, 0, 0), [(.0025, R * .55), (.003, R * .47)], (.66, .47, .28), 0, 12, name='load')
+        M.move()
+    return M
+
+
 def check(n, M):
     if n not in ('loco01', 'tender01'): return
     """the model's side view (red) over the drawing: <scratch or .>/check-<name>.png"""
@@ -470,7 +622,8 @@ def check(n, M):
     red = Image.new('RGB', im.size, (255, 90, 70)); im = Image.composite(Image.blend(im, red, .45), im, o); f = os.path.join(os.environ.get('OUT', '.'), f'check-{n}.png'); im.save(f); lo, hi = M.bounds(); print(n, 'length', round(hi[0] - lo[0], 3), 'height', round(hi[1], 3), 'width', round(hi[2] - lo[2], 3), '→', f)
 
 ALL = {'loco01': loco01, 'tender01': tender01, 'loco': loco, 'tender': tender,
-       'coachRed': coach((.66, .17, .14), (.94, .87, .70), '101'), 'coachGreen': coach((.17, .40, .27), (.94, .88, .72), '102'), 'coachRoyal': coach((.12, .18, .44), (.95, .89, .74), '1', True)}
+       'coachRed': coach((.66, .17, .14), (.94, .87, .70), '101'), 'coachGreen': coach((.17, .40, .27), (.94, .88, .72), '102'), 'coachRoyal': coach((.12, .18, .44), (.95, .89, .74), '1', True),
+       'wagon1': covered(BROWN, '40 217'), 'wagon2': covered((.20, .47, .31), '7', True), 'wagon3': stake, 'hopper': hopper}
 if __name__ == '__main__':
     op = [a for a in sys.argv[1:] if a[:2] == '--']
     for n in [a for a in sys.argv[1:] if a[:2] != '--'] or ALL:
@@ -483,5 +636,5 @@ if __name__ == '__main__':
             if '--flicker' in op:
                 if l == 0: M.flicker()
                 continue
-            if l < 3: M.shade((40, 24, 16)[l], flat=('side', 'lines', 'roof', 'clear', 'glassbars', 'panels', 'bands') if n.startswith('coach') else ())
+            if l < 3: M.shade((40, 24, 16)[l], flat=('side', 'lines', 'roof', 'clear', 'glassbars', 'panels', 'bands', 'deck', *(('plates', 'windows') if n[0] != 'c' else ())) if n[:5] in ('coach', 'wagon', 'hoppe') else ())
             M.save(n if l == 0 else f'{n}@{l}')

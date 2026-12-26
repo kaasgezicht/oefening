@@ -32,7 +32,7 @@ public class Veh
 	// js/train.js wagonMesh(t): the goods wagons by what they carry (grain: the hopper)
 	public static readonly string[] Cargos = { "produce", "mail", "grain", "wood" };
 	public static readonly string[] CargoNames = { "Produce", "Mail", "Grain", "Timber" };
-	public static Veh Wagon(string cargo) => new() { Kind = "wagon", Cargo = cargo, Model = cargo switch { "grain" => "hopper", "produce" => "wagon1", "mail" => "wagon2", _ => "wagon3" }, Len = 9.4f, Pf = 2.8f, Pr = -2.8f, M = 16000 };
+	public static Veh Wagon(string cargo) => new() { Kind = "wagon", Cargo = cargo, Model = cargo switch { "grain" => "hopper", "produce" => "wagon1", "mail" => "wagon2", _ => "wagon3" }, Len = 9.4f, Pf = cargo is "produce" or "mail" ? 2.25f : 2.8f, Pr = cargo is "produce" or "mail" ? -2.25f : -2.8f, M = 16000 };
 	public static Veh Of(string code) => code switch
 	{
 		"coach0" => Coach(0), "coach1" => Coach(1), "coach2" => RoyalCoach(),

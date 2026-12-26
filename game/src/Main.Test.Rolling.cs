@@ -50,12 +50,38 @@ public partial class Main
 			}
 			Check(MathF.Abs(apart) < 0.03f && MathF.Abs(low) < 0.04f && panes.Count == 32 && off == 0, $"rolling: {c}: {apart:0.00} m between the buffers of two coaches, wheels {low:0.00} m over the rail, {panes.Count} of 32 windows where the people sit ({off} elsewhere)");
 		}
+		// ---- the goods wagons: buffers that meet, axles where the game puts them, and a load that follows how full they are, on every level, inside the wagon
+		foreach (string cargo in Veh.Cargos)
+		{
+			var v = Veh.Wagon(cargo); var m = WebModels.Get(v.Model); float apart = v.Len + Trains.Couple - (m.Box.End.X - m.Box.Position.X); var axles = new HashSet<float>(); bool inside = true, all = true; int layers = 0, rows = 0; float low = 9, high = 0;
+			foreach (var (l, k) in V.LevelsOf(v.Model).Select((l, k) => (l, k)))
+			{
+				var at = new HashSet<float>(); int loose = 0;
+				for (int q = 0; q < l.Mesh.GetSurfaceCount(); q++)
+				{
+					var arr = l.Mesh.SurfaceGetArrays(q); var vs = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array(); var c1 = arr[(int)Mesh.ArrayType.Custom1].AsFloat32Array();
+					for (int i = 0; i < vs.Length; i++)
+					{
+						float ty = c1[i * 4], a = c1[i * 4 + 1], b = c1[i * 4 + 2]; if (ty == 1) axles.Add(MathF.Round(a, 2)); if (ty == 13) { at.Add(a); inside &= MathF.Abs(vs[i].Z) < 1.23f && vs[i].Y > 1.2f; }
+						if (ty != 12) continue; loose++; for (float f = 0; f <= 1; f += 0.25f) { float y = MathF.Max(a - 0.02f, Mathf.Lerp(b, vs[i].Y, f)); if (f == 0) low = MathF.Min(low, y - a); if (f == 1) high = MathF.Max(high, y); inside &= y >= a - 0.021f && (MathF.Abs(vs[i].Z) <= 1.151f || y > 2.42f); }   // (as the shader does: art/trains.py, hopper)
+					}
+				}
+				if (k == 0) { layers = at.Count; rows = loose; } all &= at.Count == layers && loose > 0 == rows > 0;
+			}
+			bool right = cargo switch { "wood" => layers == 3 && rows == 0, "grain" => rows > 100 && layers == 0 && low < 0 && high > 3.6f, _ => rows == 0 && layers == 0 };
+			Check(MathF.Abs(apart) < 0.03f && axles.Count == 2 && axles.Contains(v.Pf) && axles.Contains(v.Pr) && inside && all && right, $"rolling: {v.Model} ({cargo}): {apart:0.00} m between buffers, axles at {string.Join(" and ", axles)} m ({v.Pf}), {layers} layers, {rows} points of loose cargo, inside the wagon ({inside}), on every level ({all})");
+		}
+		{
+			var keep = L.ToList(); var c = Cam.Target; L.Clear(); L.AddRange(Fleet(1, i => new Vector3(c.X, 60, c.Z))); var t = L[0]; t.Veh.RemoveAt(1); t.Veh.Add(Veh.Wagon("wood")); t.Veh.Add(Veh.Wagon("mail")); t.Veh.RemoveAt(0); t.Pose = t.Prev = new[] { new Transform3D(Basis.Identity, new Vector3(c.X, 60, c.Z - 500)), new Transform3D(Basis.Identity, new Vector3(c.X - 11, 60, c.Z - 500)) }; t.Grade = new float[2]; var got = new List<float>();
+			foreach (float load in new[] { 0f, 9f, 20f }) { t.Veh[0].Load = t.Veh[1].Load = load; await Frames(3); var n = V.FindChildren("wagon3_far*", "MultiMeshInstance3D", true, false).OfType<MultiMeshInstance3D>().FirstOrDefault(q => q.Visible); if (n != null) got.Add(n.Multimesh.Buffer[14]); }
+			Check(got.Count == 3 && got[0] == 0 && MathF.Abs(got[1] - 0.45f) < 0.02f && got[2] > 0.98f && TrainView.Fill(t.Veh[1]) == 0, $"rolling: a timber wagon with 0, 9 and 20 t is drawn {string.Join(", ", got.Select(q => $"{q:0.00}"))} full; a mail van shows nothing of it"); L.Clear(); L.AddRange(keep); await Frames(2);
+		}
 		// ---- four levels, each much lighter; what is left has the same outline
-		foreach (var name in new[] { "loco01", "tender01", "loco", "tender", "coachRed", "coachGreen", "coachRoyal" })
+		foreach (var name in new[] { "loco01", "tender01", "loco", "tender", "coachRed", "coachGreen", "coachRoyal", "wagon1", "wagon2", "wagon3", "hopper" })
 		{
 			var lv = V.LevelsOf(name); var tris = lv?.Select(m => m.Tris).ToArray(); if (tris == null) { Check(false, $"rolling: {name} has no levels"); continue; }
 			float Off(int l) { var (a, b) = (lv[0].Box, lv[l].Box); return MathF.Max((a.Position - b.Position).Abs()[(int)(a.Position - b.Position).Abs().MaxAxisIndex()], (a.End - b.End).Abs()[(int)(a.End - b.End).Abs().MaxAxisIndex()]); }
-			Check(tris[0] is > 18000 and < 60000 && tris[1] < tris[0] * 0.5f && tris[2] < tris[0] * 0.2f && tris[3] < tris[0] * 0.05f && Off(1) < 0.1f && Off(2) < 0.4f && Off(3) < 0.8f, $"rolling: {name} in four levels: {string.Join(", ", tris)} triangles, the outline {Off(1):0.00}, {Off(2):0.00}, {Off(3):0.00} m off");
+			Check(tris[0] > (name[0] is 'w' or 'h' ? 9000 : 18000) && tris[0] < (name[0] is 'w' or 'h' ? 14000 : 60000) && tris[1] < tris[0] * 0.5f && tris[2] < tris[0] * 0.2f && tris[3] < tris[0] * 0.05f && Off(1) < 0.1f && Off(2) < 0.4f && Off(3) < 0.8f, $"rolling: {name} in four levels: {string.Join(", ", tris)} triangles, the outline {Off(1):0.00}, {Off(2):0.00}, {Off(3):0.00} m off");
 		}
 		// ---- the level goes with the distance, one at a time, and does not flutter on a border
 		{
