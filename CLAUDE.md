@@ -2,7 +2,7 @@
 
 ## What we are doing
 Porting the web train game (`trein.html`, `js/`, `buildings/`; frozen, bug fixes only) to Godot 4.7.2 .NET/C#. **Target: Steam Deck**
-(Linux x86_64, 1280×800); development on the user's MacBook M1. Pixel/Android on hold (CI still builds the APK). Style: cute, cartoon, soft — not low poly.
+(Linux x86_64, 1280×800); development on the user's MacBook M1. Pixel/Android on hold (CI builds APK, Deck, Mac). Style: cute, cartoon, soft — not low poly.
 - **`trein-godot-plan.md`** is the source of truth: its "Next up" list says what to do; "continue" = its first item. With every commit
   update "Next up" and append one line to `trein-godot-log.md` (history; grep it, never read it whole).
 - **`docs/dev.md`**: all commands (Linux + Mac), Mac setup, scenario kinds, lessons in full. Read the section you need.
