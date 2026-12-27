@@ -1,11 +1,13 @@
 # Builds Trein (game/, Godot 4.7.2 with C#) as an Android APK on every push that changes game/ or art/, and puts it on the fixed
 # release "game-latest": https://github.com/kaasgezicht/oefening/releases/download/game-latest/trein.apk
+# Also for the Steam Deck (Linux) and the Mac: the whole game for the first time (tools/install.sh), and a pack of parts with a list, from which
+# the Update button in the game fetches only what changed (game/src/core/FilePack.cs, Updater.cs).
 # Steps: models (Blender as a Python module, art/build.py → game/models/*.glb; the web version's models, tools/export-models.js →
 # game/webmodels/*.wm) → C# → import → APK → self-test → one picture.
 name: game
 on:
   push:
-    paths: ['game/**', 'art/**', 'js/**', 'buildings/**', 'tools/export-models.js', '.github/workflows/game.yml']
+    paths: ['game/**', 'art/**', 'js/**', 'buildings/**', 'tools/export-models.js', 'tools/install.sh', '.github/workflows/game.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -73,6 +75,16 @@ jobs:
           mkdir -p ~/.local/share/godot/export_templates
           ln -sfn ~/godot/templates ~/.local/share/godot/export_templates/${GODOT}.stable.mono
           echo "GODOT_BIN=$HOME/godot/editor/Godot_v${GODOT}-stable_mono_linux.x86_64" >> $GITHUB_ENV
+      - name: Cache what Godot imported (a model imported again gets other numbers inside, and would be fetched again by every update)
+        uses: actions/cache@v4
+        with:
+          path: |
+            game/.godot/imported
+            game/.godot/uid_cache.bin
+            game/.godot/editor
+            game/models/*.glb.import
+          key: imports-${{ env.GODOT }}-${{ hashFiles('game/models/*.glb', 'game/audio/**', 'game/trains/**', 'game/**/*.gdshader', 'game/**/*.gdshaderinc', 'game/project.godot') }}
+          restore-keys: imports-${{ env.GODOT }}-
       - name: Point Godot at the Android SDK and Java
         run: |
           $GODOT_BIN --headless --editor --quit --path game >/dev/null 2>&1 || true
@@ -112,6 +124,24 @@ jobs:
           VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json timeout 600 xvfb-run -a -s "-screen 0 1280x720x24" $GODOT_BIN --rendering-driver vulkan --rendering-method mobile --resolution 1280x720 -- --shot=$PWD/shot.png 2>&1 | tee shot.log
           ! grep -E "SHADER ERROR|Shader compilation failed" shot.log
           test -s shot.png
+      - name: Steam Deck and Mac builds, and the packs for the Update button
+        run: |
+          cd game && rm -rf build/linux build/mac build/rel && mkdir -p build/linux build/mac build/rel
+          $GODOT_BIN --headless --export-release "Linux" build/linux/trein.x86_64 2>&1 | grep -E "ERROR|error:" | grep -v EditorSettings | head -10 || true
+          $GODOT_BIN --headless --export-release "Mac" build/mac/Trein.zip 2>&1 | grep -E "ERROR|error:" | grep -v EditorSettings | head -10 || true
+          cp ../tools/bench-options.sh build/linux/
+          unzip -q build/mac/Trein.zip -d build/mac
+          test -s build/linux/trein.pck && test -x build/mac/Trein.app/Contents/MacOS/Trein
+          # the exported game itself: does it start, and does its updater work
+          timeout 300 build/linux/trein.x86_64 --headless -- --selftest=update 2>&1 | tee update.log
+          grep -q "SELFTEST OK" update.log
+          G=build/linux/trein.x86_64
+          $G --headless -- --pack-update=$PWD/build/linux,$PWD/build/rel,update-linux,$BUILD | grep packed
+          $G --headless -- --pack-update=$PWD/build/mac/Trein.app,$PWD/build/rel,update-mac,$BUILD | grep packed
+          tar -czf build/rel/trein-linux.tar.gz -C build/linux .
+          mv build/mac/Trein.zip build/rel/trein-mac.zip
+          cp ../tools/install.sh build/rel/
+          ls -la build/rel
       - uses: actions/upload-artifact@v4
         with:
           name: shot
@@ -120,12 +150,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view game-latest >/dev/null 2>&1 || gh release create game-latest --prerelease --target "$GITHUB_SHA" --title "Trein for Android (newest build)" --notes "Newest build of the Godot version."
+          gh release view game-latest >/dev/null 2>&1 || gh release create game-latest --prerelease --target "$GITHUB_SHA" --title "Trein (newest build)" --notes "Newest build of the Godot version."
           echo "$BUILD" > version.txt
           gh release upload game-latest game/build/trein.apk --clobber
           # the models (not in git) for cloud sessions: tools/cloud-setup.sh downloads this pack
           echo "${GITHUB_SHA::7}" > game/assets-commit.txt
           tar -czf game-assets.tar.gz -C game --exclude='*.import' models webmodels assets-commit.txt
           gh release upload game-latest game-assets.tar.gz --clobber
+          # the packs first (their names hold the build number), then the lists, then the number: a game that looks meanwhile finds a whole build
+          R=game/build/rel
+          gh release upload game-latest $R/update-linux-$BUILD.bin $R/update-mac-$BUILD.bin $R/trein-linux.tar.gz $R/trein-mac.zip $R/install.sh --clobber
+          gh release upload game-latest $R/update-linux.json $R/update-mac.json --clobber
           gh release upload game-latest version.txt --clobber
-          gh release edit game-latest --notes "Build $BUILD from ${GITHUB_SHA::7} ($(date -u +%Y-%m-%d\ %H:%M) UTC). Install: open trein.apk on the phone. Later builds: the Update button in the game."
+          # the packs of the last three builds stay, for a download that is going on
+          for p in update-linux update-mac; do gh release view game-latest --json assets -q '.assets[].name' | grep -E "^$p-[0-9]+\.bin$" | sort -t- -k3 -n | head -n -3 | while read -r f; do gh release delete-asset game-latest "$f" -y; done; done
+          gh release edit game-latest --notes "Build $BUILD from ${GITHUB_SHA::7} ($(date -u +%Y-%m-%d\ %H:%M) UTC). Steam Deck and Mac: curl -fsSL https://github.com/kaasgezicht/oefening/releases/download/game-latest/install.sh | bash. Phone: open trein.apk. Later builds: Update in the game's menu."

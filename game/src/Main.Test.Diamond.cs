@@ -57,6 +57,8 @@ public partial class Main
 			async System.Threading.Tasks.Task Ok() { said += $" [{b.Plan?.Ok} {b.Plan?.Msg}{(b.Plan == null ? $"{b.Tool} {b.Branch} {b.Cur != null} {b.Info}" : "")}]"; if (pad) await PadB(JoyButton.X); else K(Key.Enter); await Frames(3); }
 			async System.Threading.Tasks.Task ToolTo(BuildTool.Mode m, bool branch = false) { if (!pad) { K(branch ? Key.J : m == BuildTool.Mode.Parallel ? Key.Key6 : Key.Key1); return; } for (int i = 0; i < 9 && !(branch ? b.Branch : !b.Branch && !b.Remove && b.Tool == m); i++) await PadB(JoyButton.RightStick); }
 			b.SetTool(BuildTool.Mode.Pieces); b.ParGapI = 0; b.ParSide = 1; b.ParJoins = 0;
+			// a click while the game stutters: it stood still for 0.7 s between down and up, and the click got lost (found 27 Dec: this section failed at random on a busy machine)
+			if (!pad) { await ToolTo(BuildTool.Mode.Parallel); var pc = Cam.Unproject(new Vector3(o.X - 280, o.Y, o.Z - 60)); foreach (bool d in new[] { true, false }) { b._UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = d, Position = pc }); if (d) System.Threading.Thread.Sleep(700); await Frames(2); } Check(b.ParA != null, $"diamond: a click counts also when the game stands still for a moment ({b.ParA != null})"); b.ParClear(); b.SetTool(BuildTool.Mode.Pieces); }
 			await ToolTo(BuildTool.Mode.Parallel); await At(-280, -60); await At(280, -60); if (b.Par?.Plan?.Ok != true || TrackGeo.Point(b.Plan.Pieces[0], 0).z < o.Z - 60) b.ParFlip(); await Ok();
 			await ToolTo(BuildTool.Mode.Pieces, true); await At(-150, -60); b.SetDir(1); await Ok(); b.SetDir(0); b.AddLen(200); await Ok(); int one = net.Diamonds.Count;
 			// along the branch: its far end first, then the line it comes from

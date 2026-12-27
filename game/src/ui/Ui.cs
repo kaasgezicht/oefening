@@ -16,7 +16,6 @@ public partial class Ui : CanvasLayer
 	readonly List<Button> speedBtns = new();
 	Button speedOne; bool fitHooked; Action fitBar;
 	double toastT, perfT;
-	public Action UpdateButton;
 	public float S;
 
 	public Ui(Main m) { main = m; }

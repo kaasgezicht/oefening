@@ -48,6 +48,8 @@ public partial class Main : Node3D
 		Log.Start();
 		Settings.Load();
 		Jobs.Start();
+		if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--pack-update=")) is { } pk) { var q = pk[14..].Split(','); var L = FilePack.Pack(q[0], q[1], q[2], int.Parse(q[3])); GD.Print($"packed {L.Files.Count} files, {L.Parts.Count} parts, {L.Parts.Sum(p => (long)p.N) / 1e6:0} MB in {L.Parts.Sum(p => (long)p.Z) / 1e6:0} MB"); SetProcess(false); SetPhysicsProcess(false); Quit(0); return; }   // (the build machine: <folder>,<to>,<name>,<build>)
+		if (!InTest && Updater.Get(this).Begin()) { SetProcess(false); SetPhysicsProcess(false); Settings.Restart(GetTree()); return; }
 		Log.Info($"Trein build {Build.Number}, {OS.GetName()} {OS.GetModelName()}, {System.Environment.ProcessorCount} cores, {Jobs.Workers} workers");
 		Log.Info($"GPU {RenderingServer.GetVideoAdapterName()} ({RenderingServer.GetVideoAdapterVendor()}, {RenderingServer.GetVideoAdapterApiVersion()}), renderer {RenderingServer.GetCurrentRenderingMethod()}, " +
 			$"screen {DisplayServer.ScreenGetSize()}, settings {Settings.Json()}");
@@ -62,8 +64,7 @@ public partial class Main : Node3D
 		pad = new Pad(); AddChild(pad); pad.Init(this);   // gamepad play (Steam Deck)   // after the camera: it sees taps and strokes first
 		Builder.Changed = () => ui.ShowBuild(Builder);
 		if (DevTools.Enabled) { Dev = new DevTools(); AddChild(Dev); Dev.Init(this); }   // on the Mac: F1 bar, F2 mark a problem, F5/F9 quick save/load
-		updater = new Updater(this, ui.Toast);
-		ui.UpdateButton = () => updater.Check();
+		updater = Updater.Get(this); ui.Updates = updater; ui.UpdateRestart = () => { Autosave(); Log.Running(false); Settings.Restart(GetTree()); };
 		var args = OS.GetCmdlineUserArgs();
 		var qa = args.FirstOrDefault(a => a.StartsWith("--quality="));   // --quality=ultra: that preset for this run (not saved)
 		if (qa != null) Settings.Preset(qa[10..]);
@@ -139,7 +140,7 @@ public partial class Main : Node3D
 		}
 		else if (b?.P != null) { await StartGame(b.P, b.Preset, null); Guide = !Settings.D.GuideSeen; World.Goals.Switch(true); return; }
 		MenuScene();
-		updater.Check(quiet: true);
+		if (!updateLooked) { updateLooked = true; updater.Check(quiet: true); if (OS.GetCmdlineUserArgs().Contains("--update-now")) UpdateNow(); }
 		// --newgame[=<preset index>]: press New game as soon as the menu world is up (dev: the menu → game reload path, unattended)
 		var ngArg = OS.GetCmdlineUserArgs().FirstOrDefault(x => x.StartsWith("--newgame"));
 		if (ngArg != null && !newGameDone)
@@ -283,7 +284,7 @@ public partial class Main : Node3D
 		{
 			// Android sends both "paused" and "focus out": note it once
 			if (Time.GetTicksMsec() - lastAway > 1000) Log.Info(what == NotificationWMCloseRequest ? "closing" : "to the background");
-			lastAway = Time.GetTicksMsec(); Autosave(); Log.Running(false); if (what == NotificationWMCloseRequest) { WebModels.Leave(); Jobs.Leave(); } if (what == NotificationApplicationFocusOut) Away(true);
+			lastAway = Time.GetTicksMsec(); Autosave(); Log.Running(false); if (what == NotificationWMCloseRequest) { WebModels.Leave(); Jobs.Leave(); updater?.AtQuit(); } if (what == NotificationApplicationFocusOut) Away(true);
 		}
 		else if (what == NotificationApplicationResumed || what == NotificationApplicationFocusIn) { Log.Running(true); Away(false); }
 		else if (what == NotificationWMGoBackRequest) { if (ui == null || !ui.Back()) { Log.Info("back: leaving the game"); Autosave(); Quit(0); } }
@@ -323,7 +324,10 @@ public partial class Main : Node3D
 	}
 	public override void _ExitTree() { Origin.Moved -= OnOriginMoved; }
 
-	void Quit(int code) { Log.Running(false); WebModels.Leave(); if (!Jobs.Leave()) Log.Info("a job was still busy when the game closed"); SeaChart.Forget(); GetTree().Quit(code); }
+	void Quit(int code) { Log.Running(false); WebModels.Leave(); if (!Jobs.Leave()) Log.Info("a job was still busy when the game closed"); SeaChart.Forget(); updater?.AtQuit(); GetTree().Quit(code); }
+	static bool updateLooked;
+	/// --update-now: update and restart by itself (tools/update-test.sh)
+	async void UpdateNow() { while (updater.State is Updater.At.Looking or Updater.At.Idle) await Frames(1); GD.Print($"update: {updater.Says}"); if (updater.State == Updater.At.Available) { updater.Load(); while (updater.State == Updater.At.Loading) await Frames(1); GD.Print($"update: {updater.Says}"); } if (updater.State == Updater.At.Ready) ui.UpdateRestart(); }
 
 	string MemLine() => $"static {OS.GetStaticMemoryUsage() >> 20} MB, video {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) >> 20} MB, " +
 		$"textures {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TextureMemUsed) >> 20} MB, buffers {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.BufferMemUsed) >> 20} MB, C# {GC.GetTotalMemory(false) >> 20} MB";
@@ -529,6 +533,7 @@ public partial class Main : Node3D
 		}
 		var sv = args.FirstOrDefault(x => x.StartsWith("--save="));   // keep this game as a save (for --load checks)
 		if (sv != null) SaveGame(sv[7..]);
+		if (args.Contains("--update-look")) { var fu = new Updater(); AddChild(fu); fu.Pretend(412, 2_300_000, 900_000); ui.Updates = fu; }   // the update sheet as it is while it fetches
 		var sh = args.FirstOrDefault(x => x.StartsWith("--sheet="));   // a menu sheet in the picture
 		if (sh != null) { ui.Visible = true; ui.Open(sh[8..] == "help" && args.FirstOrDefault(x => x.StartsWith("--tab=")) is { } ht ? "help:" + ht[6..] : sh[8..]); await Frames(6); }
 		if (args.FirstOrDefault(x => x.StartsWith("--sheets=")) is { } shs)   // --sheets=<folder>,menu,settings:speed,…: a picture of each (one run; --pad: as with a controller)

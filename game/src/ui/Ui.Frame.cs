@@ -94,7 +94,7 @@ public partial class Ui
 		var q = name.Split(':'); string tab = q.Length > 1 ? q[1] : null;
 		switch (q[0])
 		{
-			case "menu": ShowGameMenu(); break; case "more": ShowMore(ShowGameMenu); break; case "main": ShowMainMenu(); break; case "settings": ShowSettings(null, tab); break;
+			case "menu": ShowGameMenu(); break; case "more": ShowMore(ShowGameMenu); break; case "update": ShowUpdate(); break; case "main": ShowMainMenu(); break; case "settings": ShowSettings(null, tab); break;
 			case "company": ShowCompany(tab); break; case "music": ShowMusic(null, tab); break; case "money": ShowMoney(); break; case "loco": ShowGreen(ShowTrains); break; case "museum": ShowMuseum(); break; case "stats": ShowStats(); break; case "messages": ShowMessages(); break; case "catch": ShowCatchLog(); break;
 			case "vehicles": case "store": ShowVehicles(tab); break; case "trains": ShowTrains(); break; case "clock": ShowClock(); break; case "loading": ShowHud(false); TipsFor(main.World.P, null); Loading(0.4f, "Growing the woods"); break; case "details": ShowNewGame(); ShowNewDetails(tab ?? "Land"); break; case "map": ShowMap(); break; case "village": if (main.World?.Villages.List.FirstOrDefault() is { } fv) ShowVillage(tab == "harbour" ? main.World.Coast?.H.FirstOrDefault()?.V ?? fv : fv); break; case "station": if (main.World?.Net.Stations.FirstOrDefault() is { } fs) ShowStation(fs); break; case "load": ShowLoad(null); break; case "new": ShowNewGame(); break;
 			case "help": ShowHelp(tab); break; case "log": ShowLog(null); break; case "crash": ShowCrashNotice(() => { }); break;
@@ -109,6 +109,7 @@ public partial class Ui
 		b.AddChild(Text("A toy train world. Build railways across mountain islands.", 14));
 		var last = Saves.List().FirstOrDefault();
 		if (last.d != null) b.AddChild(Btn($"Continue — {SaveLine(last.d)}", () => main.LoadGame(last.slot), primary: true));
+		UpdateLine(b);
 		b.AddChild(Btn("New game", ShowNewGame, primary: last.d == null));
 		b.AddChild(Btn("Load game", () => ShowLoad(ShowMainMenu)));
 		b.AddChild(Btn("Settings", () => ShowSettings(ShowMainMenu)));
@@ -137,7 +138,7 @@ public partial class Ui
 		var b = Sheet("More", onClose: back, wide: 460);
 		if (main.InGame) b.AddChild(Btn("Report a problem", () => { CloseSheet(); main.Report(); }));
 		b.AddChild(Btn("Debug log", () => ShowLog(() => ShowMore(back))));
-		b.AddChild(Btn("Check for update", () => UpdateButton?.Invoke()));
+		b.AddChild(Btn("Check for update", () => ShowUpdate(() => ShowMore(back))));
 		b.AddChild(Text($"Build {Build.Number}", 11));
 	}
 

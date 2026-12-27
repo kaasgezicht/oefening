@@ -36,6 +36,9 @@ Models are not committed: bake `game/models` with `~/.local/trein-bpy/bin/python
 G=/Applications/Godot_mono.app/Contents/MacOS/Godot; export DOTNET_ROOT=~/.dotnet PATH=~/.dotnet:$PATH   # then the commands above, with gtimeout -k 5
 tools/mac-play.sh [--report=reports/<dir>] [--load=<slot>]   # play with dev tools: F4 bar, F2 mark a problem → reports/<dir>, F3 sound chooser
                                                 # (note.md, shot.png with a red ring, save.json, mark.json); --mark=<note> after --build makes one
+curl -fsSL https://github.com/kaasgezicht/oefening/releases/download/game-latest/install.sh | bash   # Mac (~/Applications/Trein.app) and Deck (~/trein): the newest tested build, once; after that the
+                                                # game updates itself (main menu, or Menu > More > Check for update): CI packs each build in parts (core/FilePack.cs), the game fetches what it has not got (core/Updater.cs)
+tools/update-test.sh [<old> <new>]              # that button with two exported games and a server on this machine (Linux, export templates needed; with two folders 80 s, else 4 min); self-test `update`
 tools/deck-build.sh [deck@<ip>]                 # Steam Deck build (game/build/linux, trein-deck.tar.gz); with an address: rsync + start
 tools/bench.sh --busy --quick                   # first the busy game (--build=busy --measure: 40 trains, 60 km, grown villages): ms and garbage per system, standing still, 1x, 8x, flying, riding along
 $G … -- --size=8192 --seed=7 --shot=/tmp/x.png,keep --views=<dir>[,village,harbour,station,forest,mountain,plane]   # six fixed views with waves and wind stopped, each with its triangles;

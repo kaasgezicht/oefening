@@ -33,7 +33,7 @@ public partial class BuildTool
 		{
 			// the camera moved: another place is under the pointer (its slow settling on the ground height does not count)
 			var ct = Cam.GlobalTransform; if (ct.Origin.DistanceTo(camWas.Origin) > Cam.Dist * 0.002f || (ct.Basis.Z - camWas.Basis.Z).Length() > 0.002f) { camWas = ct; rest = 0; } else rest += dt;
-			bool down = downAt.Count == 1 && !pressMoved; double t = down ? (Time.GetTicksMsec() - downT[downAt.Keys.First()]) / 1000.0 : 0;
+			bool down = downAt.Count == 1 && !pressMoved; double t = down ? (HeldMs - downT[downAt.Keys.First()]) / 1000.0 : 0;
 			if (down && !Holding) { fill = (float)Math.Clamp((t - 0.12) / (HoldS - 0.12), 0, 1); if (t >= HoldS) { Holding = true; rest = RestS; foreach (var id in Input.GetConnectedJoypads()) Input.StartJoyVibration(id, 0.2f, 0, 0.06f); } }
 			bool hover = downAt.Count == 0 && !Pad.Active && mouseAt.X >= 0 && GetViewport().GuiGetHoveredControl() == null;   // over the bar: what is shown stays
 			if ((Holding || hover) && rest >= RestS)

@@ -310,9 +310,11 @@ public partial class BuildTool : Node
 		Changed?.Invoke();
 	}
 
+	double heldMs; ulong HeldMs => (ulong)heldMs;   // the clock for presses: a moment in which the game stands still counts for at most 0.1 s, or a quick click then is taken for a long press
 	public override void _Process(double delta)
 	{
 		using var __prof = Prof.S("BuildTool");
+		heldMs += Math.Min(delta, 0.1) * 1000;
 		if (!Active) return;
 		if (Busy) { var t = $"Looking for a route… {Route.Progress * 100:0} %"; if (t != Info) { Info = t; Changed?.Invoke(); } }
 		PeekStep(); LastStep(); LiftHold(delta); SlowStep(); ParFollow(); AimStep();
@@ -405,7 +407,7 @@ public partial class BuildTool : Node
 				{
 					pressMoved = false; pressAt = t.Position;
 					if (downAt.Count == 0) maxTouches = 0;
-					downAt[t.Index] = t.Position; downT[t.Index] = Time.GetTicksMsec(); maxTouches = Math.Max(maxTouches, downAt.Count);
+					downAt[t.Index] = t.Position; downT[t.Index] = HeldMs; maxTouches = Math.Max(maxTouches, downAt.Count);
 					if (downAt.Count == 1 && Tool == Mode.Station && !Remove && NearStationHandle(t.Position)) { sgFinger = t.Index; GetViewport().SetInputAsHandled(); }
 					else if (downAt.Count > 1) sgFinger = -2;
 					if (downAt.Count == 1 && Tool == Mode.Draw && !Remove && !Branch && BeginStroke(t.Position)) { strokeFinger = t.Index; GetViewport().SetInputAsHandled(); }
@@ -417,7 +419,7 @@ public partial class BuildTool : Node
 					bool wasStroke = t.Index == strokeFinger && stroke != null;
 					if (downAt.TryGetValue(t.Index, out var p0))
 					{
-						bool tap = maxTouches == 1 && p0.DistanceTo(t.Position) < 14 * S && Time.GetTicksMsec() - downT[t.Index] < 600;
+						bool tap = maxTouches == 1 && p0.DistanceTo(t.Position) < 14 * S && HeldMs - downT[t.Index] < 600;
 						downAt.Remove(t.Index);
 						if (Holding) { HoldEnd(); GetViewport().SetInputAsHandled(); break; }
 						if (wasStroke) { EndStroke(); GetViewport().SetInputAsHandled(); }
@@ -434,7 +436,7 @@ public partial class BuildTool : Node
 				if (b.Pressed)
 				{
 					pressMoved = false; pressAt = mouseAt = b.Position;
-					downAt[-1] = b.Position; downT[-1] = Time.GetTicksMsec(); maxTouches = 1;
+					downAt[-1] = b.Position; downT[-1] = HeldMs; maxTouches = 1;
 					if (Tool == Mode.Station && !Remove && NearStationHandle(b.Position)) { sgMouse = true; GetViewport().SetInputAsHandled(); }
 					if (Tool == Mode.Draw && !Remove && !Branch && BeginStroke(b.Position)) { strokeFinger = -1; GetViewport().SetInputAsHandled(); mouseStroke = true; }
 				}
@@ -444,7 +446,7 @@ public partial class BuildTool : Node
 					downAt.Remove(-1);
 					if (Holding) { HoldEnd(); GetViewport().SetInputAsHandled(); break; }
 					if (mouseStroke) { mouseStroke = false; EndStroke(); GetViewport().SetInputAsHandled(); }
-					else if (m0.DistanceTo(b.Position) < 6 && Time.GetTicksMsec() - downT[-1] < 600) Tap(b.Position);
+					else if (m0.DistanceTo(b.Position) < 6 && HeldMs - downT[-1] < 600) Tap(b.Position);
 				}
 				break;
 			case InputEventMouseMotion sm when sgMouse && sm.Device != -1:
