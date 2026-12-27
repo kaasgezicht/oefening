@@ -25,9 +25,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '9.0.x'
+      - name: Get .NET 9, and only that (the editor takes the newest there is; the exported game brings 9 along, and on 10 a self-test crashed inside .NET)
+        run: |
+          curl -fsSL -o /tmp/dotnet-install.sh https://dot.net/v1/dotnet-install.sh
+          bash /tmp/dotnet-install.sh --channel 9.0 --install-dir $HOME/dotnet9 | tail -1
+          echo "DOTNET_ROOT=$HOME/dotnet9" >> $GITHUB_ENV; echo "DOTNET_CLI_TELEMETRY_OPTOUT=1" >> $GITHUB_ENV; echo "$HOME/dotnet9" >> $GITHUB_PATH
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
